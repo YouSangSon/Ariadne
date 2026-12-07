@@ -69,5 +69,5 @@ Go 테스트(`mcp_contracts_test.go`의 `goContract`)는 처음 두 차이만 �
 
 - `NewMCPHandler`는 `NewHandler`의 `Options.MCP`로 넣는다. `NewHandler`는 `Options.MCP` 없이 `/mcp`를 받으면 panic한다. gate는 인증 결과를 context에 넣고 MCP handler는 `PrincipalFromContext`로 읽는다. 인증이 꺼진 서버의 결과는 nil principal이다. gate를 거치지 않은 요청은 도구를 실행하지 않고 500으로 거절한다.
 - `ToolCaller.Resource`는 `Options.Resource`와 같은 값이어야 `insufficient_scope` 헤더가 gate의 401 헤더와 같은 보호 자원을 가리킨다. `ToolCaller.Execute`는 REST `Options.Execute`와 같은 포트다.
-- GET stream은 클라이언트가 끊을 때까지 열려 있다. keep-alive마다 쓰기 deadline을 새로 잡으므로 서버 `WriteTimeout`은 stream을 끊지 않는다. 진입점은 서버 종료 때 요청 context를 끝내거나 종료 제한 시간을 둬야 한다.
+- GET stream은 클라이언트가 끊을 때까지 열려 있다. keep-alive마다 쓰기 deadline을 새로 잡으므로 서버 `WriteTimeout`은 stream을 끊지 않는다. 진입점은 서버 종료 때 요청 context를 끝내거나 종료 제한 시간을 둬야 한다. stream 수명 상한과 동시 stream 수 제한도 진입점이 둔다. Node도 같은 stream을 열어 두므로 adapter는 이 동작을 유지한다.
 - rate limit, MCP resource와 prompt, 진입점 조립은 옮기지 않았다.
