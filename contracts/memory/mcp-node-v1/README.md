@@ -1,0 +1,69 @@
+# Memory MCP Node 기준 계약
+
+기존 Node Memory 서버의 `/mcp`가 인증 gate 뒤에서 하는 일을 고정한다. 범위는 도구 24개의 입력 스키마, `tools/list`, 입력 검증 오류 형식, JSON-RPC 처리, stateless Streamable HTTP 응답이다. Node는 요청마다 새 `McpServer`와 `sessionIdGenerator` 없는 `StreamableHTTPServerTransport`를 만든다(MCP SDK 1.32.1, zod 4.6.7). Go 이식은 같은 요청에 같은 상태 코드, 기록 헤더, JSON-RPC 응답, 도구 실행기 입력을 내야 한다. 차이는 아래 "알려진 차이"에 적은 것뿐이다.
+
+Go 구현의 위치는 다음과 같다.
+
+| 위치 | 맡는 일 |
+| --- | --- |
+| `runtime/go/internal/memory/domain/toolschema` | 도구 카탈로그와 zod 검증 의미(오류 순서·문구·출력 값) |
+| `runtime/go/internal/memory/application` `ToolCaller` | 입력 스키마 → scope·조직 검사 → `ToolExecutor` 포트 |
+| `runtime/go/internal/memory/adapters/httpapi` `NewMCPHandler` | JSON-RPC, SSE 응답, JSON Schema 표현 |
+
+## 실행
+
+Node **24.22.2**에서 `packages/memory`의 고정 의존성을 설치한 뒤 실행한다. 생성기는 실제 `createOperatorServer`를 `127.0.0.1`의 임시 포트에 띄우고 raw socket으로 요청을 보낸다. 도구 registry는 받은 도구 이름과 입력을 기록하고 `stub_results`를 돌려주는 stub이다. 외부 호출은 없다.
+
+```sh
+(cd packages/memory && npx --no-install tsx scripts/mcp-contract-goldens.ts --check)
+(cd runtime/go && go test -race ./internal/memory/...)
+```
+
+옵션을 생략하거나 `--check`를 주면 파일을 쓰지 않는다. 원본 계약 변경을 검토했을 때만 `--write`로 `expected.json`을 갱신한다. 생성기는 `MEMORY_`, `MCP_`, `LEGACY_`, `RATE_LIMIT`로 시작하는 환경변수를 지운 뒤 서버를 불러온다. SSE 응답은 연결을 닫지 않으므로 생성기는 `content-length`나 chunked 종료 표시에서 응답을 끝낸다. 열린 GET stream은 `stream_ms` 뒤에 끊는다.
+
+## 파일
+
+| 파일 | 의미 |
+| --- | --- |
+| `cases.json` | `scenarios`: 서버 설정(정적 토큰, OAuth 검증 결과 stub, 보호 자원 환경변수)과 요청 목록. `accept`·`content_type`은 생략하면 기본값이고 `null`이면 헤더를 보내지 않는다. 헤더 값은 latin1로 보낸다. `schema_calls`: 도구 이름과 `arguments` JSON 원문. `stub_results`: 도구별 응답 |
+| `expected.json` | 원본 SHA-256 manifest와 Node 응답. 요청마다 상태 코드, 기록 헤더(`content-type`, `cache-control`, `x-accel-buffering`, `allow`, `www-authenticate`, `mcp-session-id`), 본문(SSE면 event 목록), registry 호출을 기록한다. `schema_calls`는 도구 오류 문구, 실행기 입력, 또는 JSON-RPC 오류다 |
+
+## 고정하는 동작
+
+- POST 순서: 본문 읽기 → `Accept` → `Content-Type` → 빈 본문 → 배치 크기 → 메시지 스키마 → 초기화 배치 → `MCP-Protocol-Version` → 응답.
+  - 본문은 1,000,000바이트까지 받고 넘으면 413이다. 잘못된 JSON, 공백뿐인 본문, BOM으로 시작하는 본문은 헤더 검사보다 먼저 400 `-32000 invalid JSON body`다. 빈 본문은 헤더 검사 뒤 400 `-32700 Parse error: Invalid JSON`이다.
+  - `Accept`는 여러 헤더를 `, `로 이은 값에 `application/json`과 `text/event-stream`이 대소문자 그대로 들어 있어야 한다(406).
+  - `Content-Type`은 `content-type` 패키지가 읽은 media type이 `application/json`이어야 한다. 그 파서가 실패하면 첫 `;` 앞을 trim해 비교하고, 쉼표가 있으면 거절한다(415).
+  - 배치는 100개까지다(400 `-32600`). 메시지는 strict JSON-RPC 요청·알림·결과·오류다. `id`는 문자열이나 안전한 정수, `params`는 객체, `_meta`는 SDK `RequestMetaSchema`다. 하나라도 틀리면 400 `-32700 Parse error: Invalid JSON-RPC message`다.
+  - 유효한 `initialize`가 다른 메시지와 함께 오면 400 `-32600`이다. `initialize`가 아닌 요청은 지원하지 않는 `MCP-Protocol-Version`이면 400이다. 헤더가 두 번 오면 `, `로 이은 값으로 비교한다.
+  - 요청이 없으면(알림·클라이언트 응답·빈 배치) 202와 빈 본문이다. 요청이 있으면 200 `text/event-stream`이고 응답마다 `event: message` 하나다.
+- 요청 처리 순서: 모르는 메서드(`-32601`) → `params.task` 요청(`-32603 Server does not support task creation (required for <method>)`) → SDK 요청 스키마(`-32603`, 메시지는 zod issue 배열의 `JSON.stringify(issues, null, 2)`) → handler.
+- `initialize`: 지원 버전은 그대로, 모르는 버전은 `2025-11-25`로 답한다. `serverInfo`는 `developer-memory-os` `0.1.0`이다.
+- `tools/list`: 도구 24개를 Node 순서로 낸다. 입력은 zod `toJSONSchema` draft-07 `io: "input"`, 출력은 `io: "output"`이다. `execution.taskSupport`는 `forbidden`이다. `cursor`는 무시한다.
+- `tools/call`: 모든 실패는 `isError: true` 도구 결과다.
+  - 모르는 도구는 `MCP error -32602: Tool <name> not found`다.
+  - 입력은 `z.object(shape)`로 검증한다. 모르는 키는 지우고, 오류는 `MCP error -32602: Input validation error: Invalid arguments for tool <name>: ` 뒤에 `<message> at <path>`를 줄바꿈으로 잇는다. REST의 교차 필드 검사는 MCP 경로에 없다.
+  - 스키마를 통과한 뒤 scope와 조직을 검사한다. scope가 모자라면 `insufficient_scope`와 필요한 scope를 담은 `WWW-Authenticate`다. 배치에서는 마지막 거절이 헤더를 정한다. 바인딩과 다른 조직은 `organizationId mismatch: token is bound to a different organization`이고, 바인딩된 조직은 입력의 `organizationId`가 된다.
+  - `list_workspace_roots`, `add_memory_interactive`, `classify_memory_candidate`는 같은 검사 뒤 클라이언트 기능이 없다는 결과를 낸다. stateless HTTP는 클라이언트 기능을 알 수 없다.
+  - 성공 결과는 `content[0].text`에 `JSON.stringify(result, null, 2)`, `structuredContent`에 결과 객체다.
+- 같은 `id`를 다시 쓴 배치: 서로 다른 `id`가 모두 답을 받으면 stream이 닫힌다. 그 뒤의 요청은 실행되지만 답은 나가지 않는다.
+- GET: `Accept`에 `text/event-stream`이 없으면 406이다. 프로토콜 헤더를 검사한 뒤 200 SSE stream을 열어 둔다. 서버는 이 stream으로 메시지를 보내지 않고 15초마다 keep-alive 주석만 보낸다. DELETE는 프로토콜 헤더 검사 뒤 200과 빈 본문이다.
+
+## 알려진 차이
+
+Go 테스트(`mcp_contracts_test.go`의 `goContract`)는 처음 두 차이만 골든에 적용하고 나머지는 그대로 비교한다.
+
+- Go는 도구만 광고한다. `initialize`의 `capabilities`에 `resources`와 `prompts`가 없고, `resources/*`와 `prompts/*`는 `-32601 Method not found`다.
+- 배치 응답 순서: Node는 handler가 끝난 순서, Go는 요청 순서로 답한다. JSON-RPC 배치는 순서를 보장하지 않으므로 테스트는 `id` 순으로 비교한다. 같은 `id`를 다시 쓴 배치의 결과도 Node에서는 완료 시점에 따라 달라질 수 있다.
+- 요청 스키마: Go는 서버가 읽는 `params` 멤버만 검사한다. `initialize`의 `protocolVersion`·`capabilities`·`clientInfo`(`name`·`version`·문자열 메타데이터), `tools/list`의 `cursor`, `tools/call`의 `task`·`name`·`arguments`다. `capabilities` 안쪽 멤버와 `clientInfo.icons`가 잘못되어도 Node는 `-32603`, Go는 정상 응답이다.
+- 출력 스키마: Go는 `tools/list`에 출력 스키마를 내지만 실행기 결과를 그 스키마로 검증하지 않는다.
+- 예상하지 못한 실행기 오류: Node는 오류 메시지를 도구 결과에 그대로 싣는다. Go는 `internal server error`를 싣고 서버 로그에 남긴다. 사용자에게 보일 메시지는 `application.ToolError`로 보낸다.
+- 짝 없는 UTF-16 surrogate: JavaScript 문자열은 그대로 두고 `JSON.stringify`가 escape한다. Go `jsvalue`는 파싱할 때 U+FFFD로 바꾼다. 그런 입력은 길이·비밀 검사와 출력 문자열이 다를 수 있다.
+- `Object.prototype` 이름의 도구(`constructor`, `toString` 등): Node는 도구를 일반 객체에서 찾으므로 `Tool <name> disabled`, Go는 `Tool <name> not found`다. 둘 다 도구 오류다. 이 동작은 SDK 코드로 확인했고 골든에는 없다.
+
+## 조립 전제
+
+- `NewMCPHandler`는 `NewHandler`의 `Options.MCP`로 넣는다. gate가 넣은 principal을 `PrincipalFromContext`로 읽는다.
+- `ToolCaller.Resource`는 `Options.Resource`와 같은 값이어야 `insufficient_scope` 헤더가 gate의 401 헤더와 같은 보호 자원을 가리킨다. `ToolCaller.Execute`는 REST `Options.Execute`와 같은 포트다.
+- GET stream은 클라이언트가 끊을 때까지 열려 있다. 진입점은 서버 종료 때 요청 context를 끝내거나 종료 제한 시간을 둬야 한다.
+- rate limit, MCP resource와 prompt, 진입점 조립은 옮기지 않았다.

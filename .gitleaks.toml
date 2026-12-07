@@ -76,7 +76,7 @@ regexes = ["\\A\\QeyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKK
 description = "SHA-256 source digests in generated Memory Node contract manifests"
 condition = "AND"
 regexTarget = "secret"
-paths = ["\\A\\Qcontracts/memory/auth-node-v1/expected.json\\E\\z", "\\A\\Qcontracts/memory/http-node-v1/expected.json\\E\\z", "\\A\\Qcontracts/memory/oauth-node-v1/expected.json\\E\\z"]
+paths = ["\\A\\Qcontracts/memory/auth-node-v1/expected.json\\E\\z", "\\A\\Qcontracts/memory/http-node-v1/expected.json\\E\\z", "\\A\\Qcontracts/memory/oauth-node-v1/expected.json\\E\\z", "\\A\\Qcontracts/memory/mcp-node-v1/expected.json\\E\\z"]
 regexes = ["\\A[0-9a-f]{64}\\z"]
 
 [[rules.allowlists]]
