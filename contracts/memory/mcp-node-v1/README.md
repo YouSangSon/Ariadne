@@ -19,6 +19,8 @@ Node **24.22.2**에서 `packages/memory`의 고정 의존성을 설치한 뒤 �
 (cd runtime/go && go test -race ./internal/memory/...)
 ```
 
+가짜 비밀 값은 원문 그대로 커밋하지 않는다. 다른 테스트가 문자열을 이어 붙여 만드는 것처럼, `cases.json`에서는 값 안의 문자 하나를 JSON escape(예: `\u005f`)로 쓴다. 디코딩한 값은 같다.
+
 옵션을 생략하거나 `--check`를 주면 파일을 쓰지 않는다. 원본 계약 변경을 검토했을 때만 `--write`로 `expected.json`을 갱신한다. 생성기는 `MEMORY_`, `MCP_`, `LEGACY_`, `RATE_LIMIT`로 시작하는 환경변수를 지운 뒤 서버를 불러온다. SSE 응답은 연결을 닫지 않으므로 생성기는 `content-length`나 chunked 종료 표시에서 응답을 끝낸다. 열린 GET stream은 `stream_ms` 뒤에 끊는다.
 
 ## 파일
@@ -56,6 +58,7 @@ Go 테스트(`mcp_contracts_test.go`의 `goContract`)는 처음 두 차이만 �
 - Go는 도구만 광고한다. `initialize`의 `capabilities`에 `resources`와 `prompts`가 없고, `resources/*`와 `prompts/*`는 `-32601 Method not found`다.
 - 배치 실행: Node는 배치의 요청을 동시에 처리하고 handler가 끝난 순서로 답한다. Go는 요청 순서대로 하나씩 처리하고 그 순서로 답한다. JSON-RPC 배치는 순서를 보장하지 않으므로 테스트는 `id` 순으로 비교한다. 같은 `id`를 다시 쓴 배치의 결과도 Node에서는 완료 시점에 따라 달라질 수 있다.
 - 요청 스키마: Go는 서버가 읽는 `params` 멤버만 검사한다. `initialize`의 `protocolVersion`·`capabilities`·`clientInfo`(`name`·`version`·문자열 메타데이터), `tools/list`의 `cursor`, `tools/call`의 `task`·`name`·`arguments`다. `capabilities` 안쪽 멤버와 `clientInfo.icons`가 잘못되어도 Node는 `-32603`, Go는 정상 응답이다. 같은 이유로 Node는 그런 `initialize`를 초기화로 세지 않지만 Go는 센다. 다른 메시지와 함께 오면 Node는 각각 답하고 Go는 400 `-32600`이다. 단독 요청에 지원하지 않는 `MCP-Protocol-Version`이 붙으면 Node는 400이고 Go는 응답한다.
+- GET·DELETE의 프로토콜 헤더 오류 문구: 두 번째 `MCP-Protocol-Version` 값이 비어 있으면 Node의 GET과 DELETE는 이어 붙인 값의 양끝 공백을 지워 `2025-06-18,`으로 보고한다. Node의 POST와 Go는 `2025-06-18, `로 보고한다. 상태 코드는 모두 400이다.
 - 출력 스키마: Go는 `tools/list`에 출력 스키마를 내지만 실행기 결과를 그 스키마로 검증하지 않는다. 결과가 JSON 객체가 아니면 Go는 `internal server error` 도구 오류를 낸다. Node는 출력 검증 오류 문구를 낸다.
 - 아주 큰 입력 오류 목록: 입력 오류가 10만~12만 개를 넘으면 Node는 V8 호출 스택 한도에 걸려 `Maximum call stack size exceeded`를 도구 오류로 낸다. 정확한 한도는 V8 스택 크기에 따라 달라진다. 5,000단계 이상 중첩된 배열 입력에서도 Node는 같은 문구를 낸다. Go는 두 경우 모두 오류 목록 전체를 낸다. 1 MB 본문에서 응답이 약 31 MB까지 커질 수 있다. 둘 다 `isError: true`다. 이런 요청 비용은 진입점의 rate limit이나 동시 요청 제한으로 막아야 한다.
 - 예상하지 못한 실행기 오류: Node는 오류 메시지를 도구 결과에 그대로 싣는다. Go는 `internal server error`를 싣고 서버 로그에 남긴다. 사용자에게 보일 메시지는 `application.ToolError`로 보낸다.

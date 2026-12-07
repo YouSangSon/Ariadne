@@ -20,7 +20,7 @@
       "packages/memory/src/domain/policies/secret-scrub.ts": "558b3fb1180483686ede75ca575369847392902e7e04afad83992cc37e371b7f",
       "packages/memory/scripts/mcp-contract-goldens.ts": "b6c6c9e101f3fb9c6da99b9a4fb1e389cb8f891d8a83c31d4945c2a6f3cb6ad5"
     },
-    "inputs_sha256": "5bbc812927871b05584ae33326ec24bfb3a496f500a74d3663182ccc520c9f5b"
+    "inputs_sha256": "35155d2f58049e40692d888337bf86966e4bc82a29690c3ed5eeadb145fab6ea"
   },
   "scenarios": [
     {
