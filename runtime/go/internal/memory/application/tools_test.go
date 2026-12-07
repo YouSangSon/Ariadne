@@ -95,7 +95,9 @@ func TestToolCallReturnsExecutorErrors(t *testing.T) {
 	if _, err, _ := callTool(t, nil, "delete_memory", `{"memoryId":1}`, ``, rejected); !errors.Is(err, rejected) {
 		t.Fatalf("error %v, want the executor's rejection", err)
 	}
-	if _, err, _ := callTool(t, nil, "delete_memory", `{"memoryId":1}`, `{`, nil); err == nil {
-		t.Fatal("an invalid executor result was accepted")
+	for _, result := range []string{`{`, `null`, `[1]`, `"done"`} {
+		if _, err, _ := callTool(t, nil, "delete_memory", `{"memoryId":1}`, result, nil); err == nil {
+			t.Errorf("executor result %s was accepted; MCP structured content must be an object", result)
+		}
 	}
 }

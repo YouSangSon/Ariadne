@@ -12,6 +12,7 @@ func TestParseFollowsJSONParse(t *testing.T) {
 	}{
 		{"array index keys come first in ascending order", `{"b":1,"10":2,"a":3,"2":4,"01":5,"4294967295":6,"4294967294":7}`, `{"2":4,"10":2,"4294967294":7,"b":1,"a":3,"01":5,"4294967295":6}`},
 		{"a duplicate key keeps its first position and last value", `{"a":1,"b":2,"a":3}`, `{"a":3,"b":2}`},
+		{"descending and repeated index keys still sort", `{"3":1,"b":2,"1":3,"3":4,"a":5,"2":6}`, `{"1":3,"2":6,"3":4,"b":2,"a":5}`},
 		{"numbers keep their JavaScript value", `[1e2,2.0,-0,0.1,1e21,1e-7,9007199254740993,123456789012345680000,5e-324]`, `[100,2,0,0.1,1e+21,1e-7,9007199254740992,123456789012345680000,5e-324]`},
 		{"overflow becomes infinity which stringifies as null", `[1e400,-1e400,1e-400]`, `[null,null,0]`},
 		{"escapes decode and lone surrogates become replacement characters", `"\u0041\ud83d\ude00\ud800\/\b"`, "\"A😀\uFFFD/\\b\""},

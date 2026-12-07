@@ -1,29 +1,44 @@
 package httpapi
 
 import (
-	"bytes"
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"ariadne/runtime/internal/memory/application"
 	"ariadne/runtime/internal/memory/domain"
 )
 
-func postMCP(t *testing.T, execute application.ToolExecutor, body string) []any {
-	t.Helper()
-	handler := NewMCPHandler(application.ToolCaller{Execute: execute}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	request := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader([]byte(body)))
+const deleteCall = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_memory","arguments":{"memoryId":1}}}`
+
+var quietLogger = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+// behindGate mounts an MCP handler the way an entrypoint must: behind NewHandler, here with authentication off.
+func behindGate(mcp http.Handler) http.Handler {
+	return NewHandler(Options{MCP: mcp, Logger: quietLogger})
+}
+
+func postMCP(handler http.Handler, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
 	request.Header.Set("Accept", "application/json, text/event-stream")
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func postEvents(t *testing.T, execute application.ToolExecutor, body string) []any {
+	t.Helper()
+	recorder := postMCP(behindGate(NewMCPHandler(application.ToolCaller{Execute: execute}, quietLogger)), body)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
@@ -37,17 +52,17 @@ func toolText(t *testing.T, event any) string {
 }
 
 func TestMCPToolErrorsHideUnexpectedFailures(t *testing.T) {
-	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_memory","arguments":{"memoryId":1}}}`
 	for _, test := range []struct {
 		err  error
 		want string
 	}{
 		{&application.ToolError{Status: http.StatusNotFound, Message: "memory 1 not found"}, "memory 1 not found"},
 		{errors.New("pq: connection refused to 10.0.0.5"), "internal server error"},
+		{fmt.Errorf("pq: row 5 on 10.0.0.5 belongs to org-secret: %w", domain.ErrOrganizationMismatch), domain.ErrOrganizationMismatch.Error()},
 	} {
-		events := postMCP(t, func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
+		events := postEvents(t, func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
 			return nil, test.err
-		}, call)
+		}, deleteCall)
 		if got := toolText(t, events[0]); got != test.want {
 			t.Errorf("executor error %v answered %q, want %q", test.err, got, test.want)
 		}
@@ -56,15 +71,51 @@ func TestMCPToolErrorsHideUnexpectedFailures(t *testing.T) {
 
 func TestMCPBatchRunsRequestsWhoseReusedIDWasAnswered(t *testing.T) {
 	var executed []string
-	events := postMCP(t, func(_ context.Context, _ *domain.Principal, tool string, _ map[string]json.RawMessage) (json.RawMessage, error) {
+	events := postEvents(t, func(_ context.Context, _ *domain.Principal, tool string, _ map[string]json.RawMessage) (json.RawMessage, error) {
 		executed = append(executed, tool)
 		return json.RawMessage(`{"ok":true}`), nil
-	}, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_memory","arguments":{"memoryId":1}}}]`)
+	}, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+deleteCall+`]`)
 	if len(events) != 1 || !strings.Contains(string(must(json.Marshal(events[0]))), `"result":{}`) {
 		t.Fatalf("events %v, want only the ping answer", events)
 	}
 	if strings.Join(executed, ",") != "delete_memory" {
 		t.Fatalf("executed %v; the SDK runs a request even when its reused id was already answered", executed)
+	}
+}
+
+func TestMCPHandlerRefusesRequestsThatSkippedTheGate(t *testing.T) {
+	executed := false
+	handler := NewMCPHandler(application.ToolCaller{Execute: func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
+		executed = true
+		return json.RawMessage(`{}`), nil
+	}}, quietLogger)
+	if recorder := postMCP(handler, deleteCall); recorder.Code != http.StatusInternalServerError || executed {
+		t.Fatalf("status %d, executed %v; a handler mounted without the gate must not run tools", recorder.Code, executed)
+	}
+}
+
+func TestMCPStreamOutlivesTheServerWriteTimeout(t *testing.T) {
+	server := httptest.NewUnstartedServer(behindGate(mcpHandler{logger: quietLogger, keepAlive: 100 * time.Millisecond}))
+	server.Config.WriteTimeout = 50 * time.Millisecond
+	server.Start()
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	request := must(http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/mcp", nil))
+	request.Header.Set("Accept", "text/event-stream")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	stream := bufio.NewReader(response.Body)
+	for range 2 {
+		frame, err := stream.ReadString('\n')
+		if err == nil {
+			_, err = stream.ReadString('\n')
+		}
+		if err != nil || frame != ": keepalive\n" {
+			t.Fatalf("read %q (%v); want keep-alives past the server's write timeout", frame, err)
+		}
 	}
 }

@@ -104,7 +104,7 @@
       "goalRun": {
         "id": 1,
         "big": 1e+21,
-        "small": 1e-7,
+        "small": 1e-07,
         "frac": -0.5,
         "tiny": 5e-324,
         "max": 1.7976931348623157e+308,
@@ -213,6 +213,24 @@
         {
           "id": "initialize_as_notification",
           "body": "{\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"c\",\"version\":\"1\"}}}"
+        },
+        {
+          "id": "initialize_notification_in_batch",
+          "body": "[{\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"c\",\"version\":\"1\"}}},{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]"
+        },
+        {
+          "id": "initialize_notification_skips_version_header",
+          "headers": [
+            [
+              "MCP-Protocol-Version",
+              "x"
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"c\",\"version\":\"1\"}}}"
+        },
+        {
+          "id": "initialize_infinite_version",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":1e400,\"capabilities\":{},\"clientInfo\":{\"name\":\"c\",\"version\":\"1\"}}}"
         },
         {
           "id": "ping",
@@ -633,6 +651,20 @@
           "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
         },
         {
+          "id": "protocol_header_second_empty",
+          "headers": [
+            [
+              "MCP-Protocol-Version",
+              "2025-06-18"
+            ],
+            [
+              "MCP-Protocol-Version",
+              ""
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+        },
+        {
           "id": "session_header_ignored",
           "headers": [
             [
@@ -727,6 +759,10 @@
         {
           "id": "call_with_task",
           "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_audit_log\",\"arguments\":{},\"task\":{\"ttl\":1000}}}"
+        },
+        {
+          "id": "call_infinite_task_ttl",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_audit_log\",\"arguments\":{},\"task\":{\"ttl\":-1e400}}}"
         },
         {
           "id": "call_context_roots",

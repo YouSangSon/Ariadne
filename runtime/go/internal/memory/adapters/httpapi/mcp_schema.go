@@ -57,8 +57,11 @@ func fieldIssues(parent []jsvalue.Value, field requestField, value jsvalue.Value
 		issue := jsvalue.NewObject()
 		issue.Set("expected", field.expected)
 		issue.Set("code", "invalid_type")
+		if _, isNumber := value.(float64); isNumber && field.expected == "number" {
+			issue.Set("received", toolschema.TypeName(value, true)) // z.number() names a non-finite input
+		}
 		issue.Set("path", path)
-		issue.Set("message", "Invalid input: expected "+field.expected+", received "+receivedType(value, present))
+		issue.Set("message", "Invalid input: expected "+field.expected+", received "+toolschema.TypeName(value, present))
 		return []jsvalue.Value{issue}
 	}
 	var issues []jsvalue.Value
@@ -80,30 +83,6 @@ func typeMatches(expected string, value jsvalue.Value) bool {
 	}
 	_, ok := value.(*jsvalue.Object)
 	return ok
-}
-
-// receivedType is zod's parsed type name; JSON numbers beyond float64 parse to Infinity, as in JavaScript.
-func receivedType(value jsvalue.Value, present bool) string {
-	switch value := value.(type) {
-	case nil:
-		if present {
-			return "null"
-		}
-		return "undefined"
-	case bool:
-		return "boolean"
-	case string:
-		return "string"
-	case []jsvalue.Value:
-		return "array"
-	case *jsvalue.Object:
-		return "object"
-	case float64:
-		if math.IsInf(value, 0) {
-			return jsvalue.NumberString(value)
-		}
-	}
-	return "number"
 }
 
 // toolList is the tools/list result: each tool's input and output schema as zod's draft-07 toJSONSchema renders

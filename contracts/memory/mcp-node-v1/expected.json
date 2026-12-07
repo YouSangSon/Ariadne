@@ -20,7 +20,7 @@
       "packages/memory/src/domain/policies/secret-scrub.ts": "558b3fb1180483686ede75ca575369847392902e7e04afad83992cc37e371b7f",
       "packages/memory/scripts/mcp-contract-goldens.ts": "b6c6c9e101f3fb9c6da99b9a4fb1e389cb8f891d8a83c31d4945c2a6f3cb6ad5"
     },
-    "inputs_sha256": "02aae1cdadff15cefc49f99e5c0669e84281c52091481e1919f5962f11762ec6"
+    "inputs_sha256": "5bbc812927871b05584ae33326ec24bfb3a496f500a74d3663182ccc520c9f5b"
   },
   "scenarios": [
     {
@@ -306,6 +306,52 @@
           "status": 202,
           "headers": {},
           "body": null,
+          "handled": []
+        },
+        {
+          "id": "initialize_notification_in_batch",
+          "status": 400,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": {
+            "jsonrpc": "2.0",
+            "error": {
+              "code": -32600,
+              "message": "Invalid Request: Only one initialization request is allowed"
+            },
+            "id": null
+          },
+          "handled": []
+        },
+        {
+          "id": "initialize_notification_skips_version_header",
+          "status": 202,
+          "headers": {},
+          "body": null,
+          "handled": []
+        },
+        {
+          "id": "initialize_infinite_version",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache, no-transform",
+            "x-accel-buffering": "no"
+          },
+          "body": [
+            {
+              "event": "message",
+              "data": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "error": {
+                  "code": -32603,
+                  "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"protocolVersion\"\n    ],\n    \"message\": \"Invalid input: expected string, received Infinity\"\n  }\n]"
+                }
+              }
+            }
+          ],
           "handled": []
         },
         {
@@ -11642,6 +11688,22 @@
           "handled": []
         },
         {
+          "id": "protocol_header_second_empty",
+          "status": 400,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": {
+            "jsonrpc": "2.0",
+            "error": {
+              "code": -32000,
+              "message": "Bad Request: Unsupported protocol version: 2025-06-18,  (supported versions: 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07)"
+            },
+            "id": null
+          },
+          "handled": []
+        },
+        {
           "id": "session_header_ignored",
           "status": 200,
           "headers": {
@@ -11947,6 +12009,29 @@
                 "error": {
                   "code": -32603,
                   "message": "Server does not support task creation (required for tools/call)"
+                }
+              }
+            }
+          ],
+          "handled": []
+        },
+        {
+          "id": "call_infinite_task_ttl",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache, no-transform",
+            "x-accel-buffering": "no"
+          },
+          "body": [
+            {
+              "event": "message",
+              "data": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "error": {
+                  "code": -32603,
+                  "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"received\": \"-Infinity\",\n    \"path\": [\n      \"params\",\n      \"task\",\n      \"ttl\"\n    ],\n    \"message\": \"Invalid input: expected number, received -Infinity\"\n  }\n]"
                 }
               }
             }

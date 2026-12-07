@@ -238,7 +238,7 @@ func TestMCPGatePassesPrincipal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seen domain.Principal
+	var seen *domain.Principal
 	var found bool
 	handler := NewHandler(Options{
 		Authenticator: application.NewAuthenticator(tokens, nil),
@@ -249,7 +249,7 @@ func TestMCPGatePassesPrincipal(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	request.Header.Set("Authorization", "Bearer alpha")
 	handler.ServeHTTP(httptest.NewRecorder(), request)
-	if !found || seen.Organization != "dev-team" || seen.Type != domain.StaticAuth {
+	if !found || seen == nil || seen.Organization != "dev-team" || seen.Type != domain.StaticAuth {
 		t.Fatalf("MCP handler saw %+v (found %v), want the dev-team static principal", seen, found)
 	}
 }

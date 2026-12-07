@@ -68,6 +68,9 @@ func (c ToolCaller) Call(ctx context.Context, principal *domain.Principal, tool 
 	if err != nil {
 		return nil, fmt.Errorf("tool %s returned invalid JSON: %w", tool.Name, err)
 	}
+	if _, isObject := result.(*jsvalue.Object); !isObject {
+		return nil, fmt.Errorf("tool %s did not return a JSON object, which MCP structured content requires", tool.Name)
+	}
 	return result, nil
 }
 

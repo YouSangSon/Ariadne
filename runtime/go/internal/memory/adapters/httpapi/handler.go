@@ -49,7 +49,7 @@ type Options struct {
 	Resource *domain.ProtectedResource
 	Metadata []byte
 	Execute  application.ToolExecutor
-	// MCP serves /mcp after the gate; PrincipalFromContext returns the authenticated caller.
+	// MCP serves /mcp after the gate; PrincipalFromContext returns the gate's caller.
 	MCP http.Handler
 	// MCPAllowedHosts validates the Host header for /mcp; nil disables the check.
 	MCPAllowedHosts []string
@@ -58,9 +58,11 @@ type Options struct {
 
 type principalKey struct{}
 
-func PrincipalFromContext(ctx context.Context) (domain.Principal, bool) {
-	principal, ok := ctx.Value(principalKey{}).(domain.Principal)
-	return principal, ok
+// PrincipalFromContext returns the caller NewHandler's gate admitted, nil when authentication is disabled. gated is
+// false for a request that never passed the gate.
+func PrincipalFromContext(ctx context.Context) (principal *domain.Principal, gated bool) {
+	principal, gated = ctx.Value(principalKey{}).(*domain.Principal)
+	return principal, gated
 }
 
 type handler struct{ Options }
@@ -232,11 +234,7 @@ func (h handler) serveMCP(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, h.Logger, http.StatusUnauthorized, -32001, "Unauthorized")
 		return
 	}
-	ctx := r.Context()
-	if principal != nil {
-		ctx = context.WithValue(ctx, principalKey{}, *principal)
-	}
-	h.MCP.ServeHTTP(w, r.WithContext(ctx))
+	h.MCP.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, principal)))
 }
 
 func hostError(host string, allowed []string) string {

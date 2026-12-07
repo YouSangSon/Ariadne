@@ -452,11 +452,12 @@ func lengthIssue(check Check, value jsvalue.Value, present bool) Issue {
 }
 
 func typeIssue(expected string, value jsvalue.Value, present bool) Issue {
-	return Issue{Message: "Invalid input: expected " + expected + ", received " + typeName(value, present)}
+	return Issue{Message: "Invalid input: expected " + expected + ", received " + TypeName(value, present)}
 }
 
-// typeName is zod's parsedType, naming non-finite numbers as JavaScript prints them.
-func typeName(value jsvalue.Value, present bool) string {
+// TypeName is the received type zod's English messages print: parsedType, with non-finite numbers as JavaScript
+// prints them.
+func TypeName(value jsvalue.Value, present bool) string {
 	if !present {
 		return "undefined"
 	}

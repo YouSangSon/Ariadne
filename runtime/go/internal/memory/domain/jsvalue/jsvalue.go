@@ -3,6 +3,7 @@
 package jsvalue
 
 import (
+	"cmp"
 	"errors"
 	"math"
 	"slices"
@@ -48,6 +49,31 @@ func (o *Object) Set(key string, value Value) {
 		o.keys = slices.Insert(o.keys, position, key)
 	}
 	o.values[key] = value
+}
+
+// add records a parsed member in source order; orderKeys sorts the index keys once the object closes, so a
+// parse costs O(n log n) whatever order the keys arrive in.
+func (o *Object) add(key string, value Value) {
+	if _, ok := o.values[key]; !ok {
+		o.keys = append(o.keys, key)
+	}
+	o.values[key] = value
+}
+
+func (o *Object) orderKeys() {
+	slices.SortStableFunc(o.keys, func(a, b string) int {
+		first, firstIndex := arrayIndex(a)
+		second, secondIndex := arrayIndex(b)
+		switch {
+		case firstIndex && secondIndex:
+			return cmp.Compare(first, second)
+		case firstIndex:
+			return -1
+		case secondIndex:
+			return 1
+		}
+		return 0
+	})
 }
 
 // arrayIndex reports whether key is a canonical array index, which JavaScript orders before other keys.
@@ -132,7 +158,7 @@ func Parse(data []byte) (Value, error) {
 			if top.object == nil {
 				top.array = append(top.array, value)
 			} else {
-				top.object.Set(top.key, value)
+				top.object.add(top.key, value)
 			}
 			p.skipSpace()
 			next := p.peek()
@@ -153,6 +179,7 @@ func Parse(data []byte) (Value, error) {
 				continue
 			}
 			if top.object != nil && next == '}' {
+				top.object.orderKeys()
 				value, stack = top.object, stack[:len(stack)-1]
 				continue
 			}

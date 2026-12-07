@@ -33,9 +33,10 @@ var mediaParameter = regexp.MustCompile("^; *[!#$%&'*+.^_`|~0-9A-Za-z-]+ *= *" +
 	"[!#$%&'*+.^_`|~0-9A-Za-z-]+) *")
 
 type mcpHandler struct {
-	tools  application.ToolCaller
-	logger *slog.Logger
-	list   jsvalue.Value
+	tools     application.ToolCaller
+	logger    *slog.Logger
+	list      jsvalue.Value
+	keepAlive time.Duration
 }
 
 // NewMCPHandler serves /mcp behind NewHandler's gate like the Node MCP SDK's stateless Streamable HTTP transport
@@ -44,10 +45,16 @@ func NewMCPHandler(tools application.ToolCaller, logger *slog.Logger) http.Handl
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return mcpHandler{tools: tools, logger: logger, list: toolList()}
+	return mcpHandler{tools: tools, logger: logger, list: toolList(), keepAlive: sseKeepAlive}
 }
 
 func (m mcpHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if _, gated := PrincipalFromContext(r.Context()); !gated {
+		// Without the gate a missing principal would read as authentication turned off.
+		m.logger.Error("MCP request did not pass the authentication gate; mount NewMCPHandler as Options.MCP")
+		writeRPCError(w, m.logger, http.StatusInternalServerError, -32603, "Internal server error")
+		return
+	}
 	switch r.Method {
 	case http.MethodPost:
 		m.servePost(w, r)
@@ -132,10 +139,7 @@ func (m mcpHandler) servePost(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	var principal *domain.Principal
-	if found, ok := PrincipalFromContext(r.Context()); ok {
-		principal = &found
-	}
+	principal, _ := PrincipalFromContext(r.Context())
 	m.writeResponses(w, m.answer(r.Context(), principal, messages))
 }
 
@@ -249,7 +253,7 @@ func (m mcpHandler) callTool(ctx context.Context, principal *domain.Principal, p
 		}
 		return toolError("insufficient_scope")
 	case errors.Is(err, domain.ErrOrganizationMismatch):
-		return toolError(err.Error())
+		return toolError(domain.ErrOrganizationMismatch.Error()) // a wrapping executor error may hold storage detail
 	case errors.As(err, &rejected):
 		return toolError(rejected.Message)
 	case err != nil:
@@ -331,13 +335,15 @@ func (m mcpHandler) serveStream(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	controller := http.NewResponseController(w)
 	_ = controller.Flush() // a writer that cannot flush sends the headers with the first keep-alive
-	ticker := time.NewTicker(sseKeepAlive)
+	ticker := time.NewTicker(m.keepAlive)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case <-ticker.C:
+			// A server WriteTimeout runs from the request; give each keep-alive its own deadline instead.
+			_ = controller.SetWriteDeadline(time.Now().Add(m.keepAlive))
 			if _, err := io.WriteString(w, ": keepalive\n\n"); err != nil {
 				return
 			}
@@ -458,8 +464,9 @@ func validMetaHolder(value jsvalue.Value) bool {
 	return isString
 }
 
+// isInitialize is the SDK's isInitializeRequest, which also matches an initialize sent without an id.
 func isInitialize(message rpcMessage) bool {
-	return message.request && message.method == "initialize" && len(requestIssues(message.params, initializeParams)) == 0
+	return message.method == "initialize" && len(requestIssues(message.params, initializeParams)) == 0
 }
 
 // requestsTask is isTaskAugmentedRequestParams with a task: the SDK refuses tasks before it runs any handler.
