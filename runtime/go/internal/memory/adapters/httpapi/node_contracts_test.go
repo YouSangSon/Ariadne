@@ -33,17 +33,19 @@ type fixtureRequest struct {
 	ExpectGatePassed bool `json:"expect_gate_passed"`
 }
 
+type fixtureServer struct {
+	Tokens      string `json:"tokens"`
+	OAuthTokens map[string]struct {
+		OrganizationID string   `json:"organizationId"`
+		Scopes         []string `json:"scopes"`
+	} `json:"oauth_tokens"`
+	ProtectedResourceEnv map[string]string `json:"protected_resource_env"`
+	LoopbackConfig       bool              `json:"loopback_config"`
+}
+
 type fixtureScenario struct {
-	ID     string `json:"id"`
-	Server struct {
-		Tokens      string `json:"tokens"`
-		OAuthTokens map[string]struct {
-			OrganizationID string   `json:"organizationId"`
-			Scopes         []string `json:"scopes"`
-		} `json:"oauth_tokens"`
-		ProtectedResourceEnv map[string]string `json:"protected_resource_env"`
-		LoopbackConfig       bool              `json:"loopback_config"`
-	} `json:"server"`
+	ID       string           `json:"id"`
+	Server   fixtureServer    `json:"server"`
 	Requests []fixtureRequest `json:"requests"`
 }
 
@@ -108,50 +110,52 @@ func fixtureResource(env map[string]string) (*domain.ProtectedResource, []byte) 
 	return &domain.ProtectedResource{MetadataURL: strings.TrimSuffix(resource, "/mcp") + "/.well-known/oauth-protected-resource/mcp", ScopesSupported: scopes}, metadata
 }
 
-func scenarioHandler(t *testing.T, scenario fixtureScenario, handled *any, mcpPassed *bool) http.Handler {
+// fixtureOptions configures authentication like the Node fixture server.
+func fixtureOptions(t *testing.T, server fixtureServer) Options {
 	t.Helper()
-	tokens, err := domain.ParseStaticTokens(scenario.Server.Tokens)
+	tokens, err := domain.ParseStaticTokens(server.Tokens)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var verifier application.OAuthVerifier
-	if scenario.Server.OAuthTokens != nil {
+	if server.OAuthTokens != nil {
 		identities := fixtureVerifier{}
-		for token, identity := range scenario.Server.OAuthTokens {
+		for token, identity := range server.OAuthTokens {
 			identities[token] = application.OAuthIdentity{Organization: domain.OrganizationID(identity.OrganizationID), Scopes: identity.Scopes}
 		}
 		verifier = identities
 	}
-	resource, metadata := fixtureResource(scenario.Server.ProtectedResourceEnv)
-	options := Options{
-		Authenticator: application.NewAuthenticator(tokens, verifier),
-		Resource:      resource,
-		Metadata:      metadata,
-		Execute: func(_ context.Context, _ *domain.Principal, tool string, input map[string]json.RawMessage) (any, error) {
-			observed := map[string]any{"tool": tool, "organizationId": nil, "dryRun": nil}
-			gateKeys := []string{}
-			for key, raw := range input {
-				if slices.Contains([]string{"organizationid", "dryrun"}, strings.ToLower(key)) {
-					gateKeys = append(gateKeys, key)
-				}
-				if key == "organizationId" || key == "dryRun" {
-					var value any
-					if err := json.Unmarshal(raw, &value); err != nil {
-						return nil, err
-					}
-					observed[key] = value
-				}
+	resource, metadata := fixtureResource(server.ProtectedResourceEnv)
+	return Options{Authenticator: application.NewAuthenticator(tokens, verifier), Resource: resource, Metadata: metadata}
+}
+
+func scenarioHandler(t *testing.T, scenario fixtureScenario, handled *any, mcpPassed *bool) http.Handler {
+	t.Helper()
+	options := fixtureOptions(t, scenario.Server)
+	options.Execute = func(_ context.Context, _ *domain.Principal, tool string, input map[string]json.RawMessage) (json.RawMessage, error) {
+		observed := map[string]any{"tool": tool, "organizationId": nil, "dryRun": nil}
+		gateKeys := []string{}
+		for key, raw := range input {
+			if slices.Contains([]string{"organizationid", "dryrun"}, strings.ToLower(key)) {
+				gateKeys = append(gateKeys, key)
 			}
-			slices.Sort(gateKeys)
-			observed["gate_keys"] = gateKeys
-			*handled = observed
-			return observed, nil
-		},
-		MCP: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			*mcpPassed = true
-			w.WriteHeader(http.StatusOK)
-		}),
+			if key == "organizationId" || key == "dryRun" {
+				var value any
+				if err := json.Unmarshal(raw, &value); err != nil {
+					return nil, err
+				}
+				observed[key] = value
+			}
+		}
+		slices.Sort(gateKeys)
+		observed["gate_keys"] = gateKeys
+		*handled = observed
+		return json.Marshal(observed)
 	}
+	options.MCP = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		*mcpPassed = true
+		w.WriteHeader(http.StatusOK)
+	})
 	if scenario.Server.LoopbackConfig {
 		options.MCPAllowedHosts = LoopbackMCPHosts
 	}
@@ -234,7 +238,7 @@ func TestMCPGatePassesPrincipal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seen domain.Principal
+	var seen *domain.Principal
 	var found bool
 	handler := NewHandler(Options{
 		Authenticator: application.NewAuthenticator(tokens, nil),
@@ -245,7 +249,7 @@ func TestMCPGatePassesPrincipal(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	request.Header.Set("Authorization", "Bearer alpha")
 	handler.ServeHTTP(httptest.NewRecorder(), request)
-	if !found || seen.Organization != "dev-team" || seen.Type != domain.StaticAuth {
+	if !found || seen == nil || seen.Organization != "dev-team" || seen.Type != domain.StaticAuth {
 		t.Fatalf("MCP handler saw %+v (found %v), want the dev-team static principal", seen, found)
 	}
 }

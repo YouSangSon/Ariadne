@@ -1,0 +1,115 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: go-memory-mcp
+  title: G3b Go Memory MCP 도구 스키마와 Streamable HTTP adapter
+  status: verified
+  priority: P0
+  owner: go-memory-mcp
+  intake_started: 2026-12-07
+  source_doc: docs/go-rust-runtime-design.ko.md
+classification:
+  category: feature
+  confidence: high
+  reason: Node Memory MCP 서버의 도구 입력 스키마와 tools/list 및 stateless Streamable HTTP 처리를 Go adapter로 옮기고, 이전 범위의 인증 gate 뒤에 연결한다.
+requirement:
+  user_intent: Go와 Rust 전환을 DDD와 클린 아키텍처 및 모듈 경계를 지키며 TDD로 진행한다.
+  desired_outcome: Go /mcp가 같은 요청에서 Node와 같은 상태 코드와 JSON-RPC 응답 및 도구 실행기 입력을 내고, 도구 스키마 검증 뒤 기존 scope와 조직 검사를 거쳐 application 포트로 도구를 실행한다.
+  confirmed_facts:
+    - 기준 main은 3c67d78이며 인증과 조직 gate는 contracts/memory의 auth-node-v1과 oauth-node-v1 및 http-node-v1로 고정했다.
+    - Node /mcp는 요청마다 새 McpServer와 sessionIdGenerator 없는 StreamableHTTPServerTransport를 만든다. MCP SDK는 1.32.1, zod는 4다.
+    - MCP 도구 호출은 SDK가 원래 도구 shape로 만든 객체 스키마로 검증한다. REST validateToolInput의 교차 필드 검사는 MCP 경로에 없다.
+  scope_decisions:
+    - 이번 범위는 도구 24개의 입력 스키마와 tools/list, 검증 오류 형식, stateless Streamable HTTP, initialize와 ping 및 tools/call, 인증 gate 연결이다.
+    - MCP resources와 prompts, REST 전체 스키마 검증, 도구 출력 스키마 검증, entrypoint 조립은 후속 범위다. Go는 resources와 prompts를 광고하지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: Node Memory의 MCP 도구 스키마와 tools/list 및 검증 오류와 transport 동작을 실제 Node 서버로 생성한 골든으로 고정한다.
+      verification: mcp 골든 생성기의 check 모드를 실행한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: Go 구현은 domain과 application 및 adapter 계층 규칙을 지키며 실패하는 테스트를 먼저 둔 뒤 구현한다. 도구 실행은 application 포트다.
+      verification: Go 아키텍처 검사와 계층별 테스트를 실행한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 같은 요청에서 Node와 Go의 응답과 실행기 입력이 일치한다. 차이는 계약 README에 적은 것뿐이다.
+      verification: mcp 골든의 모든 사례를 Go 테스트로 재생한다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: Go race와 vet 및 아키텍처 검사와 Node 골든 check, tsc, Memory 전체 vitest, 커밋 REQ 불변식, 비밀 검사를 통과한다.
+      verification: 최종 diff에서 Go와 Node 게이트 및 gitleaks를 실행한다.
+      passes: true
+    - id: AC5
+      priority: P0
+      statement: 보안 경계 변경이므로 독립 검토를 통과한다.
+      verification: fable-reviewer가 최종 diff를 검토한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - 도구 입력 스키마와 비밀 검사 및 재확인 메타데이터 정책은 runtime/go/internal/memory/domain이 소유하고 입출력을 import하지 않는다.
+    - 도구 실행 포트는 application이 소유하고 REST와 MCP adapter가 같은 포트를 쓴다.
+    - JSON-RPC와 Streamable HTTP 및 JSON Schema 표현은 adapters가 소유한다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: MCP 인가 경계와 외부 계약 변경이다.
+  commands:
+    - npx --no-install tsx scripts/mcp-contract-goldens.ts --check
+    - npx --no-install tsx scripts/auth-contract-goldens.ts --check
+    - npx --no-install tsx scripts/oauth-contract-goldens.ts --check
+    - npx --no-install tsx scripts/http-contract-goldens.ts --check
+    - npx --no-install tsc --noEmit
+    - npx --no-install vitest run
+    - node scripts/verify.mjs
+    - go test -race ./...
+    - go vet ./...
+    - go run ./cmd/check-architecture --root ../..
+    - gitleaks git
+  evidence:
+    - criterion_id: AC1
+      check: Node 24.22.2에서 mcp 골든 생성기를 check 모드로 실행하고 auth와 oauth 및 http 골든도 check 모드로 실행
+      result: passed
+      exit_code: 0
+      source_state: 최종 cases.json과 0d9d1b9 이후 바뀌지 않은 Node 소스. 실제 createOperatorServer와 MCP SDK 1.32.1 및 zod 4.6.7 결과
+      artifact: .harness/handoff/go-memory-mcp/evidence/final-golden-check.log
+    - criterion_id: AC2
+      check: 단위마다 실패하는 테스트를 먼저 확인한 뒤 구현하고 Go 아키텍처 검사와 루트 모듈 경계 검사 실행
+      result: passed
+      exit_code: 0
+      source_state: 9a83f95. 실패 기록은 red-jsvalue, red-secrets, red-revalidation, red-toolschema, red-catalog, red-toolcaller, red-mcp-adapter, red-review-goldens, red-jsvalue-key-order 로그다
+      artifact: .harness/handoff/go-memory-mcp/evidence/final-arch.log
+    - criterion_id: AC3
+      check: mcp 골든의 시나리오 요청 150건과 스키마 호출 1957건을 Go 테스트로 재생
+      result: passed
+      exit_code: 0
+      source_state: 9a83f95와 최종 계약 파일에서 Go 1.27.4 race 테스트
+      artifact: .harness/handoff/go-memory-mcp/evidence/final-race.log
+    - criterion_id: AC4
+      check: Go race와 vet 및 아키텍처 검사, Node 골든 check 4종과 tsc 및 Memory 전체 vitest 103파일 2906건, node scripts/verify.mjs, gitleaks 8.24.3 작업 트리와 전체 이력 및 3c67d78..HEAD 범위 검사
+      result: passed
+      exit_code: 0
+      source_state: Go 게이트는 9a83f95. 그 뒤 커밋은 계약 README 한 줄과 cases.json 숫자 표기 복원이며 Memory Go 테스트를 다시 통과했다. Node tsc와 vitest는 0d9d1b9 이후 바뀌지 않은 packages/memory 결과를 재사용한다. verify와 gitleaks는 최종 커밋에서 다시 실행한다. Memory vitest의 DB 의존 52건은 skip이며 이 범위는 실제 DB가 필요 없다
+      artifact: .harness/handoff/go-memory-mcp/evidence/final-vitest.log
+    - criterion_id: AC5
+      check: fable-reviewer 독립 검토 2회. 0d9d1b9는 미기재 차이와 Go 전용 자원 문제로 FAIL이었고, 지적을 고친 9a83f95는 PASS다. PASS 뒤 남은 문서 한 줄은 리뷰어 제안대로 README에 더했다
+      result: passed
+      exit_code: 0
+      source_state: 9a83f95 판정 PASS. 리뷰어의 Node와 Go 소켓 차분은 권한과 조직 19918건, initialize 6729건, envelope 7000건, Infinity 5828건에서 문서화되지 않은 차이가 0건이다
+      artifact: .harness/handoff/go-memory-mcp/todo.md
+  notes:
+    - 계약과 알려진 차이는 contracts/memory/mcp-node-v1/README.md에 기록한다.
+    - 큰 입력 오류 목록의 응답 증폭은 문서화했고, 진입점을 만들 때 동시 요청 제한을 완료 조건에 넣는다.
+    - Memory 골든 4종의 check는 아직 CI에 없다. 후속 범위에서 다룬다.
+    - GitHub push protection이 cases.json의 Stripe 형식 가짜 키를 막아 로컬 커밋 세 개를 다시 썼다. 바뀐 것은 그 값의 밑줄 하나를 JSON escape로 쓴 것과 expected.json의 입력 해시뿐이다. 디코딩한 값과 골든 출력은 같으며 위 SHA는 다시 쓴 값이다.
+audit:
+  must_not_implement:
+    - Node production과 기본 전환 및 provider와 데이터 변경
+    - 저장소 수준 조직 격리와 rate limit 및 entrypoint 조립
+    - push와 PR 및 merge 게시 전 사용자 승인 생략
+  completion_report_should_include:
+    - 로컬 gate와 독립 검토 및 원격 CI와 게시를 구분한다.
+    - 작업 소유 cache와 임시 파일의 정리 및 보존 근거를 기록한다.

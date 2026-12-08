@@ -43,24 +43,13 @@ var loopbackOrigins = []string{"localhost", "127.0.0.1", "[::1]"}
 // specialSchemes are the WHATWG special schemes whose hosts URL parsing lowercases; file URLs are rejected.
 var specialSchemes = []string{"http", "https", "ws", "wss", "ftp"}
 
-// ToolExecutor runs an authorized tool call; principal is nil when authentication is disabled.
-type ToolExecutor func(ctx context.Context, principal *domain.Principal, tool string, input map[string]json.RawMessage) (any, error)
-
-// RequestError rejects a request with a client status and message.
-type RequestError struct {
-	Status  int
-	Message string
-}
-
-func (e *RequestError) Error() string { return e.Message }
-
 type Options struct {
 	Authenticator application.Authenticator
 	// Resource and Metadata are nil when OAuth is not configured; Metadata is the well-known JSON document.
 	Resource *domain.ProtectedResource
 	Metadata []byte
-	Execute  ToolExecutor
-	// MCP serves /mcp after the gate; PrincipalFromContext returns the authenticated caller.
+	Execute  application.ToolExecutor
+	// MCP serves /mcp after the gate; PrincipalFromContext returns the gate's caller.
 	MCP http.Handler
 	// MCPAllowedHosts validates the Host header for /mcp; nil disables the check.
 	MCPAllowedHosts []string
@@ -69,9 +58,11 @@ type Options struct {
 
 type principalKey struct{}
 
-func PrincipalFromContext(ctx context.Context) (domain.Principal, bool) {
-	principal, ok := ctx.Value(principalKey{}).(domain.Principal)
-	return principal, ok
+// PrincipalFromContext returns the caller NewHandler's gate admitted, nil when authentication is disabled. gated is
+// false for a request that never passed the gate.
+func PrincipalFromContext(ctx context.Context) (principal *domain.Principal, gated bool) {
+	principal, gated = ctx.Value(principalKey{}).(*domain.Principal)
+	return principal, gated
 }
 
 type handler struct{ Options }
@@ -195,59 +186,55 @@ func (h handler) serveTool(w http.ResponseWriter, r *http.Request, principal *do
 		h.internalError(w, tool, err)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, struct {
-		Success bool `json:"success"`
-		Data    any  `json:"data"`
+	writeJSON(w, h.Logger, http.StatusOK, struct {
+		Success bool            `json:"success"`
+		Data    json.RawMessage `json:"data"`
 	}{true, result})
 }
 
 // parseObject applies the Node body limit and requires a top-level JSON object.
-func parseObject(data []byte) (map[string]json.RawMessage, *RequestError) {
+func parseObject(data []byte) (map[string]json.RawMessage, *application.ToolError) {
 	if len(data) > maxJSONBodyBytes {
-		return nil, &RequestError{http.StatusBadRequest, "request body exceeds 1 MB"}
+		return nil, &application.ToolError{Status: http.StatusBadRequest, Message: "request body exceeds 1 MB"}
 	}
 	if len(data) == 0 {
-		return nil, &RequestError{http.StatusBadRequest, "request body must be a JSON object"}
+		return nil, &application.ToolError{Status: http.StatusBadRequest, Message: "request body must be a JSON object"}
 	}
 	if !json.Valid(data) {
-		return nil, &RequestError{http.StatusBadRequest, "invalid JSON body"}
+		return nil, &application.ToolError{Status: http.StatusBadRequest, Message: "invalid JSON body"}
 	}
 	if bytes.TrimLeft(data, " \t\r\n")[0] != '{' {
-		return nil, &RequestError{http.StatusBadRequest, "request body must be a JSON object"}
+		return nil, &application.ToolError{Status: http.StatusBadRequest, Message: "request body must be a JSON object"}
 	}
 	var input map[string]json.RawMessage
 	if err := json.Unmarshal(data, &input); err != nil {
-		return nil, &RequestError{http.StatusBadRequest, "invalid JSON body"}
+		return nil, &application.ToolError{Status: http.StatusBadRequest, Message: "invalid JSON body"}
 	}
 	return input, nil
 }
 
 func (h handler) serveMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost && r.Method != http.MethodGet && r.Method != http.MethodDelete {
-		h.writeRPCError(w, http.StatusMethodNotAllowed, -32000, "Method not allowed")
+		writeRPCError(w, h.Logger, http.StatusMethodNotAllowed, -32000, "Method not allowed")
 		return
 	}
 	if len(h.MCPAllowedHosts) > 0 {
 		if message := hostError(latin1(r.Host), h.MCPAllowedHosts); message != "" {
-			h.writeRPCError(w, http.StatusForbidden, -32000, message)
+			writeRPCError(w, h.Logger, http.StatusForbidden, -32000, message)
 			return
 		}
 	}
 	if !allowedOrigin(latin1(strings.Join(r.Header.Values("Origin"), ", "))) {
-		h.writeRPCError(w, http.StatusForbidden, -32000, "Forbidden origin")
+		writeRPCError(w, h.Logger, http.StatusForbidden, -32000, "Forbidden origin")
 		return
 	}
 	principal, ok := h.authenticate(r)
 	if !ok {
 		h.challenge(w)
-		h.writeRPCError(w, http.StatusUnauthorized, -32001, "Unauthorized")
+		writeRPCError(w, h.Logger, http.StatusUnauthorized, -32001, "Unauthorized")
 		return
 	}
-	ctx := r.Context()
-	if principal != nil {
-		ctx = context.WithValue(ctx, principalKey{}, *principal)
-	}
-	h.MCP.ServeHTTP(w, r.WithContext(ctx))
+	h.MCP.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, principal)))
 }
 
 func hostError(host string, allowed []string) string {
@@ -346,7 +333,7 @@ func (h handler) internalError(w http.ResponseWriter, tool string, err error) {
 }
 
 func (h handler) writeFailure(w http.ResponseWriter, status int, message string) {
-	h.writeJSON(w, status, struct {
+	writeJSON(w, h.Logger, status, struct {
 		Success bool `json:"success"`
 		Error   struct {
 			Message string `json:"message"`
@@ -356,24 +343,24 @@ func (h handler) writeFailure(w http.ResponseWriter, status int, message string)
 	}{message}})
 }
 
-func (h handler) writeRPCError(w http.ResponseWriter, status int, code int, message string) {
+func writeRPCError(w http.ResponseWriter, logger *slog.Logger, status int, code int, message string) {
 	type rpcError struct {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
 	}
-	h.writeJSON(w, status, struct {
+	writeJSON(w, logger, status, struct {
 		JSONRPC string   `json:"jsonrpc"`
 		Error   rpcError `json:"error"`
 		ID      any      `json:"id"`
 	}{"2.0", rpcError{code, message}, nil})
 }
 
-func (h handler) writeJSON(w http.ResponseWriter, status int, value any) {
+func writeJSON(w http.ResponseWriter, logger *slog.Logger, status int, value any) {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(value); err != nil {
-		h.Logger.Error("memory response encoding failed", "err", err)
+		logger.Error("memory response encoding failed", "err", err)
 		status, buffer = http.StatusInternalServerError, *bytes.NewBufferString(`{"success":false,"error":{"message":"internal server error"}}` + "\n")
 	}
 	w.Header().Set("Content-Type", "application/json")

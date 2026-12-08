@@ -1,6 +1,6 @@
 # Memory HTTP 인증 gate Node 기준 계약
 
-기존 Node Memory HTTP 서버가 요청을 도구 실행기에 넘기기 전에 하는 인증·조직·scope 검사와 응답 형식을 고정한다. Go 이식은 같은 요청에 같은 상태 코드, `Content-Type`, `WWW-Authenticate`, 본문, 실행기 입력을 내야 한다. Go 구현은 `runtime/go/internal/memory/adapters/httpapi`에 있다. 이 fixture는 도구 실행, 저장소 수준 조직 격리, MCP 프로토콜 처리, rate limit의 근거가 아니다.
+기존 Node Memory HTTP 서버가 요청을 도구 실행기에 넘기기 전에 하는 인증·조직·scope 검사와 응답 형식을 고정한다. Go 이식은 같은 요청에 같은 상태 코드, `Content-Type`, `WWW-Authenticate`, 본문, 실행기 입력을 내야 한다. Go 구현은 `runtime/go/internal/memory/adapters/httpapi`에 있다. 이 fixture는 도구 실행, 저장소 수준 조직 격리, MCP 프로토콜 처리, rate limit의 근거가 아니다. MCP 프로토콜 처리는 `mcp-node-v1`이 고정한다.
 
 ## 실행
 
@@ -47,6 +47,6 @@ Go handler는 gate만 옮겼다. 진입점을 조립할 때 다음을 지켜야 
 - `NewHandler`는 시작 검사를 하지 않는다. Node `startOperatorServer`처럼 진입점이 `domain.CheckBindAuthentication`을 먼저 호출해야 한다.
 - 정적 토큰과 OAuth 검증기가 모두 없는 `Authenticator`는 서버를 연다. Node는 이때 `auth.disabled` 경고를 남기지만 Go handler는 남기지 않는다.
 - 루프백 주소에 바인딩하면 진입점이 `Options.MCPAllowedHosts = LoopbackMCPHosts`를 넘겨야 한다. 빠뜨리면 Node의 DNS rebinding 방어가 사라진다.
-- `/mcp` 뒤의 MCP adapter는 Node MCP SDK처럼 도구 스키마를 먼저 적용한 뒤, 도구 호출마다 `domain.AuthorizeToolCall`을 호출하고 그 반환 입력을 도구에 넘겨야 한다. gate는 인증만 하고 scope와 조직은 검사하지 않는다.
-- Node는 registry 단위로 scope와 조직을 검사하므로 MCP resource와 prompt가 부르는 도구도 같은 검사를 거친다. Go adapter도 `tools/call`뿐 아니라 resource와 prompt 경로를 같은 검사로 감싸야 한다.
+- `Options.MCP`에는 `NewMCPHandler`를 넣는다. 이 adapter는 Node MCP SDK처럼 도구 스키마를 먼저 적용한 뒤 `application.ToolCaller`로 `domain.AuthorizeToolCall`을 거쳐 실행기를 부른다. gate는 인증만 하고 scope와 조직은 검사하지 않는다. 조립 조건은 `mcp-node-v1` README에 있다.
+- Node는 registry 단위로 scope와 조직을 검사하므로 MCP resource와 prompt가 부르는 도구도 같은 검사를 거친다. Go가 resource와 prompt를 옮길 때도 같은 `ToolCaller` 검사로 감싸야 한다.
 - `/healthz`, `/readyz`, `/metrics`, rate limit은 옮기지 않았다. 이 경로는 Go에서 인증을 거친다.

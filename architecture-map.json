@@ -1117,6 +1117,14 @@
       "layer": "tooling",
       "context": "memory"
     },
+    "contracts/memory/mcp-node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/mcp-node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
     "contracts/memory/oauth-node-v1/cases.json": {
       "layer": "tooling",
       "context": "memory"
@@ -1792,6 +1800,22 @@
       "layer": "infrastructure",
       "context": "memory"
     },
+    "runtime/go/internal/memory/adapters/httpapi/mcp.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/mcp_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/mcp_schema.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/mcp_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
     "runtime/go/internal/memory/adapters/httpapi/node_contracts_test.go": {
       "layer": "tooling",
       "context": "validation"
@@ -1836,9 +1860,25 @@
       "layer": "tooling",
       "context": "validation"
     },
+    "runtime/go/internal/memory/application/tools.go": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/application/tools_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
     "runtime/go/internal/memory/domain/auth.go": {
       "layer": "domain",
       "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/jsvalue/jsvalue.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/jsvalue/jsvalue_test.go": {
+      "layer": "tooling",
+      "context": "validation"
     },
     "runtime/go/internal/memory/domain/node_contracts_test.go": {
       "layer": "tooling",
@@ -1848,11 +1888,43 @@
       "layer": "domain",
       "context": "memory"
     },
+    "runtime/go/internal/memory/domain/revalidation.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/revalidation_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
     "runtime/go/internal/memory/domain/scope.go": {
       "layer": "domain",
       "context": "memory"
     },
     "runtime/go/internal/memory/domain/scope_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/secrets.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/secrets_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/toolschema/catalog.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/toolschema/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/toolschema/schema.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/toolschema/schema_test.go": {
       "layer": "tooling",
       "context": "validation"
     },
