@@ -10,6 +10,8 @@ Node **24.22.2**에서 `packages/memory`의 고정 의존성을 설치한 뒤 �
 (cd packages/memory && npx --no-install tsx scripts/oauth-contract-goldens.ts --check)
 ```
 
+`npm run verify`와 CI의 Verify job도 Memory vitest `tests/scripts/node-contract-goldens.test.ts`로 같은 `--check`를 실행한다. 출처 정보에 `packages/memory/package-lock.json`의 SHA-256이 들어가므로 lockfile만 바꿔도 check가 실패한다. 이때는 check 출력의 차이가 그 해시 한 줄뿐인지 확인한 뒤 `--write`로 갱신한다.
+
 | 옵션 | 동작 |
 | --- | --- |
 | 생략 또는 `--check` | 저장된 `material.json`으로 다시 실행해 `expected.json`과 비교한다. 파일을 쓰지 않는다 |
