@@ -7,13 +7,13 @@ publish = false
 
 [dependencies]
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 sha2 = "=0.10.9"
 wasmtime = { version = "=36.0.20", default-features = false, features = ["std", "runtime", "cranelift", "component-model"] }
 
 [dev-dependencies]
 syn = { version = "=2.0.119", features = ["full", "visit"] }
-wat = "=1.263.0"
+wat = "=1.264.0"
 wit-parser = { version = "=0.236.1", default-features = false }
 
 [workspace]
