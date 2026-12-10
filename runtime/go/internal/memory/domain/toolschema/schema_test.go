@@ -2,6 +2,7 @@ package toolschema
 
 import (
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ func TestParseFollowsZodIssueOrderAndAbortRules(t *testing.T) {
 	positiveSafe := Number{Checks: []Check{Integer{}, Minimum{Value: 0, Exclusive: true}, Refine{Message: "must be a safe integer", Holds: func(value jsvalue.Value) bool {
 		return value.(float64) <= 1<<53-1
 	}}}}
+	oneToThree := String{Checks: []Check{MinLength(1), MaxLength(3)}}
 	cases := []struct {
 		name   string
 		schema Schema
@@ -32,6 +34,22 @@ func TestParseFollowsZodIssueOrderAndAbortRules(t *testing.T) {
 			"Invalid input: expected string, received object", "Too small: expected unknown to be >=1", "Too big: expected unknown to be <=1024"}},
 		{"hexadecimal and array lengths coerce to numbers", Array{Element: Boolean{}, Checks: []Check{MaxLength(2)}}, `{"length":["0x10"]}`, []string{
 			"Invalid input: expected array, received object", "Too big: expected unknown to be <=2"}},
+		{"nested array elements join with commas", String{Checks: []Check{MaxLength(20)}}, `{"length":[1,[2]]}`, []string{
+			"Invalid input: expected string, received object", "Too big: expected unknown to be <=20"}},
+		{"a null element joins as empty text, which is zero", oneToThree, `{"length":[[null]]}`, []string{
+			"Invalid input: expected string, received object", "Too small: expected unknown to be >=1"}},
+		{"an object element joins as [object Object], which is NaN", oneToThree, `{"length":[[{}]]}`, []string{
+			"Invalid input: expected string, received object", "Too small: expected unknown to be >=1", "Too big: expected unknown to be <=3"}},
+		{"object elements join with commas at any depth, which is NaN", oneToThree, `{"length":[{},[{}]]}`, []string{
+			"Invalid input: expected string, received object", "Too small: expected unknown to be >=1", "Too big: expected unknown to be <=3"}},
+		{"empty nested arrays join to bare commas, which are NaN", oneToThree, `{"length":[[],[[]],[[],[]]]}`, []string{
+			"Invalid input: expected string, received object", "Too small: expected unknown to be >=1", "Too big: expected unknown to be <=3"}},
+		{"a number element keeps its value", oneToThree, `{"length":[1e21]}`, []string{
+			"Invalid input: expected string, received object", "Too big: expected unknown to be <=3"}},
+		{"a boolean element joins as its name, which is NaN", oneToThree, `{"length":[[true]]}`, []string{
+			"Invalid input: expected string, received object", "Too small: expected unknown to be >=1", "Too big: expected unknown to be <=3"}},
+		{"octal leading zeros do not count toward the value", String{Checks: []Check{MinLength(15), MaxLength(15)}}, `{"length":"0o` + strings.Repeat("0", 1000) + `17"}`, []string{
+			"Invalid input: expected string, received object"}},
 		{"maximum string length counts code points", String{Checks: []Check{MaxLength(2)}}, `"😀😀"`, nil},
 		{"an unsafe integer keeps running checks", positiveSafe, `9007199254740993`, []string{
 			"Too big: expected int to be <=9007199254740991", "must be a safe integer"}},
@@ -101,6 +119,55 @@ func TestParseKeepsTheFirstHundredIssuesAndCountsTheRest(t *testing.T) {
 			_, issues, total := Parse(tc.schema, value)
 			if len(issues) != 100 || total != tc.total || issues[99].String() != tc.last {
 				t.Fatalf("kept %d issues ending %q of %d, want 100 ending %q of %d", len(issues), issues[len(issues)-1].String(), total, tc.last, tc.total)
+			}
+		})
+	}
+}
+
+// A length check compares an object's length member as JavaScript does, which joins a nested array into one string
+// and reads "0o" text as an octal number. Rebuilding that string at every level made one 1 MB add_memory input take
+// about 20 s of CPU, and big.Int reads octal digits in quadratic time, so allocation must stay within a small multiple
+// of the input.
+func TestLengthCoercionStaysLinearInTheInput(t *testing.T) {
+	const depth = 2000
+	nested := func(leaf, sibling string) string {
+		return strings.Repeat("[", depth) + leaf + strings.Repeat(sibling+"]", depth)
+	}
+	octal := `"0o` + strings.Repeat("7", 50*depth)
+	for _, tc := range []struct {
+		name   string
+		length string
+		want   []string
+	}{
+		{"single elements join to the leaf text", nested(`"`+strings.Repeat(" ", depth)+`3"`, ""), nil},
+		{"siblings join with commas into NaN", nested(`"`+strings.Repeat("a", depth)+`"`, ",1"), []string{
+			"Too small: expected unknown to be >=3", "Too big: expected unknown to be <=3"}},
+		{"a long octal literal is past the largest number", octal + `"`, []string{"Too big: expected unknown to be <=3"}},
+		{"a long octal literal with a stray digit is NaN", octal + `8"`, []string{
+			"Too small: expected unknown to be >=3", "Too big: expected unknown to be <=3"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := `{"length":` + tc.length + `}`
+			value, err := jsvalue.Parse([]byte(input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, issues, _ := Parse(String{Checks: []Check{MinLength(3), MaxLength(3)}}, value)
+			runtime.ReadMemStats(&after)
+			var got []string
+			for _, issue := range issues {
+				got = append(got, issue.String())
+			}
+			if want := append([]string{"Invalid input: expected string, received object"}, tc.want...); !slices.Equal(got, want) {
+				t.Fatalf("issues = %q\nwant     %q", got, want)
+			}
+			// Linear coercion allocates at most about 17 times this input, and up to 37 under -race, whose sync.Pool can
+			// drop the number regexp's 37 KB matcher state before each of the four coercions. Per-level copies allocated
+			// 3,400 times the input and big.Int's octal parse 760.
+			if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 64*uint64(len(input)) {
+				t.Fatalf("Parse allocated %d bytes for a %d-byte input", allocated, len(input))
 			}
 		})
 	}
