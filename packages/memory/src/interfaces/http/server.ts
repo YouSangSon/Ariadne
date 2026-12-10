@@ -214,17 +214,19 @@ export function createOperatorServer(
   return http.createServer(
     async (req: IncomingMessage, res: ServerResponse) => {
       const requestPath = parseRequestPath(req.url);
-      observeRequestMetrics(req, res, metrics, routeLabelForMetrics({
-        path: requestPath,
-        routes,
-        oauthProtectedResource,
-      }));
+      observeRequestMetrics(req, res, metrics, requestPath === null
+        ? "unknown"
+        : routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }));
+      if (requestPath === null) {
+        sendError(res, 400, "invalid request target");
+        return;
+      }
 
       try {
         if (
           req.method === "GET" &&
           oauthProtectedResource &&
-          isOAuthProtectedResourceMetadataPath(req.url)
+          isOAuthProtectedResourceMetadataPath(requestPath)
         ) {
           sendOAuthProtectedResourceMetadata(res, oauthProtectedResource);
           return;
@@ -310,7 +312,7 @@ export function createOperatorServer(
             oauthTokenVerifier,
           );
           if (!matchedToken) {
-            if (isV1Request(req.url)) {
+            if (requestPath.startsWith("/v1/")) {
               setOAuthWwwAuthenticateHeader(res, oauthProtectedResource);
             }
             sendError(res, 401, "unauthorized");
@@ -404,15 +406,16 @@ function routeLabelForMetrics(input: {
   return staticRoute?.path ?? "unknown";
 }
 
-function isV1Request(url: string | undefined): boolean {
-  return parseRequestPath(url).startsWith("/v1/");
-}
-
-function parseRequestPath(url: string | undefined): string {
-  if (!url) {
-    return "";
+// URL parsing reads a leading "//" (or "/\") as a host, so such a target names no path on this server.
+function parseRequestPath(url: string | undefined): string | null {
+  if (!url || /^[/\\]{2}/.test(url)) {
+    return null;
   }
-  return new URL(url, "http://localhost").pathname;
+  try {
+    return new URL(url, "http://localhost").pathname;
+  } catch (_error: unknown) {
+    return null;
+  }
 }
 
 function createDefaultToolRegistry(log: Logger): ToolRegistry {

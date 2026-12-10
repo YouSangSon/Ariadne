@@ -1,0 +1,119 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: memory-invalid-request-path
+  title: Memory HTTP 서버가 읽을 수 없는 요청 대상에 400으로 답하고 계속 동작
+  status: verified
+  priority: P0
+  owner: memory
+  intake_started: 2026-12-10
+classification:
+  category: fix
+  confidence: high
+  reason: 요청 대상 하나로 Node Memory HTTP 서버 프로세스가 종료되는 결함을 고친다.
+requirement:
+  user_intent: GET //처럼 읽을 수 없는 요청 대상이 와도 Node Memory HTTP 서버가 종료되지 않고 400으로 답하게 한다.
+  desired_outcome: 요청 대상을 한 번만 읽고, 읽지 못하거나 host로 읽히는 대상은 인증 전에 기존 실패 envelope의 400 invalid request target으로 답한다. 서버는 다음 요청을 계속 처리하고 일반 경로와 query 처리는 그대로다.
+  confirmed_facts:
+    - 기준 main은 9cedb13이다. createOperatorServer의 async handler는 try 밖에서 new URL(req.url, "http://localhost")를 불렀다. GET //에서 ERR_INVALID_URL이 unhandled rejection이 되고 Node 24.22.2 기본 설정에서 프로세스가 code 1로 종료됐다.
+    - OAuth 설정이 있으면 metrics route label이 이미 읽은 경로를 isOAuthProtectedResourceMetadataPath가 다시 읽었다. 그래서 dot segment를 풀면 //가 되는 GET /..//도 try 밖에서 같은 오류를 냈다.
+    - //x/metrics, //x/.well-known/oauth-protected-resource, /\x/metrics는 host x와 다른 경로로 읽혀 인증 없는 /metrics나 메타데이터로 응답했다. Node HTTP parser는 //, /\, 절대 형식 대상을 handler로 넘긴다.
+    - Go 서버는 같은 대상을 경로 문자열 그대로 비교해 종료하지 않고 인증 설정에 따라 401이나 404로 답한다.
+  scope_decisions:
+    - 경로 읽기는 server.ts의 parseRequestPath 하나가 맡고 실패하면 null을 돌려준다. handler는 null이면 400을 보내고, 다른 경로 비교는 모두 그 결과를 쓴다.
+    - //나 /\로 시작하는 대상은 400이다. 절대 형식과 OPTIONS *는 읽을 수 있으면 기존 동작을 유지한다.
+    - Go 동작과 골든 case는 바꾸지 않는다. Node와 Go의 차이는 http-node-v1 README에 적는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 실제로 띄운 서버가 //, //x/mcp, //x/metrics, //x/.well-known/oauth-protected-resource, /\x/metrics, http://x:99999/에 400 invalid request target으로 답하고 다음 요청을 처리한다. /..//는 일반 경로처럼 401이다.
+      verification: tests/app/server.test.ts의 raw socket 회귀 테스트가 수정 전 실패하고 수정 후 통과한다. 실제 createOperatorServer를 자식 프로세스로 띄워 GET // 뒤 종료 여부를 확인한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: 일반 경로와 query 및 dot segment 처리와 기존 골든 응답이 그대로다.
+      verification: Memory typecheck와 전체 vitest, Node 골든 check. 골든 재생성은 source hash 줄만 바꾼다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: Go 동작은 바꾸지 않고 같은 요청 대상에 대한 Go 응답을 확인해 의도한 차이를 계약 README에 적는다.
+      verification: 커밋하지 않는 Go probe 테스트와 go test -race, go vet, check-architecture.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: 커밋 REQ 불변식과 core gate를 통과한다.
+      verification: 커밋 뒤 node scripts/verify.mjs
+      passes: true
+    - id: AC5
+      priority: P0
+      statement: 인증 전 경로의 보안 경계 변경이므로 독립 검토를 통과한다.
+      verification: fable-reviewer가 커밋을 읽고 실제 서버에 요청을 보내 검토한다.
+      passes: true
+code_mapping:
+  code_areas:
+    memory:
+      paths:
+        - packages/memory/src/interfaces/http/server.ts
+        - packages/memory/src/interfaces/http/oauth-protected-resource.ts
+        - packages/memory/tests/app/server.test.ts
+      reason: 요청 대상 읽기와 그 결과를 쓰는 경로 비교만 바꾼다.
+    contracts:
+      paths:
+        - contracts/memory/http-node-v1/README.md
+        - contracts/memory/http-node-v1/expected.json
+        - contracts/memory/auth-node-v1/expected.json
+        - contracts/memory/mcp-node-v1/expected.json
+        - contracts/memory/oauth-node-v1/expected.json
+      reason: Node와 Go의 의도한 차이를 적고, 바뀐 source hash만 생성기 --write로 갱신한다.
+  boundary_rules:
+    - 인증, 조직, scope 검사와 route 일치 규칙은 바꾸지 않는다.
+    - runtime/go 코드와 골든 cases.json은 바꾸지 않는다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: 원격 요청 하나로 서버가 종료되는 가용성 결함이고 인증 전 경로 판단을 바꾼다.
+  commands:
+    - (cd packages/memory && npm ci && npm run typecheck && npx --no-install vitest run)
+    - (cd packages/memory && npx --no-install vitest run tests/scripts/node-contract-goldens.test.ts)
+    - (cd runtime/go && go test -race -count=1 ./internal/memory/... && go vet ./... && go run ./cmd/check-architecture --root ../..)
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: 수정 전 회귀 테스트 6건이 실패했다. GET //와 /..//는 ERR_INVALID_URL unhandled rejection과 시간 초과, //x/mcp는 401, 나머지 //x 대상은 200이었다. 실제 createOperatorServer 자식 프로세스는 GET // 뒤 code 1로 종료했다. 수정 후 7건이 통과했고 자식 프로세스는 // 와 //x/metrics에 400을 보낸 뒤 /healthz에 200으로 답했다. try/catch를 빼면 http://x:99999/ 테스트가 다시 실패한다.
+      result: passed
+      exit_code: 0
+      source_state: 수정 전은 기준 9cedb13의 source에 새 테스트만 더한 상태. 수정 후 로그는 catch binding 이름만 다른 직전 source다. 최종 source는 전체 vitest가 다시 확인했다.
+      artifact: .harness/handoff/memory-invalid-request-path/evidence/red-real-process.log
+    - criterion_id: AC2
+      check: npm ci 뒤 typecheck, 전체 Memory vitest(2917 통과, DB 필요 52 생략), 골든 check vitest(4건)를 실행했다. 첫 전체 실행은 bare catch가 source 규칙에 걸려 1건 실패했고, catch 변수에 unknown 타입을 붙인 뒤 통과했다. 네 생성기의 --write는 expected.json의 source hash 6줄만 바꿨다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/memory-invalid-request-path/evidence/memory-vitest-full.log
+    - criterion_id: AC3
+      check: 커밋하지 않은 Go probe 테스트로 조립한 서버에 같은 대상을 raw socket으로 보냈다. 인증이 있으면 모두 401, 없으면 404였고 종료하지 않았다. runtime/go에서 go test -race -count=1 ./internal/memory/..., go vet ./..., check-architecture가 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: Go 코드를 바꾸지 않은 최종 작업 트리. probe 파일은 실행 뒤 지웠다.
+      artifact: .harness/handoff/memory-invalid-request-path/evidence/go-probe.log
+    - criterion_id: AC4
+      check: 커밋 뒤 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다. 이 파일의 상태만 고쳐 amend한 커밋에서 다시 실행해 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/memory-invalid-request-path/evidence/verify.log
+    - criterion_id: AC5
+      check: fable-reviewer 독립 검토
+      result: passed
+      exit_code: 0
+      source_state: 3cf0360 검토 PASS. 요청 117개 probe에서 base는 27건 종료, HEAD는 0건이었다. Low 문서 지적 하나를 README에 반영해 amend했고 골든 check와 verify.mjs를 다시 통과했다
+      artifact: .harness/handoff/memory-invalid-request-path/evidence/review-summary.md
+audit:
+  must_not_implement:
+    - Go 동작 변경과 골든 case 추가
+    - 프로세스 전역 unhandledRejection handler로 증상만 숨기기
+    - push와 PR 및 merge
+  completion_report_should_include:
+    - 실제 RED와 GREEN
+    - 요청 대상별 Go 응답과 Node와의 차이
+    - 작업 소유 산출물 정리와 남은 gate
