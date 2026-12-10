@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -242,9 +243,13 @@ func (m mcpHandler) callTool(ctx context.Context, principal *domain.Principal, p
 	var rejected *application.ToolError
 	switch {
 	case errors.As(err, &invalid):
-		lines := make([]string, len(invalid.Issues))
+		lines := make([]string, len(invalid.Issues), len(invalid.Issues)+1)
 		for index, issue := range invalid.Issues {
 			lines[index] = issue.String()
+		}
+		// Node lists every issue until V8 overflows its stack; Go names the first ones and counts the rest.
+		if hidden := invalid.Total - len(invalid.Issues); hidden > 0 {
+			lines = append(lines, "... and "+strconv.Itoa(hidden)+" more issues")
 		}
 		return toolError("MCP error -32602: Input validation error: Invalid arguments for tool " + name + ": " + strings.Join(lines, "\n"))
 	case errors.As(err, &denied):

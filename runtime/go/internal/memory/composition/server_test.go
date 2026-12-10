@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +28,66 @@ func TestListenRefusesAnUnauthenticatedRemoteBind(t *testing.T) {
 	if server != nil || err == nil || err.Error() != want.Error() {
 		t.Fatalf("Listen = %v, %v; want the bind refusal %q", server, err, want)
 	}
+}
+
+func TestBoundAddressMustBeLoopbackOnlyWithoutAuthentication(t *testing.T) {
+	tokens, err := domain.ParseStaticTokens("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := Config{Host: "localhost"}
+	for _, c := range []struct {
+		config  Config
+		ip      string
+		refused bool
+	}{
+		{open, "127.0.0.1", false},
+		{open, "127.0.0.2", false},
+		{open, "::1", false},
+		{open, "::ffff:127.0.0.1", false},
+		{open, "0.0.0.0", true},
+		{open, "::", true},
+		{open, "192.0.2.1", true},
+		{Config{Host: "localhost", Tokens: tokens}, "0.0.0.0", false},
+		{Config{Host: "localhost", Verifier: stubVerifier{}}, "0.0.0.0", false},
+	} {
+		err := checkBoundAddress(c.config, &net.TCPAddr{IP: net.ParseIP(c.ip), Port: 8080})
+		if refused := err != nil; refused != c.refused {
+			t.Errorf("%d tokens, verifier %v, bound %s: refused = %v (%v), want %v", len(c.config.Tokens), c.config.Verifier != nil, c.ip, refused, err, c.refused)
+		}
+	}
+}
+
+// wildcardListener reports the wildcard address, as a listener would when the system maps localhost to 0.0.0.0.
+type wildcardListener struct{ net.Listener }
+
+func (wildcardListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4zero, Port: 8080} }
+
+func TestListenClosesAnUnauthenticatedListenerThatBoundANonLoopbackAddress(t *testing.T) {
+	var opened net.Listener
+	defer func(original func(string, string) (net.Listener, error)) { listen = original }(listen)
+	listen = func(network, _ string) (net.Listener, error) {
+		var err error
+		opened, err = net.Listen(network, "127.0.0.1:0")
+		return wildcardListener{opened}, err
+	}
+	server, err := Listen(Config{Host: "localhost", Execute: noExecutor})
+	if server != nil || err == nil {
+		t.Fatalf("Listen = %v, %v; want a refusal of the wildcard bind", server, err)
+	}
+	if err := opened.Close(); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("closing the refused listener again = %v; Listen left it open", err)
+	}
+	tokens, err := domain.ParseStaticTokens("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err = Listen(Config{Host: "localhost", Tokens: tokens, Execute: noExecutor})
+	if err != nil {
+		t.Fatalf("Listen with a token = %v; authentication allows any bound address", err)
+	}
+	_ = server.listener.Close()
+	server.closeStreams()
 }
 
 func TestListenRequiresAnExecutor(t *testing.T) {

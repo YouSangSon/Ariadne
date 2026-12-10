@@ -63,13 +63,44 @@ func TestParseFollowsZodIssueOrderAndAbortRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, issues := Parse(tc.schema, value)
+			_, issues, total := Parse(tc.schema, value)
 			var got []string
 			for _, issue := range issues {
 				got = append(got, issue.String())
 			}
-			if !slices.Equal(got, tc.want) {
-				t.Fatalf("issues = %q\nwant     %q", got, tc.want)
+			if !slices.Equal(got, tc.want) || total != len(tc.want) {
+				t.Fatalf("issues = %q of %d\nwant     %q", got, total, tc.want)
+			}
+		})
+	}
+}
+
+// Issues past the kept ones still steer zod's later checks: an abort skips the array's refine and a halt skips its
+// length check, so a total one too high means a dropped issue lost its flag.
+func TestParseKeepsTheFirstHundredIssuesAndCountsTheRest(t *testing.T) {
+	failing := Refine{Message: "array refine", Holds: func(jsvalue.Value) bool { return false }}
+	for _, tc := range []struct {
+		name   string
+		schema Schema
+		input  string
+		total  int
+		last   string
+	}{
+		{"an abort past the kept issues", Array{Element: String{Checks: []Check{MinLength(1)}}, Checks: []Check{failing}},
+			"[" + strings.Repeat(`"",`, 110) + "1]", 111, "Too small: expected string to have >=1 characters at 99"},
+		{"a halt past the kept issues", Array{Element: Number{Checks: []Check{Integer{}}}, Checks: []Check{MinLength(500)}},
+			"[" + strings.Repeat(`"",`, 110) + "1.5]", 111, "Invalid input: expected number, received string at 99"},
+		{"the array's own issue after the kept issues", Array{Element: String{Checks: []Check{MinLength(1)}}, Checks: []Check{MinLength(500)}},
+			"[" + strings.Repeat(`"",`, 109) + `""]`, 111, "Too small: expected string to have >=1 characters at 99"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value, err := jsvalue.Parse([]byte(tc.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, issues, total := Parse(tc.schema, value)
+			if len(issues) != 100 || total != tc.total || issues[99].String() != tc.last {
+				t.Fatalf("kept %d issues ending %q of %d, want 100 ending %q of %d", len(issues), issues[len(issues)-1].String(), total, tc.last, tc.total)
 			}
 		})
 	}
@@ -86,7 +117,7 @@ func TestParseReturnsZodOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	output, issues := Parse(schema, value)
+	output, issues, _ := Parse(schema, value)
 	if len(issues) != 0 {
 		t.Fatalf("issues = %v", issues)
 	}

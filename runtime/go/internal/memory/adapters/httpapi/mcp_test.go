@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,41 @@ func TestMCPToolErrorsHideUnexpectedFailures(t *testing.T) {
 		if got := toolText(t, events[0]); got != test.want {
 			t.Errorf("executor error %v answered %q, want %q", test.err, got, test.want)
 		}
+	}
+}
+
+func TestMCPInputValidationErrorListsAtMostOneHundredIssues(t *testing.T) {
+	for _, count := range []int{100, 101, 250} {
+		tags := strings.TrimSuffix(strings.Repeat("1,", count), ",")
+		events := postEvents(t, func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
+			t.Error("a call with invalid arguments ran the executor")
+			return nil, nil
+		}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tag_memory","arguments":{"memoryId":1,"tags":[`+tags+`]}}}`)
+		var lines []string
+		for index := range min(count, 100) {
+			lines = append(lines, "Invalid input: expected string, received number at tags["+strconv.Itoa(index)+"]")
+		}
+		if count > 100 {
+			lines = append(lines, "... and "+strconv.Itoa(count-100)+" more issues")
+		}
+		want := "MCP error -32602: Input validation error: Invalid arguments for tool tag_memory: " + strings.Join(lines, "\n")
+		if got := toolText(t, events[0]); got != want {
+			gotLines := strings.Split(got, "\n")
+			t.Errorf("%d issues: %d lines ending %q, want %d lines ending %q", count, len(gotLines), gotLines[len(gotLines)-1], len(lines), lines[len(lines)-1])
+		}
+	}
+}
+
+// Each empty tag reports more than one issue, so the cap has to cut inside one array element's issues.
+func TestMCPInputValidationErrorCapsIssuesWithinOneElement(t *testing.T) {
+	tags := strings.TrimSuffix(strings.Repeat(`"",`, 60), ",")
+	events := postEvents(t, func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
+		t.Error("a call with invalid arguments ran the executor")
+		return nil, nil
+	}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tag_memory","arguments":{"memoryId":"x","tags":[`+tags+`]}}}`)
+	lines := strings.Split(toolText(t, events[0]), "\n")
+	if len(lines) != 101 || lines[100] != "... and 21 more issues" {
+		t.Fatalf("%d lines ending %q, want 100 issue lines and \"... and 21 more issues\"", len(lines), lines[len(lines)-1])
 	}
 }
 

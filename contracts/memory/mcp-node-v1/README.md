@@ -6,7 +6,7 @@ Go 구현의 위치는 다음과 같다.
 
 | 위치 | 맡는 일 |
 | --- | --- |
-| `runtime/go/internal/memory/domain/toolschema` | 도구 카탈로그와 zod 검증 의미(오류 순서·문구·출력 값) |
+| `runtime/go/internal/memory/domain/toolschema` | 도구 카탈로그와 zod 검증 의미(오류 순서·문구·출력 값). 오류는 앞 100개만 보관하고 나머지는 센다 |
 | `runtime/go/internal/memory/application` `ToolCaller` | 입력 스키마 → scope·조직 검사 → `ToolExecutor` 포트 |
 | `runtime/go/internal/memory/adapters/httpapi` `NewMCPHandler` | JSON-RPC, SSE 응답, JSON Schema 표현 |
 
@@ -62,7 +62,12 @@ Go 테스트(`mcp_contracts_test.go`의 `goContract`)는 처음 두 차이만 �
 - 요청 스키마: Go는 서버가 읽는 `params` 멤버만 검사한다. `initialize`의 `protocolVersion`·`capabilities`·`clientInfo`(`name`·`version`·문자열 메타데이터), `tools/list`의 `cursor`, `tools/call`의 `task`·`name`·`arguments`다. `capabilities` 안쪽 멤버와 `clientInfo.icons`가 잘못되어도 Node는 `-32603`, Go는 정상 응답이다. 같은 이유로 Node는 그런 `initialize`를 초기화로 세지 않지만 Go는 센다. 다른 메시지와 함께 오면 Node는 각각 답하고 Go는 400 `-32600`이다. 단독 요청에 지원하지 않는 `MCP-Protocol-Version`이 붙으면 Node는 400이고 Go는 응답한다.
 - GET·DELETE의 프로토콜 헤더 오류 문구: 두 번째 `MCP-Protocol-Version` 값이 비어 있으면 Node의 GET과 DELETE는 이어 붙인 값의 양끝 공백을 지워 `2025-06-18,`으로 보고한다. Node의 POST와 Go는 `2025-06-18, `로 보고한다. 상태 코드는 모두 400이다.
 - 출력 스키마: Go는 `tools/list`에 출력 스키마를 내지만 실행기 결과를 그 스키마로 검증하지 않는다. 결과가 JSON 객체가 아니면 Go는 `internal server error` 도구 오류를 낸다. Node는 출력 검증 오류 문구를 낸다.
-- 아주 큰 입력 오류 목록: 입력 오류가 10만~12만 개를 넘으면 Node는 V8 호출 스택 한도에 걸려 `Maximum call stack size exceeded`를 도구 오류로 낸다. 정확한 한도는 V8 스택 크기에 따라 달라진다. 5,000단계 이상 중첩된 배열 입력에서도 Node는 같은 문구를 낸다. Go는 두 경우 모두 오류 목록 전체를 낸다. 1 MB 본문에서 응답이 약 31 MB까지 커질 수 있다. 둘 다 `isError: true`다. 진입점의 동시 요청 상한 16개가 이런 응답이 쓰는 메모리의 합을 묶지만 그 합이 크다. 검토 측정에서 1 MB `tools/call tag_memory` 하나는 32.4 MB 응답과 heap 244 MB를 썼고, 16개를 동시에 보내면 heap이 3.7 GB까지 올랐다. 오류 목록이나 응답 크기 상한은 이 adapter의 후속 작업이다.
+- 아주 큰 입력 오류 목록: Node는 오류를 모두 잇다가 10만~12만 개를 넘으면 V8 호출 스택 한도에 걸려 `Maximum call stack size exceeded`를 도구 오류로 낸다. 정확한 한도는 V8 스택 크기에 따라 달라진다. 5,000단계 이상 중첩된 배열 입력에서도 Node는 같은 문구를 낸다. Go는 두 경우 모두 앞 100줄을 Node와 같은 형식으로 내고, 오류가 더 있으면 `... and N more issues` 한 줄을 붙인다. N은 100을 뺀 나머지 오류 수다. 오류가 100개 이하면 문구가 Node와 같다. 골든의 입력 오류는 많아야 11개다. 둘 다 `isError: true`다.
+  - `toolschema.Parse`도 앞 100개만 보관하고 나머지는 센다. zod의 abort·halt 판단은 보관하지 않은 오류까지 반영한다.
+  - 한 줄의 길이는 제한하지 않는다. 엄격한 객체의 `Unrecognized keys` 줄은 받은 키 이름을 모두 담는다. 1 MB 본문으로 만든 이 응답은 1,092,051바이트였다.
+  - 측정: 1 MB `tools/call tag_memory`(숫자 태그 499,943개)를 상한 전후 binary로 5회씩 번갈아 보냈다(darwin/arm64 10코어, 부하 평균 45~47). 응답은 32,385,375바이트에서 6,308바이트가 되었다. 요청 하나의 할당량은 627.0 MB에서 105.9 MB가 되었다. heap 최고치 표본의 중앙값은 197 MB에서 44 MB, 16개 동시 요청에서는 3,422 MB에서 828 MB가 되었다. 남은 메모리는 대부분 1 MB 본문의 JSON 값 트리와 항목마다 생겼다 버려지는 오류 값이다.
+  - 숫자 태그는 최악 입력이 아니다. 독립 검토에서 같은 1 MB 본문으로 단일 요청 heap 최고치를 다시 쟀다. 숫자 태그는 47 MB, 태그를 `{}`로 채우면 74 MB, `unarchive_memory`의 `archiveIds`를 `{}`로 채우면 79 MB였다. 응답은 6,308바이트와 6,914바이트로 상한 안에 있었다. 16개 동시 요청은 이 입력들로 재지 않았다.
+  - 상한은 응답 크기와 보관 오류 수만 묶는다. 길이 검사가 `length` 멤버를 숫자로 바꾸는 Go 코드는 중첩 배열을 단계마다 문자열로 다시 만든다. 그래서 약 12만 단계 중첩된 1 MB `add_memory` 입력 하나가 CPU 약 21초를 썼다(독립 검토 측정, 이 변경 전부터 있던 동작). 깊이 상한은 후속 과제다.
 - 예상하지 못한 실행기 오류: Node는 오류 메시지를 도구 결과에 그대로 싣는다. Go는 `internal server error`를 싣고 서버 로그에 남긴다. 사용자에게 보일 메시지는 `application.ToolError`로 보낸다.
 - 짝 없는 UTF-16 surrogate: JavaScript 문자열은 그대로 두고 `JSON.stringify`가 escape한다. Go `jsvalue`는 파싱할 때 U+FFFD로 바꾼다. 그런 입력은 길이·비밀 검사와 출력 문자열이 다를 수 있다.
 - `Object.prototype` 이름의 도구(`constructor`, `toString` 등): Node는 도구를 일반 객체에서 찾으므로 `Tool <name> disabled`, Go는 `Tool <name> not found`다. 둘 다 도구 오류다. 이 동작은 SDK 코드로 확인했고 골든에는 없다.
