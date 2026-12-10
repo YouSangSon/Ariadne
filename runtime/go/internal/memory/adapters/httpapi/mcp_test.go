@@ -121,6 +121,54 @@ func TestMCPBatchRunsRequestsWhoseReusedIDWasAnswered(t *testing.T) {
 	}
 }
 
+// A dual-era client tries a 2026-07-28 request first and, on a 400 whose body is not a modern error, falls back to
+// initialize (2026-07-28 Streamable HTTP, Backward Compatibility). Modern errors use -32020 to -32099, such as
+// HeaderMismatch -32020 and UnsupportedProtocolVersion -32022; -32000 is in the legacy implementation-defined range.
+func TestMCPDualEraClientFallsBackToInitialize(t *testing.T) {
+	const legacyVersion = "2025-11-25"
+	handler := behindGate(NewMCPHandler(application.ToolCaller{}, quietLogger))
+	var handled []any
+	send := func(headers [][2]string, body string) (float64, any) {
+		observed := observeMCP(t, handler, &handled, mcpFixtureRequest{Headers: headers, Body: body})
+		return observed["status"].(float64), observed["body"]
+	}
+	result := func(body any) map[string]any {
+		events, _ := body.([]any)
+		if len(events) != 1 {
+			return nil
+		}
+		value, _ := events[0].(map[string]any)["data"].(map[string]any)["result"].(map[string]any)
+		return value
+	}
+
+	// The request shape follows the spec's server/discover and tools/call examples.
+	modernMeta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+		`"io.modelcontextprotocol/clientInfo":{"name":"ExampleClient","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}`
+	for _, method := range []string{"server/discover", "tools/list"} {
+		status, body := send([][2]string{{"MCP-Protocol-Version", "2026-07-28"}, {"Mcp-Method", method}},
+			`{"jsonrpc":"2.0","id":1,"method":"`+method+`","params":{`+modernMeta+`}}`)
+		response, _ := body.(map[string]any)
+		failure, _ := response["error"].(map[string]any)
+		if status != http.StatusBadRequest || failure["code"] != float64(-32000) {
+			t.Fatalf("modern %s answered %v %v; want 400 with -32000 so a dual-era client falls back", method, status, body)
+		}
+	}
+
+	status, body := send(nil, `{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2026-07-28",`+
+		`"capabilities":{},"clientInfo":{"name":"ExampleClient","version":"1.0.0"}}}`)
+	if status != http.StatusOK || result(body)["protocolVersion"] != legacyVersion {
+		t.Fatalf("initialize for 2026-07-28 answered %v %v; want the latest supported version %s", status, body, legacyVersion)
+	}
+	legacyHeader := [][2]string{{"MCP-Protocol-Version", legacyVersion}}
+	if status, body := send(legacyHeader, `{"jsonrpc":"2.0","method":"notifications/initialized"}`); status != http.StatusAccepted {
+		t.Fatalf("notifications/initialized answered %v %v", status, body)
+	}
+	status, body = send(legacyHeader, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`)
+	if tools, _ := result(body)["tools"].([]any); status != http.StatusOK || len(tools) == 0 {
+		t.Fatalf("tools/list after fallback answered %v %v", status, body)
+	}
+}
+
 func TestMCPHandlerRefusesRequestsThatSkippedTheGate(t *testing.T) {
 	executed := false
 	handler := NewMCPHandler(application.ToolCaller{Execute: func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
