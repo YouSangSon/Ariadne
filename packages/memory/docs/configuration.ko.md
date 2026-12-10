@@ -97,6 +97,46 @@ Qdrant 변수는 `VECTOR_BACKEND=qdrant` (기본값) 일 때만 필요합니다.
 | `QDRANT_API_KEY` | `local-qdrant-key` | 개발 전용 기본값. production 에서는 강한 값으로 생성해서 교체. |
 | `QDRANT_COLLECTION_NAME` | `memory_chunks_v1` | 버전 bump 시 reindex 필요. |
 
+프로세스가 Memory 서비스를 처음 열 때 collection의 `organization_id`에
+`is_tenant: true` keyword payload index가 있는지 확인하고 없으면 만듭니다.
+HTTP 서버는 첫 tool 호출 때, sweeper를 켰다면 listen 직후에 하고, CLI는 명령마다
+합니다. Qdrant 1.11 이상과 collection index를 관리할 수 있는 key나 JWT(전체 권한
+key 또는 collection `rw`)가 필요합니다. compose와 CI는 v1.13.2와 전체 권한 key를
+씁니다. 요청이 실패하면 `/readyz`는 Qdrant를 정상으로 보고하지만 모든 tool 호출이
+실패합니다. 새 collection은 point를 쓰기 전에 index를 받습니다. 이전 snapshot에서
+복원한 collection을 포함해 기존 collection은 서비스를 다음에 열 때 index를
+받습니다. Qdrant는 저장된 payload로 index를 만들므로 다시 올리거나 reindex할
+필요가 없고, 첫 tool 호출은 index가 끝날 때까지 기다립니다. 이후에도 같은 요청을
+보내며, Qdrant는 이미 같은 index가 있는 segment를 건너뜁니다. 운영자가 이
+index의 schema를 `on_disk` 등으로 바꿔 두었다면 다음에 열 때 위 schema로
+바뀝니다.
+
+이 index가 있으면 Qdrant가 organization별 point 수를 정확히 세고, 작은
+organization의 point를 모든 point의 payload를 확인하지 않고 바로 읽습니다.
+Qdrant는 한 segment 안의 point 수가 full-scan 기준(384차원에서 약 6,700개)보다
+많은 organization마다 HNSW 연결을 더 만들지만, segment의 graph를 만들 때만
+만듭니다. 이 연결이 없으면 큰 segment에서 비중이 작은 organization은 recall을
+대부분 잃을 수 있습니다. 로컬 Qdrant v1.13.2에서 107,005개 point를 segment
+하나에 둔 시험에서 7,500개와 10,000개 point의 organization은 index가 없을 때
+recall@10이 0~0.11, point를 넣기 전에 index가 있었을 때 1.0이었습니다. 이보다
+작은 organization은 두 경우 모두 1.0이었습니다. segment의 4분의 1인 25,000개
+point의 organization은 0.18~0.71에서 0.76~0.86으로 올랐지만 1.0에는 닿지
+않았습니다.
+
+시작할 때 index를 받은 기존 collection은 예전 graph를 그대로 쓰므로 recall이
+바뀌지 않습니다. graph를 그 자리에서 다시 만들려면 `payload_m`을 collection의
+`m`(기본값 16)으로 설정합니다. `payload_m`이 이미 그 값이면 이 요청은 아무것도
+바꾸지 않습니다.
+
+```bash
+curl -fsS -X PATCH "$QDRANT_URL/collections/$QDRANT_COLLECTION_NAME" \
+  -H "api-key: $QDRANT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"hnsw_config": {"payload_m": 16}}'
+```
+
+그러면 Qdrant가 background에서 segment를 다시 만듭니다. 107,005개 point의 시험
+collection은 약 32초 걸렸습니다.
+
 compose 기본 자격증명은 로컬 개발 전용입니다. production 운영자는 첫 배포 전에
 `POSTGRES_PASSWORD`, `QDRANT_API_KEY`, `MEMORY_API_TOKENS` 의 모든 값을
 생성한 secret으로 교체해야 합니다.

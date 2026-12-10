@@ -369,6 +369,45 @@ describe.skipIf(!RUN_EVAL)("default retrieval eval harness", () => {
   }, 60_000);
 });
 
+describe.skipIf(!RUN_EVAL)("Qdrant organization tenant index on a real server", () => {
+  it("adds the index to a collection that already holds points, and a repeated open succeeds", async () => {
+    const config = resolveServiceConfig();
+    assertSafeDefaultEvalConfig(config);
+    const client = createQdrantClient({ url: config.qdrant.url, apiKey: config.qdrant.apiKey });
+    const collectionName = `${config.qdrant.collectionName}_tenant_upgrade`;
+    const dimensions = config.embedding.dimensions;
+    if ((await client.collectionExists(collectionName)).exists) {
+      await client.deleteCollection(collectionName);
+    }
+    // The pre-index adapter created only the vectors config.
+    await client.createCollection(collectionName, { vectors: { size: dimensions, distance: "Cosine" } });
+    try {
+      await client.upsert(collectionName, {
+        wait: true,
+        points: [1, 2, 3].map((id) => ({
+          id,
+          vector: Array.from({ length: dimensions }, (_, i) => (i === id ? 1 : 0.01)),
+          payload: { organization_id: id === 3 ? "small-org" : "large-org" },
+        })),
+      });
+      const vectorIndex = createQdrantVectorIndex(client, collectionName);
+
+      await vectorIndex.ensureCollection(dimensions);
+      await vectorIndex.ensureCollection(dimensions);
+
+      const info = await client.getCollection(collectionName);
+      expect(info.points_count).toBe(3);
+      expect(info.payload_schema.organization_id).toMatchObject({
+        data_type: "keyword",
+        params: { type: "keyword", is_tenant: true },
+        points: 3,
+      });
+    } finally {
+      await client.deleteCollection(collectionName);
+    }
+  }, 30_000);
+});
+
 async function measureQuery(
   query: EvalQuery,
   services: EvalServices,

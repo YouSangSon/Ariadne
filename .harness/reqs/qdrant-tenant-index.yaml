@@ -1,0 +1,114 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: qdrant-tenant-index
+  title: Node Memory Qdrant organization_id tenant payload index
+  status: verified
+  priority: P1
+  owner: qdrant-tenant-index
+  intake_started: 2026-12-10
+  source_doc: packages/memory/docs/configuration.md
+classification:
+  category: feature
+  confidence: high
+  reason: 모든 Qdrant 검색이 organization_id로 필터하는데 collection에 payload index가 없었다. Qdrant는 organization별 point 수를 표본으로 추정하고, HNSW graph에 organization별 연결을 만들지 못했다.
+requirement:
+  user_intent: 큰 organization과 같은 collection을 쓰는 작은 organization의 필터 검색 recall을 지키도록 organization_id에 tenant payload index를 만든다.
+  desired_outcome: 새 collection과 기존 collection 모두 organization_id keyword index(is_tenant true)를 갖고, 반복 시작은 실패하거나 index를 다시 만들지 않는다.
+  confirmed_facts:
+    - 기준 main은 9cedb13이다. createQdrantVectorIndex.ensureCollection은 collection이 없을 때 vectors 설정만으로 만들고 payload index는 만들지 않았다. query, delete와 deleteByRecordIds는 모두 organization_id must 조건을 쓴다.
+    - CI와 compose의 Qdrant는 v1.13.2, 설치된 @qdrant/js-client-rest는 1.14.1이다. KeywordIndexParams.is_tenant는 Qdrant 1.11부터 있다.
+    - Qdrant v1.13.2 struct_payload_index.rs build_index는 같은 schema로 이미 index된 필드에서 바로 반환한다. hnsw.rs는 index가 없는 필터의 개수를 최대 1000개 표본으로 추정하고, 추정치가 full_scan_threshold보다 작으면 plain search를 한다.
+    - Qdrant 문서는 index를 데이터보다 먼저 만들라고 권하고, 데이터 뒤에 만든 index의 HNSW 연결은 HNSW를 다시 만들어야 생긴다고 적는다.
+    - 요구의 전제는 측정에서 일부만 맞았다. 5, 500, 4,000 point organization은 index 유무와 관계없이 모든 실행에서 recall@10 1.0이었다. recall을 잃은 쪽은 segment 안 point 수가 full-scan 기준(384차원에서 약 6,666개)을 넘지만 segment에서 비중이 작은 organization이다.
+    - 기본 collection 설정 99,505 point 3개 seed에서 10,000 point organization은 index 없이 0.953, 1.0, 0.2였고, index를 데이터보다 먼저 만들면 세 번 모두 1.0이었다.
+    - segment를 하나로 고정한 107,005 point 시험(운영 설정이 아님) 3개 seed에서 7,500 point organization은 index 없이 0.02, 0.03, 0, 10,000 point organization은 0.113, 0.084, 0.04였고, index를 먼저 만들면 모두 1.0이었다.
+    - 이미 graph가 있는 collection에 index만 더하면 6번의 실행 모두 recall이 index 없을 때와 같았다. hnsw_config.payload_m을 16으로 바꾸면 Qdrant가 segment를 약 32초에 다시 만들었고 7,500과 10,000 point organization이 1.0이 됐다.
+    - 기존 collection의 index 생성은 약 10만 point에서 350~508 ms, 반복 호출은 7~15 ms였다. 5, 500, 4,000 point organization의 검색 p50 중앙값은 같은 collection에서 5회 교대 측정으로 44~53 ms에서 6~14 ms로 줄었다. host load average가 80~190이었고 limiter는 profile하지 않았다.
+  scope_decisions:
+    - ensureCollection이 collection 유무와 관계없이 매번 createPayloadIndex(wait true)를 보낸다. 같은 schema 재요청은 Qdrant가 segment에서 건너뛰므로 클라이언트 쪽 schema 비교는 두지 않는다.
+    - VectorIndex 포트와 pgvector adapter, 호출부와 HNSW 설정(payload_m, m)은 바꾸지 않는다. 기존 collection의 HNSW 재구성은 CPU를 쓰는 운영 결정이라 시작 단계에서 자동으로 하지 않고 configuration 문서에 절차만 적는다.
+    - CI용 recall 테스트는 두지 않는다. CI에서 싸게 돌릴 크기에서는 HNSW segment가 생기지 않아 수정 전후 모두 1.0이므로 수정이 빠져도 실패하지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: ensureCollection은 새 collection과 기존 collection 모두에 organization_id keyword index(is_tenant true)를 요청하고, 잘못된 입력에서는 요청하지 않는다.
+      verification: tests/vector/qdrant-index.test.ts의 ensureCollection 단위 테스트를 구현 전에 실패시키고 구현 뒤 통과시킨다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: 실제 Qdrant v1.13.2에서 point가 있는 기존 collection을 열면 index가 생겨 모든 point를 담고, 두 번째 열기도 성공한다.
+      verification: retrieval.eval.test.ts의 실서버 테스트를 구현 전후로 실행한다. CI Qdrant job이 같은 테스트를 실행한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: index 유무에 따른 organization별 recall@10을 실제 Qdrant v1.13.2에서 측정하고 결과를 그대로 기록한다.
+      verification: recall-bench.ts를 기본 collection 설정으로 5,005 point 1회, 99,505 point 3개 seed로 실행한다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: typecheck, Memory 골든 check와 커밋 뒤 node scripts/verify.mjs를 통과한다. 로컬 전체 vitest는 부하 timeout 말고는 실패가 없고, PR CI의 Memory job이 전체 실행을 최종 확인한다.
+      verification: 최종 diff에서 각 명령을 실행하고 로그를 남긴다.
+      passes: true
+    - id: AC5
+      priority: P1
+      statement: 기존 배포의 시작 시 index 생성과 비용, 기존 graph의 한계와 재구성 절차를 Memory configuration 문서에 적는다.
+      verification: packages/memory/docs/configuration.md와 configuration.ko.md의 Qdrant 절을 확인한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - Qdrant 전용 요청은 infrastructure/vector/qdrant-index.ts adapter 안에만 둔다.
+verification:
+  verify_gate_required: false
+  verify_gate_reason: 데이터를 지우거나 옮기지 않는 adapter 시작 단계 추가다.
+  commands:
+    - npm ci
+    - npm run typecheck
+    - npx vitest run
+    - npx vitest run tests/scripts/node-contract-goldens.test.ts
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: ensureCollection 단위 테스트 2건이 구현 전에 createPayloadIndex 호출 0회로 실패했고, 구현 뒤 qdrant-index.test.ts 107건이 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/qdrant-tenant-index/evidence/tdd-green.log
+    - criterion_id: AC2
+      check: 로컬 Qdrant v1.13.2에서 구현 전에는 payload_schema.organization_id가 undefined라 실패했고, 구현 뒤와 최종 트리에서 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. CI Qdrant job 실행은 push 전이라 확인하지 않았다.
+      artifact: .harness/handoff/qdrant-tenant-index/evidence/integration-final.log
+    - criterion_id: AC3
+      check: 기본 설정 5,005 point 1회와 99,505 point 3개 seed, segment 하나 107,005 point 3개 seed를 organization마다 100개 질의로 측정했다. 오류 0건이며 Qdrant telemetry로 graph와 plain 경로를 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 adapter. 측정 스크립트는 recall-bench.ts, 집계는 summarize.py다.
+      artifact: .harness/handoff/qdrant-tenant-index/evidence/recall-summary.tsv
+    - criterion_id: AC4
+      check: npm ci, typecheck, golden check 4건이 통과했다. 전체 vitest 1차는 timeout 15건, 2차는 timeout과 kill EPERM 2건이 실패했고 실패한 4개 파일을 따로 돌리면 107건 모두 통과했다. 나머지 파일은 두 번 모두 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/qdrant-tenant-index/evidence/vitest-flaky-rerun.log
+    - criterion_id: AC4
+      check: 커밋 뒤 node scripts/verify.mjs를 실행했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/qdrant-tenant-index/evidence/verify.log
+    - criterion_id: AC5
+      check: configuration.md와 configuration.ko.md에 시작 시 index 생성, 기존 graph 유지와 payload_m 재구성 절차를 적었고 public-docs-drift 47건이 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: packages/memory/docs/configuration.md
+audit:
+  must_not_implement:
+    - HNSW 설정 변경과 기존 segment 강제 재구성
+    - push와 PR 및 merge
+  completion_report_should_include:
+    - 측정 결과가 요구의 전제와 다르면 그대로 적는다.
+    - 작업 소유 container, image, node_modules와 임시 파일의 정리를 기록한다.

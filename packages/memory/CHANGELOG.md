@@ -11,6 +11,8 @@ changes; CHANGELOG entries call those out explicitly.
 
 ## [Unreleased]
 
+- Create a tenant keyword payload index on Qdrant `organization_id` when the Memory services open. Requires Qdrant 1.11+ and an index-managing key. New collections avoid the recall loss of mid-sized organizations in large segments; existing collections keep their graph until `payload_m` is set (see configuration).
+
 - Reject conflicting JSON HTTP body organizations for organization-bound static and OAuth tokens even when the organization header matches the token.
 
 - Store inert reported recheck recipes and dependency/derivative references with record-digest concurrency checks. Add read-only `inspect_memory_impact`; unknown source freshness and incomplete dependency coverage stay explicit. Migration 016 preserves metadata through physical archive/restore.
