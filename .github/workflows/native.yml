@@ -78,6 +78,7 @@ jobs:
           native_started=1
           python3 -B ../../tools/qualify_context_files.py --prepare-run "$RUNNER_TEMP/ariadne-native-cli" "$GOTMPDIR" "$native_report" "$native_marker"
           python3 -B ../../tools/qualify_context_files.py --go-cli "$RUNNER_TEMP/ariadne-native-cli" --scratch "$GOTMPDIR" --report "$native_report" --run-marker "$native_marker"
+          node ../../scripts/memory-mcp-conformance.mjs --output-dir "$RUNNER_TEMP/memory-mcp-conformance"
       - name: Preserve native Context qualification proof
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -88,6 +89,13 @@ jobs:
             ${{ runner.temp }}/context-files-run.json
             ${{ runner.temp }}/context-owner-cleanup.json
           if-no-files-found: error
+      - name: Preserve MCP conformance results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memory-mcp-conformance
+          path: ${{ runner.temp }}/memory-mcp-conformance
+          if-no-files-found: ignore
   extension-worker:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
