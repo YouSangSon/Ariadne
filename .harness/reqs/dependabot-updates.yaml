@@ -1,0 +1,73 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: dependabot-updates
+  title: Dependabot 정기 의존성 갱신과 고정 계약 처리 절차
+  status: verified
+  priority: P1
+  owner: dependabot-updates
+  intake_started: 2026-12-10
+requirement:
+  user_intent: 개선 제안서 3번. 의존성 취약점과 갱신이 정기 보안 job 실패로 늦게 드러나지 않도록 Dependabot을 도입한다. Memory npm 갱신도 받고 PR마다 골든 --write로 처리한다.
+  desired_outcome: 루트 .github/dependabot.yml이 Memory와 Code npm, Go, Cargo, GitHub Actions 갱신 PR을 매주 묶어서 열고, 고정 계약에 닿는 PR의 처리 절차가 운영 문서에 있다.
+  confirmed_facts:
+    - 기준 origin/main은 9cedb13이고 루트 Dependabot 설정이 없다. packages/code/.github/dependabot.yml은 이관 fixture라 GitHub가 읽지 않는다.
+    - cross-spawn critical 권고는 2026-12-03부터 정기 Security job의 npm audit 실패로 드러났고 #31에서 손으로 고쳤다.
+    - Memory 골든 http, mcp, oauth의 출처에 packages/memory/package-lock.json의 SHA-256이 있어 lockfile만 바뀌어도 --check가 실패한다. 처리 명령은 각 contracts/memory README에 있다.
+    - contracts/ontology/unicode-17/license-provenance.json은 golang.org/x/text v0.44.0 라이선스 URL을 기록한다. 이 버전을 강제하는 테스트는 없다.
+    - Dependabot 문서는 directories로 여러 manifest 디렉터리를 한 항목에 두고, groups의 update-types로 minor와 patch를 묶을 수 있다고 적는다. 보안 갱신 PR은 저장소 설정에서 따로 켠다.
+  scope_decisions:
+    - 사용자 결정에 따라 Memory npm도 정기 갱신을 받고, 골든 해시 차이는 같은 PR에서 --write로 처리한다.
+    - minor와 patch는 생태계별로 묶고 major는 따로 연다. 주기는 매주다.
+    - 저장소 설정 변경인 Dependabot alerts와 security updates 켜기는 하지 않고 보고만 한다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 루트 dependabot.yml이 npm 두 디렉터리, gomod, cargo, github-actions를 매주 minor와 patch 묶음으로 갱신하고 Dependabot 공식 스키마를 통과한다.
+      verification: check-jsonschema의 vendor.dependabot 내장 스키마로 검증하고, 잘못된 설정이 실패하는 대조군도 확인한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: 고정 계약에 닿는 갱신 PR의 처리 절차가 한 문서에 있고 설정 파일은 그 위치를 가리킨다.
+      verification: docs/OPERATIONS.md의 의존성 갱신 PR 절과 dependabot.yml 첫 줄 주석을 확인한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 커밋 REQ 불변식을 포함한 코어 검증을 통과한다.
+      verification: 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - 루트 .github/dependabot.yml과 docs/OPERATIONS.md만 바꾼다. workflow, lockfile, 골든은 바꾸지 않는다.
+verification:
+  commands:
+    - check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml
+    - node scripts/verify.mjs
+  verify_gate_required: true
+  evidence:
+    - criterion_id: AC1
+      check: check-jsonschema 0.40.0 vendor.dependabot 스키마 검증과 대조군
+      result: passed
+      exit_code: 0
+      source_state: dependabot.yml은 ok, directories를 문자열로 쓰고 schedule을 뺀 대조군은 exit 1과 두 오류를 냈다
+      artifact: .harness/handoff/dependabot-updates/evidence/schema.log
+    - criterion_id: AC2
+      check: 운영 문서 절과 설정 주석 확인
+      result: passed
+      exit_code: 0
+      source_state: docs/OPERATIONS.md 의존성 갱신 PR 절에 Memory npm, Go x/text, 보안 갱신 설정 안내가 있고 dependabot.yml 첫 줄이 그 절을 가리킨다
+      artifact: docs/OPERATIONS.md
+    - criterion_id: AC3
+      check: node scripts/verify.mjs
+      result: passed
+      exit_code: 0
+      source_state: 커밋 뒤 source tests, check-mirror, commit-req-invariant가 모두 ok다
+      artifact: .harness/handoff/dependabot-updates/evidence/verify.log
+audit:
+  must_not_implement:
+    - 저장소 보안 설정 변경과 자동 merge 설정
+    - lockfile, 골든, workflow 변경
+  sources:
+    - https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+    - https://docs.github.com/en/code-security/dependabot/dependabot-security-updates/about-dependabot-security-updates
