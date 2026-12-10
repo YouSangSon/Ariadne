@@ -80,7 +80,8 @@ jobs:
     timeout-minutes: 30
     services:
       pgvector:
-        image: pgvector/pgvector:pg16
+        # pg16 moved to pgvector 1.0.0 on 2026-12-08; bump this tag deliberately.
+        image: pgvector/pgvector:1.0.0-pg16
         env:
           POSTGRES_USER: memory
           POSTGRES_PASSWORD: memory
@@ -168,6 +169,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       qdrant:
+        # @qdrant/js-client-rest 1.14.1 warns unless the server has the same major and is at most one minor apart.
         image: qdrant/qdrant:v1.13.2
         env:
           QDRANT__SERVICE__API_KEY: local-qdrant-key
