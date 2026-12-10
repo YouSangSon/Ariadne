@@ -33,6 +33,21 @@ node scripts/install.mjs                 # ~/.harness 갱신 (멱등 — 변경�
 코어(`mirror-lib.mjs` VERSION) / wrapper 마커(`harness:begin v*`) / 프로젝트 핀(`.harness/settings.json`).
 셋이 어긋나면 stale — session-start 훅이 알리는 것이 이 비교다.
 
+## 의존성 갱신 PR
+
+`.github/dependabot.yml`이 매주 npm(`packages/memory`, `packages/code`), Go(`runtime/go`),
+Cargo(`runtime/rust`), GitHub Actions의 갱신 PR을 연다. minor와 patch는 생태계별 PR 하나로 묶고
+major는 따로 연다. 고정된 계약에 닿는 PR은 아래 단계를 같은 PR에서 마친다.
+
+- Memory npm: `packages/memory/package-lock.json`의 SHA-256이 Memory 골든 `http`·`mcp`·`oauth`의
+  출처에 들어 있어 Verify가 실패한다. 세 생성기를 `--check`로 실행해 차이가 해시 한 줄뿐이면
+  `--write`로 갱신한다. 다른 줄도 바뀌었다면 Node 동작이 바뀐 것이므로 Go 이식과 해당 README를 함께
+  검토한다. 명령은 `contracts/memory/*-node-v1/README.md`에 있다.
+- Go: `golang.org/x/text`가 바뀌면 `contracts/ontology/unicode-17/license-provenance.json`의
+  버전 URL도 함께 고친다.
+- 취약점 alert와 보안 갱신 PR은 저장소 설정의 Dependabot alerts와 security updates를 켜야 열린다.
+  이 파일은 정기 버전 갱신만 정한다.
+
 
 ## P0 실측 결과 (2026-07-19, macOS / Claude Code 2.1.215 / codex-cli 0.144.6)
 
