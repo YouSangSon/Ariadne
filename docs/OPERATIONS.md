@@ -39,6 +39,10 @@ node scripts/install.mjs                 # ~/.harness 갱신 (멱등 — 변경�
 Cargo(`runtime/rust`), GitHub Actions의 갱신 PR을 연다. minor와 patch는 생태계별 PR 하나로 묶고
 major는 따로 연다. 고정된 계약에 닿는 PR은 아래 단계를 같은 PR에서 마친다.
 
+- 모든 갱신 PR: 봇 커밋 메시지에 `REQ:` 줄이 없어 Verify의 `commit-req-invariant`가 실패한다.
+  봇 커밋 메시지 끝에 `REQ: none (dependency update)`를 더해 `--force-with-lease`로 push한다.
+  Verify는 main의 최근 커밋 20개도 읽으므로, squash merge 메시지에도 이 줄을 남긴다. GitHub 기본
+  squash 메시지에는 이 줄이 없다.
 - Memory npm: `packages/memory/package-lock.json`의 SHA-256이 Memory 골든 `http`·`mcp`·`oauth`의
   출처에 들어 있어 Verify가 실패한다. 세 생성기를 `--check`로 실행해 차이가 해시 한 줄뿐이면
   `--write`로 갱신한다. 다른 줄도 바뀌었다면 Node 동작이 바뀐 것이므로 Go 이식과 해당 README를 함께
