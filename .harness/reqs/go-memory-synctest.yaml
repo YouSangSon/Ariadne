@@ -1,0 +1,119 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: go-memory-synctest
+  title: Go Memory HTTP 시간 의존 테스트의 synctest 전환과 F3 회귀 테스트
+  status: verified
+  priority: P1
+  owner: go-memory-synctest
+  intake_started: 2026-12-10
+  source_doc: .harness/reqs/go-memory-entrypoint.yaml
+classification:
+  category: refactor
+  confidence: high
+  reason: httpapi의 Limiter, stream 수명, keep-alive와 쓰기 기한 테스트가 실제 시간과 루프백 socket으로 기다렸다. 진입점 검토의 F3(stream 끝의 쓰기 기한 재설정)은 960회 probe로만 확인했고 커밋된 테스트가 없었다.
+requirement:
+  user_intent: Go Memory HTTP adapter의 시간 의존 테스트를 testing/synctest 버블에서 결정적이고 빠르게 돌리고, F3 수정에 회귀 테스트를 남긴다. 제품 코드는 바꾸지 않는다.
+  desired_outcome: Limiter 6개와 stream 쓰기 기한 테스트가 가짜 시계와 메모리 연결로 돈다. 닫는 쓰기 기한 재설정을 빼면 F3 테스트가 매번 실패한다.
+  confirmed_facts:
+    - 기준은 790fc35다. httpapi 테스트의 실제 시간 사용은 limit_test.go의 5초 watchdog(hold, exit, drain, serve, 검증기 대기)과 20 ms stream 수명, mcp_test.go의 루프백 httptest 서버(keep-alive 100 ms, WriteTimeout 50 ms, client 기한 2초), mcp_contracts_test.go의 stream 골든 1건 20 ms 창이다. time.Sleep과 -count 반복 테스트는 없다.
+    - mcpHandler.serveStream은 keep-alive마다 쓰기 기한을 keep-alive 한 주기 뒤로 잡고, context가 끝나면 return 전에 한 번 더 잡는다(F3). net/http는 handler가 return한 뒤 닫는 chunk를 그 기한 아래에서 쓴다.
+    - Go 1.27 httptest.NewTestServer는 synctest와 함께 쓰는 in-memory 네트워크를 쓴다. 이 네트워크(internal/nettest)는 쓰기를 제한 없이 버퍼에 받으므로 쓰기가 client를 기다리지 않는다. net.Pipe는 버퍼가 없어 client가 읽을 때까지 쓰기가 기다린다.
+    - 버블에서 실패한 테스트가 막힌 goroutine을 남기면 synctest가 deadlock으로 panic하고 패키지의 남은 테스트가 돌지 않는다.
+  scope_decisions:
+    - Limiter 6개와 TestMCPStreamOutlivesTheServerWriteTimeout을 synctest.Test로 감싼다. watchdog은 synctest.Wait 뒤의 즉시 확인으로 바꾸고 drain과 WaitGroup은 지운다. held는 t.Context에서 파생한 release를 써서 실패한 테스트도 막힌 요청을 풀어 준다.
+    - 쓰기 기한 테스트는 표준 httptest.NewTestServer를 쓴다. F3 테스트만 닫는 chunk의 쓰기가 client를 기다려야 하므로 net.Pipe 하나를 내주는 pipeListener를 둔다.
+    - stream 수명이 keep-alive의 배수면 수명 끝과 keep-alive가 같은 가짜 시각에 와서 select 순서에 따라 결과가 갈린다. F3 테스트는 수명을 다음 keep-alive 1초 전(29 s, keep-alive 15 s)으로 두고 client가 끝을 6초 뒤에 읽게 해 순서와 무관하게 만든다.
+    - mcp_contracts_test.go의 stream 골든 20 ms 창은 결과가 시간과 무관하고(15 s keep-alive) 20 ms만 줄이므로 두었다. composition의 실제 socket 테스트와 recorder 기반 TestConfigLimitsReachTheHandler, composition 골든의 20 ms 창은 범위 밖이다.
+    - 제품 코드와 새 Go 파일은 없다. 아키텍처 지도를 바꾸지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: httpapi의 실제 시간 사용을 정리하고, synctest로 결정적으로 만들 수 있는 Limiter 6개와 stream 쓰기 기한 테스트를 메모리 연결의 버블로 옮긴다. composition의 실제 socket 테스트는 두었다.
+      verification: 바뀐 테스트가 전환 전에 잡던 제품 변이를 그대로 잡는지 변이로 확인한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: F3 회귀 테스트가 버블 안에서 닫는 쓰기 기한 재설정이 있으면 통과하고 빼면 실패한다.
+      verification: 재설정을 지운 변이를 -race -count=200으로 실행하고, 원래 코드를 -race -count=200으로 실행한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 제품 코드와 계층 규칙을 바꾸지 않는다.
+      verification: 커밋 diff가 두 테스트 파일과 이 REQ뿐인지 보고, Go 아키텍처 검사를 실행한다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: 바뀐 테스트의 전후 실행 시간과 반복 안정성을 측정해 남긴다.
+      verification: 전후 race 테스트 binary를 같은 7개 테스트에 -test.count=200으로 5회씩 번갈아 실행하고, 바뀐 8개를 go test -race -count=200으로 실행한다.
+      passes: true
+    - id: AC5
+      priority: P0
+      statement: gofmt, Go race와 vet 및 아키텍처 검사, 커밋 REQ 불변식을 통과한다.
+      verification: 최종 diff에서 runtime/go의 gofmt -l, go test -race -count=1 ./..., go vet ./..., check-architecture를 실행하고 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - 테스트는 httpapi 패키지 안에서 mcpHandler와 Limiter를 쓰고 composition을 import하지 않는다.
+    - pipeListener는 mcp_test.go에만 있고 제품 코드가 쓰지 않는다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: 동시성 테스트의 판정 방식을 바꾸므로 변이와 반복 실행으로 판정력이 유지되는지 확인한다.
+  commands:
+    - gofmt -l .
+    - go test -race -count=1 ./...
+    - go vet ./...
+    - go run ./cmd/check-architecture --root ../..
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: 변이 5종(keep-alive마다의 쓰기 기한 제거, stream 수명 1 ns 단축, stream이 요청 slot 공유, closing이 stream을 끊지 않음, panic한 호출이 slot을 쥠)을 해당 테스트가 -race -count=20에서 20회 모두 잡았다. 수명 1 ns 단축은 기준의 실시간 테스트가 20회 모두 놓쳤고 새 테스트는 수명 직전과 직후를 확인해 잡는다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. 변이 스크립트가 제품 파일을 매번 되돌렸고 git status로 확인했다.
+      artifact: .harness/handoff/go-memory-synctest/evidence/mutation.log
+    - criterion_id: AC2
+      check: TestMCPStreamEndGivesTheClosingChunkAFullKeepAlive가 재설정을 지운 변이에서 200회 모두 "stream ended with \"\", unexpected EOF; want the closing chunk"로 실패하고, 원래 코드에서 200회 모두 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-synctest/evidence/mutation.log
+    - criterion_id: AC3
+      check: 바뀐 파일은 limit_test.go, mcp_test.go와 이 REQ다. limit.go와 mcp.go는 기준과 같고 check-architecture가 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-synctest/evidence/gates.log
+    - criterion_id: AC4
+      check: 같은 7개 테스트 200회 실행의 wall-clock 중앙값이 59.55 s(58.34~62.04)에서 2.92 s(2.39~4.91)로 줄었다. 회당 lifetime 테스트는 22.54에서 0.38 ms, 쓰기 기한 테스트는 266.02에서 1.99 ms다. 전환 전 시간의 약 97%는 실제 시간을 기다리는 두 테스트(20 ms 수명, 100 ms keep-alive 두 번)이고, 전환 후는 race detector 아래의 CPU 시간이다. 10회 모두 1400건 통과, 실패 0건이다. go test -race -count=200은 8개 테스트 1600건 통과, 실패와 panic 0건이다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. 10코어 darwin/arm64, 부하 평균 145~183에서 측정했다. watchdog만 쓰던 Limiter 테스트는 회당 1 ms 미만이고 -test.v 10 ms 해상도라 전후 차이를 판단하지 않는다.
+      artifact: .harness/handoff/go-memory-synctest/evidence/timing.log
+    - criterion_id: AC4
+      check: go test -race -count=200 -v로 바뀐 8개를 실행했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-synctest/evidence/stability.log
+    - criterion_id: AC5
+      check: runtime/go에서 gofmt -l .(출력 없음), go test -race -count=1 ./...(37 패키지), go vet ./..., check-architecture를 실행했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-synctest/evidence/gates.log
+    - criterion_id: AC5
+      check: 커밋 뒤 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/go-memory-synctest/evidence/verify.log
+audit:
+  must_not_implement:
+    - 제품 코드 변경과 테스트용 seam 추가
+    - composition의 실제 socket 테스트 전환
+    - push와 PR 및 merge
+  completion_report_should_include:
+    - 전환한 테스트와 두지 않은 테스트 및 그 이유를 구분한다.
+    - 작업 소유 test binary와 임시 파일의 정리 및 보존 근거를 기록한다.

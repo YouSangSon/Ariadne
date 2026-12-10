@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"ariadne/runtime/internal/memory/application"
@@ -131,27 +133,78 @@ func TestMCPHandlerRefusesRequestsThatSkippedTheGate(t *testing.T) {
 }
 
 func TestMCPStreamOutlivesTheServerWriteTimeout(t *testing.T) {
-	server := httptest.NewUnstartedServer(behindGate(mcpHandler{logger: quietLogger, keepAlive: 100 * time.Millisecond}))
-	server.Config.WriteTimeout = 50 * time.Millisecond
-	server.Start()
-	defer server.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	request := must(http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/mcp", nil))
-	request.Header.Set("Accept", "text/event-stream")
-	response, err := server.Client().Do(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	stream := bufio.NewReader(response.Body)
-	for range 2 {
-		frame, err := stream.ReadString('\n')
-		if err == nil {
-			_, err = stream.ReadString('\n')
+	synctest.Test(t, func(t *testing.T) {
+		server := httptest.NewTestServer(t, behindGate(mcpHandler{logger: quietLogger, keepAlive: 100 * time.Millisecond}))
+		server.Config.WriteTimeout = 50 * time.Millisecond
+		request := must(http.NewRequest(http.MethodGet, "http://example.com/mcp", nil))
+		request.Header.Set("Accept", "text/event-stream")
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err != nil || frame != ": keepalive\n" {
-			t.Fatalf("read %q (%v); want keep-alives past the server's write timeout", frame, err)
+		defer response.Body.Close()
+		stream := bufio.NewReader(response.Body)
+		for range 2 {
+			frame, err := stream.ReadString('\n')
+			if err == nil {
+				_, err = stream.ReadString('\n')
+			}
+			if err != nil || frame != ": keepalive\n" {
+				t.Fatalf("read %q (%v); want keep-alives past the server's write timeout", frame, err)
+			}
 		}
+	})
+}
+
+// pipeListener hands http.Server the server end of a net.Pipe. A pipe has no buffer, so a server write waits until
+// the client reads, as on a socket whose buffers are full; httptest's in-memory network accepts every write at once.
+type pipeListener chan net.Conn
+
+func (l pipeListener) Accept() (net.Conn, error) {
+	if conn, ok := <-l; ok {
+		return conn, nil
 	}
+	return nil, net.ErrClosed
+}
+
+func (l pipeListener) Close() error { close(l); return nil }
+
+func (pipeListener) Addr() net.Addr { return &net.TCPAddr{} }
+
+// net/http writes a stream's closing chunk after the handler returns, under whatever write deadline the handler left.
+// A stream that ends just before its next keep-alive must not leave the closing chunk the last keep-alive's spent
+// deadline.
+func TestMCPStreamEndGivesTheClosingChunkAFullKeepAlive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const keepAlive = 15 * time.Second
+		limits := Limits{Requests: 1, Streams: 1, StreamLifetime: 2*keepAlive - time.Second}
+		server := &http.Server{Handler: NewHandler(Options{
+			MCP:     mcpHandler{logger: quietLogger, keepAlive: keepAlive},
+			Limiter: NewLimiter(limits, context.Background()),
+			Logger:  quietLogger,
+		})}
+		serverEnd, client := net.Pipe()
+		defer client.Close()
+		listener := make(pipeListener, 1)
+		listener <- serverEnd
+		go server.Serve(listener)
+		defer server.Close()
+
+		if _, err := io.WriteString(client, "GET /mcp HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		response, err := http.ReadResponse(bufio.NewReader(client), nil)
+		if err != nil || response.StatusCode != http.StatusOK {
+			t.Fatalf("stream opened with %v, %v", response, err)
+		}
+		frame := make([]byte, len(": keepalive\n\n"))
+		if _, err := io.ReadFull(response.Body, frame); err != nil || string(frame) != ": keepalive\n\n" {
+			t.Fatalf("read %q (%v), want the keep-alive at 15s", frame, err)
+		}
+		// The stream ends at 29s, 1s before the deadline the keep-alive at 15s set; the client reads the end at 35s.
+		time.Sleep(20 * time.Second)
+		if rest, err := io.ReadAll(response.Body); err != nil || len(rest) != 0 {
+			t.Fatalf("stream ended with %q, %v; want the closing chunk", rest, err)
+		}
+	})
 }
