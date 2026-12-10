@@ -12,7 +12,7 @@ import type { Confidence, RelationKind, ScannedFile } from "../../domain/model.j
 import { markdownEntityKindForPath } from "../../domain/workspace/artifacts.js";
 import { extractAsyncApiYamlCompatibility } from "./contracts/asyncapi.js";
 import { extractOpenApiJsonCompatibility, extractOpenApiYamlCompatibility } from "./contracts/openapi.js";
-import { originalLineRange } from "./text-evidence.js";
+import { originalLineRange, positionAt, sourceText, type SourceText } from "./text-evidence.js";
 
 export const MULTI_LANG_REGEX_ADAPTER_ID = 'multi-language-regex-mvp';
 export const MULTI_LANG_REGEX_ADAPTER_VERSION = '43';
@@ -757,6 +757,7 @@ function extractOpenApiJsonEndpoints(file: ScannedFile): ContractEndpoint[] {
   if (typeof marker !== 'string' || marker.length === 0) return [];
   const paths = (parsed as { paths?: unknown }).paths;
   if (!paths || typeof paths !== 'object' || Array.isArray(paths)) return [];
+  const text = sourceText(file.content);
   const endpoints: ContractEndpoint[] = [];
   for (const [apiPath, pathItem] of Object.entries(paths as Record<string, unknown>)) {
     if (!apiPath.startsWith('/')) continue;
@@ -769,7 +770,7 @@ function extractOpenApiJsonEndpoints(file: ScannedFile): ContractEndpoint[] {
       endpoints.push({
         displayName: `${normalizedMethod.toUpperCase()} ${apiPath}`,
         metadata: { path: apiPath, method: normalizedMethod.toUpperCase() },
-        evidence: jsonOpenApiMethodEvidence(file.content, apiPath, normalizedMethod)
+        evidence: jsonOpenApiMethodEvidence(text, apiPath, normalizedMethod)
       });
     }
   }
@@ -781,6 +782,7 @@ function extractAsyncApiEndpoints(file: ScannedFile): ContractEndpoint[] {
     ? extractAsyncApiJsonCompatibility(file.content)
     : extractAsyncApiYamlCompatibility(file.content);
   if (compatibility === undefined) return [];
+  const text = sourceText(file.content);
   return compatibility.operations.map((operation) => ({
     displayName: `${operation.action.toUpperCase()} ${operation.address}`,
     languageId: 'asyncapi',
@@ -791,13 +793,14 @@ function extractAsyncApiEndpoints(file: ScannedFile): ContractEndpoint[] {
       address: operation.address,
       messageIds: operation.messageIds
     },
-    evidence: evidenceLineAt(file.content, asyncApiOperationOffset(file.content, operation))
+    evidence: evidenceLineAt(text, asyncApiOperationOffset(file.content, operation))
   }));
 }
 
 function extractJsonSchemaEndpoints(file: ScannedFile): ContractEndpoint[] {
   const compatibility = extractJsonSchemaCompatibility(file.content);
   if (compatibility === undefined) return [];
+  const text = sourceText(file.content);
   return compatibility.schemas.map((schema) => ({
     displayName: `SCHEMA ${schema.path}`,
     languageId: 'json-schema',
@@ -806,13 +809,14 @@ function extractJsonSchemaEndpoints(file: ScannedFile): ContractEndpoint[] {
       path: schema.path,
       ...(schema.id !== undefined ? { schemaId: schema.id } : {})
     },
-    evidence: evidenceLineAt(file.content, 0)
+    evidence: evidenceLineAt(text, 0)
   }));
 }
 
 function extractAvroEndpoints(file: ScannedFile): ContractEndpoint[] {
   const compatibility = extractAvroCompatibility(file.content);
   if (compatibility === undefined) return [];
+  const text = sourceText(file.content);
   return compatibility.schemas.map((schema) => ({
     displayName: `AVRO ${schema.path}`,
     languageId: 'avro',
@@ -821,7 +825,7 @@ function extractAvroEndpoints(file: ScannedFile): ContractEndpoint[] {
       path: schema.path,
       ...(schema.id !== undefined ? { schemaId: schema.id } : {})
     },
-    evidence: evidenceLineAt(file.content, 0)
+    evidence: evidenceLineAt(text, 0)
   }));
 }
 
@@ -840,12 +844,12 @@ function asyncApiOperationOffset(content: string, operation: AsyncApiOperationSi
 }
 
 function jsonOpenApiMethodEvidence(
-  content: string,
+  text: SourceText,
   apiPath: string,
   normalizedMethod: string
 ): EvidenceSpan {
-  const methodIndex = findOpenApiJsonMethodKeyIndex(content, apiPath, normalizedMethod);
-  return evidenceLineAt(content, methodIndex ?? 0);
+  const methodIndex = findOpenApiJsonMethodKeyIndex(text.content, apiPath, normalizedMethod);
+  return evidenceLineAt(text, methodIndex ?? 0);
 }
 
 function findOpenApiJsonMethodKeyIndex(
@@ -963,6 +967,7 @@ function findNextNonWhitespaceIndex(content: string, start: number): number {
 function extractOpenApiYamlEndpoints(file: ScannedFile): ContractEndpoint[] {
   if (!/^\s*(?:openapi|swagger)\s*:/im.test(file.content)) return [];
 
+  const text = sourceText(file.content);
   const endpoints: ContractEndpoint[] = [];
   const lines = file.content.split(/\r?\n/);
   let inPaths = false;
@@ -1035,7 +1040,7 @@ function extractOpenApiYamlEndpoints(file: ScannedFile): ContractEndpoint[] {
       endpoints.push({
         displayName: `${method} ${currentPath.value}`,
         metadata: { path: currentPath.value, method },
-        evidence: evidenceLineAt(file.content, offset)
+        evidence: evidenceLineAt(text, offset)
       });
     }
     offset += line.length + 1;
@@ -1083,10 +1088,11 @@ function stripYamlComment(line: string): string {
 function extractProtobufEndpoints(file: ScannedFile): ContractEndpoint[] {
   const compatibility = extractProtobufCompatibility(file.content);
   if (compatibility === undefined) return [];
+  const text = sourceText(file.content);
   return compatibility.operations.map((operation) => ({
     displayName: `${operation.service}.${operation.rpc}`,
     metadata: { rpc: operation.rpc, service: operation.service },
-    evidence: evidenceLineAt(file.content, protobufRpcOffset(file.content, operation.rpc))
+    evidence: evidenceLineAt(text, protobufRpcOffset(file.content, operation.rpc))
   }));
 }
 
@@ -1100,10 +1106,11 @@ function protobufRpcOffset(content: string, rpcName: string): number {
 function extractGraphqlEndpoints(file: ScannedFile): ContractEndpoint[] {
   const compatibility = extractGraphqlCompatibility(file.content);
   if (compatibility === undefined) return [];
+  const text = sourceText(file.content);
   return compatibility.operations.map((operation) => ({
     displayName: operation.path,
     metadata: { type: operation.rootType, field: operation.field },
-    evidence: evidenceLineAt(file.content, graphqlFieldOffset(file.content, operation.rootType, operation.field))
+    evidence: evidenceLineAt(text, graphqlFieldOffset(file.content, operation.rootType, operation.field))
   }));
 }
 
@@ -1152,7 +1159,8 @@ function* extractSpringEvents(
   file: ScannedFile,
   fileDescriptor: EntityDescriptor
 ): Iterable<IndexEvent> {
-  const classes = extractSpringClasses(file.content);
+  const text = sourceText(file.content);
+  const classes = extractSpringClasses(text);
   for (const springClass of classes) {
     const classDescriptor: EntityDescriptor = {
       kind: 'symbol',
@@ -1190,7 +1198,7 @@ function* extractSpringEvents(
     }
 
     if (isSpringController(springClass)) {
-      yield* extractSpringEndpoints(file, springClass, classDescriptor, fileDescriptor);
+      yield* extractSpringEndpoints(file, text, springClass, classDescriptor, fileDescriptor);
     }
   }
 
@@ -1229,6 +1237,7 @@ function* extractSpringEvents(
 
 function* extractSpringEndpoints(
   file: ScannedFile,
+  text: SourceText,
   springClass: SpringClass,
   classDescriptor: EntityDescriptor,
   fileDescriptor: EntityDescriptor
@@ -1236,7 +1245,7 @@ function* extractSpringEndpoints(
   const basePaths = routePathsForAnnotations(
     springClass.annotations.filter((annotation) => annotation.name === 'RequestMapping')
   );
-  for (const mapping of extractSpringMethodMappings(file.content, springClass)) {
+  for (const mapping of extractSpringMethodMappings(text, springClass)) {
     const routes = combineSpringPaths(basePaths, mapping.paths);
     for (const routePath of routes) {
       const httpMethod = mapping.httpMethod;
@@ -1288,7 +1297,8 @@ function* extractSpringEndpoints(
   }
 }
 
-function extractSpringClasses(content: string): SpringClass[] {
+function extractSpringClasses(text: SourceText): SpringClass[] {
+  const { content } = text;
   const classes: SpringClass[] = [];
   const lastOpenBrace = content.lastIndexOf('{');
   for (const match of jvmClassDeclarations(content)) {
@@ -1307,7 +1317,7 @@ function extractSpringClasses(content: string): SpringClass[] {
       declaration,
       body: content.slice(bodyOffset, bodyEnd),
       bodyOffset,
-      evidence: evidenceSpanFromRange(content, evidenceStart, evidenceEnd)
+      evidence: evidenceSpanFromRange(text, evidenceStart, evidenceEnd)
     });
   }
   return classes;
@@ -1501,7 +1511,7 @@ function isSpringController(springClass: SpringClass): boolean {
 }
 
 function extractSpringMethodMappings(
-  content: string,
+  text: SourceText,
   springClass: SpringClass
 ): Array<{
   methodName: string;
@@ -1536,7 +1546,7 @@ function extractSpringMethodMappings(
       mappings.push({
         methodName: signature.methodName,
         paths: routePathsFromAnnotationArgs(annotation.args),
-        evidence: evidenceSpanFromRange(content, startIndex, endIndex),
+        evidence: evidenceSpanFromRange(text, startIndex, endIndex),
         ...(httpMethod ? { httpMethod } : {})
       });
     }
@@ -1591,6 +1601,7 @@ function extractSpringBeanMethods(
   file: ScannedFile
 ): Array<{ name: string; evidence: EvidenceSpan }> {
   const beans: Array<{ name: string; evidence: EvidenceSpan }> = [];
+  const text = sourceText(file.content);
   const beanPattern = /@(?:[A-Za-z_][\w.]*\.)?Bean\b/g;
   const lastClosingParen = file.content.lastIndexOf(')');
   let match: RegExpExecArray | null;
@@ -1604,7 +1615,7 @@ function extractSpringBeanMethods(
       beans.push({
         name: signature.methodName,
         evidence: evidenceSpanFromRange(
-          file.content,
+          text,
           annotation.index,
           lineEndIndex(file.content, signature.nameIndex!)
         )
@@ -1621,12 +1632,12 @@ function snippetFrom(content: string, startIndex: number, endIndex: number): str
   return content.slice(start, end).trim();
 }
 
-function evidenceSpanFromRange(content: string, startIndex: number, endIndex: number): EvidenceSpan {
+function evidenceSpanFromRange(text: SourceText, startIndex: number, endIndex: number): EvidenceSpan {
   const boundedEnd = Math.max(startIndex, endIndex);
-  const start = offsetPosition(content, startIndex);
-  const end = offsetPosition(content, boundedEnd);
+  const start = positionAt(text, startIndex);
+  const end = positionAt(text, boundedEnd);
   return {
-    snippet: snippetFrom(content, startIndex, boundedEnd),
+    snippet: snippetFrom(text.content, startIndex, boundedEnd),
     startLine: start.line,
     endLine: end.line,
     startCol: start.col,
@@ -1634,12 +1645,12 @@ function evidenceSpanFromRange(content: string, startIndex: number, endIndex: nu
   };
 }
 
-function exactEvidenceSpanFromRange(content: string, startIndex: number, endIndex: number): EvidenceSpan {
+function exactEvidenceSpanFromRange(text: SourceText, startIndex: number, endIndex: number): EvidenceSpan {
   const boundedEnd = Math.max(startIndex, endIndex);
-  const start = offsetPosition(content, startIndex);
-  const end = offsetPosition(content, boundedEnd);
+  const start = positionAt(text, startIndex);
+  const end = positionAt(text, boundedEnd);
   return {
-    snippet: content.slice(startIndex, boundedEnd).trim(),
+    snippet: text.content.slice(startIndex, boundedEnd).trim(),
     startLine: start.line,
     endLine: end.line,
     startCol: start.col,
@@ -1660,6 +1671,7 @@ function firstNonWhitespaceIndex(content: string, index: number): number {
 
 function extractSymbols(file: ScannedFile): ExtractedSymbol[] {
   if (file.relativePath.endsWith('.md') || isSystemOrContractLanguage(file.language)) return [];
+  const text = sourceText(file.content);
   const symbols: ExtractedSymbol[] = [];
   const addMatches = (
     pattern: RegExp,
@@ -1673,7 +1685,7 @@ function extractSymbols(file: ScannedFile): ExtractedSymbol[] {
         name: match[nameIndex]!,
         kind: match[kindIndex]!,
         exported: exportedIndex === undefined ? false : Boolean(match[exportedIndex]),
-        ...symbolEvidenceForMatch(file, match)
+        ...symbolEvidenceForMatch(text, file.language, match)
       });
     }
   };
@@ -1689,7 +1701,7 @@ function extractSymbols(file: ScannedFile): ExtractedSymbol[] {
         name: match[nameIndex]!,
         kind,
         exported: exportedIndex === undefined ? false : Boolean(match[exportedIndex]),
-        ...symbolEvidenceForMatch(file, match)
+        ...symbolEvidenceForMatch(text, file.language, match)
       });
     }
   };
@@ -1711,7 +1723,7 @@ function extractSymbols(file: ScannedFile): ExtractedSymbol[] {
           name: member[1]!,
           kind: 'type',
           exported: false,
-          evidence: declarationLineEvidence(file.content, group.index + member.index, member[0].length, 'go')
+          evidence: declarationLineEvidence(text, group.index + member.index, member[0].length, 'go')
         });
       }
     }
@@ -1742,6 +1754,7 @@ function extractTypeScriptJavaScriptSymbols(file: ScannedFile): ExtractedSymbol[
     true,
     scriptKindFor(file.relativePath)
   );
+  const text = sourceText(file.content);
   const symbols: ExtractedSymbol[] = [];
   const functionTypeAliases = collectTypeScriptJavaScriptFunctionTypeAliases(sourceFile);
 
@@ -1765,7 +1778,7 @@ function extractTypeScriptJavaScriptSymbols(file: ScannedFile): ExtractedSymbol[
       name,
       kind,
       exported,
-      evidence: nodeEvidence(file.content, sourceFile, node)
+      evidence: nodeEvidence(text, sourceFile, node)
     });
   };
 
@@ -1841,6 +1854,7 @@ function extractTypeRelations(
     true,
     scriptKindFor(file.relativePath)
   );
+  const text = sourceText(file.content);
   const typeSymbolKinds = collectTypeScriptJavaScriptTypeSymbolKinds(sourceFile);
   const importBindings = collectTypeScriptJavaScriptImportBindings(
     file,
@@ -1920,7 +1934,7 @@ function extractTypeRelations(
     node: ts.Node
   ): void => {
     relations.push({
-      ...nodeExactEvidence(file.content, sourceFile, node),
+      ...nodeExactEvidence(text, sourceFile, node),
       source: typeScriptJavaScriptSymbolDescriptor(file, sourceName, sourceKind),
       target: typeScriptJavaScriptSymbolDescriptorForPath(
         target.path,
@@ -2474,12 +2488,12 @@ function typeScriptJavaScriptSymbolDescriptorForPath(
   };
 }
 
-function nodeEvidence(content: string, sourceFile: ts.SourceFile, node: ts.Node): EvidenceSpan {
-  return evidenceSpanFromRange(content, node.getStart(sourceFile), node.getEnd());
+function nodeEvidence(text: SourceText, sourceFile: ts.SourceFile, node: ts.Node): EvidenceSpan {
+  return evidenceSpanFromRange(text, node.getStart(sourceFile), node.getEnd());
 }
 
-function nodeExactEvidence(content: string, sourceFile: ts.SourceFile, node: ts.Node): EvidenceSpan {
-  return exactEvidenceSpanFromRange(content, node.getStart(sourceFile), node.getEnd());
+function nodeExactEvidence(text: SourceText, sourceFile: ts.SourceFile, node: ts.Node): EvidenceSpan {
+  return exactEvidenceSpanFromRange(text, node.getStart(sourceFile), node.getEnd());
 }
 
 function variableKind(declarationList: ts.VariableDeclarationList): string {
@@ -2525,23 +2539,24 @@ function isConstructorParameterProperty(node: ts.ParameterDeclaration): boolean 
 }
 
 function symbolEvidenceForMatch(
-  file: ScannedFile,
+  text: SourceText,
+  language: string,
   match: RegExpExecArray
 ): { evidence: EvidenceSpan } | Record<string, never> {
-  if (file.language !== 'python' && file.language !== 'go' && file.language !== 'rust') return {};
+  if (language !== 'python' && language !== 'go' && language !== 'rust') return {};
   return {
-    evidence: declarationLineEvidence(file.content, match.index, match[0]!.length, file.language)
+    evidence: declarationLineEvidence(text, match.index, match[0]!.length, language)
   };
 }
 
 function declarationLineEvidence(
-  content: string,
+  text: SourceText,
   matchIndex: number,
   matchLength: number,
   language: string
 ): EvidenceSpan {
-  const startIndex = declarationEvidenceStart(content, matchIndex, language);
-  return evidenceSpanFromRange(content, startIndex, lineEndIndex(content, matchIndex + matchLength));
+  const startIndex = declarationEvidenceStart(text.content, matchIndex, language);
+  return evidenceSpanFromRange(text, startIndex, lineEndIndex(text.content, matchIndex + matchLength));
 }
 
 function declarationEvidenceStart(content: string, declarationIndex: number, language: string): number {
@@ -2591,11 +2606,12 @@ function extractImports(file: ScannedFile): ExtractedImport[] {
   } else if (file.language === 'protobuf') {
     patterns.push(/^\s*import\s+"([^"]+)";/gm);
   }
+  const text = sourceText(file.content);
   for (const pattern of patterns) {
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(file.content))) {
       const specifier = match[1]!;
-      imports.push(importEvidence(file.content, specifier, match.index, match.index + match[0]!.length));
+      imports.push(importEvidence(text, specifier, match.index, match.index + match[0]!.length));
     }
   }
   return dedupeImports(imports);
@@ -2607,9 +2623,10 @@ function extractGoImports(content: string): ExtractedImport[] {
   // Go allows imports only before the first other top-level declaration, so later strings never count.
   const declarations = code.search(/^(?:func|type|var|const)\b/m);
   const prologue = declarations < 0 ? code : code.slice(0, declarations);
+  const text = sourceText(content);
   const imports: ExtractedImport[] = [];
   for (const match of prologue.matchAll(/^[ \t]*(?:import[ \t]+)?(?:[A-Za-z_]\w*[ \t]+|\.[ \t]*)?"([^"\n]+)"/gm)) {
-    imports.push(importEvidence(content, match[1]!, match.index, match.index + match[0].length));
+    imports.push(importEvidence(text, match[1]!, match.index, match.index + match[0].length));
   }
   return dedupeImports(imports);
 }
@@ -2622,10 +2639,11 @@ function extractTypeScriptJavaScriptImports(file: ScannedFile): ExtractedImport[
     true,
     scriptKindFor(file.relativePath)
   );
+  const text = sourceText(file.content);
   const imports: ExtractedImport[] = [];
   const addImport = (specifier: string | undefined, node: ts.Node): void => {
     if (!specifier) return;
-    imports.push(importEvidence(file.content, specifier, node.getStart(sourceFile), node.getEnd()));
+    imports.push(importEvidence(text, specifier, node.getStart(sourceFile), node.getEnd()));
   };
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) {
@@ -2661,6 +2679,7 @@ function extractCalls(
     true,
     scriptKindFor(file.relativePath)
   );
+  const text = sourceText(file.content);
   const importBindings = collectTypeScriptJavaScriptImportBindings(
     file,
     sourceFile,
@@ -2754,7 +2773,7 @@ function extractCalls(
     if (ts.isCallExpression(node)) {
       const target = callTargetForExpression(node.expression, importBindings);
       if (target) {
-        const evidence = nodeExactEvidence(file.content, sourceFile, node);
+        const evidence = nodeExactEvidence(text, sourceFile, node);
         calls.push({
           ...evidence,
           target: { kind: 'file', path: target.targetPath, languageId: file.language },
@@ -2782,7 +2801,7 @@ function extractCalls(
           )
           : [];
         if (localSource && localTargets.length > 0) {
-          const evidence = nodeExactEvidence(file.content, sourceFile, node);
+          const evidence = nodeExactEvidence(text, sourceFile, node);
           const access = memberAccessExpression(node.expression);
           const provenanceKind = isSuperInstanceCallExpression(node.expression)
             ? 'super-call'
@@ -5302,30 +5321,16 @@ function scriptKindFor(relativePath: string): ts.ScriptKind {
   return ts.ScriptKind.TS;
 }
 
-function importEvidence(content: string, specifier: string, startIndex: number, endIndex: number): ExtractedImport {
-  const start = offsetPosition(content, startIndex);
-  const end = offsetPosition(content, endIndex);
+function importEvidence(text: SourceText, specifier: string, startIndex: number, endIndex: number): ExtractedImport {
+  const start = positionAt(text, startIndex);
+  const end = positionAt(text, endIndex);
   return {
     specifier,
-    snippet: content.slice(startIndex, endIndex).trim(),
+    snippet: text.content.slice(startIndex, endIndex).trim(),
     startLine: start.line,
     endLine: end.line,
     startCol: start.col,
     endCol: end.col
-  };
-}
-
-function offsetPosition(content: string, index: number): { line: number; col: number } {
-  const prefix = content.slice(0, Math.max(0, index));
-  let line = 1;
-  let lineStart = 0;
-  for (let newline = prefix.indexOf('\n'); newline >= 0; newline = prefix.indexOf('\n', lineStart)) {
-    line += 1;
-    lineStart = newline + 1;
-  }
-  return {
-    line,
-    col: prefix.length - lineStart + 1
   };
 }
 
@@ -5626,7 +5631,7 @@ function testDeclarationEvidence(content: string, language: string): EvidenceSpa
 
 function firstJvmTestDeclarationEvidence(content: string): EvidenceSpan | undefined {
   for (const match of jvmClassDeclarations(content)) {
-    return evidenceSpanFromRange(content, match.startIndex, lineEndIndex(content, match.endIndex));
+    return evidenceSpanFromRange(sourceText(content), match.startIndex, lineEndIndex(content, match.endIndex));
   }
   const lastClosingParen = content.lastIndexOf(')');
   let cursor = 0;
@@ -5634,7 +5639,7 @@ function firstJvmTestDeclarationEvidence(content: string): EvidenceSpan | undefi
     const prefix = jvmAnnotationPrefix(content, cursor, lastClosingParen);
     const signature = jvmMethodSignature(content, prefix.endIndex);
     if (signature.methodName !== undefined) {
-      return evidenceSpanFromRange(content, prefix.startIndex, lineEndIndex(content, signature.endIndex));
+      return evidenceSpanFromRange(sourceText(content), prefix.startIndex, lineEndIndex(content, signature.endIndex));
     }
     cursor = nextDeclarationCandidate(content, prefix.startIndex, signature.endIndex);
   }
@@ -5646,7 +5651,7 @@ function firstPythonTestDeclarationEvidence(content: string): EvidenceSpan | und
     /^\s*(?:async\s+)?def\s+test_[A-Za-z_]\w*\s*\(/gm,
     /^\s*class\s+Test[A-Za-z_]\w*\b[^\n]*/gm
   ]);
-  return match ? declarationLineEvidence(content, match.index, match[0]!.length, 'python') : undefined;
+  return match ? declarationLineEvidence(sourceText(content), match.index, match[0]!.length, 'python') : undefined;
 }
 
 function firstGoTestDeclarationEvidence(content: string): EvidenceSpan | undefined {
@@ -5657,7 +5662,7 @@ function firstGoTestDeclarationEvidence(content: string): EvidenceSpan | undefin
   ];
   for (const pattern of patterns) {
     const match = pattern.exec(content);
-    if (match) return declarationLineEvidence(content, match.index, match[0]!.length, 'go');
+    if (match) return declarationLineEvidence(sourceText(content), match.index, match[0]!.length, 'go');
   }
   return undefined;
 }
@@ -5688,13 +5693,13 @@ function firstRustTestDeclarationEvidence(content: string): EvidenceSpan | undef
     const signature = rustFunctionSignature(content, index, lastClosingParen);
     if (signature.methodName !== undefined) {
       if (testIndex !== undefined && attributeLineBreak) {
-        return evidenceSpanFromRange(content, testIndex, lineEndIndex(content, signature.endIndex));
+        return evidenceSpanFromRange(sourceText(content), testIndex, lineEndIndex(content, signature.endIndex));
       }
       if (
         !fallback && (index === blockStart || attributeLineBreak) &&
         /^(?:test_[A-Za-z_]\w*|[A-Za-z_]\w*_test)$/.test(signature.methodName)
       ) {
-        fallback = declarationLineEvidence(content, index, signature.endIndex - index, 'rust');
+        fallback = declarationLineEvidence(sourceText(content), index, signature.endIndex - index, 'rust');
       }
     }
     cursor = lineEndIndex(content, signature.endIndex) + 1;
@@ -5893,9 +5898,10 @@ function inferTextTargetsWithEvidence(
       targets.push(file);
     }
   }
+  const text = sourceText(content);
   return targets.sort().map((targetPath) => ({
     path: targetPath,
-    evidence: textTargetEvidence(content, targetPath)
+    evidence: textTargetEvidence(text, targetPath)
   }));
 }
 
@@ -5912,27 +5918,30 @@ function inferExplicitTextTargetsWithEvidence(
       targets.push(file);
     }
   }
+  const text = sourceText(content);
   return targets.sort().map((targetPath) => ({
     path: targetPath,
-    evidence: textTargetEvidence(content, targetPath)
+    evidence: textTargetEvidence(text, targetPath)
   }));
 }
 
-function textTargetEvidence(content: string, targetPath: string): EvidenceSpan {
+function textTargetEvidence(text: SourceText, targetPath: string): EvidenceSpan {
+  const { content } = text;
   const normalizedContent = content.toLowerCase();
   let matchIndex = normalizedContent.indexOf(targetPath.toLowerCase());
   if (matchIndex < 0) {
     const stem = path.posix.basename(targetPath).replace(/\.[^.]+$/, '').toLowerCase();
     matchIndex = findTokenIndex(normalizedContent, stem);
   }
-  if (matchIndex < 0) return evidenceLineAt(content, 0);
+  if (matchIndex < 0) return evidenceLineAt(text, 0);
   const { start, end } = originalLineRange(content, normalizedContent, matchIndex);
-  return exactEvidenceSpanFromRange(content, Math.min(firstNonWhitespaceIndex(content, start), end), end);
+  return exactEvidenceSpanFromRange(text, Math.min(firstNonWhitespaceIndex(content, start), end), end);
 }
 
-function evidenceLineAt(content: string, index: number): EvidenceSpan {
+function evidenceLineAt(text: SourceText, index: number): EvidenceSpan {
+  const { content } = text;
   const start = content.lastIndexOf('\n', Math.max(0, index)) + 1;
-  return evidenceSpanFromRange(content, firstNonWhitespaceIndex(content, start), lineEndIndex(content, index));
+  return evidenceSpanFromRange(text, firstNonWhitespaceIndex(content, start), lineEndIndex(content, index));
 }
 
 function contentContainsToken(normalizedContent: string, token: string): boolean {

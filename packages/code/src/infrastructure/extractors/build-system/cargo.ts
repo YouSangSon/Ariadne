@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { ScannedFile } from "../../../domain/model.js";
+import { sourceText, type SourceText } from "../text-evidence.js";
 import { buildManifestKind, dedupeDependencies, evidenceForNeedle, evidenceLineAt, localPackage, packageKey, stripTomlComment, tomlInlineString, tomlInlineStringField, tomlSectionBlock, tomlSections, tomlStringInSection } from "./shared.js";
 import type { CargoDependencyContext, CargoDependencyEntry, CargoWorkspaceDefinition, CargoWorkspaceDependency, LocalPackage, PackageDependency, PackageDependencyOverride, PackageIndex, ParsedManifest, TomlSectionBlock } from "./types.js";
 
@@ -92,7 +93,8 @@ export function parseCargoToml(
       : { dependencies: [], diagnostics: [`Cargo.toml missing [package].name: ${file.relativePath}`] };
   }
   const pkg = localPackage('cargo', packageName, file.relativePath, packageName, tomlStringInSection(file.content, 'package', 'version'), [packageName]);
-  const manifestDependencies = cargoDependencyEntries(file).map((dependency) => cargoDependency(file, dependency, dependencyOverrides));
+  const text = sourceText(file.content);
+  const manifestDependencies = cargoDependencyEntries(file).map((dependency) => cargoDependency(file, text, dependency, dependencyOverrides));
   const manifestNames = new Set(manifestDependencies.map((dependency) => dependency.name));
   const lockfileDependencies = (lockfile?.dependencies ?? []).filter(
     (dependency) => !manifestNames.has(dependency.name)
@@ -106,6 +108,7 @@ export function parseCargoToml(
 
 function cargoDependency(
   file: ScannedFile,
+  text: SourceText,
   dependency: CargoDependencyEntry,
   dependencyOverrides: ReadonlyMap<string, PackageDependencyOverride> | undefined
 ): PackageDependency {
@@ -118,7 +121,7 @@ function cargoDependency(
     version: dependency.version ?? override?.version,
     dependencyType: dependency.dependencyType,
     confidence: dependencyPath ? 'proven' : 'heuristic',
-    evidence: evidenceLineAt(file.content, file.relativePath, dependency.offset)
+    evidence: evidenceLineAt(text, file.relativePath, dependency.offset)
   };
 }
 
@@ -220,6 +223,7 @@ export function parseCargoLockfile(file: ScannedFile): ParsedCargoLockfile {
     lockfilePath: file.relativePath
   };
   const dependencies: PackageDependency[] = [];
+  const text = sourceText(file.content);
   const blocks = file.content.split(/^\s*\[\[package\]\]\s*$/m).slice(1);
   for (const block of blocks) {
     const name = /^\s*name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
@@ -234,7 +238,7 @@ export function parseCargoLockfile(file: ScannedFile): ParsedCargoLockfile {
       version,
       dependencyType: 'lockfile:transitive',
       confidence: 'proven',
-      evidence: evidenceForNeedle(file.content, file.relativePath, `name = "${name}"`)
+      evidence: evidenceForNeedle(text, file.relativePath, `name = "${name}"`)
     });
   }
   return { ...base, dependencies: dedupeDependencies(dependencies), diagnostics: [] };

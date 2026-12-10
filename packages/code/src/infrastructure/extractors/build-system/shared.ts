@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { PendingEvidence } from "../../../domain/indexing/adapter.js";
 import type { ScannedFile } from "../../../domain/model.js";
+import { positionAt, sourceText, type SourceText } from "../text-evidence.js";
 import type { BuildManifestKind, LocalPackage, PackageDependency, PackageEcosystem, TomlSectionBlock, TomlStringArrayAssignment, TomlStringValue } from "./types.js";
 
 export function buildManifestKind(relativePath: string): BuildManifestKind | undefined {
@@ -190,19 +191,20 @@ export function localPackage(
   };
 }
 
-export function evidenceForNeedle(content: string, filePath: string, needle: string): PendingEvidence {
-  const index = content.indexOf(needle);
-  return evidenceLineAt(content, filePath, index < 0 ? 0 : index);
+export function evidenceForNeedle(text: SourceText, filePath: string, needle: string): PendingEvidence {
+  const index = text.content.indexOf(needle);
+  return evidenceLineAt(text, filePath, index < 0 ? 0 : index);
 }
 
-export function evidenceLineAt(content: string, filePath: string, offset: number): PendingEvidence {
+export function evidenceLineAt(text: SourceText, filePath: string, offset: number): PendingEvidence {
+  const { content } = text;
   const safeOffset = Math.max(0, Math.min(offset, content.length));
   const lineStart = content.lastIndexOf('\n', Math.max(0, safeOffset - 1)) + 1;
   const lineEndIndex = content.indexOf('\n', safeOffset);
   const lineEnd = lineEndIndex < 0 ? content.length : lineEndIndex;
   const line = content.slice(lineStart, lineEnd);
-  const start = offsetPosition(content, lineStart);
-  const end = offsetPosition(content, lineEnd);
+  const start = positionAt(text, lineStart);
+  const end = positionAt(text, lineEnd);
   return {
     file: filePath,
     snippet: line.trim(),
@@ -214,13 +216,9 @@ export function evidenceLineAt(content: string, filePath: string, offset: number
   };
 }
 
+// Single lookup kept for the src/adapters/build-system/shared.ts compatibility export; loops share one sourceText.
 export function offsetPosition(content: string, index: number): { line: number; col: number } {
-  const prefix = content.slice(0, Math.max(0, index));
-  const lines = prefix.split(/\r?\n/);
-  return {
-    line: lines.length,
-    col: (lines.at(-1)?.length ?? 0) + 1
-  };
+  return positionAt(sourceText(content), index);
 }
 
 export function packageKey(ecosystem: PackageEcosystem, name: string): string {

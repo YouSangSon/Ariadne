@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { PendingEvidence } from "../../../domain/indexing/adapter.js";
 import type { ScannedFile } from "../../../domain/model.js";
+import { sourceText, type SourceText } from "../text-evidence.js";
 import { buildManifestKind, dedupeDependencies, evidenceLineAt, localPackage, packageKey } from "./shared.js";
 import type { LocalPackage, PackageDependency, PackageIndex, ParsedManifest, ScopedPackageIndex } from "./types.js";
 
@@ -32,8 +33,9 @@ export function parseGoMod(file: ScannedFile): ParsedManifest {
   const modulePath = moduleMatch[1]!;
   const pkg = localPackage('go', modulePath, file.relativePath, modulePath, undefined, [modulePath]);
   const dependencies: PackageDependency[] = [];
+  const text = sourceText(file.content);
   for (const match of file.content.matchAll(/^[ \t]*require[ \t]+(\S+)[ \t]+(\S+)/gm)) {
-    dependencies.push(goDependency(file, match[1]!, match[2], match.index ?? 0));
+    dependencies.push(goDependency(file, text, match[1]!, match[2], match.index ?? 0));
   }
   const requireBlock = /^[ \t]*require[ \t]*\(([\s\S]*?)^[ \t]*\)/gm.exec(file.content);
   if (requireBlock) {
@@ -42,7 +44,7 @@ export function parseGoMod(file: ScannedFile): ParsedManifest {
     let offset = blockStart;
     for (const line of lines) {
       const depMatch = /^[ \t]*(\S+)[ \t]+(\S+)/.exec(line.replace(/\/\/.*$/, ''));
-      if (depMatch) dependencies.push(goDependency(file, depMatch[1]!, depMatch[2], offset));
+      if (depMatch) dependencies.push(goDependency(file, text, depMatch[1]!, depMatch[2], offset));
       offset += line.length + 1;
     }
   }
@@ -51,6 +53,7 @@ export function parseGoMod(file: ScannedFile): ParsedManifest {
 
 function goDependency(
   file: ScannedFile,
+  text: SourceText,
   modulePath: string,
   version: string | undefined,
   offset: number
@@ -62,7 +65,7 @@ function goDependency(
     version,
     dependencyType: 'require',
     confidence: 'heuristic',
-    evidence: evidenceLineAt(file.content, file.relativePath, offset)
+    evidence: evidenceLineAt(text, file.relativePath, offset)
   };
 }
 
@@ -124,13 +127,14 @@ export function goWorkUseTargets(
   file: ScannedFile,
   filePathSet: ReadonlySet<string>
 ): Array<{ path: string; evidence: PendingEvidence }> {
+  const text = sourceText(file.content);
   return goWorkUseDirectives(file.content)
     .flatMap((directive) => {
       const targetManifestPath = goLocalModuleManifestPath(file.relativePath, directive.value);
       if (!targetManifestPath || !filePathSet.has(targetManifestPath)) return [];
       return [{
         path: targetManifestPath,
-        evidence: evidenceLineAt(file.content, file.relativePath, directive.offset)
+        evidence: evidenceLineAt(text, file.relativePath, directive.offset)
       }];
     });
 }

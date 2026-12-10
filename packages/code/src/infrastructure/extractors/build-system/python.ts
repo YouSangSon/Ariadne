@@ -1,4 +1,5 @@
 import type { ScannedFile } from "../../../domain/model.js";
+import { sourceText, type SourceText } from "../text-evidence.js";
 import { buildManifestKind, dedupeDependencies, evidenceForNeedle, evidenceLineAt, localPackage, normalizePythonPackageName, pythonDependencyName, stripTomlComment, tomlInlineString, tomlInlineStringField, tomlSectionBlock, tomlSectionsMatching, tomlStringArrayAssignments, tomlStringInSection } from "./shared.js";
 import type { PackageDependency, ParsedManifest, TomlSectionBlock, TomlStringValue } from "./types.js";
 
@@ -20,32 +21,33 @@ export function parsePyprojectToml(file: ScannedFile, lockfile?: ParsedPoetryLoc
 }
 
 function pyprojectDependencies(file: ScannedFile): PackageDependency[] {
+  const text = sourceText(file.content);
   const dependencies: PackageDependency[] = [];
   const project = tomlSectionBlock(file.content, 'project');
   if (project) {
     for (const assignment of tomlStringArrayAssignments(project).filter((item) => item.key === 'dependencies')) {
-      dependencies.push(...pythonStringDependencies(file, assignment.values, 'dependencies'));
+      dependencies.push(...pythonStringDependencies(file, text, assignment.values, 'dependencies'));
     }
   }
 
   const optionalDependencies = tomlSectionBlock(file.content, 'project.optional-dependencies');
   if (optionalDependencies) {
     for (const assignment of tomlStringArrayAssignments(optionalDependencies)) {
-      dependencies.push(...pythonStringDependencies(file, assignment.values, `optional-dependencies:${assignment.key}`));
+      dependencies.push(...pythonStringDependencies(file, text, assignment.values, `optional-dependencies:${assignment.key}`));
     }
   }
 
   const dependencyGroups = tomlSectionBlock(file.content, 'dependency-groups');
   if (dependencyGroups) {
     for (const assignment of tomlStringArrayAssignments(dependencyGroups)) {
-      dependencies.push(...pythonStringDependencies(file, assignment.values, `dependency-groups:${assignment.key}`));
+      dependencies.push(...pythonStringDependencies(file, text, assignment.values, `dependency-groups:${assignment.key}`));
     }
   }
 
   for (const section of tomlSectionsMatching(file.content, /^tool\.poetry\.group\.([^.]+)\.dependencies$/)) {
     const groupName = /^tool\.poetry\.group\.([^.]+)\.dependencies$/.exec(section.name)?.[1];
     if (!groupName) continue;
-    dependencies.push(...poetryGroupDependencies(file, section, groupName));
+    dependencies.push(...poetryGroupDependencies(file, text, section, groupName));
   }
 
   return dedupeDependencies(dependencies);
@@ -53,6 +55,7 @@ function pyprojectDependencies(file: ScannedFile): PackageDependency[] {
 
 function pythonStringDependencies(
   file: ScannedFile,
+  text: SourceText,
   values: readonly TomlStringValue[],
   dependencyType: string
 ): PackageDependency[] {
@@ -66,13 +69,14 @@ function pythonStringDependencies(
       displayName: normalizedName,
       dependencyType,
       confidence: 'heuristic' as const,
-      evidence: evidenceLineAt(file.content, file.relativePath, value.offset)
+      evidence: evidenceLineAt(text, file.relativePath, value.offset)
     }];
   });
 }
 
 function poetryGroupDependencies(
   file: ScannedFile,
+  text: SourceText,
   section: TomlSectionBlock,
   groupName: string
 ): PackageDependency[] {
@@ -92,7 +96,7 @@ function poetryGroupDependencies(
           version: tomlInlineString(value) ?? tomlInlineStringField(value, 'version'),
           dependencyType: `poetry-group:${groupName}`,
           confidence: 'heuristic',
-          evidence: evidenceLineAt(file.content, file.relativePath, section.start + lineOffset + line.indexOf(dependencyMatch[1]!))
+          evidence: evidenceLineAt(text, file.relativePath, section.start + lineOffset + line.indexOf(dependencyMatch[1]!))
         });
       }
     }
@@ -135,6 +139,7 @@ export function parsePoetryLockfile(file: ScannedFile): ParsedPoetryLockfile {
     lockfilePath: file.relativePath
   };
   const dependencies: PackageDependency[] = [];
+  const text = sourceText(file.content);
   const blocks = file.content.split(/^\s*\[\[package\]\]\s*$/m).slice(1);
   for (const block of blocks) {
     const rawName = /^\s*name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
@@ -149,7 +154,7 @@ export function parsePoetryLockfile(file: ScannedFile): ParsedPoetryLockfile {
       version,
       dependencyType: 'lockfile:transitive',
       confidence: 'proven',
-      evidence: evidenceForNeedle(file.content, file.relativePath, `name = "${rawName}"`)
+      evidence: evidenceForNeedle(text, file.relativePath, `name = "${rawName}"`)
     });
   }
   return { ...base, dependencies: dedupeDependencies(dependencies), diagnostics: [] };
