@@ -101,6 +101,49 @@ Qdrant variables are only required when `VECTOR_BACKEND=qdrant` (the default).
 | `QDRANT_API_KEY` | `local-qdrant-key` | Development-only default. Generate a strong replacement in production. |
 | `QDRANT_COLLECTION_NAME` | `memory_chunks_v1` | Bumping the version triggers a reindex. |
 
+When a process first opens the Memory services, it makes sure the collection
+has a keyword payload index on `organization_id` with `is_tenant: true`. The
+HTTP server does this on the first tool call, or right after it starts
+listening when the sweeper is enabled; every CLI command does it too. This
+needs Qdrant 1.11 or newer and a key or JWT that may manage collection indexes
+(a full-access key or collection `rw`); compose and CI use v1.13.2 with a
+full-access key. If the request fails, every tool call fails while `/readyz`
+still reports Qdrant healthy. A new collection gets the index before any point
+is written. An existing collection, including one restored from an older
+snapshot, gets it the next time the services open. Qdrant builds it from the
+stored payloads, without a re-upload or a reindex, and the first tool call
+waits for it to finish. Later opens send the same request, and Qdrant skips
+segments that already have that index. If an operator changed this index's
+schema, for example to `on_disk`, the next open replaces it with the schema
+above.
+
+The index lets Qdrant count an organization's points exactly and read a small
+organization's points directly instead of checking every point's payload.
+Qdrant also adds HNSW links for each organization that has more points in a
+segment than the full-scan threshold (about 6,700 vectors at 384 dimensions),
+but only when it builds that segment's graph. Without those links, such an
+organization can lose most of its recall when it is a small share of a large
+segment. In a local Qdrant v1.13.2 test with one 107,005-point segment,
+organizations of 7,500 and 10,000 points scored recall@10 between 0 and 0.11
+without the index and 1.0 when the index existed before the points were
+loaded. Smaller organizations scored 1.0 either way. A 25,000-point
+organization, a quarter of that segment, rose from 0.18-0.71 to 0.76-0.86 and
+did not reach 1.0.
+
+An existing collection that gets the index at startup keeps its old graph, so
+its recall does not change. To rebuild the graph in place, set `payload_m` to
+the collection's `m` (16 by default). If `payload_m` already has that value,
+the request changes nothing:
+
+```bash
+curl -fsS -X PATCH "$QDRANT_URL/collections/$QDRANT_COLLECTION_NAME" \
+  -H "api-key: $QDRANT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"hnsw_config": {"payload_m": 16}}'
+```
+
+Qdrant then rebuilds the segments in the background. The 107,005-point test
+collection took about 32 seconds.
+
 The compose defaults are for local development only. Production operators
 should replace `POSTGRES_PASSWORD`, `QDRANT_API_KEY`, and every
 `MEMORY_API_TOKENS` value with generated secrets before the first deploy.

@@ -70,10 +70,10 @@ export function createQdrantVectorIndex(
   collectionName: string,
 ): VectorIndex {
   return {
-    // Non-destructive: creates the collection only when absent.
-    // MUST NOT drop an existing collection — a live collection with data
-    // must pass through unchanged. The pgvector adapter's ensureCollection
-    // will follow the same create-if-not-exists contract.
+    // Non-destructive: creates the collection only when absent and never
+    // drops one. An existing collection keeps its points and vectors; only
+    // the organization_id payload index below is added. The pgvector
+    // adapter's ensureCollection follows the same create-if-not-exists contract.
     async ensureCollection(dimensions: number): Promise<void> {
       assertQdrantPositiveSafeInteger(dimensions, "dimensions");
       const response: unknown = await client.collectionExists(collectionName);
@@ -83,6 +83,13 @@ export function createQdrantVectorIndex(
           vectors: { size: dimensions, distance: "Cosine" },
         });
       }
+      // Runs on every open so older collections gain the index. Qdrant
+      // (>= 1.11) skips segments already indexed with the same schema.
+      await client.createPayloadIndex(collectionName, {
+        field_name: "organization_id",
+        field_schema: { type: "keyword", is_tenant: true },
+        wait: true,
+      });
     },
 
     async upsert(points: VectorPoint[]): Promise<void> {

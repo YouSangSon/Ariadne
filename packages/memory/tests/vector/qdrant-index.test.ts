@@ -1618,6 +1618,13 @@ describe("createQdrantVectorIndex — deleteByRecordIds", () => {
 });
 
 describe("createQdrantVectorIndex — ensureCollection", () => {
+  // Tenant index (Qdrant >= 1.11) on the field every query filters by.
+  const ORGANIZATION_TENANT_INDEX = {
+    field_name: "organization_id",
+    field_schema: { type: "keyword", is_tenant: true },
+    wait: true,
+  };
+
   it("creates the collection when it does not exist", async () => {
     const client = {
       query: vi.fn(),
@@ -1625,6 +1632,7 @@ describe("createQdrantVectorIndex — ensureCollection", () => {
       delete: vi.fn(),
       collectionExists: vi.fn().mockResolvedValue({ exists: false }),
       createCollection: vi.fn().mockResolvedValue(undefined),
+      createPayloadIndex: vi.fn().mockResolvedValue({ status: "completed" }),
     };
     const index = createQdrantVectorIndex(client as never, "memory_chunks_v1");
 
@@ -1634,15 +1642,20 @@ describe("createQdrantVectorIndex — ensureCollection", () => {
     expect(client.createCollection).toHaveBeenCalledWith("memory_chunks_v1", {
       vectors: { size: 1536, distance: "Cosine" },
     });
+    expect(client.createPayloadIndex).toHaveBeenCalledWith(
+      "memory_chunks_v1",
+      ORGANIZATION_TENANT_INDEX,
+    );
   });
 
-  it("skips createCollection when collection already exists", async () => {
+  it("keeps an existing collection and still ensures the tenant index", async () => {
     const client = {
       query: vi.fn(),
       upsert: vi.fn(),
       delete: vi.fn(),
       collectionExists: vi.fn().mockResolvedValue({ exists: true }),
       createCollection: vi.fn(),
+      createPayloadIndex: vi.fn().mockResolvedValue({ status: "completed" }),
     };
     const index = createQdrantVectorIndex(client as never, "memory_chunks_v1");
 
@@ -1650,6 +1663,11 @@ describe("createQdrantVectorIndex — ensureCollection", () => {
 
     expect(client.collectionExists).toHaveBeenCalledWith("memory_chunks_v1");
     expect(client.createCollection).not.toHaveBeenCalled();
+    // Collections created before the tenant index existed get it on open.
+    expect(client.createPayloadIndex).toHaveBeenCalledWith(
+      "memory_chunks_v1",
+      ORGANIZATION_TENANT_INDEX,
+    );
   });
 
   it("rejects malformed collectionExists responses before create decisions", async () => {
@@ -1659,6 +1677,7 @@ describe("createQdrantVectorIndex — ensureCollection", () => {
       delete: vi.fn(),
       collectionExists: vi.fn().mockResolvedValue({ exists: "false" }),
       createCollection: vi.fn(),
+      createPayloadIndex: vi.fn().mockResolvedValue({ status: "completed" }),
     };
     const index = createQdrantVectorIndex(client as never, "memory_chunks_v1");
 
@@ -1666,6 +1685,7 @@ describe("createQdrantVectorIndex — ensureCollection", () => {
       "collectionExists.exists must be a boolean",
     );
     expect(client.createCollection).not.toHaveBeenCalled();
+    expect(client.createPayloadIndex).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1679,6 +1699,7 @@ describe("createQdrantVectorIndex — ensureCollection", () => {
       delete: vi.fn(),
       collectionExists: vi.fn(),
       createCollection: vi.fn(),
+      createPayloadIndex: vi.fn().mockResolvedValue({ status: "completed" }),
     };
     const index = createQdrantVectorIndex(client as never, "memory_chunks_v1");
 
@@ -1688,6 +1709,7 @@ describe("createQdrantVectorIndex — ensureCollection", () => {
 
     expect(client.collectionExists).not.toHaveBeenCalled();
     expect(client.createCollection).not.toHaveBeenCalled();
+    expect(client.createPayloadIndex).not.toHaveBeenCalled();
   });
 });
 

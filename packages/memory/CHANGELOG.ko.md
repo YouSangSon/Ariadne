@@ -11,6 +11,8 @@ CHANGELOG에서 명시적으로 표기합니다.
 
 ## [Unreleased]
 
+- Memory 서비스를 열 때 Qdrant `organization_id`에 tenant keyword payload index를 만듭니다. Qdrant 1.11 이상과 index를 관리할 수 있는 key가 필요합니다. 새 collection은 큰 segment 안 중간 크기 organization의 recall 저하를 피하고, 기존 collection은 `payload_m`을 설정하기 전까지 예전 graph를 씁니다(configuration 참고).
+
 - 조직에 바인딩된 정적·OAuth 토큰의 JSON HTTP 요청에서 헤더가 토큰 조직과 같아도 본문 조직이 다르면 거부합니다.
 
 - 재확인 방법과 보고된 의존성·파생 참조를 실행 없이 저장하고 레코드 digest로 동시 수정을 검사합니다. 읽기 전용 `inspect_memory_impact`는 원본 최신성과 의존성 범위의 미확인을 표시합니다. Migration 016은 물리 보관·복원에도 메타데이터를 보존합니다.
