@@ -1,0 +1,57 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: oauth-metadata-path
+  title: OAuth 메타데이터 경로 판정 함수의 새 계약 고정
+  status: verified
+  priority: P2
+  owner: oauth-metadata-path
+  intake_started: 2026-12-11
+requirement:
+  user_intent: memory-invalid-request-path 독립 검토의 Low 지적 후속. 공개 export isOAuthProtectedResourceMetadataPath의 의미가 요청 대상 파싱에서 파싱된 pathname 정확 일치로 바뀌었는데 이를 고정하는 단위 테스트가 없다.
+  desired_outcome: 단위 테스트가 두 메타데이터 경로만 true이고 query, host처럼 읽히는 접두, 끝 슬래시, 다른 하위 경로는 false임을 고정하며, 옛 재파싱 구현이면 실패한다.
+  confirmed_facts:
+    - main f1f69cc의 함수는 path === WELL_KNOWN_BASE 또는 WELL_KNOWN_BASE/mcp만 비교한다. 호출처 server.ts 두 곳은 parseRequestPath 결과를 넘긴다.
+    - 기존 테스트는 undefined와 비문자열만 확인했다.
+  scope_decisions:
+    - 제품 코드는 바꾸지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 새 테스트가 현재 구현에서 통과하고, pathname을 다시 파싱하는 옛 구현에서는 실패한다.
+      verification: vitest 단일 파일 실행과 옛 구현 변이 실행
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: typecheck, Memory 골든 check, 커밋 REQ 불변식을 포함한 코어 검증을 통과한다.
+      verification: npm run typecheck, node-contract-goldens 테스트, 커밋 뒤 node scripts/verify.mjs
+      passes: true
+code_mapping:
+  boundary_rules:
+    - packages/memory/tests/app/oauth-protected-resource.test.ts만 바꾼다.
+verification:
+  commands:
+    - cd packages/memory && npx vitest run tests/app/oauth-protected-resource.test.ts
+    - cd packages/memory && npm run typecheck
+    - cd packages/memory && npx vitest run tests/scripts/node-contract-goldens.test.ts
+    - node scripts/verify.mjs
+  verify_gate_required: true
+  evidence:
+    - criterion_id: AC1
+      check: vitest 단일 파일과 옛 재파싱 변이
+      result: passed
+      exit_code: 0
+      source_state: 현재 구현 17건 통과, 옛 재파싱 구현에서는 새 테스트가 expected true to be false로 실패했다
+      artifact: .harness/handoff/oauth-metadata-path/evidence/mutation.log
+    - criterion_id: AC2
+      check: typecheck, 골든 check, verify.mjs
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/oauth-metadata-path/evidence/verify.log
+audit:
+  must_not_implement:
+    - 제품 코드 변경
+  sources:
+    - .harness/reqs/memory-invalid-request-path.yaml
