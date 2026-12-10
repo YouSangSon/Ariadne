@@ -1,0 +1,100 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: go-memory-mcp-version-fallback
+  title: Go Memory MCP의 2026-07-28 dual-era 클라이언트 fallback 고정 테스트
+  status: verified
+  priority: P2
+  owner: go-memory-mcp-version-fallback
+  intake_started: 2026-12-11
+  source_doc: .harness/reqs/go-memory-mcp-conformance.yaml
+classification:
+  category: test
+  confidence: high
+  reason: Go 서버는 2025-11-25까지의 legacy 시대만 지원한다. 2026-07-28 dual-era 클라이언트가 이 서버에서 initialize로 돌아간다는 판단은 추론이었고, 2026-07-28 헤더를 실제로 보낸 테스트가 없었다.
+requirement:
+  user_intent: dual-era 클라이언트가 modern 요청을 먼저 보내고 legacy로 돌아가는 경로를 Go 테스트로 고정한다. 제품 동작은 바꾸지 않는다.
+  desired_outcome: spec 예시로 만든 2026-07-28 요청이 400과 legacy 범위 -32000을 받고, 같은 클라이언트의 initialize, notifications/initialized, tools/list가 2025-11-25로 성공한다. 서버가 modern 오류를 내거나 2026-07-28을 받아들이면 테스트가 실패한다.
+  confirmed_facts:
+    - 기준은 fc0c393이다. mcp.go는 지원하지 않는 MCP-Protocol-Version에 400과 -32000을 내고(acceptedProtocolVersion), initialize의 지원하지 않는 버전에는 latestProtocolVersion 2025-11-25로 답한다(initializeResult).
+    - 2026-07-28 Streamable HTTP의 Backward Compatibility는 400의 본문이 비었거나 알려진 modern 오류가 아니면 initialize로 돌아가라고 한다. modern 오류 코드는 -32020~-32099이고 -32000~-32019는 구현 정의 legacy 범위다. 연 spec URL과 문장은 evidence/spec-sources.txt에 있다.
+    - 결정 노트 docs/large-proposal-decisions.ko.md §4(main에 아직 없음)는 이 fallback이 동작한다고 추론했다. spec과 모순은 없다. binding은 400을, 노트와 versioning 표는 4xx를 쓴다. 서버가 정확히 400을 내므로 테스트는 400을 고정한다.
+    - 기존 골든 protocol_header_unknown은 _meta와 Mcp-Method가 없는 ping이다. Mcp-Method나 _meta로 modern 요청을 감지해 -32022를 내는 부분 이중 지원은 골든을 통과한다.
+  scope_decisions:
+    - mcp_test.go에 TestMCPDualEraClientFallsBackToInitialize 하나를 더한다. behindGate와 observeMCP로 실제 gate와 handler를 지나고, 클라이언트 순서(server/discover와 tools/list modern 시도, initialize, notifications/initialized, tools/list)를 한 테스트에서 따른다.
+    - modern 요청은 spec의 server/discover와 tools/call 예시의 _meta(protocolVersion, clientInfo, clientCapabilities)와 MCP-Protocol-Version, Mcp-Method 헤더를 쓴다.
+    - 응답 코드는 -32000과 정확히 같은지 본다. 그래서 -32020과 -32022를 포함한 모든 modern 코드를 거부한다.
+    - initialize는 legacy 요청이라 버전 헤더 없이 보낸다. 이중 지원 구현, Node 골든 추가, 제품 코드 변경은 범위 밖이다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 2026-07-28 server/discover와 modern tools/list가 HTTP 400과 JSON-RPC -32000을 받는다.
+      verification: 새 테스트를 실행하고, 서버가 -32022나 -32020이나 404를 내는 변이에서 실패하는지 본다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: 같은 클라이언트의 initialize(protocolVersion 2026-07-28)가 2025-11-25로 협상되고, notifications/initialized가 202, MCP-Protocol-Version 2025-11-25의 tools/list가 200과 도구 목록을 받는다.
+      verification: 새 테스트를 실행하고, 서버가 2026-07-28을 받아들이거나 initialize가 요청 버전을 그대로 돌려주는 변이에서 실패하는지 본다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 제품 코드와 계층 규칙을 바꾸지 않는다.
+      verification: 커밋 diff가 mcp_test.go와 이 REQ뿐인지 보고 Go 아키텍처 검사를 실행한다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: gofmt, Go race와 vet 및 아키텍처 검사, 커밋 REQ 불변식을 통과한다.
+      verification: runtime/go에서 gofmt -l ., go vet ./..., check-architecture, go test -race -count=1 ./...를 실행하고 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - 테스트는 httpapi 패키지의 기존 helper(behindGate, observeMCP)만 쓰고 composition을 import하지 않는다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: 외부 프로토콜의 호환 경로를 고정하는 테스트이므로 변이로 판정력을 확인한다.
+  commands:
+    - gofmt -l .
+    - go vet ./...
+    - go run ./cmd/check-architecture --root ../..
+    - go test -race -count=1 ./...
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: 변이 M1(-32022), M2(-32020), M5(404)에서 새 테스트가 "modern server/discover answered ..."로 실패했다. M6(Mcp-Method가 있는 요청에만 -32022)는 TestNodeMCPScenarios가 통과하고 새 테스트만 실패했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. 변이 스크립트가 매번 git checkout으로 mcp.go를 되돌리고 git diff로 확인했다.
+      artifact: .harness/handoff/go-memory-mcp-version-fallback/evidence/mutation.log
+    - criterion_id: AC2
+      check: 변이 M3(지원 목록에 2026-07-28 추가)에서 server/discover가 200 SSE를 받아 실패했고, M4(initialize가 요청 버전을 돌려줌)에서 "initialize for 2026-07-28 answered ... protocolVersion:2026-07-28"로 실패했다. 원래 코드에서는 통과했다. 기존 TestNodeMCPScenarios도 M3(protocol_header_unknown의 지원 목록 문구)과 M4(initialize_unknown_version)를 잡는다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-mcp-version-fallback/evidence/mutation.log
+    - criterion_id: AC3
+      check: 바뀐 파일은 runtime/go/internal/memory/adapters/httpapi/mcp_test.go와 이 REQ다. check-architecture가 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-mcp-version-fallback/evidence/gates.log
+    - criterion_id: AC4
+      check: runtime/go에서 gofmt -l .(출력 없음), go vet ./..., check-architecture, go test -race -count=1 ./...(38 패키지 ok, 테스트 없는 패키지 8)가 모두 exit 0이었다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-mcp-version-fallback/evidence/gates.log
+    - criterion_id: AC4
+      check: 커밋 뒤 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/go-memory-mcp-version-fallback/evidence/verify.log
+audit:
+  must_not_implement:
+    - 2026-07-28 이중 지원 구현과 제품 코드 변경
+    - Node 골든 corpus 변경
+    - push와 PR 및 merge
+  completion_report_should_include:
+    - 기댄 spec 문장과 결정 노트의 4xx 표현과의 차이를 적는다.
+    - 실제 dual-era 클라이언트 구현으로 확인하지 않았음을 적는다.
