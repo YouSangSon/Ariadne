@@ -15,7 +15,7 @@ import { extractOpenApiJsonCompatibility, extractOpenApiYamlCompatibility } from
 import { originalLineRange } from "./text-evidence.js";
 
 export const MULTI_LANG_REGEX_ADAPTER_ID = 'multi-language-regex-mvp';
-export const MULTI_LANG_REGEX_ADAPTER_VERSION = '42';
+export const MULTI_LANG_REGEX_ADAPTER_VERSION = '43';
 export const TS_JS_SEMANTIC_ADAPTER_ID = 'typescript-javascript-semantic-v0';
 export const JVM_SPRING_SEMANTIC_ADAPTER_ID = 'jvm-spring-semantic-v0';
 export const PYTHON_SEMANTIC_ADAPTER_ID = 'python-semantic-v0';
@@ -1700,8 +1700,21 @@ function extractSymbols(file: ScannedFile): ExtractedSymbol[] {
     addMatches(/^\s*(?:async\s+)?(def)\s+([A-Za-z_]\w*)\s*\(/gm, 1, 2);
     addMatches(/^\s*(class)\s+([A-Za-z_]\w*)\b/gm, 1, 2);
   } else if (file.language === 'go') {
-    addMatches(/\b(func)\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)\s*\(/g, 1, 2);
-    addMatches(/\b(type)\s+([A-Za-z_]\w*)\s+(?:struct|interface)\b/g, 1, 2);
+    const typeParameters = String.raw`(?:\[(?:[^[\]]|\[[^[\]]*\])*\])?`;
+    addMatches(new RegExp(String.raw`\b(func)\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)${typeParameters}\s*\(`, 'g'), 1, 2);
+    addMatches(new RegExp(String.raw`\b(type)\s+([A-Za-z_]\w*)${typeParameters}\s+(?:struct|interface)\b`, 'g'), 1, 2);
+    // gofmt indents each member of a top-level `type ( ... )` group by one tab and closes it at column 0.
+    for (const group of file.content.matchAll(/^type[ \t]*\([^\n]*\n(?:(?:[ \t\r][^\n]*)?\n)*\)/gm)) {
+      const members = new RegExp(String.raw`^\t([A-Za-z_]\w*)${typeParameters}[ \t]+(?:struct|interface)\b`, 'gm');
+      for (const member of group[0].matchAll(members)) {
+        symbols.push({
+          name: member[1]!,
+          kind: 'type',
+          exported: false,
+          evidence: declarationLineEvidence(file.content, group.index + member.index, member[0].length, 'go')
+        });
+      }
+    }
   } else if (file.language === 'rust') {
     addMatches(/\b(pub\s+)?(fn)\s+([A-Za-z_]\w*)\s*[<(]/g, 2, 3, 1);
     addMatches(/\b(pub\s+)?(struct|enum|trait)\s+([A-Za-z_]\w*)\b/g, 2, 3, 1);
@@ -2556,12 +2569,13 @@ function extractImports(file: ScannedFile): ExtractedImport[] {
   if (file.language === 'typescript' || file.language === 'javascript') {
     return extractTypeScriptJavaScriptImports(file);
   }
+  if (file.language === 'go') {
+    return extractGoImports(file.content);
+  }
   const imports: ExtractedImport[] = [];
   const patterns: RegExp[] = [];
   if (file.language === 'python') {
     patterns.push(/^\s*from\s+([A-Za-z_][\w.]*)\s+import\b[^\n]*/gm, /^\s*import\s+([A-Za-z_][\w.]*)[^\n]*/gm);
-  } else if (file.language === 'go') {
-    patterns.push(/\bimport\s+"([^"]+)"/g, /^\s*"([^"]+)"\s*$/gm);
   } else if (file.language === 'rust') {
     patterns.push(/\buse\s+([^;]+);/g, /\bextern\s+crate\s+([A-Za-z_]\w*)\s*;/g);
   } else if (file.language === 'java' || file.language === 'kotlin') {
@@ -2583,6 +2597,19 @@ function extractImports(file: ScannedFile): ExtractedImport[] {
       const specifier = match[1]!;
       imports.push(importEvidence(file.content, specifier, match.index, match.index + match[0]!.length));
     }
+  }
+  return dedupeImports(imports);
+}
+
+function extractGoImports(content: string): ExtractedImport[] {
+  // Blank comments in place so offsets survive and a cgo preamble or `// import "x"` comment never reads as code.
+  const code = content.replace(/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (comment) => comment.replace(/[^\n]/g, ' '));
+  // Go allows imports only before the first other top-level declaration, so later strings never count.
+  const declarations = code.search(/^(?:func|type|var|const)\b/m);
+  const prologue = declarations < 0 ? code : code.slice(0, declarations);
+  const imports: ExtractedImport[] = [];
+  for (const match of prologue.matchAll(/^[ \t]*(?:import[ \t]+)?(?:[A-Za-z_]\w*[ \t]+|\.[ \t]*)?"([^"\n]+)"/gm)) {
+    imports.push(importEvidence(content, match[1]!, match.index, match.index + match[0].length));
   }
   return dedupeImports(imports);
 }
