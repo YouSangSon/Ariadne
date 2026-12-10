@@ -1,0 +1,33 @@
+# Reviewed baseline for scripts/memory-mcp-conformance.mjs: @modelcontextprotocol/conformance@0.1.16, server mode,
+# --spec-version 2025-11-25, active suite. The suite fails a scenario on any FAILURE or WARNING check, and fails the
+# run when a listed scenario passes, so a fix must remove its line.
+# Categories:
+#   node-parity     Go answers as the Node golden in contracts/memory/mcp-node-v1 does (cited by case id or README line).
+#   not-applicable  The scenario needs a fixture tool, resource or prompt (test_*, test://...) or a capability the
+#                   Memory server never declares, so a correct server still fails it.
+#   violation       A real MCP 2025-11-25 violation. None found in this run.
+server:
+  - logging-set-level # node-parity: no logging capability, so logging/setLevel is -32601 as in golden case logging_set_level
+  - completion-complete # node-parity: no completions capability, so completion/complete is -32601 as in golden case completion
+  - tools-call-image # not-applicable: needs fixture tool test_image_content; Memory tools return JSON text and structuredContent
+  - tools-call-audio # not-applicable: needs fixture tool test_audio_content
+  - tools-call-embedded-resource # not-applicable: needs fixture tool test_embedded_resource
+  - tools-call-mixed-content # not-applicable: needs fixture tool test_multiple_content_types
+  - tools-call-with-logging # not-applicable: needs logging/setLevel (-32601, golden case logging_set_level) and fixture tool test_tool_with_logging
+  - tools-call-with-progress # not-applicable: needs fixture tool test_tool_with_progress; progress notifications are optional
+  - tools-call-sampling # not-applicable: needs fixture tool test_sampling; a stateless server cannot send sampling requests (mcp-node-v1 README line 51)
+  - tools-call-elicitation # not-applicable: needs fixture tool test_elicitation; a stateless server cannot send elicitation requests (README line 51)
+  - elicitation-sep1034-defaults # not-applicable: needs fixture tool test_elicitation_sep1034_defaults and server-to-client elicitation
+  - elicitation-sep1330-enums # not-applicable: needs fixture tool test_elicitation_sep1330_enums and server-to-client elicitation
+  - server-sse-multiple-streams # node-parity: stateless like Node (README line 3, no sessionIdGenerator), so no Mcp-Session-Id; WARNING ends the scenario before its stream checks
+  - resources-list # not-applicable: Go declares no resources capability, resources/* is -32601 (README line 60 known difference)
+  - resources-read-text # not-applicable: resources/read is -32601 (README line 60); fixture test://static-text
+  - resources-read-binary # not-applicable: resources/read is -32601 (README line 60); fixture test://static-binary
+  - resources-templates-read # not-applicable: resources/read is -32601 (README line 60); fixture test://template/123/data
+  - resources-subscribe # not-applicable: resources/subscribe is -32601 (README line 60); fixture test://watched-resource
+  - resources-unsubscribe # not-applicable: resources/unsubscribe is -32601 (README line 60); fixture test://watched-resource
+  - prompts-list # not-applicable: Go declares no prompts capability, prompts/* is -32601 (README line 60 known difference)
+  - prompts-get-simple # not-applicable: prompts/get is -32601 (README line 60); fixture test_simple_prompt
+  - prompts-get-with-args # not-applicable: prompts/get is -32601 (README line 60); fixture test_prompt_with_arguments
+  - prompts-get-embedded-resource # not-applicable: prompts/get is -32601 (README line 60); fixture test_prompt_with_embedded_resource
+  - prompts-get-with-image # not-applicable: prompts/get is -32601 (README line 60); fixture test_prompt_with_image
