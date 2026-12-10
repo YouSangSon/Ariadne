@@ -340,6 +340,8 @@ func (m mcpHandler) serveStream(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-r.Context().Done():
+			// net/http writes the closing chunk after return; the last keep-alive's deadline may expire just then.
+			_ = controller.SetWriteDeadline(time.Now().Add(m.keepAlive))
 			return
 		case <-ticker.C:
 			// A server WriteTimeout runs from the request; give each keep-alive its own deadline instead.

@@ -1800,6 +1800,14 @@
       "layer": "infrastructure",
       "context": "memory"
     },
+    "runtime/go/internal/memory/adapters/httpapi/limit.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/limit_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
     "runtime/go/internal/memory/adapters/httpapi/mcp.go": {
       "layer": "infrastructure",
       "context": "memory"
@@ -1865,6 +1873,18 @@
       "context": "memory"
     },
     "runtime/go/internal/memory/application/tools_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/composition/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/composition/server.go": {
+      "layer": "composition",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/composition/server_test.go": {
       "layer": "tooling",
       "context": "validation"
     },

@@ -62,14 +62,16 @@ Go 테스트(`mcp_contracts_test.go`의 `goContract`)는 처음 두 차이만 �
 - 요청 스키마: Go는 서버가 읽는 `params` 멤버만 검사한다. `initialize`의 `protocolVersion`·`capabilities`·`clientInfo`(`name`·`version`·문자열 메타데이터), `tools/list`의 `cursor`, `tools/call`의 `task`·`name`·`arguments`다. `capabilities` 안쪽 멤버와 `clientInfo.icons`가 잘못되어도 Node는 `-32603`, Go는 정상 응답이다. 같은 이유로 Node는 그런 `initialize`를 초기화로 세지 않지만 Go는 센다. 다른 메시지와 함께 오면 Node는 각각 답하고 Go는 400 `-32600`이다. 단독 요청에 지원하지 않는 `MCP-Protocol-Version`이 붙으면 Node는 400이고 Go는 응답한다.
 - GET·DELETE의 프로토콜 헤더 오류 문구: 두 번째 `MCP-Protocol-Version` 값이 비어 있으면 Node의 GET과 DELETE는 이어 붙인 값의 양끝 공백을 지워 `2025-06-18,`으로 보고한다. Node의 POST와 Go는 `2025-06-18, `로 보고한다. 상태 코드는 모두 400이다.
 - 출력 스키마: Go는 `tools/list`에 출력 스키마를 내지만 실행기 결과를 그 스키마로 검증하지 않는다. 결과가 JSON 객체가 아니면 Go는 `internal server error` 도구 오류를 낸다. Node는 출력 검증 오류 문구를 낸다.
-- 아주 큰 입력 오류 목록: 입력 오류가 10만~12만 개를 넘으면 Node는 V8 호출 스택 한도에 걸려 `Maximum call stack size exceeded`를 도구 오류로 낸다. 정확한 한도는 V8 스택 크기에 따라 달라진다. 5,000단계 이상 중첩된 배열 입력에서도 Node는 같은 문구를 낸다. Go는 두 경우 모두 오류 목록 전체를 낸다. 1 MB 본문에서 응답이 약 31 MB까지 커질 수 있다. 둘 다 `isError: true`다. 이런 요청 비용은 진입점의 rate limit이나 동시 요청 제한으로 막아야 한다.
+- 아주 큰 입력 오류 목록: 입력 오류가 10만~12만 개를 넘으면 Node는 V8 호출 스택 한도에 걸려 `Maximum call stack size exceeded`를 도구 오류로 낸다. 정확한 한도는 V8 스택 크기에 따라 달라진다. 5,000단계 이상 중첩된 배열 입력에서도 Node는 같은 문구를 낸다. Go는 두 경우 모두 오류 목록 전체를 낸다. 1 MB 본문에서 응답이 약 31 MB까지 커질 수 있다. 둘 다 `isError: true`다. 진입점의 동시 요청 상한 16개가 이런 응답이 쓰는 메모리의 합을 묶지만 그 합이 크다. 검토 측정에서 1 MB `tools/call tag_memory` 하나는 32.4 MB 응답과 heap 244 MB를 썼고, 16개를 동시에 보내면 heap이 3.7 GB까지 올랐다. 오류 목록이나 응답 크기 상한은 이 adapter의 후속 작업이다.
 - 예상하지 못한 실행기 오류: Node는 오류 메시지를 도구 결과에 그대로 싣는다. Go는 `internal server error`를 싣고 서버 로그에 남긴다. 사용자에게 보일 메시지는 `application.ToolError`로 보낸다.
 - 짝 없는 UTF-16 surrogate: JavaScript 문자열은 그대로 두고 `JSON.stringify`가 escape한다. Go `jsvalue`는 파싱할 때 U+FFFD로 바꾼다. 그런 입력은 길이·비밀 검사와 출력 문자열이 다를 수 있다.
 - `Object.prototype` 이름의 도구(`constructor`, `toString` 등): Node는 도구를 일반 객체에서 찾으므로 `Tool <name> disabled`, Go는 `Tool <name> not found`다. 둘 다 도구 오류다. 이 동작은 SDK 코드로 확인했고 골든에는 없다.
 
-## 조립 전제
+## 조립
+
+`runtime/go/internal/memory/composition`의 `Listen`이 아래처럼 조립한다. 진입점이 하는 일과 Node와 다른 점은 `http-node-v1` README의 "진입점"에 있다.
 
 - `NewMCPHandler`는 `NewHandler`의 `Options.MCP`로 넣는다. `NewHandler`는 `Options.MCP` 없이 `/mcp`를 받으면 panic한다. gate는 인증 결과를 context에 넣고 MCP handler는 `PrincipalFromContext`로 읽는다. 인증이 꺼진 서버의 결과는 nil principal이다. gate를 거치지 않은 요청은 도구를 실행하지 않고 500으로 거절한다.
-- `ToolCaller.Resource`는 `Options.Resource`와 같은 값이어야 `insufficient_scope` 헤더가 gate의 401 헤더와 같은 보호 자원을 가리킨다. `ToolCaller.Execute`는 REST `Options.Execute`와 같은 포트다.
-- GET stream은 클라이언트가 끊을 때까지 열려 있다. keep-alive마다 쓰기 deadline을 새로 잡으므로 서버 `WriteTimeout`은 stream을 끊지 않는다. 진입점은 서버 종료 때 요청 context를 끝내거나 종료 제한 시간을 둬야 한다. stream 수명 상한과 동시 stream 수 제한도 진입점이 둔다. Node도 같은 stream을 열어 두므로 adapter는 이 동작을 유지한다.
-- rate limit, MCP resource와 prompt, 진입점 조립은 옮기지 않았다.
+- `ToolCaller`는 REST `Options.Execute`, `Options.Resource`와 같은 실행기와 보호 자원을 받는다. 그래야 `insufficient_scope` 헤더가 gate의 401 헤더와 같은 보호 자원을 가리킨다.
+- adapter의 GET stream은 Node처럼 클라이언트가 끊을 때까지 열려 있고, keep-alive마다 쓰기 기한을 새로 잡는다. stream이 끝날 때 net/http가 쓰는 마지막 chunk에도 쓰기 기한을 새로 잡는다. 수명 상한, 동시 stream 수, 종료 때 stream 끊기는 `Options.Limiter`가 맡는다.
+- rate limit, MCP resource와 prompt는 옮기지 않았다.
