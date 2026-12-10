@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { ScannedFile } from "../../../domain/model.js";
+import { sourceText, type SourceText } from "../text-evidence.js";
 import { dedupeDependencies, evidenceLineAt, localPackage, maskCommentsAndStrings, matchingDelimiterIndex, stripTomlComment, tomlInlineString } from "./shared.js";
 import type { GradleCatalogLibrary, GradleVersionCatalog, GradleVersionCatalogEntry, PackageDependency, ParsedManifest } from "./types.js";
 
@@ -16,6 +17,7 @@ export function parseGradleBuild(file: ScannedFile, gradleCatalog: GradleVersion
   const projectPath = gradleProjectPath(file.relativePath);
   const pkg = localPackage('gradle', projectPath, file.relativePath, projectPath, undefined, [projectPath]);
   const dependencies: PackageDependency[] = [];
+  const text = sourceText(file.content);
   for (const match of file.content.matchAll(/project\s*\(\s*['"](:[^'"]+)['"]\s*\)/g)) {
     dependencies.push({
       ecosystem: 'gradle',
@@ -23,7 +25,7 @@ export function parseGradleBuild(file: ScannedFile, gradleCatalog: GradleVersion
       displayName: match[1]!,
       dependencyType: 'project',
       confidence: 'proven',
-      evidence: evidenceLineAt(file.content, file.relativePath, match.index ?? 0)
+      evidence: evidenceLineAt(text, file.relativePath, match.index ?? 0)
     });
   }
   const coordinatePattern = /\b(?:api|implementation|compileOnly|runtimeOnly|testImplementation|testRuntimeOnly)\s*(?:\(\s*)?['"]([^:'"]+):([^:'"]+)(?::([^'"]+))?['"]/g;
@@ -36,7 +38,7 @@ export function parseGradleBuild(file: ScannedFile, gradleCatalog: GradleVersion
       version: match[3],
       dependencyType: 'dependency',
       confidence: 'heuristic',
-      evidence: evidenceLineAt(file.content, file.relativePath, match.index ?? 0)
+      evidence: evidenceLineAt(text, file.relativePath, match.index ?? 0)
     });
   }
   dependencies.push(...gradleVersionCatalogDependencies(file, gradleCatalog));
@@ -123,6 +125,7 @@ function gradleVersionCatalogDependencies(
   catalog: GradleVersionCatalog
 ): PackageDependency[] {
   const dependencies: PackageDependency[] = [];
+  const text = sourceText(file.content);
   const accessorPattern = /\blibs((?:\.[A-Za-z_][\w]*)+)/g;
   for (const call of gradleDependencyCalls(file.content)) {
     for (const match of call.argument.matchAll(accessorPattern)) {
@@ -131,12 +134,12 @@ function gradleVersionCatalogDependencies(
         const bundleAccessor = accessor.slice('bundles.'.length);
         for (const libraryAccessor of catalog.bundles.get(bundleAccessor) ?? []) {
           const library = catalog.libraries.get(libraryAccessor);
-          if (library) dependencies.push(gradleCatalogDependency(file, library, call.dependencyType, call.offset));
+          if (library) dependencies.push(gradleCatalogDependency(file, text, library, call.dependencyType, call.offset));
         }
         continue;
       }
       const library = catalog.libraries.get(accessor);
-      if (library) dependencies.push(gradleCatalogDependency(file, library, call.dependencyType, call.offset));
+      if (library) dependencies.push(gradleCatalogDependency(file, text, library, call.dependencyType, call.offset));
     }
   }
   return dependencies;
@@ -197,6 +200,7 @@ function gradleDependencyCalls(content: string): Array<{ dependencyType: string;
 
 function gradleCatalogDependency(
   file: ScannedFile,
+  text: SourceText,
   library: GradleCatalogLibrary,
   dependencyType: string,
   offset: number
@@ -208,7 +212,7 @@ function gradleCatalogDependency(
     version: library.version,
     dependencyType,
     confidence: 'heuristic',
-    evidence: evidenceLineAt(file.content, file.relativePath, offset)
+    evidence: evidenceLineAt(text, file.relativePath, offset)
   };
 }
 

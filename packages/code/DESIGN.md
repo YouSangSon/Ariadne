@@ -1,17 +1,19 @@
 # Design
 
-## 근거 위치 계산의 줄 배열 제거
+## 근거 위치 계산의 줄 시작 색인
 
-`offsetPosition()`은 근거 하나를 만들 때마다 앞부분 문자열을 줄 배열로
-나눴다. 같은 prefix에서 LF 위치만 순회하면 줄 수와 마지막 줄 시작점을
-얻으므로 배열이 필요 없다. 열은 기존처럼 UTF-16 길이로 계산한다.
-CRLF의 CR과 LF 사이에서는 CR 너비를 유지하고, 단독 CR과 U+2028/U+2029는
-기존 계약대로 LF 줄 번호를 늘리지 않는다.
+근거마다 앞부분을 처음부터 다시 세면 근거가 k개인 n바이트 파일의 비용이
+O(n·k)가 된다. 이제 추출 함수가 파일마다 `sourceText()`로 각 줄의 시작
+offset을 한 번 모으고, `positionAt()`이 이진 탐색으로 줄과 열을 찾는다.
+정규식 adapter, build-system 매니페스트·lockfile, config/infra가
+`src/infrastructure/extractors/text-evidence.ts`의 같은 함수를 쓴다.
+색인은 호출자가 값으로 넘기며, 문자열을 비교해 찾는 캐시는 두지 않는다.
 
-출력 계약이 같으므로 공유 regex 버전 41을 유지한다. 캐시나 AST 재사용,
-파일 읽기 생략은 추가하지 않는다. 순수 경계 검사와 동일 입력의 이벤트
-해시 비교가 정확성을 확인하며, 제한된 CI 비용 관측은
-[검증 문서](docs/verification.md#evidence-position-allocation)를 따른다.
+열은 기존처럼 UTF-16 길이로 계산한다. CRLF의 CR과 LF 사이에서는 CR 너비를
+유지하고, 단독 CR과 U+2028/U+2029는 LF 줄 번호를 늘리지 않는다. 범위 밖
+offset은 `String.slice`처럼 잘린다. 출력이 같으므로 공유 regex 버전 43과
+다른 adapter 버전을 유지한다. 측정과 출력 동일성 근거는 REQ
+`code-evidence-line-index`에 있다.
 
 ## TypeScript 혼합 재수출의 순환 종료
 

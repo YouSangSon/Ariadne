@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import type { AdapterCapability, AdapterRun, EntityDescriptor, ExtractCtx, IndexEvent, PendingEvidence, PendingRelation, SemanticAdapter } from "../../domain/indexing/adapter.js";
 import type { Confidence, RelationKind, ScannedFile } from "../../domain/model.js";
-import { originalLineRange } from "./text-evidence.js";
+import { originalLineRange, positionAt, sourceText, type SourceText } from "./text-evidence.js";
 
 export const CONFIG_INFRA_SEMANTIC_ADAPTER_ID = 'config-infra-semantic-v0';
 export const CONFIG_INFRA_SEMANTIC_ADAPTER_VERSION = '3';
@@ -167,6 +167,7 @@ function dockerfileCopyTargets(
   filePathSet: ReadonlySet<string>
 ): TextTarget[] {
   const targets = new Map<string, TextTarget>();
+  const text = sourceText(file.content);
   for (const match of file.content.matchAll(/(.*?)(?:\r?\n|$)/gs)) {
     const line = match[1]!;
     const copyMatch = /^\s*(?:COPY|ADD)\s+(.+)$/i.exec(line);
@@ -181,7 +182,7 @@ function dockerfileCopyTargets(
       if (targetPath && !targets.has(targetPath)) {
         targets.set(targetPath, {
           path: targetPath,
-          evidence: evidenceLineAt(file.content, match.index + line.length - args.length + operand.start)
+          evidence: evidenceLineAt(text, match.index + line.length - args.length + operand.start)
         });
       }
     }
@@ -290,6 +291,7 @@ function inferExplicitTextTargetsWithEvidence(
       tokenIndices.set(token, match.index);
     }
   }
+  const text = sourceText(content);
   for (const [candidatePath, normalizedPath] of normalizedPaths) {
     if (candidatePath === relativePath) continue;
     const pathIndex = tokenPaths.has(normalizedPath)
@@ -299,7 +301,7 @@ function inferExplicitTextTargetsWithEvidence(
     const { start, end } = originalLineRange(content, normalizedContent, pathIndex);
     targets.push({
       path: candidatePath,
-      evidence: evidenceSpanFromRange(content, firstNonWhitespaceIndex(content, start), end)
+      evidence: evidenceSpanFromRange(text, firstNonWhitespaceIndex(content, start), end)
     });
   }
   return targets.sort((left, right) => left.path.localeCompare(right.path));
@@ -382,26 +384,24 @@ function makeRelation(input: {
   };
 }
 
-function evidenceLineAt(content: string, index: number): EvidenceSpan {
+function evidenceLineAt(text: SourceText, index: number): EvidenceSpan {
+  const { content } = text;
   const start = content.lastIndexOf('\n', Math.max(0, index)) + 1;
-  return evidenceSpanFromRange(content, firstNonWhitespaceIndex(content, start), lineEndIndex(content, index));
+  return evidenceSpanFromRange(text, firstNonWhitespaceIndex(content, start), lineEndIndex(content, index));
 }
 
-function evidenceSpanFromRange(content: string, start: number, end: number): EvidenceSpan {
+function evidenceSpanFromRange(text: SourceText, start: number, end: number): EvidenceSpan {
+  const { content } = text;
   const safeStart = Math.max(0, Math.min(start, content.length));
   const safeEnd = Math.max(safeStart, Math.min(end, content.length));
-  const beforeStart = content.slice(0, safeStart);
-  const beforeEnd = content.slice(0, safeEnd);
-  const startLine = beforeStart.split(/\r?\n/).length;
-  const endLine = beforeEnd.split(/\r?\n/).length;
-  const startCol = safeStart - (beforeStart.lastIndexOf('\n') + 1) + 1;
-  const endCol = safeEnd - (beforeEnd.lastIndexOf('\n') + 1) + 1;
+  const startPosition = positionAt(text, safeStart);
+  const endPosition = positionAt(text, safeEnd);
   return {
     snippet: content.slice(safeStart, safeEnd),
-    startLine,
-    endLine,
-    startCol,
-    endCol
+    startLine: startPosition.line,
+    endLine: endPosition.line,
+    startCol: startPosition.col,
+    endCol: endPosition.col
   };
 }
 

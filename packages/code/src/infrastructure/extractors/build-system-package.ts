@@ -12,6 +12,7 @@ import { discoverPoetryLockfiles, parsePyprojectToml, poetryLockfileManifestPath
 import type { ParsedPoetryLockfile } from "./build-system/python.js";
 import { buildManifestKind, escapeRegExp, evidenceForNeedle, evidenceLineAt, packageKey, tomlSectionBlock, tomlStringArrayAssignments, tomlSyntaxDiagnostics } from "./build-system/shared.js";
 import type { BuildManifestKind, CargoDependencyContext, GradleVersionCatalogEntry, LocalPackage, LocalPackageDiscovery, PackageDependency, PackageIndex, ParsedManifest, ScopedPackageDependencyOverrides, ScopedPackageIndex } from "./build-system/types.js";
+import { sourceText } from "./text-evidence.js";
 
 export const BUILD_SYSTEM_PACKAGE_ADAPTER_ID = 'build-system-package-resolver-v0';
 export const BUILD_SYSTEM_PACKAGE_ADAPTER_VERSION = '2';
@@ -115,7 +116,7 @@ async function* extractBuildSystemEvents(
         'CONFIGURES',
         'proven',
         'npm lockfile package graph',
-        evidenceForNeedle(file.content, file.relativePath, '"packages"')
+        evidenceForNeedle(sourceText(file.content), file.relativePath, '"packages"')
       );
     }
   }
@@ -287,7 +288,7 @@ function relationEvent(
 }
 
 function packageEvidence(file: ScannedFile, pkg: LocalPackage): PendingEvidence {
-  return evidenceForNeedle(file.content, file.relativePath, pkg.name);
+  return evidenceForNeedle(sourceText(file.content), file.relativePath, pkg.name);
 }
 
 function manifestTextTargets(
@@ -324,6 +325,7 @@ function inferManifestTextTargets(
 ): Array<{ path: string; evidence: PendingEvidence }> {
   const targets: Array<{ path: string; evidence: PendingEvidence }> = [];
   const seen = new Set<string>();
+  const text = sourceText(file.content);
   const lowerContent = file.content.toLowerCase();
   for (const candidatePath of [...filePathSet].sort((left, right) => right.length - left.length || left.localeCompare(right))) {
     if (candidatePath === file.relativePath) continue;
@@ -332,7 +334,7 @@ function inferManifestTextTargets(
     seen.add(candidatePath);
     targets.push({
       path: candidatePath,
-      evidence: evidenceLineAt(file.content, file.relativePath, offset)
+      evidence: evidenceLineAt(text, file.relativePath, offset)
     });
   }
   return targets;
@@ -346,10 +348,11 @@ function cargoWorkspaceMemberTargets(
   if (!workspace) return [];
   const members = tomlStringArrayAssignments(workspace).find((assignment) => assignment.key === 'members');
   if (!members) return [];
+  const text = sourceText(file.content);
   return members.values.flatMap((member) =>
     cargoWorkspaceMemberManifestPaths(file.relativePath, member.value, filePathSet).map((memberPath) => ({
       path: memberPath,
-      evidence: evidenceLineAt(file.content, file.relativePath, member.offset)
+      evidence: evidenceLineAt(text, file.relativePath, member.offset)
     }))
   );
 }

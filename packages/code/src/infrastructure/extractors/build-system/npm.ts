@@ -1,4 +1,5 @@
 import type { ScannedFile } from "../../../domain/model.js";
+import { sourceText, type SourceText } from "../text-evidence.js";
 import { dedupeDependencies, errorMessage, evidenceForNeedle, localPackage, stringValue } from "./shared.js";
 import type { PackageDependency, ParsedManifest } from "./types.js";
 
@@ -25,11 +26,12 @@ export function parseNpmPackageJson(
     const name = stringValue(parsed.name);
     if (!name) return { dependencies: [], diagnostics: [`package.json missing package name: ${file.relativePath}`] };
     const pkg = localPackage('npm', name, file.relativePath, name, stringValue(parsed.version), [name]);
+    const text = sourceText(file.content);
     const manifestDependencies = [
-      ...npmDependencySection(file, parsed.dependencies, 'dependencies'),
-      ...npmDependencySection(file, parsed.devDependencies, 'devDependencies'),
-      ...npmDependencySection(file, parsed.peerDependencies, 'peerDependencies'),
-      ...npmDependencySection(file, parsed.optionalDependencies, 'optionalDependencies')
+      ...npmDependencySection(file, text, parsed.dependencies, 'dependencies'),
+      ...npmDependencySection(file, text, parsed.devDependencies, 'devDependencies'),
+      ...npmDependencySection(file, text, parsed.peerDependencies, 'peerDependencies'),
+      ...npmDependencySection(file, text, parsed.optionalDependencies, 'optionalDependencies')
     ];
     const manifestDependencyNames = new Set(manifestDependencies.map((dependency) => dependency.name));
     const lockfileDependencies = (lockfile?.dependencies ?? [])
@@ -69,12 +71,13 @@ export function parseNpmLockfile(file: ScannedFile): ParsedNpmLockfile {
       packages?: unknown;
       dependencies?: unknown;
     };
+    const text = sourceText(file.content);
     return {
       manifestPath: npmLockfileManifestPath(file.relativePath),
       lockfilePath: file.relativePath,
       dependencies: dedupeDependencies([
-        ...packageLockPackagesDependencies(file, parsed.packages),
-        ...packageLockV1Dependencies(file, parsed.dependencies)
+        ...packageLockPackagesDependencies(file, text, parsed.packages),
+        ...packageLockV1Dependencies(file, text, parsed.dependencies)
       ]),
       diagnostics: []
     };
@@ -90,6 +93,7 @@ export function parseNpmLockfile(file: ScannedFile): ParsedNpmLockfile {
 
 function npmDependencySection(
   file: ScannedFile,
+  text: SourceText,
   section: unknown,
   dependencyType: string
 ): PackageDependency[] {
@@ -103,11 +107,11 @@ function npmDependencySection(
       version,
       dependencyType,
       confidence: version.startsWith('workspace:') || version.startsWith('file:') ? 'proven' : 'heuristic',
-      evidence: evidenceForNeedle(file.content, file.relativePath, JSON.stringify(name))
+      evidence: evidenceForNeedle(text, file.relativePath, JSON.stringify(name))
     }));
 }
 
-function packageLockPackagesDependencies(file: ScannedFile, packages: unknown): PackageDependency[] {
+function packageLockPackagesDependencies(file: ScannedFile, text: SourceText, packages: unknown): PackageDependency[] {
   if (!packages || typeof packages !== 'object' || Array.isArray(packages)) return [];
   return Object.entries(packages as Record<string, unknown>).flatMap(([packagePath, value]) => {
     if (packagePath === '' || !value || typeof value !== 'object' || Array.isArray(value)) return [];
@@ -122,19 +126,20 @@ function packageLockPackagesDependencies(file: ScannedFile, packages: unknown): 
       version: stringValue(entry.version),
       dependencyType: 'lockfile:transitive',
       confidence: 'proven',
-      evidence: evidenceForNeedle(file.content, file.relativePath, JSON.stringify(packagePath))
+      evidence: evidenceForNeedle(text, file.relativePath, JSON.stringify(packagePath))
     }];
   });
 }
 
-function packageLockV1Dependencies(file: ScannedFile, dependencies: unknown): PackageDependency[] {
+function packageLockV1Dependencies(file: ScannedFile, text: SourceText, dependencies: unknown): PackageDependency[] {
   const output: PackageDependency[] = [];
-  visitLockV1Dependencies(file, dependencies, output, true);
+  visitLockV1Dependencies(file, text, dependencies, output, true);
   return output;
 }
 
 function visitLockV1Dependencies(
   file: ScannedFile,
+  text: SourceText,
   dependencies: unknown,
   output: PackageDependency[],
   root: boolean
@@ -151,10 +156,10 @@ function visitLockV1Dependencies(
         version: stringValue(entry.version),
         dependencyType: 'lockfile:transitive',
         confidence: 'proven',
-        evidence: evidenceForNeedle(file.content, file.relativePath, JSON.stringify(name))
+        evidence: evidenceForNeedle(text, file.relativePath, JSON.stringify(name))
       });
     }
-    visitLockV1Dependencies(file, entry.dependencies, output, false);
+    visitLockV1Dependencies(file, text, entry.dependencies, output, false);
   }
 }
 

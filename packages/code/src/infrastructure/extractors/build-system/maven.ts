@@ -1,4 +1,5 @@
 import type { ScannedFile } from "../../../domain/model.js";
+import { sourceText } from "../text-evidence.js";
 import { evidenceLineAt, localPackage } from "./shared.js";
 import type { ParsedManifest } from "./types.js";
 
@@ -41,6 +42,7 @@ export function parseMavenPom(file: ScannedFile): ParsedManifest {
     artifactId
   ]);
   const dependencySource = maskXmlBlocks(directProjectBody, 'dependencyManagement');
+  const text = sourceText(file.content);
   return {
     package: pkg,
     dependencies: xmlBlocks(dependencySource, 'dependency').flatMap((block) => {
@@ -55,7 +57,7 @@ export function parseMavenPom(file: ScannedFile): ParsedManifest {
         version: resolveMavenPropertyValue(xmlTagText(block.text, 'version'), effectiveProperties),
         dependencyType: resolveMavenPropertyValue(xmlTagText(block.text, 'scope'), effectiveProperties) ?? 'dependency',
         confidence: 'heuristic' as const,
-        evidence: evidenceLineAt(file.content, file.relativePath, block.index)
+        evidence: evidenceLineAt(text, file.relativePath, block.index)
       }];
     }),
     diagnostics: []
