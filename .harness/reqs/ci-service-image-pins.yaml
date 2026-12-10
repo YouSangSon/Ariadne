@@ -1,0 +1,74 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: ci-service-image-pins
+  title: CI 서비스 이미지 pgvector 버전 고정과 SARIF 예시 v4 갱신
+  status: verified
+  priority: P1
+  owner: ci-service-image-pins
+  intake_started: 2026-12-10
+requirement:
+  user_intent: 개선 제안서 4번과 CodeQL v4 전환의 후속. 떠다니는 서비스 이미지 tag 때문에 CI가 모르는 사이 바뀌지 않게 하고, 사용자 예시가 폐기 예정인 upload-sarif v3를 가리키지 않게 한다.
+  desired_outcome: memory.yml의 pgvector 서비스가 명시 버전 tag를 쓰고, Qdrant server와 client 버전 관계가 workflow에 적혀 있으며, packages/code README 4개 언어판 예시가 upload-sarif v4를 쓴다.
+  confirmed_facts:
+    - Docker Hub에서 pgvector/pgvector:pg16은 2026-12-08부터 1.0.0-pg16과 같은 digest sha256:e6d8e5e37ceb이다. 0.8.7-pg16은 다른 digest다.
+    - main CI run 48469772556(2026-12-10)은 pg16을 받아 같은 digest로 pgvector integration tests를 통과했다. 그래서 고정 대상은 제안서가 가정한 0.8.7이 아니라 이미 검증된 1.0.0이다.
+    - Memory pgvector 검색은 hnsw.iterative_scan을 strict_order로 명시해 1.0.0의 iterative scan 기본값 변경과 무관하다.
+    - qdrant/qdrant:v1.13.2는 이미 정확한 버전이고 @qdrant/js-client-rest는 1.14.1이다. client는 major가 다르거나 minor 차이가 1을 넘으면 경고한다.
+    - github/codeql-action v4.39.6의 upload-sarif는 node24로 돌고 sarif_file과 category 입력을 유지한다.
+  scope_decisions:
+    - postgres:16-alpine은 16.x 보안 패치를 받도록 그대로 둔다.
+    - 이미지 digest가 아니라 버전 tag로 고정한다. 버전이 읽히고 Postgres 보안 재빌드는 받는다.
+    - packages/code/.github/workflows/scorecard.yml은 AGENTS.md가 정한 비활성 이관 fixture라 바꾸지 않는다.
+    - 로컬 compose와 문서의 pg16 예시는 바꾸지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: pgvector 서비스가 main CI가 검증한 pgvector 1.0.0과 같은 이미지를 명시 tag로 쓰고 workflow 문법 검사를 통과한다.
+      verification: Docker Hub tag digest와 main CI pull digest를 대조하고 actionlint와 YAML 파싱을 실행한다.
+      passes: true
+    - id: AC2
+      priority: P1
+      statement: packages/code README 4개 언어판의 SARIF 업로드 예시가 v4이고 v4 action이 같은 입력을 받는다.
+      verification: README diff와 v4.39.6 upload-sarif action.yml 입력 확인
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 커밋 REQ 불변식을 포함한 코어 검증과 PR CI를 통과한다.
+      verification: 커밋 뒤 node scripts/verify.mjs, PR의 required checks
+      passes: true
+code_mapping:
+  boundary_rules:
+    - .github/workflows/memory.yml의 서비스 image와 주석, packages/code README 예시 한 줄씩만 바꾼다.
+verification:
+  commands:
+    - actionlint -shellcheck= -pyflakes= .github/workflows/memory.yml
+    - node scripts/verify.mjs
+  verify_gate_required: true
+  evidence:
+    - criterion_id: AC1
+      check: Docker Hub tag digest와 main CI pull digest 대조, actionlint v1.7.12
+      result: passed
+      exit_code: 0
+      source_state: 1.0.0-pg16과 pg16과 main CI pull이 모두 sha256:e6d8e5e37ceb다. actionlint exit 0, YAML 파싱 ok
+      artifact: .harness/handoff/ci-service-image-pins/evidence/image-tags.log
+    - criterion_id: AC2
+      check: upload-sarif action.yml at 819595899d1cfe1cc8699600736abce75d59edb3
+      result: passed
+      exit_code: 0
+      source_state: using node24, 입력 sarif_file과 category가 있다
+      artifact: packages/code/README.md
+    - criterion_id: AC3
+      check: node scripts/verify.mjs
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/ci-service-image-pins/evidence/verify.log
+audit:
+  must_not_implement:
+    - 저장소 설정 변경
+    - 이관 fixture workflow 변경
+  sources:
+    - https://hub.docker.com/r/pgvector/pgvector/tags
+    - https://raw.githubusercontent.com/pgvector/pgvector/master/CHANGELOG.md

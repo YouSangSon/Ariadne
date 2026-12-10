@@ -95,7 +95,7 @@ steps:
       sarif-output: parallax.sarif
       sarif-category: parallax-pr
       fail-on: none
-  - uses: github/codeql-action/upload-sarif@v3
+  - uses: github/codeql-action/upload-sarif@v4
     with:
       sarif_file: parallax.sarif
       category: parallax-pr
