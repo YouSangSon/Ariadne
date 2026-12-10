@@ -1,0 +1,100 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: code-go-import-extraction
+  title: Code 패키지 Go 정규식 추출의 import·선언 누락과 근거 줄 오류 수정
+  status: verified
+  priority: P1
+  owner: code-go-import-extraction
+  intake_started: 2026-12-11
+requirement:
+  user_intent: Go 저장소의 코드 그래프가 import와 선언을 빠뜨리거나 잘못 가리키지 않게 한다. tree-sitter나 새 의존성 없이 기존 정규식 추출기를 최소로 고친다.
+  desired_outcome: GoSemanticAdapter가 별칭·`_`·`.` import와 그룹 `type (...)` 멤버, 제네릭 선언을 내고, 문자열 안의 import 비슷한 줄을 import로 만들지 않으며, import 근거가 실제 spec 줄을 가리킨다. 그 밖의 출력은 그대로다.
+  confirmed_facts:
+    - tree-sitter 파일럿(브랜치 docs/tree-sitter-pilot 7a3cb25의 docs/tree-sitter-pilot.ko.md, 측정 기준 f1f69cc)은 저장소 Go 파일 166개에서 별칭 import 누락 58, `_` import 누락 2, 그룹 type 멤버 누락 16, 제네릭 함수 누락 3, 문자열 줄 import 오탐 1, 앞 빈 줄을 가리키는 import 근거 44를 분류했다.
+    - 원인은 두 import 패턴이다. `\bimport\s+"…"`는 이름 붙은 spec을 못 읽고, `^\s*"…"\s*$`는 파일 어디서든 문자열만 있는 줄을 import로 읽으며 `\s*`가 앞뒤 빈 줄까지 먹는다.
+    - Go는 package 절과 첫 다른 최상위 선언 사이에만 import를 허용한다.
+    - 모든 정규식 adapter가 MULTI_LANG_REGEX_ADAPTER_VERSION을 공유하고, docs/extending-adapters.md는 추출 출력이 바뀌면 version을 올리라고 정한다.
+  scope_decisions:
+    - struct·interface 밖 named type(`type Error string` 등)은 기존 정규식 범위 밖이라 추가하지 않는다.
+    - 함수 본문 안의 그룹 type과 gofmt가 아닌 공백 들여쓰기 그룹은 다루지 않는다.
+    - 주석·raw string 안의 func·type 선언 오탐은 이번 범위가 아니다. import만 주석과 선언 이후 문자열을 보지 않는다.
+    - import 근거 수가 많은 파일에서 offsetPosition이 import마다 앞부분을 다시 세는 기존 비용은 바꾸지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 별칭·`_`·`.` import를 단일과 그룹 형태 모두 추출하고, 문자열·raw string·주석 안의 import 비슷한 글자는 import로 만들지 않으며, import 근거의 시작·끝 줄이 spec 줄과 같다.
+      verification: tests/go-regex-extraction.test.ts의 import 시험이 수정 전 실패하고 수정 뒤 통과한다. cgo preamble 시험은 주석 처리 없이 구현하면 실패한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: 최상위 그룹 `type (...)`의 struct·interface 멤버와 제네릭 func·type 선언을 심볼로 내고, 중첩 필드와 named type은 내지 않는다.
+      verification: tests/go-regex-extraction.test.ts의 선언 시험이 수정 전 실패하고 수정 뒤 통과한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 저장소 Go 파일 166개에서 실제 GoSemanticAdapter 출력의 변화가 의도한 분류뿐이고, 바뀌지 않은 event는 순서까지 같다.
+      verification: 수정 전후 event 전수 diff를 분류하고, 파일럿 기준 뒤 바뀌지 않은 158개 파일에서 파일럿 차이 118건을 대조한다. 비교 도구는 미분류·순서·파일럿 대조 실패를 각각 심은 대조군에서 3·4·5로 실패한다.
+      passes: true
+    - id: AC4
+      priority: P1
+      statement: 추출 출력이 바뀌므로 MULTI_LANG_REGEX_ADAPTER_VERSION을 42에서 43으로 올려 기존 색인을 한 번 전체 재색인하게 한다.
+      verification: docs/extending-adapters.md의 버전 규칙과 tests/adapter_registry.test.ts, incremental-index-oracle의 legacy lane 시험
+      passes: true
+    - id: AC5
+      priority: P0
+      statement: packages/code typecheck와 전체 시험, 커밋 뒤 코어 검증을 통과한다.
+      verification: npm run check, npm test, node scripts/verify.mjs
+      passes: true
+code_mapping:
+  boundary_rules:
+    - packages/code/src/infrastructure/extractors/multi-language-regex.ts의 Go import·심볼 분기와 공유 version 상수만 바꾼다.
+    - 다른 언어 분기, adapter 인터페이스, 저장 스키마, 심볼 식별자 형식은 바꾸지 않는다.
+verification:
+  verify_gate_required: true
+  commands:
+    - (packages/code) npx tsx --test tests/go-regex-extraction.test.ts
+    - (packages/code) node --import tsx .harness/handoff/code-go-import-extraction/evidence/dump-go-events.mjs <root> <out>
+    - node .harness/handoff/code-go-import-extraction/evidence/compare-go-events.mjs before.jsonl after.jsonl <pilot results.json> changed-since-pilot.txt
+    - (packages/code) npm run check
+    - (packages/code) npm test
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: 수정 전 시험 3개 중 import·선언 2개 실패(주석 import 오탐, 별칭·`_`·`.` 누락, 빈 줄 근거, raw string·문자열 오탐), 수정 뒤 3개 통과. 주석 처리를 뺀 변이에서 cgo 시험 실패
+      result: passed
+      exit_code: 0
+      source_state: 수정 전 a9da544 소스와 이 REQ의 로컬 커밋
+      artifact: .harness/handoff/code-go-import-extraction/evidence/green.log
+    - criterion_id: AC2
+      check: 수정 전 그룹 멤버 Grouped·GroupedIface·Outer와 제네릭 Stack·Map 누락, 수정 뒤 7개 선언 일치
+      result: passed
+      exit_code: 0
+      source_state: 수정 전 a9da544 소스와 이 REQ의 로컬 커밋
+      artifact: .harness/handoff/code-go-import-extraction/evidence/red.log
+    - criterion_id: AC3
+      check: 'event 4,235→4,391. 심볼 1,130→1,149(그룹 멤버 16, 제네릭 func 3), DEPENDS_ON 1,026(별칭 58, `_` 2 추가, 문자열 줄 1 삭제), 근거 시작 줄 44와 끝 줄 48 이동, VERIFIES 41 유지, 미분류 0, 순서 유지, 파일럿 대조 118건 실패 0'
+      result: passed
+      exit_code: 0
+      source_state: a9da544의 runtime/go 추적 Go 파일 166개
+      artifact: .harness/handoff/code-go-import-extraction/evidence/compare.json
+    - criterion_id: AC4
+      check: version 상수 '43'과 이를 쓰는 adapter registry 시험
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ의 로컬 커밋
+      artifact: packages/code/src/infrastructure/extractors/multi-language-regex.ts
+    - criterion_id: AC5
+      check: npm run check, npm run build 뒤 npm test 883개, 커밋 뒤 node scripts/verify.mjs. build 전 첫 npm test는 dist가 없어 config-extraction-profile 1개가 ENOENT로 실패했다(882/883, 변경과 무관)
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/code-go-import-extraction/evidence/verify.log
+audit:
+  must_not_implement:
+    - tree-sitter나 새 의존성 추가
+    - struct·interface 밖 named type 심볼 추가
+  sources:
+    - docs/tree-sitter-pilot 브랜치 7a3cb25의 docs/tree-sitter-pilot.ko.md
+    - packages/code/docs/extending-adapters.md
