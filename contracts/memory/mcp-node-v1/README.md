@@ -19,6 +19,8 @@ Node **24.22.2**에서 `packages/memory`의 고정 의존성을 설치한 뒤 �
 (cd runtime/go && go test -race ./internal/memory/...)
 ```
 
+`npm run verify`와 CI의 Verify job도 Memory vitest `tests/scripts/node-contract-goldens.test.ts`로 같은 `--check`를 실행한다. 출처 정보에 `packages/memory/package-lock.json`의 SHA-256이 들어가므로 lockfile만 바꿔도 check가 실패한다. 이때는 check 출력의 차이가 그 해시 한 줄뿐인지 확인한 뒤 `--write`로 갱신한다.
+
 가짜 비밀 값은 원문 그대로 커밋하지 않는다. 다른 테스트가 문자열을 이어 붙여 만드는 것처럼, `cases.json`에서는 값 안의 문자 하나를 JSON escape(예: `\u005f`)로 쓴다. 디코딩한 값은 같다.
 
 옵션을 생략하거나 `--check`를 주면 파일을 쓰지 않는다. 원본 계약 변경을 검토했을 때만 `--write`로 `expected.json`을 갱신한다. 생성기는 `MEMORY_`, `MCP_`, `LEGACY_`, `RATE_LIMIT`로 시작하는 환경변수를 지운 뒤 서버를 불러온다. SSE 응답은 연결을 닫지 않으므로 생성기는 `content-length`나 chunked 종료 표시에서 응답을 끝낸다. 열린 GET stream은 `stream_ms` 뒤에 끊는다.

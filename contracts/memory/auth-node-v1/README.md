@@ -11,6 +11,8 @@ Node **24.22.2**에서 `packages/memory`의 고정 의존성을 설치한 뒤 �
 (cd runtime/go && go test -race ./internal/memory/...)
 ```
 
+`npm run verify`와 CI의 Verify job도 Memory vitest `tests/scripts/node-contract-goldens.test.ts`로 같은 `--check`를 실행한다.
+
 옵션을 생략하거나 `--check`를 주면 파일을 쓰지 않는다. 원본 계약 변경을 검토했을 때만 `--write`로 `expected.json`을 갱신한다. Go 출력으로 입력이나 기대값을 만들지 않는다.
 
 ## 파일
