@@ -1472,6 +1472,14 @@
       "layer": "tooling",
       "context": "architecture"
     },
+    "runtime/go/cmd/memory-conformance/main.go": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "runtime/go/cmd/memory-conformance/main_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
     "runtime/go/cmd/qualification-profile/main.go": {
       "layer": "tooling",
       "context": "extensions"
@@ -2251,6 +2259,10 @@
     "scripts/install.mjs": {
       "layer": "composition",
       "context": "integration"
+    },
+    "scripts/memory-mcp-conformance.mjs": {
+      "layer": "tooling",
+      "context": "memory"
     },
     "scripts/mirror-lib.mjs": {
       "layer": "composition",

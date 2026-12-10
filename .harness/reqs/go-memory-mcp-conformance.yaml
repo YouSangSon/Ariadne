@@ -1,0 +1,104 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: go-memory-mcp-conformance
+  title: G3e Go Memory MCP 서버의 공식 conformance suite 기준선
+  status: verified
+  priority: P1
+  owner: go-memory-mcp-conformance
+  intake_started: 2026-12-11
+  source_doc: contracts/memory/mcp-conformance/expected-failures.yaml
+classification:
+  category: test
+  confidence: high
+  reason: Go Memory MCP 서버는 Node 골든 재생으로만 검증되어, Node가 MCP 명세를 어기면 Go도 그대로 따라간다. 공식 conformance suite로 명세 자체와 대조하는 재현 가능한 하네스와 검토한 실패 기준선을 남긴다.
+requirement:
+  user_intent: 공식 MCP conformance suite를 Go Memory 서버에 실행하고, 재현 가능한 하네스와 검토한 known failure 기준선을 한 커밋으로 남긴다. 제품 동작은 고치지 않는다.
+  desired_outcome: node scripts/memory-mcp-conformance.mjs 하나가 조립된 Go 서버를 루프백에 띄우고 @modelcontextprotocol/conformance@0.1.16을 2025-11-25 명세로 실행한다. 기준선에 없는 실패나 통과한 기준선 항목이 있을 때만 0이 아닌 코드로 끝나고, 어느 경로로 끝나든 서버를 멈춘다.
+  confirmed_facts:
+    - 기준 커밋은 790fc35다. Go 서버는 MCP 2025-11-25를 stateless Streamable HTTP로 말하고 실행 명령이 없었다.
+    - conformance 0.1.16 CLI에는 --requirements 옵션이 없다. server 명령의 옵션은 --url, --scenario, --suite, --expected-failures, -o, --spec-version, --verbose다. 명세 버전 거르기는 --spec-version 2025-11-25가 맡는다.
+    - 기준선은 scenario 이름 목록이다. FAILURE나 WARNING check가 하나라도 있으면 scenario가 실패하고, 기준선에 없는 실패나 통과한 기준선 항목이 있으면 suite가 1로 끝난다.
+    - suite에는 stateless 서버용 분기가 없다. server-sse-multiple-streams와 server-sse-polling은 Mcp-Session-Id가 없으면 WARNING을 남기고, 앞의 것은 그 자리에서 끝난다.
+    - active suite 30개 scenario 대부분은 conformance용 everything server의 fixture 도구(test_image_content 등), resource(test://...), prompt를 요구한다.
+  scope_decisions:
+    - 하네스는 runtime/go/cmd/memory-conformance(tooling, memory)다. composition.Listen을 127.0.0.1 임시 포트로 부르고, 모든 도구 호출에 고정 JSON 객체를 돌려주는 stub 실행기를 쓴다. 인증은 끈다(루프백 bind).
+    - runner는 scripts/memory-mcp-conformance.mjs다. Go binary를 작업 전용 임시 디렉터리에 빌드하고 그 binary를 직접 띄운다. go run은 신호를 자식에 넘기지 않을 수 있어 쓰지 않는다.
+    - 기준선은 contracts/memory/mcp-conformance/expected-failures.yaml이다. 항목마다 한 줄 주석으로 node-parity, not-applicable, violation 중 하나와 근거를 단다.
+    - pending suite(json-schema-2020-12, server-sse-polling)는 runner에 넣지 않고 한 번만 실행해 기록했다.
+    - CI job 추가와 제품 동작 수정은 이번 범위가 아니다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: dev 전용 하네스가 실제 조립된 Go 서버를 127.0.0.1에 stub 실행기로 띄우고 MCP URL을 출력한다. architecture-map.json에 등록하고 initialize 응답을 테스트한다.
+      verification: TestHarnessPrintsItsURLAndAnswersInitialize가 출력한 URL로 initialize를 보내 2025-11-25와 developer-memory-os를 확인하고, 취소 뒤 깨끗하게 끝나는지 본다. Serve를 생략한 변이에서 실패한다. check-architecture가 통과한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: runner 하나가 하네스를 빌드·실행하고 고정 버전 suite를 --spec-version 2025-11-25와 기준선으로 실행한다. 예상하지 못한 결과에서만 0이 아닌 코드로 끝나고, 모든 경로에서 서버를 멈추고 임시 디렉터리를 지운다.
+      verification: 기준선으로 exit 0, 항목 하나를 뺀 기준선과 통과하는 ping을 넣은 기준선으로 각각 exit 1을 확인했다. 빌드 중과 서버 실행 중 SIGTERM에서 exit 143이고, 하네스와 suite 프로세스 및 임시 디렉터리가 남지 않았다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 실패한 scenario마다 기준선에 한 줄로 분류와 근거를 적는다. 실제 명세 위반은 보고서에, Go만의 위반이면 mcp-node-v1 README 알려진 차이에도 적는다.
+      verification: 실패 24개 scenario를 checks.json과 suite 소스로 하나씩 확인했다. node-parity 3개, not-applicable 21개, violation 0개다. Go만의 위반이 없어 README는 바꾸지 않았다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: gofmt, Go race와 vet 및 아키텍처 검사, runner 재실행, 커밋 REQ 불변식을 통과한다.
+      verification: runtime/go에서 gofmt -l ., go test -race -count=1 ./..., go vet ./..., check-architecture를 실행하고 runner를 다시 실행한 뒤, 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - 하네스는 composition.Listen과 Serve만 부르고 새 서버 조립이나 정책을 두지 않는다. 제품 진입점이 아니다.
+    - runner와 기준선은 제품 경로와 Node 골든을 바꾸지 않는다.
+verification:
+  verify_gate_required: false
+  verify_gate_reason: 개발용 하네스와 테스트 기준선만 더하고 제품 동작과 외부 계약은 바꾸지 않는다.
+  commands:
+    - gofmt -l .
+    - go test -race -count=1 ./...
+    - go vet ./...
+    - go run ./cmd/check-architecture --root ../..
+    - node scripts/memory-mcp-conformance.mjs
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: go test -race -count=1 ./...가 ariadne/runtime/cmd/memory-conformance를 포함한 38개 패키지에서 통과했다. run이 Serve 대신 취소만 기다리게 바꾼 변이에서는 initialize가 5초 클라이언트 기한을 넘겨 테스트가 실패했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-mcp-conformance/evidence/go-race.log
+    - criterion_id: AC2
+      check: 기준선 실행 exit 0(30개 scenario, 19초, Go 빌드와 npx cache가 데워진 상태). logging-set-level을 뺀 기준선은 "Unexpected failures" 1개로 exit 1, ping을 넣은 기준선은 "Stale baseline entries" 1개로 exit 1이었다. SIGTERM은 빌드 중과 서버 실행 중 모두 exit 143이었고 하네스·suite 프로세스와 ariadne-mcp-conformance-* 임시 디렉터리가 남지 않았다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. 음성 실행 뒤 기준선을 원래 내용으로 되돌렸다.
+      artifact: .harness/handoff/go-memory-mcp-conformance/evidence/final-run.log
+    - criterion_id: AC3
+      check: active suite는 30개 중 6개 통과(server-initialize, ping, tools-list, tools-call-simple-text, tools-call-error, dns-rebinding-protection), 24개 실패다. tools-call-simple-text와 tools-call-error는 fixture 도구가 없어 "Tool ... not found" 도구 오류로 통과하므로 근거가 아니다. node-parity는 logging-set-level과 completion-complete(골든 logging_set_level, completion이 -32601)와 server-sse-multiple-streams(stateless, README 3행)다. 나머지 21개는 fixture 도구·resource·prompt나 선언하지 않은 capability가 필요한 not-applicable이다. pending 2개도 fixture 도구가 필요하고, server-sse-polling은 priming event와 retry 필드가 없다는 권고 WARNING을 남겼다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-mcp-conformance/evidence/checks-summary.txt
+    - criterion_id: AC4
+      check: runtime/go에서 gofmt -l .(출력 없음), go vet ./..., check-architecture("Go architecture boundaries passed"), go test -race -count=1 ./...(38 패키지, 67초)를 통과하고 runner를 다시 실행해 exit 0을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-mcp-conformance/evidence/check-architecture.log
+    - criterion_id: AC4
+      check: 커밋 뒤 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/go-memory-mcp-conformance/evidence/verify.log
+audit:
+  must_not_implement:
+    - 제품 동작 수정과 Node 골든 변경
+    - CI job 추가
+    - push와 PR 및 merge
+  completion_report_should_include:
+    - 통과·실패 수와 기준선 항목별 분류, 근거 없는 통과(fixture 없는 도구 오류)를 구분한다.
+    - runner 실행 시간과 검증하지 않은 것(CI의 cold cache 시간, Node 서버에 같은 suite 실행)을 적는다.
