@@ -1,0 +1,76 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: ci-memory-mcp-conformance
+  title: Go Memory MCP conformance 실행을 CI native-contracts job에 편입
+  status: verified
+  priority: P1
+  owner: ci-memory-mcp-conformance
+  intake_started: 2026-12-11
+requirement:
+  user_intent: go-memory-mcp-conformance의 후속. Go MCP adapter가 회귀하거나 기준선이 낡으면 로컬에서만이 아니라 PR CI가 실패하게 한다.
+  desired_outcome: native.yml의 native-contracts job이 node scripts/memory-mcp-conformance.mjs --output-dir를 실행하고, 실패하면 결과 디렉터리를 artifact로 남긴다.
+  confirmed_facts:
+    - 기준 origin/main은 fc0c393이다. scripts/memory-mcp-conformance.mjs는 Go 서버를 빌드해 @modelcontextprotocol/conformance@0.1.16을 2025-11-25 명세와 기준선으로 실행한다. 실행 경로 어디서든 서버를 멈추고 작업 디렉터리를 지운다.
+    - native-contracts는 이미 .tool-versions의 Node, go.mod의 Go를 준비하고 버전을 대조한다. 그 step은 작업 전용 GOCACHE, GOPATH, TMPDIR와 종료 시 정리 trap을 가진다.
+    - native.yml에는 path filter가 없다. GitHub Actions의 paths는 workflow trigger에만 있고 job이나 step 단위로는 없다.
+    - main 브랜치 보호의 required checks는 verify, Secret scan (gitleaks), Dependency audit, Analyze (javascript-typescript), CodeQL, pg integration tests, pgvector integration tests, transformers + Qdrant retrieval 두 개다. native-contracts는 required가 아니다.
+    - memory-conformance는 표준 라이브러리와 runtime/go 내부 패키지만 import한다. cgo 의존성이 없다.
+  scope_decisions:
+    - 새 job이나 workflow 대신 native-contracts의 기존 검사 스크립트 마지막 줄로 넣는다. 같은 Node, Go, 캐시, 정리 trap을 재사용하고, 앞선 go build의 캐시를 그대로 쓴다.
+    - path filter를 두지 않는다. native.yml trigger에 paths를 걸면 다른 native job 세 개도 건너뛰고, 별도 filtered workflow는 checkout과 toolchain 준비를 반복하며 .tool-versions 같은 입력을 놓칠 수 있다. 모든 PR과 main push에서 돌므로 요청한 경로는 모두 덮인다.
+    - qualification 뒤에 실행해, conformance가 실패해도 기존 always() qualification artifact 업로드가 파일 누락으로 실패하지 않게 한다.
+    - 결과 업로드는 failure()일 때만, if-no-files-found ignore로 둔다. Go 검사가 먼저 실패해 결과가 없을 때 소음을 만들지 않는다.
+    - 새 action은 없다. upload-artifact는 저장소가 이미 쓰는 SHA 고정 v7.0.2를 그대로 쓴다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: native-contracts job이 기존 Node, Go 준비와 작업 전용 경로 아래에서 conformance 스크립트를 실행하고, 실패 시에만 결과 디렉터리를 업로드한다. 권한은 contents read 그대로다.
+      verification: actionlint v1.7.12와 YAML 파싱, 파싱한 workflow에서 실행 줄과 failure() 업로드 step 확인
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: step이 실행하는 명령이 CI step과 같은 env와 작업 디렉터리에서 exit 0이고, 낡은 기준선에서는 0이 아닌 코드로 끝나 step을 실패시킨다.
+      verification: runtime/go에서 step env로 같은 명령을 실행하고, 통과하는 ping을 기준선에 임시로 추가한 상태에서 다시 실행한 뒤 기준선을 되돌린다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 커밋 REQ 불변식을 포함한 코어 검증을 통과한다.
+      verification: 커밋 뒤 node scripts/verify.mjs
+      passes: true
+code_mapping:
+  boundary_rules:
+    - .github/workflows/native.yml의 native-contracts 실행 줄 하나와 업로드 step 하나만 더한다.
+    - 스크립트, 기준선, Go 코드, 저장소 설정과 required checks는 바꾸지 않는다.
+verification:
+  commands:
+    - go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=
+    - node ../../scripts/memory-mcp-conformance.mjs --output-dir "$RUNNER_TEMP/memory-mcp-conformance"
+    - node scripts/verify.mjs
+  verify_gate_required: true
+  evidence:
+    - criterion_id: AC1
+      check: actionlint v1.7.12 -shellcheck= -pyflakes=, PyYAML safe_load
+      result: passed
+      exit_code: 0
+      source_state: actionlint exit 0, workflow 5개 YAML 파싱 ok, permissions contents read, 실행 줄과 Preserve MCP conformance results(failure()) 확인
+      artifact: .harness/handoff/ci-memory-mcp-conformance/evidence/actionlint.log
+    - criterion_id: AC2
+      check: runtime/go에서 GOTOOLCHAIN=local, GOFLAGS=-mod=readonly, 비어 있는 작업 전용 GOCACHE, GOPATH, TMPDIR로 실행
+      result: passed
+      exit_code: 0
+      source_state: Baseline check passed, 8초, 빈 Go 캐시와 이미 받아 둔 npx 캐시. ping을 기준선에 넣은 실행은 Baseline is stale로 exit 1이었고 결과 디렉터리에 시나리오 30개가 남았다. 기준선은 git checkout으로 되돌렸다.
+      artifact: .harness/handoff/ci-memory-mcp-conformance/evidence/local-step-run.log
+    - criterion_id: AC3
+      check: node scripts/verify.mjs
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/ci-memory-mcp-conformance/evidence/verify.log
+audit:
+  must_not_implement:
+    - 저장소 설정과 required checks 변경
+    - 새 action 도입
+  sources:
+    - https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#onpushpull_requestpull_request_targetpathspaths-ignore
