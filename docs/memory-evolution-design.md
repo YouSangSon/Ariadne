@@ -181,7 +181,7 @@ arbitrary shell/tool/LLM은 manifest에 넣을 수 없다. LLM 정비는 공급�
 | ME-S18 / D03 | 한글·이모지·scaffold로 bytes/code units 차이 | 각 최종 직렬화 한도 개별 검사, 잘못된 환산이나 필수 제약 잘림 금지 | Context 계약 |
 | ME-S14 / D01·02 | v1 구버전 reader와 v2 행 공존 | reader 배포 선행, v1 raw shape/digest 보존, 구버전으로 무조건 rollback 금지 | migration/혼합버전 |
 
-실제 모델 실험은 고정된 독립 과제 세트에서 검색으로 충분한 과제, 복수 자료 결합, 정정/반례, 권한 거절을 포함한다. 기존 memory-ablation은 단일 기억 비교용으로 유지하며 세 표현을 v1 두 variant에 섞지 않는다. 우선 search 대 combined의 별도 고정된 두 조건 비교를 기존 eval compare로 수행한다. 모든 비용을 수집하지 못하면 순절감 주장은 보류한다.
+실제 모델 실험은 고정된 독립 과제 세트에서 검색으로 충분한 과제, 복수 자료 결합, 정정/반례, 권한 거절을 포함한다. 기존 memory-ablation은 단일 기억 비교용으로 유지하며 세 표현을 v1 두 variant에 섞지 않는다. 우선 search 대 combined의 별도 고정된 두 조건 비교를 기존 eval compare로 수행한다. 모든 비용을 수집하지 못하면 순절감 주장은 보류한다. 지식 갱신과 abstention 평가의 첫 단계, 유효 시간과 기록 시간의 현재 상태는 [큰 개선 제안 결정 노트](large-proposal-decisions.ko.md#3-시간축-기억과-지식-갱신-평가-12번)에 있다.
 
 ## 11. 구현 단위와 파일 영향
 

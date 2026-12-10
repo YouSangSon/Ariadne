@@ -1,0 +1,91 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: large-proposal-notes
+  title: 큰 개선 제안 네 가지의 첫 단계 결정 노트
+  status: verified
+  priority: P1
+  owner: large-proposal-notes
+  intake_started: 2026-12-11
+  source_doc: docs/large-proposal-decisions.ko.md
+classification:
+  category: docs
+  confidence: high
+  reason: RLS, tools/list 크기, 시간축 기억 평가, MCP 2026-07-28 이중 지원은 무인으로 구현하고 병합하기에 크거나 위험하므로 소유자가 첫 단계를 고를 수 있게 근거를 정리한다.
+requirement:
+  user_intent: 개선 보고서 10~13번을 각각 근거 있는 짧은 한국어 결정 노트로 만들고 제품 코드는 바꾸지 않는다.
+  desired_outcome: 각 제안의 현재 상태와 파일 줄 근거, 가장 작은 안전한 첫 단계, 전제와 시험, 위험, 소유자 결정이 한 문서에 있고 기존 설계 문서가 그 문서를 가리킨다.
+  confirmed_facts:
+    - 기준 main은 f1f69cc이다.
+    - compose와 CI의 Memory DB 사용자는 공식 이미지의 POSTGRES_USER이고 superuser다. runtime/go에는 아직 PostgreSQL 연결이 없다.
+    - mcp-node-v1 골든의 tools/list result는 52,470 bytes이고 outputSchema가 71.0%다.
+    - 설치된 @modelcontextprotocol/sdk는 1.32.1이고 npm 최신 1.32.2도 2026-07-28을 지원 버전에 넣지 않는다.
+  scope_decisions:
+    - 문서는 docs/large-proposal-decisions.ko.md 하나에 두고 go-rust-runtime-design.ko.md 12절과 memory-evolution-design.md 10절에서 연결한다.
+    - 토큰 수는 유료 API나 토크나이저 없이 byte 기반 추정으로만 적고 방법과 오차 미측정을 표시한다.
+    - 실제 구현, 마이그레이션, 골든 재생성, 유료 평가 실행은 범위가 아니다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 네 제안마다 현재 상태의 파일 줄 근거, 가장 작은 첫 단계, 전제와 시험, 위험, 소유자 결정을 적는다.
+      verification: 각 절의 근거 줄을 기준 커밋의 코드와 대조하고 측정 출력을 evidence에 보관한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: 인용한 URL과 논문은 이번 작업에서 직접 연 것뿐이고 확인하지 못한 사항은 따로 표시한다.
+      verification: evidence의 출처 목록과 문서 5절을 대조한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 비슷한 설계 노트가 있는 docs에 두고 기존 문서가 저장소 방식대로 연결하며 상대 링크와 anchor가 모두 해석된다.
+      verification: 링크 검사 스크립트로 새 문서와 수정한 두 문서의 상대 링크와 anchor를 확인한다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: 제품 코드, 스키마, 골든을 바꾸지 않고 커밋 REQ 불변식을 통과한다.
+      verification: 커밋 diff의 경로를 확인하고 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - docs와 .harness/reqs만 바꾼다. packages, runtime, contracts, evaluation은 읽기만 한다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: 문서와 REQ만 추가하지만 커밋 REQ 불변식과 source 검사를 통과해야 한다.
+  commands:
+    - node .harness/handoff/large-proposal-notes/evidence/rls-inventory.mjs .
+    - node .harness/handoff/large-proposal-notes/evidence/toolslist-measure.mjs contracts/memory/mcp-node-v1/expected.json
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: 마이그레이션과 저장소 코드에서 organization_id 테이블, pool 생성, BEGIN 위치, pool.query 수, DB role, 백업 명령을 뽑았다. tools/list 골든을 도구와 필드와 반복 조각별로 재고, 도구별 합으로 전체 byte를 교차 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 기준 f1f69cc. 제품 파일은 바꾸지 않았다.
+      artifact: .harness/handoff/large-proposal-notes/evidence/tools-list-measure.txt
+    - criterion_id: AC2
+      check: PostgreSQL, Docker 이미지 문서, Anthropic 글 두 개, MCP spec 다섯 쪽, SDK 소스 두 tag, npm registry, arXiv 네 편을 직접 열었다. 미확인 항목은 문서 5절에 적었다.
+      result: passed
+      exit_code: 0
+      source_state: 2026-12-11 조회
+      artifact: .harness/handoff/large-proposal-notes/evidence/sources.md
+    - criterion_id: AC3
+      check: 새 문서와 go-rust-runtime-design.ko.md 및 memory-evolution-design.md의 상대 링크와 anchor를 검사했다. REQ 파일 작성 전에는 그 링크 하나가 누락으로 잡혔다.
+      result: passed
+      exit_code: 0
+      source_state: 커밋할 작업 트리
+      artifact: .harness/handoff/large-proposal-notes/evidence/link-check.txt
+    - criterion_id: AC4
+      check: 커밋 뒤 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/large-proposal-notes/evidence/verify.log
+audit:
+  must_not_implement:
+    - RLS 마이그레이션, tools/list 변경, 골든 재생성, Go MCP 이중 지원 구현
+    - 유료 모델 호출과 토큰 계산 API 호출
+    - push와 PR 및 merge
+  completion_report_should_include:
+    - 항목별 권고 첫 단계와 미확인 사항을 구분한다.
+    - 작업 소유 임시 스크립트의 정리와 evidence 보존 근거를 기록한다.
