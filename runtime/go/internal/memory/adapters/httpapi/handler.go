@@ -53,7 +53,9 @@ type Options struct {
 	MCP http.Handler
 	// MCPAllowedHosts validates the Host header for /mcp; nil disables the check.
 	MCPAllowedHosts []string
-	Logger          *slog.Logger
+	// Limiter bounds the requests the gate admits; nil leaves them unbounded as Node does.
+	Limiter *Limiter
+	Logger  *slog.Logger
 }
 
 type principalKey struct{}
@@ -99,7 +101,8 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.writeFailure(w, http.StatusNotFound, "not found")
 		return
 	}
-	h.serveTool(w, r, principal, tool)
+	h.Limiter.admit(w, r, false, func() { h.writeFailure(w, http.StatusServiceUnavailable, "server busy") },
+		func(r *http.Request) { h.serveTool(w, r, principal, tool) })
 }
 
 // authenticate returns a nil principal and true when no credential source is configured.
@@ -234,7 +237,10 @@ func (h handler) serveMCP(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, h.Logger, http.StatusUnauthorized, -32001, "Unauthorized")
 		return
 	}
-	h.MCP.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, principal)))
+	r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal))
+	h.Limiter.admit(w, r, r.Method == http.MethodGet,
+		func() { writeRPCError(w, h.Logger, http.StatusServiceUnavailable, -32000, "Server busy") },
+		func(r *http.Request) { h.MCP.ServeHTTP(w, r) })
 }
 
 func hostError(host string, allowed []string) string {

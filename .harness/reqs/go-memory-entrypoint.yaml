@@ -1,0 +1,118 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: go-memory-entrypoint
+  title: G3c Go Memory HTTP·MCP 진입점 조립
+  status: verified
+  priority: P0
+  owner: go-memory-entrypoint
+  intake_started: 2026-12-10
+  source_doc: docs/go-rust-runtime-design.ko.md
+classification:
+  category: feature
+  confidence: high
+  reason: 인증 gate, REST, MCP adapter를 Node startOperatorServer처럼 한 서버로 조립하고, Node가 열어 둔 동시 처리와 stream 수명 및 종료 처리에 상한을 둔다.
+requirement:
+  user_intent: go-memory-mcp가 남긴 entrypoint 조립을 runtime/go DDD 계층 규칙과 TDD로 진행한다.
+  desired_outcome: 진입점이 bind 인증 검사, 루프백 Host 허용 목록, REST와 MCP의 같은 실행기와 보호 자원, 동시 요청과 stream 상한, stream 수명, 종료 처리를 맡고, 조립한 서버가 Node 골든과 같은 응답을 낸다.
+  confirmed_facts:
+    - 기준 main은 dcfe850이다. Node startOperatorServer는 listen 전에 assertSafeAuthConfig를 부르고, config의 host가 루프백이면 /mcp에 localhost, 127.0.0.1, [::1] Host 허용 목록을 건다.
+    - Node는 동시 요청과 GET /mcp stream 수, stream 수명, 응답 시간에 상한이 없다. server.close()는 열린 stream이 끝날 때까지 기다린다. 토큰별 rate limit은 RATE_LIMIT_PER_MINUTE이 있을 때만 켜진다.
+    - Go adapter는 GET stream의 쓰기 기한을 keep-alive마다 새로 잡으므로 서버 WriteTimeout이 stream을 끊지 않는다.
+    - 경계 검사는 디렉터리 이름으로 계층을 정한다. composition 계층만 여러 계층과 맥락을 import할 수 있다.
+  scope_decisions:
+    - 조립은 runtime/go/internal/memory/composition의 Listen과 Serve가 맡는다. 검사한 Host에 직접 listen해 검사와 bind가 어긋나지 않게 한다.
+    - 상한과 stream 수명 및 종료 때 stream 끊기는 adapter의 httpapi.Limiter가 맡는다. NewHandler가 gate를 통과한 요청에만 slot을 주므로 인증에 실패하거나 OAuth 검증을 기다리는 요청은 slot을 잡지 않는다.
+    - 도구 실행기, HOST와 PORT 환경변수 읽기, 서버 실행 명령, rate limit, healthz와 readyz 및 metrics는 이번 범위가 아니다. 실제 DB는 쓰지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: Node 진입점의 bind 인증 검사, 루프백 Host 허용 목록, 보호 자원 연결, 상한이 없는 부분과 종료 동작을 실제 코드에서 확인해 계약 README에 정리한다.
+      verification: packages/memory의 server.ts와 mcp-http.ts 및 rate-limit.ts를 읽고 http-node-v1과 mcp-node-v1 README에 반영한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: Go 구현은 계층 규칙을 지키며 실패하는 테스트를 먼저 둔 뒤 만든다. 조립은 composition이 맡고 도구 실행은 application 포트로 남긴다.
+      verification: 단위마다 red를 확인하고 Go 아키텍처 검사를 실행한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 조립한 서버가 http-node-v1과 mcp-node-v1 골든에서 Node와 같은 응답을 낸다. 의도한 차이는 README에 적는다.
+      verification: composition 테스트가 두 골든을 조립한 handler로 재생하고, 조립 코드를 하나씩 망가뜨리면 해당 테스트가 실패하는지 확인한다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: Go race와 vet 및 아키텍처 검사, Memory 골든 check, 커밋 REQ 불변식을 통과한다.
+      verification: 최종 diff에서 Go 게이트와 Memory vitest 골든 check 및 node scripts/verify.mjs를 실행한다.
+      passes: true
+    - id: AC5
+      priority: P0
+      statement: 보안 경계 변경이므로 독립 검토를 통과한다.
+      verification: fable-reviewer가 최종 diff를 검토한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - composition은 domain, application, adapters를 조립만 하고 정책을 새로 두지 않는다. bind 검사는 domain.CheckBindAuthentication을 쓴다.
+    - 동시 처리 상한과 stream 수명은 HTTP adapter가 소유한다.
+    - Node 소스와 골든 생성기 및 cases.json과 expected.json은 바꾸지 않는다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: 인증 bind 검사와 DNS rebinding 방어 및 자원 상한을 조립하는 보안 경계 변경이다.
+  commands:
+    - go test -race ./...
+    - go vet ./...
+    - go run ./cmd/check-architecture --root ../..
+    - npx vitest run tests/scripts/node-contract-goldens.test.ts
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: Node packages/memory의 startOperatorServer, createOperatorServer, MCP transport와 rate limit 코드를 읽고 http-node-v1과 mcp-node-v1 README에 진입점과 의도한 차이를 적었다. Node 24.22.2 http.Server 기본값은 직접 실행해 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 기준 main dcfe850의 Node 소스. Node 소스와 골든 파일은 바꾸지 않았다.
+      artifact: contracts/memory/http-node-v1/README.md
+    - criterion_id: AC2
+      check: Limits, Limiter와 Config는 컴파일 실패하는 테스트를 먼저 둔 뒤 구현했다. 조립은 composition 계층, 상한은 httpapi adapter가 맡고 도구 실행은 application.ToolExecutor 포트로 남았다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. red 단계는 세션 출력에서만 확인했고 로그 파일은 없다.
+      artifact: .harness/handoff/go-memory-entrypoint/evidence/go-arch.log
+    - criterion_id: AC3
+      check: 조립한 서버로 http-node-v1과 mcp-node-v1 골든을 재생했다. 조립과 Limiter 결정을 하나씩 망가뜨린 변이 24종을 모두 테스트가 잡았다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. stream 끝의 쓰기 기한 재설정은 타이밍 의존이라 측정 기록으로 대신한다.
+      artifact: .harness/handoff/go-memory-entrypoint/evidence/mutation.log
+    - criterion_id: AC4
+      check: runtime/go에서 go test -race ./...(37 패키지), go vet ./..., check-architecture와 gofmt를 실행했다. 새 Limiter 테스트는 -race -count=300에서도 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-entrypoint/evidence/go-race.log
+    - criterion_id: AC4
+      check: packages/memory에서 Memory 골든 check(4건), typecheck와 전체 vitest(2910 통과, DB 필요 52 생략)를 실행했다.
+      result: passed
+      exit_code: 0
+      source_state: Node 소스를 바꾸지 않은 최종 작업 트리
+      artifact: .harness/handoff/go-memory-entrypoint/evidence/memory-golden-check.log
+    - criterion_id: AC4
+      check: 커밋 뒤 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/go-memory-entrypoint/evidence/verify.log
+    - criterion_id: AC5
+      check: fable-reviewer가 세 번 검토했다. 1차 PASS(지적 F1~F8), 2차 수정분 FAIL(D1 flaky 테스트), 3차 변경 전체 PASS.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-entrypoint/evidence/review-summary.md
+audit:
+  must_not_implement:
+    - Node production 변경과 Go 서버 기본 전환
+    - 도구 실행기와 실제 DB 연결
+    - push와 PR 및 merge 게시 전 사용자 승인 생략
+  completion_report_should_include:
+    - 로컬 gate와 독립 검토 및 원격 CI와 게시를 구분한다.
+    - 작업 소유 cache와 임시 파일의 정리 및 보존 근거를 기록한다.
