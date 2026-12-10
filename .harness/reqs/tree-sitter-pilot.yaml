@@ -1,0 +1,103 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: tree-sitter-pilot
+  title: Go 정규식 추출과 tree-sitter tag 측정 비교
+  status: verified
+  priority: P1
+  owner: tree-sitter-pilot
+  intake_started: 2026-12-11
+  source_doc: docs/tree-sitter-pilot.ko.md
+classification:
+  category: docs
+  confidence: high
+  reason: Code 패키지의 정규식 심볼·import 추출을 tree-sitter tag query로 바꿀 가치를 한 언어의 실측으로 판단한다. 제품 코드와 의존성은 바꾸지 않는다.
+requirement:
+  user_intent: 정규식 추출을 tree-sitter tag query로 바꿀지 한 언어의 측정 근거로 결정한다.
+  desired_outcome: 같은 입력에서 두 추출기의 정의와 import 차이를 전부 분류하고, 속도·추가 바이트·색인 버전 영향과 권고를 재현 명령과 함께 한국어 결정 노트로 남긴다.
+  confirmed_facts:
+    - 기준 main은 f1f69cc다. Go와 Python은 RegexBackedSemanticAdapter를 쓰고 모든 정규식 adapter가 MULTI_LANG_REGEX_ADAPTER_VERSION '42'를 공유한다.
+    - extractorVersionFor가 adapter id와 version을 합쳐 index_runs.extractor_version에 남기고, 값이 바뀌면 computeIndexDelta가 전체 재색인을 고른다.
+    - symbol entity 식별자는 symbol:<언어>:<경로>#<symbolKind>:<이름>이므로 kind 문자열이 바뀌면 식별자가 바뀐다.
+    - tree-sitter-go 0.25.0의 tags.scm은 import, var, const, package에 역할 캡처를 붙이지 않는다.
+  scope_decisions:
+    - 언어는 Go로 정했다. 제품 fixture는 Go 5개, Python 11개로 모두 6줄 이하이고, 실제 파일은 Go 166개와 Python 5개다.
+    - 설치와 빌드는 저장소 밖 작업 소유 임시 경로에서만 하고 측정 후 삭제한다. 스크립트와 원시 결과는 Git에서 제외되는 handoff에 둔다.
+    - 전체 code index 시간과 다른 플랫폼, native tree-sitter binding은 범위 밖이다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 정규식 추출기가 지원하고 공식 grammar가 tags.scm을 제공하는 언어 하나를 근거와 함께 고르고 tag 규약을 확인한다.
+      verification: 저장소의 Go·Python fixture와 실제 파일 수를 세고, tree-sitter 코드 탐색 문서와 tree-sitter-go의 queries/tags.scm을 읽는다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: 고정 버전의 web-tree-sitter와 tree-sitter-go를 저장소 밖에 설치하고, 같은 입력에서 두 추출기의 정의와 import를 비교해 모든 차이를 분류한다.
+      verification: 비교 스크립트가 미분류 차이 0건, 합성 입력의 기대 차이 17건, 실제 파일 변조 대조군 2건을 확인하고 종료값 0을 낸다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 파일당 속도, 첫 사용 비용, 실제 통합이 더할 WASM과 JS 바이트, 색인 버전과 저장 식별자에 필요한 변경을 기록한다.
+      verification: CPU와 wall을 회차마다 순서를 바꿔 16회 측정하고 출력 개수를 매번 대조한다. 첫 사용은 새 프로세스 7회로 잰다. 버전 경로는 코드에서 확인한다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: 방법, 수치, 차이 표, 권고, 위험, 통합 PR 범위, 미확인 사항과 재현 명령을 담은 한국어 결정 노트를 남기고 기존 문서에서 연결한다.
+      verification: docs/tree-sitter-pilot.ko.md를 쓰고 packages/code/IMPROVEMENT_OPPORTUNITIES.md에서 연결한다. Code 패키지 docs-lint로 링크를 확인한다.
+      passes: true
+    - id: AC5
+      priority: P0
+      statement: 제품 코드와 의존성 및 lockfile을 바꾸지 않고, 작업 소유 임시 경로를 정리하고, 코어 게이트를 통과한다.
+      verification: 최종 diff가 문서 두 개와 이 REQ뿐인지 확인하고, 임시 경로 삭제를 확인하고, 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - packages/code의 소스, package.json, package-lock.json은 바꾸지 않는다. 정규식 추출기는 임시 빌드에서만 export 한 줄을 덧붙여 호출한다.
+    - 측정 도구와 원시 결과는 .harness/handoff/tree-sitter-pilot/evidence에만 둔다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: 문서와 REQ만 바꾸지만 커밋 REQ 불변식과 코어 소스 검사를 통과해야 한다.
+  commands:
+    - sh .harness/handoff/tree-sitter-pilot/evidence/setup.sh <temp-dir> <worktree-root>
+    - sh .harness/handoff/tree-sitter-pilot/evidence/run.sh <temp-dir> <worktree-root>
+    - node scripts/docs-lint.js
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: Go fixture 5개와 Python fixture 11개, 추적 Go 파일 166개와 Python 파일 5개를 확인했다. 코드 탐색 문서의 @definition.*, @reference.*, @name 규약과 tree-sitter-go 0.25.0의 tags.scm을 읽었다.
+      result: passed
+      exit_code: 0
+      source_state: 기준 main f1f69cc
+      artifact: .harness/handoff/tree-sitter-pilot/evidence/out/versions.json
+    - criterion_id: AC2
+      check: web-tree-sitter 0.27.2와 tree-sitter-go 0.25.0을 integrity가 기록된 lockfile로 설치했다. 실제 파일 166개, 제품 fixture 5개, 합성 입력 1개를 비교했고 실제 파일의 차이 150건을 모두 분류했다. 대조군 실패는 0건이다. 정규식 쪽 출력 개수는 수정하지 않은 GoSemanticAdapter의 symbol entity 1,121개와 DEPENDS_ON 963개와 같다.
+      result: passed
+      exit_code: 0
+      source_state: 기준 main f1f69cc의 수정하지 않은 정규식 추출기
+      artifact: .harness/handoff/tree-sitter-pilot/evidence/out/summary.json
+    - criterion_id: AC3
+      check: 추출 CPU 중앙값은 정규식 9.8 ms, 정의 패턴만 켠 tree-sitter 239.0 ms다. 첫 사용은 CPU 56.3 ms와 RSS 29.9 MiB, 실행 파일은 584,372바이트다. 16회 모두 출력 개수가 기준값과 같았다. 측정 중 load average는 151에서 177이었다.
+      result: passed
+      exit_code: 0
+      source_state: darwin-arm64, Node 24.22.2
+      artifact: .harness/handoff/tree-sitter-pilot/evidence/out/bench.json
+    - criterion_id: AC4
+      check: 결정 노트를 쓰고 개선 백로그에서 연결했다. packages/code에서 docs-lint를 실행했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: docs/tree-sitter-pilot.ko.md
+    - criterion_id: AC5
+      check: 임시 설치 경로를 삭제하고 남은 경로가 없음을 확인했다. 커밋 뒤 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/tree-sitter-pilot/evidence/verify.log
+audit:
+  must_not_implement:
+    - packages/code의 의존성 추가, lockfile 변경, 추출기 교체
+    - push와 PR 및 merge
+  completion_report_should_include:
+    - 측정값과 추정값을 구분하고 높은 load에서 측정한 사실을 밝힌다.
+    - 작업 소유 임시 경로의 삭제와 보존한 근거 파일을 기록한다.

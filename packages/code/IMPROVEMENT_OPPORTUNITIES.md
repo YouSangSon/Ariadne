@@ -24,7 +24,8 @@
 The TS/JS lane is parser-backed (per-file `ts.createSourceFile`, no `Program`/`TypeChecker`);
 JVM/Spring, Python, Go, Rust extend `RegexBackedSemanticAdapter` at flat `heuristic` confidence.
 The only runtime dep is `typescript`, so new parsers must be bundled/offline (tree-sitter WASM or
-pure-JS), never an analyzer server.
+pure-JS), never an analyzer server. The [Go tree-sitter pilot](../../docs/tree-sitter-pilot.ko.md)
+measures tree-sitter tags against the regex Go lane before any adapter adopts a WASM parser.
 
 | # | Opportunity | Effort | Value |
 | :-- | :-- | :-- | :-- |
