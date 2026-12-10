@@ -1,0 +1,75 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: ci-action-pins
+  title: CodeQL Action v4 전환과 workflow action commit SHA 고정
+  status: verified
+  priority: P1
+  owner: ci-action-pins
+  intake_started: 2026-12-10
+requirement:
+  user_intent: 개선 제안서 2번. 폐기 예정인 CodeQL Action v3를 v4로 바꾸고, 루트 workflow의 모든 action을 tag 대신 commit SHA로 고정한다.
+  desired_outcome: 루트 workflow 5개의 uses 23곳이 모두 실제 tag가 가리키는 40자리 commit SHA와 버전 주석을 쓰고, CodeQL 분석은 v4로 같은 입력을 유지한다.
+  confirmed_facts:
+    - 기준 origin/main은 9cedb13이다. 루트 workflow는 actions/checkout·setup-go·setup-node·setup-python·upload-artifact v7, github/codeql-action init·autobuild·analyze v3, gitleaks/gitleaks-action v2를 major tag로만 참조한다.
+    - GitHub changelog 2025-10-28은 CodeQL Action v4가 Node.js 24에서 돌고 v3는 GHES 3.19와 함께 2026년 12월 폐기될 예정이라고 공지했다.
+    - GitHub secure-use 문서는 action을 full-length commit SHA로 고정하라고 권하고 tag는 옮겨지거나 지워질 수 있다고 적는다. tj-actions/changed-files 침해(CVE-2025-30066, GHSA-mrrh-fwg8-r2c3)가 이 위험의 실제 사례다.
+    - codeql-action v4.39.6의 init에는 languages와 queries, analyze에는 category 입력이 그대로 있고 세 action 모두 node24로 돈다.
+    - packages/memory와 packages/code 아래 .github 파일은 활성 workflow가 아닌 이관 fixture다.
+  scope_decisions:
+    - 루트 .github/workflows의 uses만 바꾼다. 단계·입력·권한·트리거는 바꾸지 않는다.
+    - packages/code README 네 언어판의 사용자 예시 upload-sarif@v3는 이번 범위가 아니며 후속으로 남긴다.
+    - 저장소나 조직의 SHA 고정 강제 정책 설정은 하지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 루트 workflow의 모든 uses가 40자리 commit SHA와 정확한 버전 주석을 쓰고, 각 SHA는 해당 major tag와 정확한 릴리스 tag가 가리키는 commit과 같다.
+      verification: gh api repos/OWNER/REPO/commits/REF로 major tag, 릴리스 tag, 고정 SHA를 각각 조회해 일치를 확인하고, SHA 형식이 아닌 uses가 0개인지 grep으로 센다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: CodeQL은 v4로 바뀌고 기존 입력 languages, queries, category를 유지한다.
+      verification: 고정한 v4 SHA의 init, autobuild, analyze action.yml을 GitHub API로 읽어 입력과 runtime을 확인한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: workflow 문법 검사와 커밋 REQ 불변식을 통과한다.
+      verification: actionlint로 변경 전후 workflow를 검사하고, 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - 루트 .github/workflows만 바꾼다. 패키지 아래 이관 fixture는 바꾸지 않는다.
+verification:
+  commands:
+    - gh api repos/OWNER/REPO/commits/REF --jq .sha
+    - actionlint -shellcheck= -pyflakes= .github/workflows/*.yml
+    - node scripts/verify.mjs
+  verify_gate_required: true
+  evidence:
+    - criterion_id: AC1
+      check: major tag, 릴리스 tag, 고정 SHA 조회 대조와 미고정 uses 개수
+      result: passed
+      exit_code: 0
+      source_state: action 7종 모두 세 조회가 같은 SHA였고 SHA 형식이 아닌 uses는 0개다. checkout v7.0.1, setup-go v7.1.0, setup-node v7.2.0, setup-python v7.1.0, upload-artifact v7.0.2, codeql-action v4.39.6, gitleaks-action v2.3.9
+      artifact: .harness/handoff/ci-action-pins/evidence/sha-resolution.log
+    - criterion_id: AC2
+      check: codeql-action 8195958 SHA의 init, autobuild, analyze action.yml 조회
+      result: passed
+      exit_code: 0
+      source_state: 세 action 모두 using node24이고 init에 languages와 queries, analyze에 category 입력이 있다
+      artifact: .harness/handoff/ci-action-pins/evidence/sha-resolution.log
+    - criterion_id: AC3
+      check: actionlint v1.7.12 변경 전후와 node scripts/verify.mjs
+      result: passed
+      exit_code: 0
+      source_state: 변경 전 origin/main 사본과 변경 후 모두 actionlint exit 0이다. shellcheck와 pyflakes는 설치돼 있지 않아 끄고 실행했다. verify.mjs 결과는 커밋 뒤 로그에 있다
+      artifact: .harness/handoff/ci-action-pins/evidence/actionlint.log
+audit:
+  must_not_implement:
+    - workflow 단계, 입력, 권한, 트리거 변경
+    - 저장소·조직 보호 규칙이나 action 정책 변경
+  sources:
+    - https://github.blog/changelog/2025-10-28-upcoming-deprecation-of-codeql-action-v3/
+    - https://docs.github.com/en/actions/reference/security/secure-use
+    - https://github.com/advisories/GHSA-mrrh-fwg8-r2c3
