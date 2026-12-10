@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -60,18 +61,41 @@ type Server struct {
 	closeStreams context.CancelFunc
 }
 
-// Listen checks the bind before it opens the port, so a misconfigured server never accepts a connection.
+// listen is net.Listen. Tests replace it to get a bound address the system resolver would not give them.
+var listen = net.Listen
+
+// Listen checks the bind before it opens the port, and the bound address before it returns, so a misconfigured
+// server never serves a request.
 func Listen(c Config) (*Server, error) {
 	server, err := assemble(c)
 	if err != nil {
 		return nil, err
 	}
-	server.listener, err = net.Listen("tcp", net.JoinHostPort(c.Host, strconv.Itoa(c.Port)))
+	listener, err := listen("tcp", net.JoinHostPort(c.Host, strconv.Itoa(c.Port)))
+	if err == nil {
+		if err = checkBoundAddress(c, listener.Addr()); err != nil {
+			_ = listener.Close()
+		}
+	}
 	if err != nil {
 		server.closeStreams()
 		return nil, err
 	}
+	server.listener = listener
 	return server, nil
+}
+
+// checkBoundAddress applies the bind policy to the address the listener got. assemble checked the configured host,
+// but the system resolves a name such as localhost and may map it to a reachable address.
+func checkBoundAddress(c Config, bound net.Addr) error {
+	ip := bound.(*net.TCPAddr).IP // Listen opens TCP
+	if ip.IsLoopback() {
+		return nil // all of 127.0.0.0/8 and ::1; the host policy names only 127.0.0.1 of them
+	}
+	if err := domain.CheckBindAuthentication(len(c.Tokens), ip.String(), c.Verifier != nil); err != nil {
+		return fmt.Errorf("host %s bound %s: %w", c.Host, bound, err)
+	}
+	return nil
 }
 
 func assemble(c Config) (*Server, error) {

@@ -22,10 +22,12 @@ type ToolError struct {
 
 func (e *ToolError) Error() string { return e.Message }
 
-// InvalidArgumentsError holds the zod issues for tools/call arguments that fail the tool's input schema.
+// InvalidArgumentsError holds the zod issues for tools/call arguments that fail the tool's input schema: the first
+// ones toolschema.Parse keeps, and how many there are in all.
 type InvalidArgumentsError struct {
 	Tool   string
 	Issues []toolschema.Issue
+	Total  int
 }
 
 func (e *InvalidArgumentsError) Error() string { return "invalid arguments for tool " + e.Tool }
@@ -40,9 +42,9 @@ type ToolCaller struct {
 // Call returns the tool's structured result. Client-context tools answer as unsupported after authorization,
 // because a stateless HTTP request never negotiates roots, elicitation or sampling.
 func (c ToolCaller) Call(ctx context.Context, principal *domain.Principal, tool toolschema.Tool, arguments *jsvalue.Object) (jsvalue.Value, error) {
-	validated, issues := toolschema.Parse(tool.Input, arguments)
-	if len(issues) > 0 {
-		return nil, &InvalidArgumentsError{Tool: tool.Name, Issues: issues}
+	validated, issues, total := toolschema.Parse(tool.Input, arguments)
+	if total > 0 {
+		return nil, &InvalidArgumentsError{Tool: tool.Name, Issues: issues, Total: total}
 	}
 	object := validated.(*jsvalue.Object)
 	input := make(map[string]json.RawMessage, len(object.Keys()))

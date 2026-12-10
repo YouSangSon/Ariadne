@@ -1,5 +1,6 @@
 // Package toolschema ports the zod 4.6 schemas of the Node Memory tools. Parse reports the issues zod reports, in
-// the same order and with the same English messages, and returns the value zod returns.
+// the same order and with the same English messages, and returns the value zod returns. It keeps the first
+// keptIssues of them and counts the rest.
 package toolschema
 
 import (
@@ -145,16 +146,49 @@ const (
 	halt
 )
 
-// Parse validates value like zod safeParse. The output strips unknown members and applies defaults.
-func Parse(schema Schema, value jsvalue.Value) (jsvalue.Value, []Issue) {
+// keptIssues bounds the issues Parse stores, so a 1 MB input of invalid array items does not hold one issue per item.
+const keptIssues = 100
+
+// Parse validates value like zod safeParse. The output strips unknown members and applies defaults. It returns the
+// first keptIssues issues in zod's order and how many zod reports in all.
+func Parse(schema Schema, value jsvalue.Value) (jsvalue.Value, []Issue, int) {
 	output := run(schema, value, true)
-	return output.value, output.issues
+	return output.value, output.issues.kept, output.issues.total
 }
 
 type result struct {
 	value   jsvalue.Value
 	present bool
-	issues  []Issue
+	issues  issues
+}
+
+// issues keeps the first keptIssues issues and counts the rest. aborts and halts cover every issue, kept or not,
+// because zod's later checks read them.
+type issues struct {
+	kept          []Issue
+	total         int
+	aborts, halts bool
+}
+
+func (l *issues) add(issue Issue) {
+	l.total++
+	l.aborts = l.aborts || issue.flow != proceed
+	l.halts = l.halts || issue.flow == halt
+	if len(l.kept) < keptIssues {
+		l.kept = append(l.kept, issue)
+	}
+}
+
+// addAt adds a member's issues under its path segment. The first keptIssues of a concatenation come from the first
+// keptIssues of each part, so an issue the member dropped would not be kept here either.
+func (l *issues) addAt(segment any, member issues) {
+	for _, issue := range member.kept[:min(len(member.kept), keptIssues-len(l.kept))] {
+		issue.Path = append([]any{segment}, issue.Path...)
+		l.kept = append(l.kept, issue)
+	}
+	l.total += member.total
+	l.aborts = l.aborts || member.aborts
+	l.halts = l.halts || member.halts
 }
 
 // run is zod's _zod.run for one schema; present is false for an absent member.
@@ -163,17 +197,17 @@ func run(schema Schema, value jsvalue.Value, present bool) result {
 	switch s := schema.(type) {
 	case String:
 		if _, ok := value.(string); !ok || !present {
-			out.issues = append(out.issues, typeIssue("string", value, present))
+			out.issues.add(typeIssue("string", value, present))
 		}
-		out.issues = runChecks(s.Checks, value, present, out.issues)
+		runChecks(s.Checks, value, present, &out.issues)
 	case Number:
 		if number, ok := value.(float64); !ok || !present || math.IsInf(number, 0) || math.IsNaN(number) {
-			out.issues = append(out.issues, typeIssue("number", value, present))
+			out.issues.add(typeIssue("number", value, present))
 		}
-		out.issues = runChecks(s.Checks, value, present, out.issues)
+		runChecks(s.Checks, value, present, &out.issues)
 	case Boolean:
 		if _, ok := value.(bool); !ok || !present {
-			out.issues = append(out.issues, typeIssue("boolean", value, present))
+			out.issues.add(typeIssue("boolean", value, present))
 		}
 	case Enum:
 		if text, ok := value.(string); !ok || !present || !slices.Contains(s.Values, text) {
@@ -181,11 +215,11 @@ func run(schema Schema, value jsvalue.Value, present bool) result {
 			for index, option := range s.Values {
 				options[index] = option
 			}
-			out.issues = append(out.issues, valueIssue(options))
+			out.issues.add(valueIssue(options))
 		}
 	case Literal:
 		if !present || value != s.Value {
-			out.issues = append(out.issues, valueIssue([]jsvalue.Value{s.Value}))
+			out.issues.add(valueIssue([]jsvalue.Value{s.Value}))
 		}
 	case Array:
 		return runArray(s, value, present)
@@ -216,8 +250,8 @@ func runArray(s Array, value jsvalue.Value, present bool) result {
 	out := result{value: value, present: present}
 	items, ok := value.([]jsvalue.Value)
 	if !ok || !present {
-		out.issues = append(out.issues, typeIssue("array", value, present))
-		out.issues = runChecks(s.Checks, value, present, out.issues)
+		out.issues.add(typeIssue("array", value, present))
+		runChecks(s.Checks, value, present, &out.issues)
 		return out
 	}
 	// zod's capSize: an array over a leading size limit reports that limit alone, before reading any element.
@@ -229,7 +263,7 @@ func runArray(s Array, value jsvalue.Value, present bool) result {
 		if len(items) > int(limit) {
 			issue := lengthIssue(limit, value, present)
 			issue.flow = halt
-			out.issues = append(out.issues, issue)
+			out.issues.add(issue)
 			return out
 		}
 	}
@@ -237,10 +271,10 @@ func runArray(s Array, value jsvalue.Value, present bool) result {
 	for index, item := range items {
 		element := run(s.Element, item, true)
 		parsed[index] = element.value
-		out.issues = append(out.issues, prefix(index, element.issues)...)
+		out.issues.addAt(index, element.issues)
 	}
 	out.value = parsed
-	out.issues = runChecks(s.Checks, parsed, true, out.issues)
+	runChecks(s.Checks, parsed, true, &out.issues)
 	return out
 }
 
@@ -248,8 +282,8 @@ func runObject(s Object, value jsvalue.Value, present bool) result {
 	out := result{value: value, present: present}
 	input, ok := value.(*jsvalue.Object)
 	if !ok || !present {
-		out.issues = append(out.issues, typeIssue("object", value, present))
-		out.issues = runChecks(s.Checks, value, present, out.issues)
+		out.issues.add(typeIssue("object", value, present))
+		runChecks(s.Checks, value, present, &out.issues)
 		return out
 	}
 	parsed := jsvalue.NewObject()
@@ -263,7 +297,7 @@ func runObject(s Object, value jsvalue.Value, present bool) result {
 		if !has && optionalOut && in != required {
 			continue
 		}
-		out.issues = append(out.issues, prefix(field.Name, property.issues)...)
+		out.issues.addAt(field.Name, property.issues)
 		if property.present {
 			parsed.Set(field.Name, property.value)
 		}
@@ -286,10 +320,10 @@ func runObject(s Object, value jsvalue.Value, present bool) result {
 		if len(unknown) > 1 {
 			noun = "keys"
 		}
-		out.issues = append(out.issues, Issue{Message: "Unrecognized " + noun + ": " + joinValues(unknown, ", "), flow: proceed})
+		out.issues.add(Issue{Message: "Unrecognized " + noun + ": " + joinValues(unknown, ", "), flow: proceed})
 	}
 	out.value = parsed
-	out.issues = runChecks(s.Checks, parsed, true, out.issues)
+	runChecks(s.Checks, parsed, true, &out.issues)
 	return out
 }
 
@@ -319,12 +353,12 @@ func optionality(schema Schema) (optin, bool) {
 
 // runChecks is zod's runChecks: length checks run on any value with a length unless an issue explicitly halted,
 // and every other check is skipped once an issue aborts.
-func runChecks(checks []Check, value jsvalue.Value, present bool, issues []Issue) []Issue {
-	aborted := abortedFrom(issues, 0)
+func runChecks(checks []Check, value jsvalue.Value, present bool, list *issues) {
+	aborted := list.aborts
 	for _, check := range checks {
 		switch check.(type) {
 		case MinLength, MaxLength:
-			if slices.ContainsFunc(issues, func(issue Issue) bool { return issue.flow == halt }) {
+			if list.halts {
 				continue
 			}
 			if _, has := lengthOf(value, present); !has {
@@ -335,19 +369,11 @@ func runChecks(checks []Check, value jsvalue.Value, present bool, issues []Issue
 				continue
 			}
 		}
-		start := len(issues)
 		if issue, failed := apply(check, value, present); failed {
-			issues = append(issues, issue)
-		}
-		if !aborted {
-			aborted = abortedFrom(issues, start)
+			list.add(issue)
+			aborted = aborted || issue.flow != proceed
 		}
 	}
-	return issues
-}
-
-func abortedFrom(issues []Issue, start int) bool {
-	return slices.ContainsFunc(issues[start:], func(issue Issue) bool { return issue.flow != proceed })
 }
 
 func apply(check Check, value jsvalue.Value, present bool) (Issue, bool) {
@@ -506,13 +532,6 @@ func primitiveText(value jsvalue.Value) string {
 		return strconv.FormatBool(v)
 	}
 	return "null"
-}
-
-func prefix(segment any, issues []Issue) []Issue {
-	for index := range issues {
-		issues[index].Path = append([]any{segment}, issues[index].Path...)
-	}
-	return issues
 }
 
 // numberText is JavaScript's String(number).

@@ -66,7 +66,10 @@ func TestToolInputsMatchNodeGolden(t *testing.T) {
 			if !found {
 				t.Fatalf("no tool %s", call.Tool)
 			}
-			output, issues := Parse(tool.Input, arguments)
+			output, issues, total := Parse(tool.Input, arguments)
+			if total != len(issues) {
+				t.Fatalf("kept %d of %d issues; every golden reports fewer than 100", len(issues), total)
+			}
 			if len(issues) > 0 {
 				lines := make([]string, len(issues))
 				for index, issue := range issues {

@@ -1,0 +1,126 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: go-memory-error-cap
+  title: G3d Go Memory 입력 오류 상한과 bind 뒤 루프백 확인
+  status: verified
+  priority: P0
+  owner: go-memory-error-cap
+  intake_started: 2026-12-10
+  source_doc: contracts/memory/mcp-node-v1/README.md
+classification:
+  category: feature
+  confidence: high
+  reason: 1 MB tools/call 하나가 32 MB 응답과 수백 MB heap을 쓰는 입력 오류 목록에 상한을 두고, 인증 없는 서버가 실제로 받은 주소가 루프백인지 확인한다.
+requirement:
+  user_intent: go-memory-entrypoint가 후속으로 남긴 입력 오류 목록 상한을 넣고, 인증 없는 Go Memory 서버가 루프백이 아닌 주소에서 열리지 않게 한다. runtime/go DDD 계층 규칙과 TDD로 진행한다.
+  desired_outcome: 입력 오류가 100개 이하면 도구 오류 문구가 Node와 바이트 단위로 같고, 더 많으면 앞 100줄 뒤에 "... and N more issues" 한 줄이 붙는다. 인증이 꺼진 서버는 listen한 주소가 루프백이 아니면 listener를 닫고 Listen이 오류를 돌려준다.
+  confirmed_facts:
+    - 기준 main은 9cedb13이다. MCP adapter는 application.InvalidArgumentsError의 issue를 모두 줄바꿈으로 이어 도구 오류를 만들었고, issue는 domain toolschema.Parse가 모두 보관했다.
+    - Node는 입력 오류가 10만~12만 개를 넘으면 V8 호출 스택 한도에 걸려 Maximum call stack size exceeded를 낸다. mcp-node-v1 골든의 입력 오류는 많아야 11개다.
+    - REST 경로는 gate 필드 오류 하나만 내고, MCP 요청 스키마 검사는 고정된 params 멤버만 본다. 오류 수가 입력 크기에 비례하는 곳은 tools/call 입력 검증뿐이다.
+    - Node assertSafeAuthConfig와 Go domain.CheckBindAuthentication은 설정한 host 문자열만 본다. localhost 같은 이름은 시스템이 주소로 푼다.
+    - domain 계층은 net 패키지를 import할 수 없다(check-architecture pureImport).
+  scope_decisions:
+    - 사용자 결정. 오류 상한은 100줄로 고정하고 넘는 수는 "... and N more issues" 한 줄로 알린다. N은 전체에서 100을 뺀 수다.
+    - 사용자 결정. 루프백 확인은 정적 토큰과 OAuth 검증기가 모두 없을 때만, listen한 뒤 실제 주소로 한다.
+    - 상한은 issue를 보관하는 domain toolschema.Parse가 맡는다. 앞 100개를 보관하고 나머지는 세며, zod의 abort·halt 판단은 보관하지 않은 issue까지 반영한다. adapter는 문구만 만든다.
+    - bind 뒤 확인은 composition이 실제 주소를 읽어 domain.CheckBindAuthentication에 넘긴다. 127.0.0.0/8 전체와 ::1은 net.IP.IsLoopback으로 먼저 통과시킨다.
+    - 한 줄의 길이, Node 소스와 골든, 실행기와 실제 DB는 이번 범위가 아니다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 입력 오류가 100개 이하면 도구 오류 문구가 Node와 같고, 넘으면 앞 100줄 뒤에 "... and N more issues" 한 줄이 붙는다.
+      verification: httpapi 테스트가 100, 101, 250개를 확인하고, 바뀌지 않은 mcp-node-v1 골든을 adapter와 composition이 재생하고 domain이 schema_calls 1,957건(입력 오류 1,467건)으로 확인한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: toolschema.Parse는 앞 100개 issue만 보관하고 나머지는 센다. 보관하지 않은 issue의 abort·halt도 zod 판단에 반영한다. 1 MB 입력의 응답 크기와 메모리를 전후로 측정한다.
+      verification: domain 테스트가 100개 뒤의 abort, halt, 배열 자신의 issue를 확인한다. 측정 도구로 기준, adapter 상한만, domain 상한 binary를 5회씩 번갈아 실행한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 인증이 꺼진 서버는 listen한 주소가 루프백이 아니면 listener를 닫고 Listen이 오류를 돌려준다. 인증이 켜져 있으면 확인하지 않는다.
+      verification: 주소 판단 helper 테스트와, listen을 바꿔 0.0.0.0을 받게 한 Listen 테스트가 거절과 listener 닫힘 및 토큰이 있을 때의 허용을 확인한다. 실제 localhost, 127.0.0.1, ::1, ::ffff:127.0.0.1은 그대로 열린다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: 계층 규칙을 지키고 실패하는 테스트를 먼저 둔 뒤 구현한다. 각 검사를 망가뜨리면 해당 테스트가 실패한다.
+      verification: 단위마다 red를 확인하고, 변이 11종을 실행하고, Go 아키텍처 검사를 실행한다.
+      passes: true
+    - id: AC5
+      priority: P0
+      statement: gofmt, Go race와 vet 및 아키텍처 검사, 커밋 REQ 불변식을 통과한다.
+      verification: 최종 diff에서 runtime/go의 gofmt -l, go test -race -count=1 ./..., go vet ./..., check-architecture를 실행하고 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+    - id: AC6
+      priority: P0
+      statement: 입력 오류 상한과 bind 뒤 확인은 보안 경계 변경이므로 독립 검토를 통과한다.
+      verification: fable-reviewer가 커밋을 읽고 기준 코드와 대조 실행해 검토한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - issue 보관 상한은 domain toolschema가, 문구는 httpapi adapter가 맡는다. application은 보관한 issue와 전체 수를 InvalidArgumentsError로 넘긴다.
+    - composition은 실제 bind 주소를 읽어 domain.CheckBindAuthentication에 넘길 뿐 새 인증 정책을 두지 않는다.
+    - Node 소스와 골든 생성기 및 cases.json과 expected.json은 바꾸지 않는다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: 인증 없는 bind 거절과 요청 하나가 쓰는 메모리를 바꾸는 보안 경계 변경이다.
+  commands:
+    - gofmt -l .
+    - go test -race -count=1 ./...
+    - go vet ./...
+    - go run ./cmd/check-architecture --root ../..
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: TestMCPInputValidationErrorListsAtMostOneHundredIssues가 100개는 요약 줄 없이, 101개와 250개는 앞 100줄과 "... and 1 more issues", "... and 150 more issues"로 끝나는지 확인한다. 골든 파일은 바꾸지 않았고 골든 재생 테스트가 모두 통과했다. domain 골든 테스트는 전체 수가 보관한 수와 같은지도 확인한다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. contracts의 cases.json과 expected.json은 기준 main과 같다.
+      artifact: .harness/handoff/go-memory-error-cap/evidence/go-race.log
+    - criterion_id: AC2
+      check: 1 MB tools/call tag_memory(숫자 태그 499,943개)를 기준, adapter 상한만, domain 상한 binary로 5회씩 번갈아 보냈다. 응답 32,385,375에서 6,308바이트, 요청 하나의 할당 627.0에서 105.9 MB, heap 최고치 표본 중앙값 197.3에서 43.9 MB, 16개 동시 828.2 MB(기준 3,421.5 MB), 최대 RSS 중앙값 276에서 58 MB다. adapter 상한만으로는 heap 154.6 MB, 16개 동시 2,492.8 MB였다. 남은 메모리는 JSON 값 트리(할당 47.4 MB, 유지 11.4 MB)와 항목별 임시 issue다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. 부하 평균 45~47의 10코어 darwin/arm64에서 측정했다. 응답 크기와 할당량은 실행마다 같고 heap은 표본 최고치다.
+      artifact: .harness/handoff/go-memory-error-cap/evidence/measure-summary.txt
+    - criterion_id: AC3
+      check: TestBoundAddressMustBeLoopbackOnlyWithoutAuthentication이 127.0.0.1, 127.0.0.2, ::1, ::ffff:127.0.0.1 허용과 0.0.0.0, ::, 192.0.2.1 거절 및 토큰이나 검증기가 있을 때의 허용을 확인한다. TestListenClosesAnUnauthenticatedListenerThatBoundANonLoopbackAddress가 거절과 닫힌 listener 및 토큰이 있을 때의 허용을 확인한다. 실제 resolver로 localhost, 127.0.0.1, ::1, ::ffff:127.0.0.1이 열리는지 일회성 probe로 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. probe 테스트 파일은 실행 뒤 지웠다.
+      artifact: .harness/handoff/go-memory-error-cap/evidence/loopback-probe.log
+    - criterion_id: AC4
+      check: 상한 테스트는 100개만 통과하고 101개와 250개가 요약 줄 없이 실패했다. domain 테스트는 Parse 시그니처에서 컴파일 실패했다. 루프백 테스트는 검사하지 않는 stub에서 거절 사례가 실패했다. 변이 11종(요약 줄 제거, 100개에서 요약, 보관 상한 제거, 보관한 issue만 flag 반영, 보관한 수만 합산, 이전 abort 무시, bind 뒤 검사 생략, listener 닫지 않음, IsLoopback 생략, 인증 무시, 모든 주소 허용)을 모두 테스트가 잡았다. 새 Go 파일은 없고 아키텍처 검사를 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. red 단계는 세션 출력에서 확인했고 로그 파일은 없다.
+      artifact: .harness/handoff/go-memory-error-cap/evidence/mutation.log
+    - criterion_id: AC5
+      check: runtime/go에서 gofmt -l .(출력 없음), go test -race -count=1 ./...(37 패키지), go vet ./..., check-architecture를 실행했다. 새 테스트 4개는 -race -count=50에서도 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-error-cap/evidence/go-race.log
+    - criterion_id: AC5
+      check: 커밋 전후에 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 이 REQ 줄을 가진 로컬 커밋
+      artifact: .harness/handoff/go-memory-error-cap/evidence/verify.log
+    - criterion_id: AC6
+      check: fable-reviewer 독립 검토
+      result: passed
+      exit_code: 0
+      source_state: 2c1cfec 검토 PASS. 기준 코드와 약 2,120만 건 대조에서 불일치 0건이었다. Low 지적 두 개(테스트 공백, README heap 수치)와 참고 하나(닫힘 확인)를 반영해 amend했고 변이 재실행으로 새 테스트가 잡는 것을 확인했다
+      artifact: .harness/handoff/go-memory-error-cap/evidence/review-summary.md
+audit:
+  must_not_implement:
+    - Node production 변경과 Go 서버 기본 전환
+    - 오류 상한 값 변경과 한 줄 길이 상한
+    - push와 PR 및 merge 게시 전 사용자 승인 생략
+  completion_report_should_include:
+    - 로컬 gate와 독립 검토 및 원격 CI와 게시를 구분한다.
+    - 작업 소유 cache와 임시 파일의 정리 및 보존 근거를 기록한다.

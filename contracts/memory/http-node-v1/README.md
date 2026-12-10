@@ -47,7 +47,8 @@ Node **24.22.2**에서 `packages/memory`의 고정 의존성을 설치한 뒤 �
 
 `runtime/go/internal/memory/composition`의 `Listen`이 Node `startOperatorServer`처럼 서버를 조립한다. `composition/node_contracts_test.go`는 조립한 서버로 이 골든과 `mcp-node-v1`을 다시 재생한다. OAuth 설정은 시나리오의 `MCP_OAUTH_*` 환경변수를 `oauth.LoadConfig`로 읽고, 토큰 검증 결과만 stub으로 넣는다.
 
-- 포트를 열기 전에 `domain.CheckBindAuthentication`으로 인증 없는 원격 bind를 거절한다. 검사한 주소에 직접 listen하므로 검사와 실제 bind가 어긋나지 않는다. 인증이 꺼져 있으면 Node처럼 `auth.disabled` 경고를 남긴다.
+- 포트를 열기 전에 `domain.CheckBindAuthentication`으로 인증 없는 원격 bind를 거절한다. 검사한 Host에 그대로 listen한다. 인증이 꺼져 있으면 Node처럼 `auth.disabled` 경고를 남긴다.
+- 인증이 꺼져 있으면 listen한 뒤 실제로 받은 주소도 확인한다. 루프백(`127.0.0.0/8`, `::1`)이 아니면 listener를 닫고 `Listen`이 bind 오류를 돌려준다. `localhost` 같은 이름은 시스템이 주소로 풀기 때문이다. Node `assertSafeAuthConfig`는 설정한 host 문자열만 본다. 그래서 hosts 파일이 `localhost`를 다른 주소로 풀면 Node는 그 주소에서 인증 없이 열리고, Go는 시작하지 않는다.
 - 루프백 주소에 bind하면 `/mcp`에 `LoopbackMCPHosts` Host 허용 목록을 건다. Node의 DNS rebinding 방어다.
 - REST와 MCP는 같은 실행기와 보호 자원을 쓴다. 그래서 MCP의 `insufficient_scope` 헤더가 gate의 401 헤더와 같은 메타데이터 URL을 가리킨다. 메타데이터 문서는 `encoding/json`으로 만든다. 골든은 디코딩한 값을 비교한다. Node와 달리 `<`, `>`, `&`, U+2028, U+2029를 `\u003c`처럼 escape하지만 디코딩한 값은 같다.
 - MCP adapter는 Node MCP SDK처럼 도구 스키마를 먼저 적용한 뒤 `application.ToolCaller`로 `domain.AuthorizeToolCall`을 거쳐 실행기를 부른다. gate는 인증만 한다.
