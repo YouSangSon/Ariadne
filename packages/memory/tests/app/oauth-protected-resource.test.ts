@@ -165,6 +165,16 @@ describe("OAuth protected resource challenge helpers", () => {
     ).toBe(false);
   });
 
+  it("matches only the exact parsed metadata pathnames", () => {
+    expect(isOAuthProtectedResourceMetadataPath("/.well-known/oauth-protected-resource")).toBe(true);
+    expect(isOAuthProtectedResourceMetadataPath("/.well-known/oauth-protected-resource/mcp")).toBe(true);
+    // Callers pass the server's parsed pathname; a raw target is not one, so it is never parsed again.
+    expect(isOAuthProtectedResourceMetadataPath("/.well-known/oauth-protected-resource?x=1")).toBe(false);
+    expect(isOAuthProtectedResourceMetadataPath("//x/.well-known/oauth-protected-resource")).toBe(false);
+    expect(isOAuthProtectedResourceMetadataPath("/.well-known/oauth-protected-resource/")).toBe(false);
+    expect(isOAuthProtectedResourceMetadataPath("/.well-known/oauth-protected-resource/other")).toBe(false);
+  });
+
   it("builds a Bearer challenge with metadata and scope parameters", () => {
     const config = loadOAuthProtectedResourceConfig({
       MCP_OAUTH_AUTHORIZATION_SERVERS: "https://auth.example.com",
