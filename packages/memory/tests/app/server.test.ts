@@ -1503,6 +1503,34 @@ describe("createOperatorServer (OAuth protected-resource discovery)", () => {
     expect(registry.add_memory).not.toHaveBeenCalled();
   });
 
+  function sendRawGet(target: string): Promise<RawHttpResponse> {
+    return sendRawHttpRequest(handle.baseUrl, [
+      `GET ${target} HTTP/1.1`,
+      `Host: ${new URL(handle.baseUrl).host}`,
+      "Connection: close",
+    ]);
+  }
+
+  // URL parsing reads a leading "//" (or "/\") as a host or rejects the target, so none names a path here.
+  it.each(["//", "//x/mcp", "//x/metrics", "//x/.well-known/oauth-protected-resource", "/\\x/metrics", "http://x:99999/"])(
+    "answers GET %s with 400 and keeps serving",
+    async (target) => {
+      const res = await sendRawGet(target);
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toContain('{"success":false,"error":{"message":"invalid request target"}}');
+      expect((await fetch(`${handle.baseUrl}/healthz`)).status).toBe(200);
+    },
+  );
+
+  it("routes a dot-segment target that resolves to // as an ordinary path", async () => {
+    const res = await sendRawGet("/..//");
+
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toContain("unauthorized");
+    expect((await fetch(`${handle.baseUrl}/healthz`)).status).toBe(200);
+  });
+
   it("does not add OAuth challenges to unauthenticated health probes", async () => {
     const res = await fetch(`${handle.baseUrl}/healthz`);
     expect(res.status).toBe(200);

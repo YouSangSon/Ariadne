@@ -4,7 +4,7 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "21d5ed132b726a0e8e7405583b45165862eb67752e30866cb54cb0111ac7b3a1",
-      "packages/memory/src/interfaces/http/server.ts": "724a075128970e8e4ff1a913e9df0cc556047d982463e32e79d713c357155f54",
+      "packages/memory/src/interfaces/http/server.ts": "a735a59ffda1fca11137b44665cc41d0ae05a816cb39aa008a4a471016bd127e",
       "packages/memory/src/interfaces/http/mcp-http.ts": "59077292ef52bd51f2ba44249e840fb1ccc5cc39b2b03bae10aa3dccc7d10d61",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
       "packages/memory/src/interfaces/http/routes/tool-handler.ts": "552c8b90419fb23ebd31bf2e1dc947389aad8422cff5cfa1cc0b5b5566ee104c",
@@ -13,7 +13,7 @@
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",
       "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "d5b19d14e8b8f901e2b3484bdcf1f370d96527b17bfcba34dd7178c26577f38d",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
-      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "66c106204ad9d8403b841e9c670fc6b01c8cc5d6dfacaf20061c78e6c65997ea",
+      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
       "packages/memory/src/interfaces/mcp/tool-schemas.ts": "172e8ee22f259cebe71fd4093e1342b58cc5df0b42d6978b14d48de4b2ea7e4b",
       "packages/memory/scripts/http-contract-goldens.ts": "367811f3954481147c34c61675e724864a89845cff4e91089625c400ebcad97b"
     },

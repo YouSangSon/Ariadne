@@ -69,16 +69,16 @@ export function loadOAuthProtectedResourceConfig(
   };
 }
 
+// path is the request target's parsed pathname; re-parsing it could read "//" as a host.
 export function isOAuthProtectedResourceMetadataPath(
-  url: string | undefined,
+  path: string | undefined,
 ): boolean {
-  if (!url) {
+  if (!path) {
     return false;
   }
-  if (typeof url !== "string") {
+  if (typeof path !== "string") {
     return false;
   }
-  const path = parseRequestPath(url);
   return path === WELL_KNOWN_BASE || path === `${WELL_KNOWN_BASE}/mcp`;
 }
 
@@ -136,10 +136,6 @@ export function buildProtectedResourceMetadataUrl(resource: string): string {
   const parsed = new URL(resource);
   const path = parsed.pathname === "/mcp" ? "/mcp" : "";
   return `${parsed.origin}${WELL_KNOWN_BASE}${path}`;
-}
-
-function parseRequestPath(url: string): string {
-  return new URL(url, "http://localhost").pathname;
 }
 
 function parseCommaList(value: string | undefined, name: string): string[] {

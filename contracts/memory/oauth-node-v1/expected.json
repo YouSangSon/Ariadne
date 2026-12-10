@@ -4,7 +4,7 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "d5b19d14e8b8f901e2b3484bdcf1f370d96527b17bfcba34dd7178c26577f38d",
-      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "66c106204ad9d8403b841e9c670fc6b01c8cc5d6dfacaf20061c78e6c65997ea",
+      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
       "packages/memory/package-lock.json": "21d5ed132b726a0e8e7405583b45165862eb67752e30866cb54cb0111ac7b3a1",
       "packages/memory/scripts/oauth-contract-goldens.ts": "77e09f6a3ba245ba663ff38ea10183ca46c4ad3a7bf067a5583d1d2120934e02"
     },
