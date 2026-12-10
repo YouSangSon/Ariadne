@@ -1,0 +1,179 @@
+schema_version: 1
+kind: harness.requirement
+metadata:
+  req_id: go-memory-length-text
+  title: G3e Go Memory 길이 검사의 중첩 배열 숫자 변환을 선형 시간으로
+  status: verified
+  priority: P0
+  owner: go-memory-length-text
+  intake_started: 2026-12-10
+  source_doc: contracts/memory/mcp-node-v1/README.md
+classification:
+  category: bug
+  confidence: high
+  reason: 1 MB tools/call 하나가 길이 검사의 length 변환에서 CPU 약 20초와 누적 할당 155.8 GB를 쓴다. 출력은 그대로 두고 비용만 입력 크기에 비례하게 한다.
+requirement:
+  user_intent: go-memory-error-cap 독립 검토가 후속으로 남긴 CPU 약 21초 문제를 고친다. Go 출력은 지금과 바이트 단위로 같아야 하고, 깊이 상한보다 선형 구성을 우선한다. TDD로 진행한다. 후속으로 6585970 독립 검토가 재현한 8진수 length 문자열의 이차 비용, 재귀 스택 회귀, 테스트 주석 배율, 배열 원소 표 사례, README 문구를 같은 브랜치의 커밋 하나로 고친다.
+  desired_outcome: 124,000단계 중첩된 996,039바이트 add_memory 입력 하나의 toolschema.Parse가 CPU 0.1초 미만, 할당 수 MB로 끝나고, 모든 입력에서 issue와 문구, 경로, 출력 값이 이전과 같다. 990,000자리 "0o…" length 문자열도 입력 크기에 비례하는 비용만 쓰고, 깊은 배열의 재귀 단계 스택은 6585970 이전 arrayText 이하다.
+  confirmed_facts:
+    - 기준은 790fc35(입력 오류 상한 커밋, 아직 main에 없음)다.
+    - lengthOf는 객체의 length 멤버를 jsNumber로 바꾸고, 배열이면 arrayText로 Array.prototype.join(",")을 흉내 낸다. arrayText는 단계마다 문자열을 새로 만들어 위 단계가 그것을 다시 복사했다. 비용은 깊이 x 문자열 길이다.
+    - 790fc35에서 같은 입력의 toolschema.Parse는 CPU 19.05~23.16초, 누적 할당 155,775,203,328~155,775,215,536바이트, GC 818~958회였다. issue는 2개다.
+    - 원소가 하나인 배열은 strings.Join이 복사하지 않아 이미 선형이었다. 비용은 형제 원소가 있는 중첩에서 생긴다.
+    - Node(V8)는 아주 깊은 중첩에서 RangeError를 낸다. 이 차이는 README에 이미 있고 이번 범위가 아니다.
+    - 후속 기준은 6585970이다. stringNumber는 "0o…"를 big.Int.SetString으로 읽는다. math/big nat.scan은 2, 4, 16진수를 word에 바로 쌓지만 8진수는 word마다 수 전체에 mulAddWW를 불러 시간과 할당이 이차다. 잘못된 숫자를 만나기 전까지 같은 비용을 쓴다.
+    - 6585970에서 990,000자리 8진수 length는 inspect_memory_impact에서 CPU 4.15~4.49초와 할당 7,038.8 MB, add_memory에서 1.97~2.40초와 3,519.4 MB를 썼다. 끝에 8을 붙여도 3,517.9 MB였다. 같은 길이의 16진수는 7.0 MB, 2진수는 1.5 MB로 선형이다.
+    - 재귀 frame은 422fdd4 arrayText $112, 6585970 writeArrayText $192다(darwin/arm64). goroutine 스택은 두 배씩 늘어 498,001단계 [[[…]]] 입력의 StackInuse 증가가 67.1 MB에서 134.2 MB, 124,000단계 README 입력이 33.5 MB였다.
+  scope_decisions:
+    - 깊이 상한을 두지 않고, 중첩 배열을 strings.Builder 하나에 쓰는 writeArrayText로 바꾼다. 쉼표, null 원소, 숫자와 객체의 문자열 표현은 그대로다.
+    - lengthOf가 검사 하나에 두 번 불리는 것은 선형 비용의 상수배라 바꾸지 않는다.
+    - numberText가 숫자마다 작은 문자열을 할당하는 것도 입력에 비례하므로 바꾸지 않는다.
+    - Node 소스와 골든, cases.json과 expected.json은 바꾸지 않는다.
+    - 8진수만 숫자를 먼저 검사해 0~7 밖의 문자가 있으면 NaN, 앞자리 0을 뺀 유효 자리가 342개를 넘으면 +Infinity로 바로 정한다. 343자리 이상은 8^342 = 2^1026 이상이라 float64 최댓값을 넘는다. 16진수와 2진수는 측정상 선형이라 바꾸지 않는다.
+    - writeArrayText에는 배열 재귀만 남기고 쉼표와 스칼라 서식은 go:noinline writeElementText로 옮긴다. 명시적 스택으로 바꾸면 단계마다 heap 할당이 생겨 선형 테스트의 할당 배율이 커지므로 고르지 않았다. 스택 frame은 측정으로만 확인하고 테스트로 고정하지 않는다.
+functional_contract:
+  acceptance_criteria:
+    - id: AC1
+      priority: P0
+      statement: 검토자 입력(996,039바이트, 124,000단계) 하나의 toolschema.Parse가 입력 크기에 비례하는 CPU와 할당만 쓴다.
+      verification: 측정 도구로 790fc35 binary와 수정 binary를 5회씩 번갈아 실행해 CPU(getrusage)와 TotalAlloc을 비교한다. 깊이 2,000, 8,000, 32,000에서 할당/입력 비율이 일정한지 확인한다.
+      passes: true
+    - id: AC2
+      priority: P0
+      statement: 모든 입력에서 issue, 문구, 경로, 출력 값이 790fc35와 같다.
+      verification: mcp-node-v1 골든 재생, 측정 입력의 issue와 출력 해시 비교, 이전 arrayText와 새 구현을 무작위 배열로 대조한다.
+      passes: true
+    - id: AC3
+      priority: P0
+      statement: 실패하는 테스트를 먼저 두고 고친다. 수정을 되돌리거나 망가뜨리면 테스트가 실패한다.
+      verification: 새 테스트가 790fc35에서 할당 상한으로 실패하는지 확인하고 변이 4종을 실행한다.
+      passes: true
+    - id: AC4
+      priority: P0
+      statement: README의 후속 과제 문장을 측정 결과로 바꾼다.
+      verification: contracts/memory/mcp-node-v1/README.md diff를 확인한다.
+      passes: true
+    - id: AC5
+      priority: P0
+      statement: gofmt, Go race와 vet 및 아키텍처 검사, 커밋 REQ 불변식을 통과한다.
+      verification: 최종 diff에서 runtime/go의 gofmt -l, go test -race -count=1 ./..., go vet ./..., check-architecture를 실행하고 커밋 뒤 node scripts/verify.mjs를 실행한다.
+      passes: true
+    - id: AC6
+      priority: P0
+      statement: 990,000자리 "0o…" length 문자열(유효한 것과 끝에 잘못된 숫자가 붙은 것)의 toolschema.Parse가 입력 크기에 비례하는 CPU와 할당만 쓰고, 값은 이전과 같다.
+      verification: 6585970 binary와 수정 binary를 inspect_memory_impact, add_memory, 잘못된 숫자 입력으로 5회씩 번갈아 실행해 CPU, TotalAlloc, issue와 출력 해시를 비교한다.
+      passes: true
+    - id: AC7
+      priority: P0
+      statement: writeArrayText의 재귀 단계당 스택 비용이 6585970 이전 arrayText 이하로 돌아간다.
+      verification: go build -gcflags=-S로 frame 크기를 비교하고, 498,001단계와 124,000단계 입력에서 StackInuse 증가를 before/after 5회씩 잰다. 422fdd4 arrayText도 같은 입력으로 잰다.
+      passes: true
+    - id: AC8
+      priority: P0
+      statement: 출력이 6585970과 바이트 단위로 같다.
+      verification: Node 골든 재생, 측정 입력의 issue와 출력 해시 비교, 6585970의 stringNumber와 writeArrayText를 새 구현과 무작위 입력 및 8진수 경계 전수로 대조한다.
+      passes: true
+    - id: AC9
+      priority: P0
+      statement: 8진수 테스트를 먼저 두고 실패를 본 뒤 고친다. 배열 원소 종류를 Node 값으로 고정한 표 사례를 더한다. 수정을 망가뜨리면 테스트나 차분 대조가 실패한다.
+      verification: 새 테스트가 6585970에서 할당 상한으로 실패하는지 확인하고, 표 사례 값을 Node 24로 확인하고, 변이 11종을 실행한다.
+      passes: true
+    - id: AC10
+      priority: P0
+      statement: 선형 테스트의 할당 배율 주석과 README 문구를 측정값으로 바꾼다.
+      verification: -count=300으로 일반 실행과 -race의 할당/입력 비율 최댓값을 재고, schema_test.go와 README diff를 확인한다.
+      passes: true
+code_mapping:
+  boundary_rules:
+    - 변경은 domain toolschema의 jsNumber, writeArrayText, writeElementText, stringNumber에 머문다. adapter, application, composition은 바꾸지 않는다.
+    - Node 소스와 골든 생성기 및 cases.json과 expected.json은 바꾸지 않는다.
+verification:
+  verify_gate_required: true
+  verify_gate_reason: 인증 전 입력 검증 경로에서 요청 하나가 쓰는 CPU와 메모리를 바꾸고, Node와 같은 출력 계약을 지켜야 한다.
+  commands:
+    - gofmt -l .
+    - go test -race -count=1 ./...
+    - go vet ./...
+    - go run ./cmd/check-architecture --root ../..
+    - node scripts/verify.mjs
+  evidence:
+    - criterion_id: AC1
+      check: 790fc35와 수정 binary를 5회씩 번갈아 실행했다. CPU 중앙값 19.81초(19.05~21.56)에서 0.035초(0.033~0.039), 누적 할당 155.8 GB에서 5,230,544~5,230,560바이트, GC 818~958회에서 0회가 되었다. 할당/입력 비율은 깊이 2,000, 8,000, 32,000에서 약 1.4배(원소 하나 중첩)와 12~13배(형제 원소 중첩)로 일정하다.
+      result: passed
+      exit_code: 0
+      source_state: 6585970 작업 트리. 10코어 darwin/arm64, 부하 평균 104~145에서 측정했다. 할당량은 실행마다 거의 같고 CPU만 흔들린다. 측정 구간은 toolschema.Parse 하나이고 jsvalue.Parse와 HTTP 경로는 포함하지 않았다. 측정 도구는 실행 뒤 지웠다.
+      artifact: .harness/handoff/go-memory-length-text/evidence/measure-summary.txt
+    - criterion_id: AC2
+      check: TestToolInputsMatchNodeGolden이 schema_calls 1,957건 중 재생 대상 1,933건(입력 오류 1,467건, length 객체 사례 28건)을 통과했다. 측정 입력 10회 모두 issue 2개와 출력 SHA-256이 같았다. 이전 arrayText와 새 구현을 무작위 배열 750,186개(NaN이 아닌 숫자 276,897개)로 대조해 문자열과 숫자가 모두 같았다. 쉼표 이음을 고정하는 표 사례 하나를 더했다.
+      result: passed
+      exit_code: 0
+      source_state: 6585970 작업 트리. 대조 테스트 파일은 실행 뒤 지웠다.
+      artifact: .harness/handoff/go-memory-length-text/evidence/differential.log
+    - criterion_id: AC3
+      check: 새 테스트는 790fc35에서 "Parse allocated 34510984 bytes for a 10013-byte input"으로 실패했다(red.log). 변이 4종(이전 arrayText 복원, 모든 배열을 NaN으로, 쉼표 빼기, 단계마다 새 builder)을 모두 테스트가 잡았다. 수정 상태의 대조군은 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 6585970 테스트. 변이마다 수정 파일을 복원하고 cmp로 확인했다.
+      artifact: .harness/handoff/go-memory-length-text/evidence/mutation.log
+    - criterion_id: AC4
+      check: README의 "CPU 약 21초 ... 깊이 상한은 후속 과제다" 문장을 측정 결과와 "깊이 상한은 두지 않는다"로 바꿨다.
+      result: passed
+      exit_code: 0
+      source_state: 6585970 작업 트리
+      artifact: contracts/memory/mcp-node-v1/README.md
+    - criterion_id: AC5
+      check: runtime/go에서 gofmt -l .(출력 없음), go test -race -count=1 ./...(37 패키지), go vet ./..., check-architecture를 실행했다. 새 테스트는 -race -count=50과 -count=50에서도 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: 6585970 작업 트리
+      artifact: .harness/handoff/go-memory-length-text/evidence/go-race.log
+    - criterion_id: AC5
+      check: 커밋 뒤 node scripts/verify.mjs로 source tests, check-mirror, 커밋 REQ 불변식을 확인했다.
+      result: passed
+      exit_code: 0
+      source_state: 6585970 로컬 커밋
+      artifact: .harness/handoff/go-memory-length-text/evidence/verify.log
+    - criterion_id: AC6
+      check: 6585970과 수정 binary를 5회씩 번갈아 실행했다. inspect_memory_impact 990,000자리 8진수는 CPU 중앙값 4.39초(4.15~4.49)에서 0.0014초(0.0013~0.0042), 할당 7,038,844,400~7,038,865,792바이트에서 1,232~1,248바이트, GC 1,903~2,563회에서 0회가 되었다. add_memory는 2.18초에서 0.0009초, 3,519.4 MB에서 720~736바이트, 끝에 8을 붙인 입력은 2.25초에서 0.0015초, 3,517.9 MB에서 976~992바이트가 되었다. 앞자리 0이 990,000개인 0o…17은 전후 모두 약 11 ms, 848바이트이고 값은 15다. 수정 뒤 같은 본문의 jsvalue.Parse는 14~31 ms로 toolschema.Parse보다 크다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. 10코어 darwin/arm64, 부하 평균 78~136에서 측정했다. 할당량은 실행마다 거의 같고 CPU만 흔들린다. 측정 구간은 toolschema.Parse 하나이고 HTTP 경로는 포함하지 않았다. 측정 도구는 실행 뒤 지웠다.
+      artifact: .harness/handoff/go-memory-length-text/evidence/followup/measure-summary.txt
+    - criterion_id: AC7
+      check: 재귀 frame이 6585970의 $192에서 $80이 되었다. 422fdd4 arrayText는 $112다. 498,001단계 [[[…]]] 입력의 StackInuse 증가는 5회 모두 134,217,728에서 67,108,864바이트, 124,000단계 README 입력은 33,554,432에서 16,777,216바이트가 되었다. 422fdd4 arrayText도 498,001단계에서 67,108,864바이트였다. 498,001단계 CPU 중앙값은 0.072초에서 0.060초다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리, go1.27.4 darwin/arm64. 스택 증가는 2의 거듭제곱 단위라 frame 크기를 함께 기록했다.
+      artifact: .harness/handoff/go-memory-length-text/evidence/followup/frame-final.log
+    - criterion_id: AC8
+      check: TestToolInputsMatchNodeGolden이 재생 대상 1,933건을 모두 통과했다(실패 0, length 객체 사례 28건). 측정 입력 50회 모두 입력별 issue 수와 issue·출력 SHA-256이 전후 같았다. 6585970의 stringNumber, writeArrayText와 새 구현을 무작위 문자열 600,000개, 무작위 배열 600,000개, 8진수 경계 전수 5,292개(유효 자리 331~351, 앞자리 0, 잘못된 꼬리)로 대조해 모두 같았다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리. 대조 테스트 파일은 실행 뒤 지웠다.
+      artifact: .harness/handoff/go-memory-length-text/evidence/followup/differential.log
+    - criterion_id: AC9
+      check: 8진수 테스트가 6585970에서 "Parse allocated 76467208 bytes for a 100015-byte input"으로 실패했다(red-octal.log). 표 사례 [[null]]은 0, [[{}]]와 [{},[{}]]는 NaN, [[],[[]],[[],[]]]는 ",,,"이라 NaN, [1e21]은 1e21, [[true]]는 NaN, 앞자리 0이 1,000개인 0o…17은 15임을 Node 24.22.2로 확인했다(node-values.log). 변이 M1~M10을 모두 테스트가 잡았다. 객체를 빈 문자열로 쓰는 M8이 처음에 살아남아 [[{}]] 사례를 더했다. M11(경계 342를 341로)은 Parse의 정수 상한 비교에서 2^1023과 +Infinity가 같은 결과라 테스트로는 관측되지 않고 차분 대조가 잡았다. 재귀 frame을 되돌리는 변경은 동작이 같아 테스트가 잡지 않으며 AC7 측정으로만 확인한다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 테스트. 변이마다 schema.go를 복원하고 cmp로 확인했다. 변이 실행기는 evidence/followup/mutate.py다.
+      artifact: .harness/handoff/go-memory-length-text/evidence/followup/mutation.log
+    - criterion_id: AC10
+      check: -count=300에서 할당/입력 비율 최댓값은 일반 실행 16.77배, -race 36.36배였다. -race의 추가분은 stringNumber의 decimalLiteral.MatchString이 sync.Pool에서 약 37 KB의 regexp 매칭 상태를 새로 만드는 할당임을 memory profile로 확인했다. 64배 상한은 유지한다. README는 "문자열을 한 번만 만들어"를 단계마다 복사하지 않는다는 문장으로 바꾸고 스택과 8진수 측정값을 더했다.
+      result: passed
+      exit_code: 0
+      source_state: 최종 작업 트리
+      artifact: .harness/handoff/go-memory-length-text/evidence/followup/alloc-ratio.log
+    - criterion_id: AC5
+      check: 후속 최종 diff에서 runtime/go의 gofmt -l .(출력 없음), go vet ./..., check-architecture, go test -race -count=1 ./...(37 패키지 ok, 실패 0)가 통과했다. 커밋 전과 커밋 뒤 node scripts/verify.mjs가 source tests, check-mirror, commit-req-invariant를 통과했다.
+      result: passed
+      exit_code: 0
+      source_state: REQ 줄을 가진 후속 로컬 커밋
+      artifact: .harness/handoff/go-memory-length-text/evidence/followup/go-race.log
+audit:
+  must_not_implement:
+    - 깊이 상한과 Node RangeError 재현
+    - Node production 변경과 Go 서버 기본 전환
+    - push와 PR 및 merge 게시 전 사용자 승인 생략
+  completion_report_should_include:
+    - 측정 전후 수치와 부하 조건, 측정 구간 밖의 비용을 구분한다.
+    - 작업 소유 임시 파일과 binary의 정리 근거를 기록한다.

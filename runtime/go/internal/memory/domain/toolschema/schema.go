@@ -562,29 +562,42 @@ func jsNumber(value jsvalue.Value) float64 {
 	case string:
 		return stringNumber(v)
 	case []jsvalue.Value:
-		return stringNumber(arrayText(v))
+		var text strings.Builder
+		writeArrayText(&text, v)
+		return stringNumber(text.String())
 	}
 	return math.NaN() // an object converts to "[object Object]"
 }
 
-// arrayText is Array.prototype.join(",") over JSON values.
-func arrayText(values []jsvalue.Value) string {
-	texts := make([]string, len(values))
+// writeArrayText writes Array.prototype.join(",") over JSON values. Nested arrays write into the same builder, so
+// deep nesting costs the length of the text once instead of once per level.
+func writeArrayText(text *strings.Builder, values []jsvalue.Value) {
 	for index, value := range values {
-		switch v := value.(type) {
-		case bool:
-			texts[index] = strconv.FormatBool(v)
-		case float64:
-			texts[index] = numberText(v)
-		case string:
-			texts[index] = v
-		case []jsvalue.Value:
-			texts[index] = arrayText(v)
-		case *jsvalue.Object:
-			texts[index] = "[object Object]"
+		writeElementText(text, index > 0, value)
+		if nested, ok := value.([]jsvalue.Value); ok {
+			writeArrayText(text, nested)
 		}
 	}
-	return strings.Join(texts, ",")
+}
+
+// writeElementText writes the separator and a non-array element. It stays out of line so the builder's temporaries do
+// not grow writeArrayText's frame, which every nesting level pays on the goroutine stack.
+//
+//go:noinline
+func writeElementText(text *strings.Builder, comma bool, value jsvalue.Value) {
+	if comma {
+		text.WriteByte(',')
+	}
+	switch v := value.(type) {
+	case bool:
+		text.WriteString(strconv.FormatBool(v))
+	case float64:
+		text.WriteString(numberText(v))
+	case string:
+		text.WriteString(v)
+	case *jsvalue.Object:
+		text.WriteString("[object Object]")
+	}
 }
 
 var decimalLiteral = regexp.MustCompile(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
@@ -602,6 +615,16 @@ func stringNumber(text string) float64 {
 	}
 	if len(text) > 2 && text[0] == '0' {
 		if base := map[byte]int{'x': 16, 'X': 16, 'o': 8, 'O': 8, 'b': 2, 'B': 2}[text[1]]; base != 0 {
+			// big.Int reads octal in quadratic time, even up to a stray digit, so settle long octal text first: past 342
+			// significant digits it is at least 8^342 = 2^1026, beyond the largest float64.
+			if base == 8 {
+				switch {
+				case strings.Trim(text[2:], "01234567") != "":
+					return math.NaN()
+				case len(strings.TrimLeft(text[2:], "0")) > 342:
+					return math.Inf(1)
+				}
+			}
 			integer, ok := new(big.Int).SetString(text[2:], base)
 			if !ok || strings.ContainsAny(text[2:], "+-_") {
 				return math.NaN()
