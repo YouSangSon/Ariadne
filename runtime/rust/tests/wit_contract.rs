@@ -9,10 +9,10 @@ fn byte_list(resolve: &Resolve, ty: Type) -> bool {
 
 fn matches_worker_contract(source: &str) -> bool {
     let mut resolve = Resolve::default();
-    let Ok(package) = resolve.push_str("report-projector.wit", source) else {
+    let Ok(package) = resolve.push_source("report-projector.wit", source) else {
         return false;
     };
-    let Ok(world_id) = resolve.select_world(package, None) else {
+    let Ok(world_id) = resolve.select_world(&[package], None) else {
         return false;
     };
     let world = &resolve.worlds[world_id];
@@ -28,7 +28,7 @@ fn matches_worker_contract(source: &str) -> bool {
     if function.name != "project" || function.kind != FunctionKind::Freestanding {
         return false;
     }
-    let [(name, input)] = function.params.as_slice() else {
+    let [input] = function.params.as_slice() else {
         return false;
     };
     let Some(Type::Id(result_id)) = function.result else {
@@ -37,8 +37,8 @@ fn matches_worker_contract(source: &str) -> bool {
     let TypeDefKind::Result(result) = &resolve.types[result_id].kind else {
         return false;
     };
-    name == "input"
-        && byte_list(&resolve, *input)
+    input.name == "input"
+        && byte_list(&resolve, input.ty)
         && result.ok.is_some_and(|ty| byte_list(&resolve, ty))
         && result.err == Some(Type::String)
 }

@@ -2,6 +2,14 @@ use ariadne_extension_worker::protocol::{Request, read_frame};
 use std::io::Cursor;
 
 #[test]
+fn sha256_is_lowercase_zero_padded_hex() {
+    assert_eq!(
+        ariadne_extension_worker::protocol::sha256(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+#[test]
 fn frame_lengths_are_bounded_before_allocation() {
     assert!(read_frame(&mut Cursor::new(u32::MAX.to_be_bytes()), 1024).is_err());
     assert!(read_frame(&mut Cursor::new([0, 0, 0, 2, 1]), 1024).is_err());
