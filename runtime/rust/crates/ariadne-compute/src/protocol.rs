@@ -84,7 +84,7 @@ pub fn canonical_payload(input: &CoChangeInput) -> Result<Vec<u8>, ErrorCode> {
     .into_bytes())
 }
 pub fn new_request(id: &str, input: CoChangeInput) -> Result<Request, ErrorCode> {
-    let hash = format!("{:x}", Sha256::digest(canonical_payload(&input)?));
+    let hash = sha256_hex(&canonical_payload(&input)?);
     let request = Request {
         request_id: id.to_owned(),
         input_digest: hash,
@@ -105,11 +105,17 @@ fn valid_digest(digest: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 fn validate_request(request: &Request) -> Result<(), ErrorCode> {
     if !valid_id(&request.request_id) || !valid_digest(&request.input_digest) {
         return Err(ErrorCode::InvalidInput);
     }
-    let hash = format!("{:x}", Sha256::digest(canonical_payload(&request.input)?));
+    let hash = sha256_hex(&canonical_payload(&request.input)?);
     if hash != request.input_digest {
         return Err(ErrorCode::InvalidInput);
     }
