@@ -386,6 +386,9 @@ atlas-code 스키마 이식 + 보강:
 - **`--no-verify` 차단**을 PreToolUse에 추가하되, 이것도 우회 가능하므로 CI가 최종 판정
 - **탈출구 명시**: REQ가 성립하지 않는 커밋(하네스 설정, 머지 커밋 등)은
   `REQ: none (<사유>)` 형식을 허용 — 탈출구가 없으면 에이전트가 우회를 학습한다
+- **Dependabot 예외**: 봇은 커밋 본문을 바꿀 수 없으므로 verify의 커밋 로그 검사(2·3번 선)만
+  `Signed-off-by: dependabot[bot] <support@github.com>` 줄을 REQ 참조로 인정한다. 훅은 그대로다
+  (`dependabot-req-exempt`)
 - 참조 대상 REQ는 `ready_for_routing` 이상 상태여야 유효
 - 프롬프트 규범("모호하면 코딩 전 REQ")은 그대로 유지 — 불변식은 최후 방어선이지
   대체재가 아니다. 리뷰 지적(1-1·5-2)대로 "게이트 없는 규칙은 부탁"이므로,

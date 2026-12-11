@@ -149,16 +149,20 @@ func conventionalSubject(units []uint16) bool {
 }
 
 func HasRequirementReference(text Text) bool {
+	return hasLine(text.units, requirementLine)
+}
+
+func hasLine(units []uint16, match func([]uint16) bool) bool {
 	start := 0
-	for end, unit := range text.units {
+	for end, unit := range units {
 		if jsLineTerminator(unit) {
-			if requirementLine(text.units[start:end]) {
+			if match(units[start:end]) {
 				return true
 			}
 			start = end + 1
 		}
 	}
-	return requirementLine(text.units[start:])
+	return match(units[start:])
 }
 
 func requirementLine(line []uint16) bool {
