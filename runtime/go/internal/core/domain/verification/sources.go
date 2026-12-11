@@ -47,7 +47,7 @@ func CommitErrors(log Text) *Text {
 			message, remaining = message[:end], message[end+1:]
 		}
 		message = trimWhitespace(message)
-		if len(message) == 0 || HasRequirementReference(Text{units: message}) {
+		if len(message) == 0 || HasRequirementReference(Text{units: message}) || hasLine(message, dependabotSignoff) {
 			continue
 		}
 		if count > 0 {
@@ -62,6 +62,11 @@ func CommitErrors(log Text) *Text {
 	failure := TextOf(fmt.Sprintf("REQ 참조 없는 커밋 %d개: ", count))
 	failure.units = append(failure.units, prefixes...)
 	return &failure
+}
+
+// Dependabot cannot add a REQ line, so history checks accept its fixed sign-off. REQ: none (...) is already the escape hatch, so this grants no new bypass.
+func dependabotSignoff(line []uint16) bool {
+	return equalASCII(line, "Signed-off-by: dependabot[bot] <support@github.com>")
 }
 
 func trimWhitespace(units []uint16) []uint16 {

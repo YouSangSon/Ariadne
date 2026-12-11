@@ -9,14 +9,14 @@
     "profile": "text heuristic and syntax predicate; lossless UTF-16 hex; injected synchronous ports; no shell execution or REQ authorization",
     "source_sha256": {
       "core/domain/commit.mjs": "2b0a5de10709049661c549b49684ae92ee8884ee0460936356acf4f4ee2819e2",
-      "core/domain/verification.mjs": "b999155d1ea0b61f518dee0170f6df811491717e0c4f7935b89d6d7cfb415b72",
+      "core/domain/verification.mjs": "7012430f976295572430e0ade3a28be78d037c4d9deee0ff38fb34431cc8c883",
       "core/application/verification.mjs": "6f4df149946022649479e0049b08c2fdd5e41996795c1c51133c37bff3ff23a3",
       "hooks/commit-message.mjs": "1d5e8f0784e8f317b3cbf1927a88f5e68bad2cec4af12dd3ead798bdf14e4722",
       "scripts/verify.mjs": "94f1bb362e25e9d11db9eaec3293e40949073428e1cdad852944e95a13508f89",
       "scripts/product.mjs": "ad000ae8f629c9dd19fcea4feeae0a58825bc6b424989c05166e2af3f27aafbc",
       "core/application/product.mjs": "e5a43ab7dac1ab8cafaad6b5f796f1d708bd0ce4b65bedb33a0b968c5ea7d9be"
     },
-    "inputs_sha256": "c241cd6bba68f4d815138bcc0b3cf268862f9c552d55e1675b95e94cff27e841",
+    "inputs_sha256": "bffdd0f52cd95a05f74d93986534710c276dac31039073da0fd03cacdb2eb57c",
     "oracle_sha256": "123eb671ff59aecf2d562391a4b5651b1d946f140d698db573c46cdb2a3fa3de"
   },
   "cases": [
@@ -237,6 +237,13 @@
       }
     },
     {
+      "id": "command-dependabotSignoff",
+      "value": {
+        "ok": false,
+        "reason": "cee4bc0b0020bd88bcc0c2dd003a00200022005200450051003a0020003c0073006c00750067003e00220020b610b29400200022005200450051003a0020006e006f006e006500200028003cc0acc720003e002900220020c904c7740020d544c694"
+      }
+    },
+    {
       "id": "req-boundary-d",
       "value": true
     },
@@ -325,6 +332,10 @@
       "value": true
     },
     {
+      "id": "req-dependabotSignoff",
+      "value": false
+    },
+    {
       "id": "log-empty",
       "value": null
     },
@@ -355,6 +366,22 @@
     {
       "id": "log-allWhitespace",
       "value": "0052004500510020cc38c8700020c5c6b2940020cee4bc0b00200031ac1c003a00200085"
+    },
+    {
+      "id": "log-dependabot",
+      "value": null
+    },
+    {
+      "id": "log-dependabotMixed",
+      "value": "0052004500510020cc38c8700020c5c6b2940020cee4bc0b00200031ac1c003a002000680075006d0061006e0031000a"
+    },
+    {
+      "id": "log-dependabotLookalike",
+      "value": "0052004500510020cc38c8700020c5c6b2940020cee4bc0b00200035ac1c003a00200061000a005300690067006e0065002c00200062000a0020005300690067006e002c00200063000a005300690067006e0065002c00200064000a005300690067006e0065002c00200065000a005300690067006e0065"
+    },
+    {
+      "id": "log-dependabotTerminators",
+      "value": null
     },
     {
       "id": "sources-sort",

@@ -7,7 +7,10 @@ export function sourceTests(names, modules) {
   return tests
 }
 
+// Dependabot cannot add a REQ line, so history checks accept its fixed sign-off. REQ: none (...) is already the escape hatch, so this grants no new bypass.
+const DEPENDABOT_SIGNOFF = /^Signed-off-by: dependabot\[bot\] <support@github\.com>$/m
+
 export function commitErrors(log) {
-  const bad = log.split('\0').map((message) => message.trim()).filter(Boolean).filter((message) => !REQ_LINE.test(message))
+  const bad = log.split('\0').map((message) => message.trim()).filter(Boolean).filter((message) => !REQ_LINE.test(message) && !DEPENDABOT_SIGNOFF.test(message))
   return bad.length === 0 ? null : `REQ 참조 없는 커밋 ${bad.length}개: ${bad.map((message) => message.slice(0, 7)).join(', ')}`
 }
