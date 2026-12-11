@@ -8,7 +8,7 @@ publish = false
 [dependencies]
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.157"
-sha2 = "=0.10.9"
+sha2 = "=0.11.3"
 wasmtime = { version = "=36.0.20", default-features = false, features = ["std", "runtime", "cranelift", "component-model"] }
 
 [dev-dependencies]
