@@ -9,7 +9,7 @@ publish = false
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.157"
 sha2 = "=0.11.3"
-wasmtime = { version = "=36.0.20", default-features = false, features = ["std", "runtime", "cranelift", "component-model"] }
+wasmtime = { version = "=45.0.3", default-features = false, features = ["std", "runtime", "cranelift", "component-model"] }
 
 [dev-dependencies]
 syn = { version = "=3.0.10", features = ["full", "visit"] }
