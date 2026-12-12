@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0aee17baa8d690ca3b8acabbade9469246d0bd2ced4b4b7f8591b8ea452d9e22",
+  "claims": [
+    {
+      "id": "claim_37ce17cd51ce4c32a3b9aef5582ac8d5",
+      "statement": "개발·검증 도구 버전은 Node.js 24.22.2, Go 1.27.4, Rust 1.93.0, Python 3.14.5이며 Node 제품만 쓸 때는 Go·Rust·Python이 필요 없다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L9-L18",
+          "version": "repo-lines-v1:sha256:31b5e3656f95c37c511713d44d35f97a1145a354f69a8ad6849163fe4d7a2d0b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3YWUyYWMxMDQzMTA5NjlmNWFmYzVkMTRiZDdkZDBjNTM0YWNmZTYxMmFhODE4YTlkMjkxYWU0ZDM4YzVmMjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxYzg3NTIxMDAxODZmNjQ3NzhmZTcxY2NmZGNkMWI2NjI0YmMzMjIyNTk1MDE5ODhkNjUzMjlkYWQ3NTBiNzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyOGMzYmFhYTJiNzZkM2FlNjc2OWE2ZGNhZDNhOGVlYzQ1ZjhjNDlkYmFlMGZmYjFjNTNkYWFmZjUyMzcwNTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc4NmIzMWI3ZTIyNzgwODBiNjYzNGEyYWViYmIyMmFiNDQ0YmMwMTY4ZGI2ZjU1NzMxOWMwMjEwZjViN2Y5MTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1c7284f4e484b77bf11a6fe308e33a1",
+      "statement": "compose 파일은 postgres(16-alpine), qdrant, app 서비스를 정의하고 포트를 127.0.0.1에만 열며 postgres_data·qdrant_storage·backup_data 볼륨을 쓴다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/compose.yaml#L2-L34",
+          "version": "repo-lines-v1:sha256:03d4c494c6d157e90bc24148710aba86bdcc7402b46e933f29636237551fbaf6:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgwZjhkYzgzYTlkMTA3NzQxZTUzNjRhZTBjZjZmNDg1OTU3MDIyMDkwMzExMjIwYWFmOTAxOGI4NzcwZmUxNjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwZDczYWYxYjIzZTQ1Mzc5NmM4NjVmNWY0ZTAyNzVjNWJiNWExYzQ0MmI5NThhZGYzNDA0YWFjZWZkOWZhYzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoxLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhNzNmY2NkYzk5ZWE4MzU5NjdjN2RlZTdlZmJlZDFmM2NhODcyNjBkOTI5MzE4NTBmZGQ2NmRhOGNiMTJmMWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2ZWIwMzZlODVmNjY0NWViMTk5ZjgwNTBiZWY4MGU0M2EyYzhmZDgxYzkzNzNmYWZiY2U1NjAwOGFjOTZkY2UifQ"
+        },
+        {
+          "resource": "repo://packages/memory/compose.yaml#L75-L93",
+          "version": "repo-lines-v1:sha256:435d78fb8e471375f9dd57722d04231dfbb66e1186b7b43bb87bf24c217c71a1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxM2Y0ZDk2NjFlOWQyYzNlMWEyODllNTgzMjI5OWJlYTE0Y2RiNjRiZjg4NjYxZGY3MTdiMTJmYTAyZDAxMWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2Y2RlYjNjOGY0Yzg3YzRmYmJlMjJlNjc1OWUyMDNlMTI2ZjIyMTZmNmFiOWJlM2I2NjgyZGNhMmQ1ODQxY2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM5OTQ1NTY2NDBlOTM4NmE2YWY0MzQ1MjUyYzhhZDBjYjdmMzMyMzc4N2MxZDRkZjlmNzJmNGUwYjY5ODE2NjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fcda58472fc447f9a3d2d4da964085ae",
+      "statement": "setup·verify의 --modules 선택은 저장되지 않고 설치한 의존성이나 데이터를 지우지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L32-L32",
+          "version": "repo-lines-v1:sha256:a6b5cd5fd1fdce4b37a25869cbcf36e1bfc953d8e12dcf8551553b72e1bc8f8f:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTZiNWNkNWZkMWZkY2U0YjM3YTI1ODY5Y2JjZjM2ZTFiZmM5NTNkOGUxMmRjZjg1NTE1NTNiNzJlMWJjOGY4ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTZiNWNkNWZkMWZkY2U0YjM3YTI1ODY5Y2JjZjM2ZTFiZmM5NTNkOGUxMmRjZjg1NTE1NTNiNzJlMWJjOGY4ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTdkNDhhYjJmNWZkZmZiY2ZhNjRjMWE1NmZiOGVhM2E2ZjIyZTAyOWE4YmM5MzgzNTY3YTY2NjY4YjY0NmQ0MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTA5M2QxYTYyZWM1OTZiYmI3NzRlMTcyNGE5MTI2ZWIyMzFjNDM1ZDIzY2U1NWRhYmY2NDAzYWRiMzhmOGRmZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_439106bbea524bcc944bc22f96b16d47",
+      "statement": "실행 명령은 작업할 저장소에서 런처 절대 경로로 실행하며 런처는 호출 위치를 작업 디렉터리로 유지하고, 코드 명령은 .parallax/에 데이터와 설정을 둔다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L34-L46",
+          "version": "repo-lines-v1:sha256:ff85735de65a74d18ae2f037a09933a5d18eb429d39d9f318bc3507bef0236c4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkNThmYjZlOTZlYzk5MDcxYmUwZmZmNWI4NmViMmQ5ZDRhMmE3Y2FjNzAyZGY0NjExYjU5ZWZmOTdiNDUzY2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwYzQ0ZWMzMDBlMmQ1MjU0MTFhMzIxZWE5NGFlZTQ2OTIzMDFlODE1Y2NmMDY2ZDkxMDU3MGEwODZhMjBiYTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA3ZjdlNGNiOWNkNGVmZmNhMDM1Y2QxNjhlMmMwMGMyNDc4M2U1MThkNWUyYzk5ZDVkNzRlNWEwODM4M2M0ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVkOWE0MjQ5MDUwNjc0MGJlYTFiZjVkZDdjNjYxMjNkNDE1YzUzMDNkMDJiY2UwYzM2OTIzYmI5YjIwYTFkMTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e5cc2a00af22411ab1d770d50d75c44f",
+      "statement": "메모리 서비스는 .env.example을 루트 .env로 복사해 값을 채운 뒤 memory migrate와 memory serve를 --env-file로 실행하고, setup은 임베딩 공급자를 고르거나 API 키를 만들지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L48-L59",
+          "version": "repo-lines-v1:sha256:ed386cb2b767369cd117cfa126fe65d26f3b15e53ab93adb83c6611b152677a5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwNDg1N2YyM2M3MTZhYTY5YzQ1MTYyMWEwYWVmNTEzZjQxNTk3M2M1ZGJhMGJlYWFmNDgwOTZiMDJiMDk5YWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5MjUwYzg2NDhmODYxYTNlMWI1MTFhYWQ0OGU1ZGQzMGNmYzVmMzY5MjExOTgwNTc4NWI0YWZkZmJhMTdjZWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRlNGM1MWQ1NzdjODQ1ZjcyZGMxYTUyNmI1NWZmNWExNzlkYWNjMDllNTNiOTMxOTIzMTBjYjI2NmNlMjYxZmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFkYjZlNjA5YjViYWYxODhhNGM3YTc4NTdiNDg5MmZmZTIwNWFhYTYxN2M0YWRjMzBjMTMyODMwMTAwZmUxNzkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8991bbc43aaf46769e944076b821c301",
+      "statement": "memory init은 대상 저장소의 .akasha/에 MCP 서버 래퍼와 세션 훅 스크립트를 만들며 자격 증명 값을 생성 파일에 넣지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L61-L67",
+          "version": "repo-lines-v1:sha256:0dcb1dfc7628b52b10e363566e32cf8097f41679c6a858d21d46266702894803:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjA5ZTRiYWJkYzEwYWVmZGFiMWRhYWZkYmI3YjVkMzVhZTBhNDEzNjQ5ZmE5ZTg5ZmNiYjJkMjY4ZWFjNWRiZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjE2NTkwN2Y4ZmFlNTRjOGE3OGE0ZDhjNmM5MjY0ZDk0NDNhOGQ2NDU3YmUxYmYwYzM0NjkyNmQ5ZmZkMzk1NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjU4YzA3MjNjY2Q0OTI1NWFiOTRlOTBlZmU0ZjVlNWJmNDcyNjA5OWZlYTM0YzM1MzkyMzdmNjI5MDQ5M2RiYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTUwN2JlNTkwOTUyYzFlZTdkMmQ5ZTIzNmE1ZTU4NTU4YzBjYTdmMDg3YTc2ODM2ZjYwMDE0YzU3M2VlNTY2YiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6cf13d959e734c849eb2bc3e2cd8978c",
+      "statement": "MCP 클라이언트에는 code mcp serve와 memory mcp 두 서버를 등록할 수 있고, code install-agent·install-hook은 런처가 --command와 기본 이름 ariadne-code를 채우며 어떤 설치 명령도 전역 자격 증명을 바꾸지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L47-L54",
+          "version": "repo-lines-v1:sha256:a6a57e1b1b56a1f0bf19b2ce5722f90b49f1c8e6ee24c66f853acfbea43715e7:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODEyMDUyNjk5M2Y4ZGUyNjc3ZTZjYzg2YTY3MmM3OWE1OGE4OTQ3YjljZDE3YmRjNmYxNGJiNTBjOGI1NGIxNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdlNTc4OGQ1ZDlkNzNkMjRhODFkYmMwYTVhNzRiZmE4MmM5YzNiM2FmOTllNTJhZjc5NmU5MGI0NjhhOGEzZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDRjM2ZiNWQ3NDEyNjJhOTkzYWQ4ZWFhOTkwYzU3ZWQzOGEzOWM1Mzk5ZTBhZDEyMTBjZDAzODQxY2YzMTY4ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmRhNWZhNTBjNzZhZTY5OWFjN2Y0NGViNWRlM2Y3MGYxYjQ2ZWZkZGYzYzYxOWU5MDgzOGU3MWFjMDZlMzFkZiJ9"
+        },
+        {
+          "resource": "repo://docs/operations.md#L69-L84",
+          "version": "repo-lines-v1:sha256:3208d661327be0093ee5ea3dd6c929aeb1a637c5d71434a7adbb0ae7f2fd22da:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1ZGZhNjczZTI5ZWU4OTkzZjQ3MDFmZGZlNWUxNDYzNjdiYTE5OWJiNmNiZTI4MzQyZGRlZDIzYmUxZjk5MTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0NTdmMTMxOWZiY2FlNDRkMzJkYTY1ZjhjNWY4YmZjYzE5ZDBjMDczZTU3YTRhMGQzNGJiYmYwZjhlNzQyMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFiOGU3MzIyOGQyOGUyNzlmYWZlNGVmYmUxY2M5NzNmYTUzY2FhZWU1Njc3ZTM4NmY0NDVhNzViOGMxMGJiYTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMxYTU2NWY4YmMxZTg4N2VkNmUwMDllN2Y4NWZkZGRmM2VlOWE0NmEyMjkwMGQ0NDkyMTZhYWEzODJkNWVlZWUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_750b377eb7e044bc97119980a3ae8ad6",
+      "statement": "규칙 설치 기본 경로는 ~/.harness이며 --global-pointer를 줄 때만 전역 지침 파일을 바꾸고, uninstall과 adapt-remove가 각각 설치·프로젝트 변경을 되돌린다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L148-L155",
+          "version": "repo-lines-v1:sha256:481bdf6d8ad4c979ad117abe477d3ed3ad42efcd4890b78082140b51f378d26e:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjk0ODFkZDk5OGYxYzE1ZjNmMWVmMWYyZGJmODVkNzI0OTAzYTM2ODFhNTMwMjlkNmFhZDRjZWJhYjQyYTE2ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGJjYjY0NzU5MTgwZDZmYmIxZDM3MDdlMmY1ZmFjOWFmYjdjMjc3NWFiYzcwMjdjOWI5ZTM2NDkxN2NiZmMyMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDRiODk4NGFlZGM0YjA0NzQwMTY5Zjg4MjI2MTllMmQ4MzEyODFhNDE3NGU5YmYyMTlhZmY1OGY0ZjZmNDMxZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWNhNjAyYzYwOWI1ZTk3ZTMwZTI4MDgxNmYxZjNiYTYwMGNjNGQ3ZTZmZTkyOTdmZTFjNzYwMzE3N2Y5MDUzMSJ9"
+        },
+        {
+          "resource": "repo://docs/operations.md#L86-L102",
+          "version": "repo-lines-v1:sha256:cc46082496df434fb0e5c4bb4a392f47ddd460400c404a8dd08d5a20f2900c1e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2YTEyNzdlZGY3YTUwZGMxMWQzNmYyN2FlZTFhZTI5NTA1MDM1MTAxYjI2ODEzZWNhYzJmNmU5Nzk3NmNhYzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3YzA2YzU2MWQ1YzMyNzM0MzY4NTI2OGE0NmIzMzkxZjM5OThlZWU4OTBkMmJlNTFmMGQyMWNjNGE1M2FlNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ1MTE4MzkyOGVjMmM1ZjhiMjgxOTljN2FiOTQzN2ZhNGU4NmU5NmUzMDRiMTZmNjExZjRlZWEzYzg5ZDBiZTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI4NzMwOTAwOGQ3NjIzMzJmN2NjYmIwZjhhNmRhZmQ1NDRlM2I2YzJhZDZhNDZlOWNmODk4NzA1ZjYyMzk0MTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_307c6b881b60452080ddfa508c7d7c40",
+      "statement": "갱신 절차는 git pull, npm run setup, node scripts/verify.mjs, node scripts/install.mjs이며 프로젝트에서 adapt-apply를 다시 실행하면 마커 블록이 새 버전이 된다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L136-L146",
+          "version": "repo-lines-v1:sha256:5865318c029a30de8407cbb24df9db016c12d44c4eda8497cabbffc1a0029fd7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmNmE1NzhkNGY2YjVhZWQ1MTNjNjJlMDU1ZDA2YzFiYTE0YTNkMjA5NTI3MWE3MTgwMGMzOWNkMzhkMzJjYWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzZTdjMDQ4NmM0NTZhNTJhODJjMTBjY2JjMGNkZmMxZGFjZmYzMzcwZjY4NWNiN2Q4YzEzOGNjYzIwYzY4ZjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1MmNkYzc1Yjk3MGM1OWI5OTM5MzVlOTQ0MDlmNmU2NDY0MzFhMDljZWMwMzY4YjA2NmFjOWZlMmQxZTlmNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1MDkxOWUxNDUzOWQ5ZTJmNTM1MWRiMTUxMTEwYTFkNzcyMzFiOTkxZGNmN2ZlOTMxNGFiOGQyMmQ0NWVkZTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_65e602de108b460bac0d340be9c140f8",
+      "statement": ".gitignore는 .env·.env.*(예제 제외)·.envrc·credentials*.json·service-account*.json·*.pem·*.key·.ariadne/private/·.harness/handoff/·.harness/runtime/·.akasha/·.parallax/를 제외한다.",
+      "evidence": [
+        {
+          "resource": "repo://.gitignore#L1-L16",
+          "version": "repo-lines-v1:sha256:60d4f2535486fa394318d72d5c4d0709b471d649d2ea508e29328c35f9bf92c8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYxNDc3NjkwN2I2NDRmZGNkNTYyNWU0ZTNiMTY3YjM3ODhmYWI4Mjc0OGRiOTUyMGZlNjViN2VkNTBiOWM5NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2MTAxY2FjN2YzYWQ1MzViM2I2ZjNjZWQ2YmUzOWM2ZTgzY2Q3YTkwY2JhMDJjMTEwNmU5ZWVmMDEyOGNkNDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI4YjNkNzQwNGEzNjRjM2ZkNTIxZjFiYTMwYmNlNmZlNzhlMjJlYzJhMDNkYWE4MTdiZjc3MzFiYmI3NzVhOTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3968aa4f30394b0385eef456bb731b64",
+      "statement": "루트 비밀 스캔은 Gitleaks 기본 규칙을 쓰고 예외는 정확한 파일 경로와 합성 값이 둘 다 맞을 때만 적용된다.",
+      "evidence": [
+        {
+          "resource": "repo://.gitleaks.toml#L1-L14",
+          "version": "repo-lines-v1:sha256:71e6416c0d9f589c12f482ccd0abead0279fab5e74d7c44dadf347d35c620774:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3ZmIwYTRjYzU5NzI3NGY0ZWEyZGI0NGE3ZGMxMGZhYmZhNTExNjI1OWQ5NjRiOGViNDkxYThmM2JiMzhlZTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzNDA5Yjc4NDExYTA2ZTA5ZmIwNDkxMTJiOGRmYzRkYWI4MGI2YzY0ZTVhNTE0NWIwZjM4ZGE5NGM5M2U2NzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1OTAxNzYwZDZjZGQzZTUzMGQ5MWVmODg4MWU4OGQ1MDk1Zjc0ZWIxNjk0ZThkY2U5OWU2YjA0MWQzNjIxZjMifQ"
+        },
+        {
+          "resource": "repo://docs/operations.md#L157-L163",
+          "version": "repo-lines-v1:sha256:c52d6413b9d513c2fbe5379883677e0c01d40af29548fa9074ef3c28df7d7c99:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjUwNGU1MWUwNjNjZTljMGU2YjE1ZjI4N2MzNDg2YTE1YWZlMjlmOWVjNTc1NGE5ZjI5NTcyYjk0ZTcwZjJjOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjI5ZGI0NzkxYWQxNzIzZThjY2Q5Y2JlOGJhMDM0NzhhMTQ2ODcyZmVjZWU2OGNhNDI1OWMyNjA4MmQyZjI2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjdkOThkMDE2NWVlMDZiYzliYmQ5MGUyMDJmNGYwNjI3NTVkMzU5NjVhYjVkYzczM2FmNTlmMmQ4ZTA5MzlkNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzVhZDJmN2UwYjRmOTc2ODQ0YWUyMGQxMWJiMTFhODA3MTQ3MjVkMjAwYTA2ZTcxYjExMjI5ZWQyMDdiY2VlMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f3e2f0f242f4a8a9a543fbac1c8aaef",
+      "statement": ".parallax/impact.db는 사실·트랜잭션·브랜치 기록을 담은 데이터이며 캐시가 아니고, DB 볼륨은 소스 폴더 밖에 있어 Compose 사용 전에 기존 프로젝트·볼륨을 확인해야 한다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L165-L169",
+          "version": "repo-lines-v1:sha256:9289eca876bc6afd73fed33f145c1046183a6f294af4444dcbe865c0859d5abc:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGU3NjFiYWJmNThjNGZiZjQyMjA1Yzc5NmE4ZjhmNTI2NDE3NjA1MGFiYzExYjIzYzgyMmUwZGQ2NmY3ZDI2MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWY4ODhiOTUyNTVjZWEyM2M4MmM0YmU1ZWNlNjJjYjBlMDMyYWY3MzFiYWEzNTM2NzZmNGRmMGZhNjI2MmViYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDE0YWViZWI4YmE3ZDAwYmI0Yzc5NWQ4MjdhNWYxYjQxZDNjN2VkZGEyOWM4ZGI0NTRjZDYzNTJkMzIwY2I0ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDI2NjNjZDk5NmZiNjAwYzEzNjQyOGZlY2UxOTkzZDBlYTg3ZWNkMGRmMTU5ZGJiZGEzNmExNGMwNGZhNzUwYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_fc1f8672a07d4c49b5e3de2421986b45",
+      "statement": "코드 UI는 소스 미리보기를 끄고 /source에 410을 반환하며, MCP 설치기는 대상 파일 잠금과 동시 수정 거절 후 원자적으로 교체한다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L171-L175",
+          "version": "repo-lines-v1:sha256:2b65c8503b0ea85bebc696e6616ebad89d4c165bb21ad058b5588f61b78be416:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjA5MTQ4Zjk3NmYyZDdhMzY1MmIwNjg5M2Y0OWFlYjA4NTViNzViZjIxYzNlZGI5ODNmY2NiZDhhNzcwMTFiNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjdkZjMyNWJmMDYwY2JmN2Y4MjEzYjA4ZTc4N2MxNjAxY2E3NzExZTUyM2NjYTZiZGIwMzc0OTExOWUyZTQ2ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODRkNTMzM2QxNGMzYzM3ZGUwYTY3MGQ5MDE3NzZkNjJlMThkZTcxMGE0M2E4YWQxY2NiYjgyYTc4NTRlMzU3NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2ZmODY2Y2RmNTlmYmEzYzM5MmYyYzQyOGVmMWE1YTE1NThmMDExMDJjYzdmYjcxODBiNmU5NzI4YTQ5MmEyOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_fbac0f02f20a4c6288f866f4132e8143",
+      "statement": "여러 세션을 쓸 때는 세션 종료 전 커밋, 커밋 전 저장소 확인, 도구 간 미커밋 상태 비공유, 세션별 CODEX_HOME, .worktreeinclude, 검토 가능한 수 이하의 동시 REQ를 권장한다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md#L186-L193",
+          "version": "repo-lines-v1:sha256:faf227709975cbcad266faca70b58362b66f4284783939425e6f6168e961c782:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjk1YjQ2ZjFmYTUwYTlmYWY4MDg4ODQyZjBmY2M5YWRiMTkxYWFlZmMxNDQ3ZDM5ZTI5ODk3OWEyZTNkNDdmOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWNiNTNjZmUzZWIzOGE1MDJmYmEzOWE3MjQ1YjI1OTZjYTMzNTZlMjdjMGY4OGQ5MGJlYmIxYzIwMzFkMGQwOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjEwY2RlNWQ2NjFhNDI3ODM3NTA2NTc3YjdiNTI2YmUzMjZhMmUwYzBlYzIwNWI4NGQyYmI5NzNkOTM0YjFkZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:a3696aab16ca6324327904f654b8a384819abb970ae39062f90eae72e85d4b15",
+  "claims": [
+    {
+      "id": "claim_cbe14c853a054685947e984e4766bf8a",
+      "statement": "modules/loop의 공개 API는 AdapterError, FILE_TOOLS, validateApiExecutor, requestCompletion을 내보내며, 이 모듈을 호출하는 CLI 명령은 없다(commandPlan에 loop 라우팅이 없다).",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L27-L69",
+          "version": "repo-lines-v1:sha256:c347a41321710368affbeb1bf759338c36c1afe372237bbdf3e7ca353624cf4f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4YWU2N2U3OTA1NTEzYWVlMzlhMWEwNjMwMjcxNzFkMDlkNmNiYmE4MTI4M2Q0ZmFiNmUyMTg0NTljOThkNjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUzYmNlZTNhNzhmMDkyMWJkZTEyYTk5ZTNiZjZiMDliMmEyMDgzYWEzZGUzZWMwYzIwOWZmYmQ4MzM2YzVkZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://modules/loop/api.mjs#L1-L3",
+          "version": "repo-lines-v1:sha256:c614419b00ead9a3bfe845af1ff4f84e9003034b7ef5690b7df2de5821b16dc9:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTc5OTIxMmQxMzI0MGIzZmMwOWMwZTBmNjkyZjhkODM0MzM0OTVhY2M2MjY3MTUzMjFlMWY4MTliYWRhMDQ2MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDcyYjMyYWIzZGM1YjFkYTQ5ZjgzNDI0NzY5NGVlNzVhNDE0YzMwMDBmMjkzNTJjODFkYTVmZjYxM2E1MzlhMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_1d6225faee874a4d802c82f0d6eab29f",
+      "statement": "AdapterError는 kind 필드로 실패 종류를 전달하고, HTTP 429는 rate_limit, 5xx는 unavailable, 408은 unknown, 그 외 실패 상태는 rejected로 분류하며, 전송 후 결과를 확정할 수 없는 예외는 unknown으로 바꾼다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/loop/adapters/api.mjs#L41-L61",
+          "version": "repo-lines-v1:sha256:cf1473a31f2b1e35ca2a9111beaaf4e63c43fcd74e5000391f789a39c69eff43:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwZjU2ZGRiMGYxYTRjZDExMzhkZGVhNjM2MGE3YjE0OGIyZTk4NTUzMjdhZjc4NGQzMmEyZWRiNmJmMDg1ZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5NjU0NGE0ZWEwOTEyNzZjMDcwMzVmZWU2OWYzMWE4ZGRlMTY5NDA4MTg5YjllOTgzZDFlZGFmYmQ1YTU3NzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        },
+        {
+          "resource": "repo://modules/loop/domain.mjs#L1-L7",
+          "version": "repo-lines-v1:sha256:df91e411ad0f04a38dd35c7bbe7ec79ae2e1602e51e2585a059dd18a511af5f7:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzk0ZTIyNjk1ODE0MWNlODIzZDc0MDAwZmUzMDk4NmVkZWU1MzM1MmM1ZGEwMGNjOWQxMDFjNTE5MjMwNmE2OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_56df1e4cc9564a6bb245b732a627260e",
+      "statement": "validateApiExecutor는 사용자 정보·query·fragment가 없는 https endpoint만 허용하고 http는 allowLoopbackHttp가 참인 loopback 주소에서만 허용하며, model과 keyEnv 형식을 검사한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/loop/adapters/api-wire.mjs#L31-L46",
+          "version": "repo-lines-v1:sha256:f44a646413d80a95fd6a276e21ca6db073834d79af732eb98577288ed821dfa7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5ZDhhZjkxNTZkODlhY2M1NDI1MzJiN2UwMTY0YzY5YWI3ZGFjNGI2NjlkMDA1N2UxM2Y0NTFkZjc0MjVkNDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyODQzMmU2MTgzMjZmMThiMWE5MTZmNTgyMjRkOWNhZDIyNDFmNTMzNjkyNjAxZTNkMDJhYzBmMjAyZTE3ZTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhZjc0NWFkNGFjYjlkMzVkODhkZTJkMmFmN2Y0ZmFiYmU3ZjE3MTEwZWUzOTM3MzU5NjBlNWU0MzMzYmRhN2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fbc124929ddf47e1bc2aed2fa2592d94",
+      "statement": "requestCompletion은 보내기 전에 잘못된 요청·취소된 signal·없는 키를 거절하고, 리다이렉트를 따르지 않으며 60초 timeout과 1 MiB 응답 상한을 적용하고, 사용량이 완전하지 않으면 null로 보고한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/loop/adapters/api.mjs#L4-L56",
+          "version": "repo-lines-v1:sha256:2e067393e542bc3d0b7f0bf91eb5b7f3664328214e4805a2d3c53cae1c3d59ff:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU4OGUzYjg5MDUzMTQxMmZjYzNkYzMzZWU1ZjUxNGQyMmQ0NDQ4OWM1NDViNGZhYjhjNGIwOTNlNmNjNjYyZGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEzMDUzMTBkY2Q1NDRjNWE3NzZhZTgzNDJjZTYwZjg3YTQ4MzE1YzU2MDY3OTBiZDE5NDVmZjYyNjlmYWU1N2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRjZjI4YmIzODI2ODM3MmU0YzM5YzZmMGU2NmMwMmIzMThkNWM2ZTRiMDRhYTMwZWM4OTNmYzgzYzZhNmE3N2EifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c6b919acf7f8460e99c75b6e62664c5c",
+      "statement": "응답 메시지는 assistant role이어야 하고 레거시 function_call을 금지하며, tool_calls는 FILE_TOOLS에 있는 이름과 스키마에 맞는 인자만 허용하고, 내용도 도구 호출도 없으면 형식 오류다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/loop/adapters/api-wire.mjs#L48-L76",
+          "version": "repo-lines-v1:sha256:284542c78a52e19fddb7f7c248e658cb35be901cfc7e06e9d8fa86a01ccd394b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzNTE4NjFiMTE5MGU2NTY0ZDlhNmNlZDliYzQ5M2QyZDJhZDBiNzIyNGU5NDQ2M2Y4NzdkYzhjYzA5Y2U0NGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQzZTFhMDhkYmQ2MDMwMzAyYjE4MDI2MWIwNzhiNzBhMzAwYzdkMTJjMTkzOTc4NDA5MWRmNWRhYWYxNzNlOGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8da69bb9868e4c60b4daf821bcabba6c",
+      "statement": "FILE_TOOLS는 read_file, list_files, SHA 조건부 write_file 세 도구만 additionalProperties: false 스키마로 정의한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/loop/adapters/api-wire.mjs#L3-L29",
+          "version": "repo-lines-v1:sha256:0b960567ba686583b274770065f6f3b880371ed99855f585c4a478f7121d20a5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImViMjU3ODc1MDczNzk1YjgzMmI1ZmE1ZmY2MTMzOGYwMGEzYzUyNTliYTllMWI5NWFhZDBhMDRlNGQxOGNiNjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBhZWU3ZjYxYzM1ZDNkOTA4ZmQ2ZjYxNjE0M2Y2MTAzYmQxOWQ5ZWUzYzkxMGQwODczNGRhNzdmNmVmNTkzZDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZiYjlhNzRiMTZhMzJlMDNhNzhmNmYxNzZmNTZjZjEyYzZlYmZkMGViZTJhMDU2ZDY2YmJhZTZlODBjOTRkYzkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c91dba5a78074e37a9dd2a461f1bdee2",
+      "statement": "projectPath는 상위 이동·제어 문자·역슬래시·드라이브 경로와 .git·.harness·.claude·.agents·node_modules·.ssh 같은 제어·자격 증명 경로, .env*, credential·secret 이름, 개인 키 파일을 거절한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/project-files.mjs#L4-L15",
+          "version": "repo-lines-v1:sha256:8e1e0841f572be4506176f34b6ed3c5be922af72a73a36efddaa88801edd3cd0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhMzc1NWI0MWJlMDVmN2QyYjViNDhjZWRmYzE1ODg5NWI5YjgyNTU3ZmQzNzFhNjJlMTU0Y2NiN2I3Njc2YzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI4ZTAxZmZkYmVhMjkwZGQxM2EzYWE5Mzk0ZGMxYTI3OGIwZDhmZWUwZDNjZGNlZTcxZjYyYzNiZTJjZjM1NDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJhNjVhYTExOTI5NTk4MWNiNWM5Y2ZlNTM0OGIyZmIzYjY2NTU4ODQ1OGZkOWIxM2FiN2JiNzU4MGIxN2QxMjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c859b9e7d789432a889be95b9cfe0ce9",
+      "statement": "프로젝트 파일 읽기는 symlink 조상과 파일을 거절하고 O_NOFOLLOW로 열어 1 MiB 이하의 엄격한 UTF-8 텍스트만 허용하며, readProjectFile은 원본 바이트 SHA-256과 scrub한 내용을 반환한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/infrastructure/project-files.mjs#L9-L58",
+          "version": "repo-lines-v1:sha256:8757edd283c21f7d602b95d435f2b688d238db65e51784ebe4527aff543cbb0f:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhMmE2ODhhNTFjNWVkZjk5YWI3YjYzYTg5OGQ4NDllOGFhNGEwZDcwN2IwZDczZTYzYWU4ZmExNWE2MzAxZmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxOTVkOGNkZDE0MDk2NjY1MzI1YTgwMDA1ZDI5YTI0YjBhMDYyOTQzYzI1NjVlYzQ5YjgyYzA2MTZhMjU4OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczODAzZDQ5YjhhNzM5ZTdjY2MwYjY0OWE0OWI3ZThkOWFjMzc5YWVjOWQyODg4NjcxNWRhOWQ0M2I1ZTI5MTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7754bb5189a94dafa72441e9ca24c4af",
+      "statement": "writeProjectFile은 비밀 패턴이 있는 내용을 디스크 접근 전에 거절하고, expectedSha가 현재 파일 SHA(없으면 null)와 다르면 실패하며, 같은 디렉터리의 임시 파일에 쓰고 fsync한 뒤 SHA를 다시 확인하고 rename하며 실패 시 임시 파일과 새 디렉터리를 정리한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/project-files.mjs#L22-L27",
+          "version": "repo-lines-v1:sha256:4bc291aa77325537e6f00e686d7eadafb7b950377483f7e7967ab67d9ac8bd10:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTZhOTY1Yjc0NzZkOGMxZDk1MDgwMDIxZmQ4YzZlMDFjNjQ5NTk4ZDYzZjY5MDhlZWMwYjBmMzMyOTM0YTQ0MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2Y4Mjg1MmI4MmFmYWFiM2NlNzk5YmM0MTU4NzA5NzQ4OGFkNmFlMTYyMTM0YTQ4NjlmNzZkZTQwZjZiNzc3MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://core/infrastructure/project-files.mjs#L79-L126",
+          "version": "repo-lines-v1:sha256:9bdf5075f98a7b6f8d269887d814092916c9606abec58555e24e120ad069167a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkYTRhZGMwZjdmMzVkNmI0ZWZkODBkODI0NGVlM2YyNTk0M2E2NzkxZTc3YjM4YjRkZDk3OWI5MmYyODdhNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVmMDU5OWZhNDc1ZTBjYjU3YzEyNDljYjBmNzY1MDA3ZDEzMjA1OTM5MTM3MzVmMjMxMzBmZDc1YjdkMGUxMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4d34e3e7ea794124bfc378b06b7dd123",
+      "statement": "마지막 SHA 확인과 rename 사이의 외부 writer 경쟁은 막지 못하며 독점 작업 공간이나 OS 격리가 필요하다고 코드가 명시한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/infrastructure/project-files.mjs#L111-L112",
+          "version": "repo-lines-v1:sha256:296937e0b5bc71ca57e9d721693336d4d09383e06313e9422cd922019b14c998:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjdjNmNhMjFjZjQ0ODRiYTUxMzQ5NjQwYWFkYWU0YzRiZmQxZjVjNTc3Mzc0YWYyZThmYzBlZjQxMWMxMTRmNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWQ2ZDAxNGQ4ZjM4NTJhNjE2NDY3OWFkNjFiNTRkZjhjNTQzMTQzYzgxNGFmZjY5MmQ1ODg1YWE2MDM5OGYwNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjkyNWVmZWEwN2FhOTI0ZmFkODkyMDgyY2QxY2ZiNDA1NTQ5ZjExNGNjNzEzMWJkMTQwMmZhNmZjNTQwMGIxNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2NlN2JjZTk3MTBmNzBlYmQ2YzBiMmMyY2Q5ZTRlMDFmNTU2NTQzMmVlNDYzZGM0MGE0OWIxODkyOGIwMDlkOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_bfddd2a693cb4d7c909ec92bba7e61d7",
+      "statement": "프로젝트 파일 목록은 최대 10000개 항목만 순회하고 symlink와 보호 경로를 건너뛴다.",
+      "evidence": [
+        {
+          "resource": "repo://core/infrastructure/project-files.mjs#L60-L77",
+          "version": "repo-lines-v1:sha256:82e4d3d5bd4832c43a5fbb6a4d12ab7dcfdc5a9fbb64c307caa2d59ed6ec7ad3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4ODc3YWJhOTA4YWZmMTlhYzNlNWJlYjM0N2RlMDJkNWIwYTAyODAzN2VkYjFmYjI1YWNjM2ZlYjAxYmJjMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY1YjgyZDVmMjA2NjkwNDg5N2E3YzA1ZmE1MDU0ZTlmNzU5YWNjOWU5NjdmZTE2OTNiOTVlMjdiODViMzljYzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc0YmVjMDk5ZDliMzIyYTcwYjJlNTU3MGM2ZDk4NTQwNTM0YzE3MDE4OTFiODYzMDU1MjFhNGFiNTQ4NDNlOWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9dbea8961fad48d69f2d4b4fce3ace3f",
+      "statement": "nativeHandoff는 codex·claude·gemini만 받고, 대화형 실행 안내와 원본 패킷, unattended: false를 반환하며 다른 종류는 rejected로 거절한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/loop/native.mjs#L1-L14",
+          "version": "repo-lines-v1:sha256:ac61e66ebc2cb953f13e669066353bcce6da9e54ee1f694cfa1269cf50311ff6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4N2Y4ZjNkYjBlMTIxZTQ3ODQ2NGI2MzBiNmEzOTA0MDVkNDIzMmY4M2NhNDI5NWQ1YWVhNGUwNWFhYTAxZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://tests/loop-native.test.mjs#L25-L27",
+          "version": "repo-lines-v1:sha256:fd30dc49ba16e4108c03a65d60cce3f984a9793788c3252fb35574da3c2736d0:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGE5Yzg1MzZhNmEwN2I2YTc3NTZhZjk0M2U5MWZiNTA0YzhjNzU1NjEwZTllZjM4YmQxNzJlMGYzOTY1MGQxZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDg4OTk0MzA1OGNjOTU1NWUyOGRlMmRiOTE1ZGZlOThmYTE2MDA1YzZkMDQ5ZDBmYzg4NmQzODcxMjljMjA2NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmJiMWI3YWJhOWM5M2MxNmE1MjdhNzI5YWYzNmYzN2MyNzdhOTZjODlmMGJlYzMzODFlZDdhODVkZWI3NDhkZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDI2YWVhOTQ1NDM3ZGZkZjY1NDdkNjAwNmMzNWZiZGU4ZDU3Y2EzYzY1YWMzNWU1YjYyZjU5Zjc1MzA1ZDkzNiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

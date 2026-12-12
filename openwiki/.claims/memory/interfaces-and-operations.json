@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4e87fc1abdc4b4d5d837ea04a4176da4bf89f9a97b098e8743f69b322bc81cf7",
+  "claims": [
+    {
+      "id": "claim_19e743077e2d4465a79d035fb704e18e",
+      "statement": "루트 CLI의 memory 명령은 serve·worker·mcp·migrate·backup-verify·restore-smoke를 packages/memory/dist의 해당 파일로, backup-create를 scripts/create-backup.sh로, init을 runCli 직접 호출로, 나머지를 src/cli.js로 라우팅하며 backup-create와 restore-smoke는 packages/memory에서 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L55-L67",
+          "version": "repo-lines-v1:sha256:d8c3c342aa3c2ef53cc169839a17a0b02860f916d31cd6052be1d698aea44bcd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyZThjYmY5YjMxNmZkN2Q0ZWJiMTNjYmM4MDdjNGIxNmM5Y2I5YjhhZDFiZDAzNWYxMzAyZDcwNTExNmQ3NGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkYzFmNTZhMzYwMWRhMmVkMmUzZWQ0NGQ4MTY3ZDVlM2FkMmIzMDE2ZGU5NGY4N2E4NzRiZTRjNWNkMTlkZGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4ZTU2MDYxM2Q1MWU5MDdkNzk3NjViZmM4NzZkNzlkMTVjZjVhYzJlNzQzNDVkY2QxNTY2YTBhMWI3YTMxZWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_101361d487574ddba7581378d2741776",
+      "statement": "memory init은 루트 .env 경로와 메모리 런타임 디렉터리를 runCli에 넘겨 초기화 파일을 쓴다.",
+      "evidence": [
+        {
+          "resource": "repo://bin/Ariadne.mjs#L42-L46",
+          "version": "repo-lines-v1:sha256:d254cf3a64c12750d85554b6188a1ab9ec603ba48e671377eadeb0c81c198125:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2JkNWFjYjUyOWZhNDVmMWZkYmEyNmVkOTJlNDdmZDRmNjExY2Y4MDg0NzQ0ODkxNGM0NTUwZjBkMDg1OTQ1OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdlNTc4OGQ1ZDlkNzNkMjRhODFkYmMwYTVhNzRiZmE4MmM5YzNiM2FmOTllNTJhZjc5NmU5MGI0NjhhOGEzZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWIxZTc5Y2M3MzBmZmZhZmJkNTc0ODMyOTg4ZWQ1MzBmZWUyY2Y2ZTU1NjY4MWY1ZWJiZWMxMWFjNWVjYzRmNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjRjNTFhNTRlYjYzNjRiNTdjZjIxYmVmYWE2NzIzZGNkZGEwMTQ0Njg4MjFmNzI4YTA1ZTAxMmI3ZTFiMjZiZSJ9"
+        },
+        {
+          "resource": "repo://packages/memory/src/interfaces/cli/cli.ts#L109-L122",
+          "version": "repo-lines-v1:sha256:84123a0ab3ba30dd67cd4295c0ad8a87fbef188f5de54b6d5923921f7ec97fee:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkODBjNjM2Y2YwMTczZTk4YjEzMjlhNzM0YTIxNDA0ODJkOThkZjAwMTA0Mzk3NGE4MjZhNTc4ZWQzYmIwOGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4NmEwMmUyZDY0MzRmNmEzYTUyZGVkNGFiMDI0NjgwNmQ0ZmE0MjEyMjg1ZmI5ZjdjMWQ3YjZiMDA0YzQzNzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjczMjBkMDVmZmU5NTEwZjk4Mjc0ZmI2N2FkMWNlYmVhYWQ5MzFhY2YyOWUwMWI4MDQzM2MwMjkwYWE4N2YxZDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI2YzZjMDY1YTIxMGQ1YjZhMmU1NjM4Yjc4NjhlYTU3MzhkMzc3NWM4NjM3ZDg3YWNiMmYxNWE4MzVlOTc3NTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4cdad0efe4504d83a5bf504d777b6e2b",
+      "statement": "CLI의 remember와 reindex는 조직을 생략하면 default를 쓰며, pack은 build_context_pack, remember는 add_memory, reindex는 reindex_memory registry 도구를 호출한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/src/interfaces/cli/cli.ts#L73-L108",
+          "version": "repo-lines-v1:sha256:2a035f1bc63676ba13d5880371593f84fb0c5271e83e0529b1320cc88b3b008c:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiNjMzNDUzMmQwMTczM2VmMzZhY2M0ZWE0MWNlMTBlOGRkN2QzZmQzYjFlZWVjZmFhYzU2NTk2NzU4NjA2ZDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZlMWYzNzYwNTdlMmRlN2MxZGE4MjNiYzgxMTgyYWE1MGYxMjJiMzRiODY0ZDgwNGY5NThhYzk3MGM5NTg0MTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ0NzdkNGIzYTUzMzlhODViMTg2ZGUzNDA0NzFjMzk3ZjdjZTIxMzlkMTA5MTE1ZjRkNzEzMWVlYTczYWUyYjAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0f0dd9a5e08f4f118eb8618ef529780f",
+      "statement": "MCP stdio, /mcp Streamable HTTP, /v1 JSON HTTP는 같은 서비스 registry를 사용한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L75-L81",
+          "version": "repo-lines-v1:sha256:57440a6fcfc2016df16a1da3767ce209e92146f8cf9309c14b0a882d41a63de3:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDgzMjBkMTAwOTQzMDc3NGNhNDU2YzRiYzk1YzQwNjhmNTQ5NGM2N2JmYjM0NjAzNWFjOTMwOWMxODFlODE0NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTM4NDU0YTYzODIwMWNmMTcyMDI0ODg1NjI2NzcwYThlNTE2MGI5OTY0MWY3MDJhM2MyZDYzOGZiYjZkYTBjYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTE2MzE4Njk5N2Y4YWM1ZGY2MzU2ODE4NzVmOWMxMGY1NTlkMDQ5MjhmMGRlYmM2ZjJlNjJhMGIyNWMwMmQ5OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNlNmMxZGMzNDc0ZGI3MTdkYTFjYjI1Njg2ZDc1MTQ5NDY0YWRiMmVmNjkyZWQxMjY5MzYyM2MzZjYxNzU4NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3407e378d0124a27bd37a8345d15474b",
+      "statement": "TOOL_ROUTES는 /v1/memory, /v1/audit/list, /v1/goal-run/* POST 경로를 각 도구에 1:1로 묶는다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/src/interfaces/mcp/tool-schemas.ts#L666-L690",
+          "version": "repo-lines-v1:sha256:58f1bb5d062d1793fb3d1ea37ad8f84bc33cd0721d95e41b2af1cbccf4276eaa:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2MGYyZWI2NmExODY1ZmM0ZTE2NGMwMTA1NTcxMjA0MjUyNGNmMDczMTZmYmM3NWQ0Nzk3MjljMWFjZjgwMTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkNWNkMmZiNGYzZGY4ODQ1MTUyNTViMzk1MjNmMmY4YjU0NzJiZWVhOWY1NjZmZmNhMjA0ZGI4MDI1NjEwNDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1ZjFkYTY4MmFlZjU1YTYwM2JjOTA3Yjk2OWE0YjdjNDU3ZTJkOWQxZWM0YmEwODIzN2FlNTY5ODcxMjg1ZTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5NmYxNjlmOTJlZjkwMGVlMjY1MTIwNGM5ODk3ZGYwZjVmZTNlZjdjYmNlN2E5MWZjMWQ4NzkxZjQwZmM3ZWUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d6b8b822a0334347ba4ddfa7b6450aea",
+      "statement": "MEMORY_API_TOKENS는 쉼표 구분 bearer 토큰 목록이며 token:org로 조직에 묶을 수 있고, 콜론이 둘 이상이거나 빈 항목이 있으면 거절하며, 바인딩과 다른 조직 요청은 403이다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/configuration.ko.md#L215-L256",
+          "version": "repo-lines-v1:sha256:f07250a751cd6283051fac48ffc9aa8b66b4bf1850d0a731550761962839f523:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyMWFmNjJjNmUwNzg5YzYzMDJjMDFiZTZmN2ExYmNjMWViOGYyMzFiZTg3YmVhMzI3YTkwM2FlM2I3NWVjZDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlOWM2ZDg4NGUxZDMzZTEwMDE3MGZiMzMyMGM1NWZkMjNiNGYwODVhMWZmZDk1NWVmNGU0NzdmMmUyMmRlYzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU4OWZkMjE5NzYwN2I0MWE0OWRmNDZiOTBmMmFmNGE5ZGZjNTE3MTRhMGVhNzJiYWQyYjIxYzFjNzFlMzU1NzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2MmIxYzc1ZGExZjQ1NmU1ZDhlYTkzMDY2Y2ExNzdlOWI2M2FmN2FmYzdhNDkzOTU4MGRjYmVjOGZkOWNlMTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d013a4a3d5ff48f09581aea779e79183",
+      "statement": "토큰도 OAuth 검증도 없을 때 loopback이 아닌 호스트 바인드는 시작 시 거절된다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/src/interfaces/http/server.ts#L134-L160",
+          "version": "repo-lines-v1:sha256:7f5195f3811cc80cac9cef4df875a1b54224ae6a8af9c85a0eb30ff039e4f380:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5NzkxZDViZTU2ZTEwZmZmZmRlY2M4YjFiZTEwZjIxZTYxMmViNzY3OGExNTdlYmFhMTFhMDg4MGUzNTcyOGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1ZWYwMWJjMDhkYmMzYjYzZTRlNzVlYTNkMjZhNWI5NDE4OTE4NzdlMjdhZDg5MTMyOWM4NDExZDdkOGRjNGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc2ZWU0OWJiMDljMTQwMTg3MGZmNTVlMmY1MzUxZjNkNGJkNjY5ODQxN2ZkODcyZjBmOWIxYzBjZjZiN2QxNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY4OTU1N2Y5MDBmZDljODY2MmQ1ZTM4MDk4Y2M3YjY1ZjdkODU1M2ZhZjJmNDJkYTk5MjBkNmE0OTZmOTFlZmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c2e8b23177c4419a8c76f54560fda7d9",
+      "statement": "OAuth를 켜면 MCP_OAUTH_RESOURCE_URL이 필수이고 보호 자원 메타데이터를 인증 없이 제공하며, JWT는 issuer·audience·JWKS 서명·만료·도구별 scope를 통과해야 하고 organization_id claim은 조직 바인딩으로 취급된다. scope는 akasha:read·write·admin·memory다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/configuration.ko.md#L258-L313",
+          "version": "repo-lines-v1:sha256:325756244a8726e3aace44d59d9a80a3f0260007f0817936dd4e1a6865f186fe:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzYWE1OTEyN2QzODBmZjllMDZiMDU5NjU4Y2U3YzkwMWM4NzAwYzM4ZDE1MmFkMGE3ZTg4NzM5OTRhMWMxNGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhODMzZWRhOTYwMDNhMjU4NWY4NzAzMTc4MGYyZDFkODgzZjhiMzcyZjk1ZjVmNDBlYzZkZjQ5NzAxZGFhYzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRhZjgxNzZmYTczZTkwYzdkOWY4NGY1NmI2NzkwMmFhMmI3Y2JjNjdiYTcyNmExZWY2ZTM5Mzc0ZDQ4YTAyYTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJiZDNmODcxODA4MmJiYjg2NzZkMTg2NWVjYjkxOWQwOGU2MDE1MjE4NDQwOTk4ZTQ3MWQzZjMzMGIxZWNiODgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6288460d5cd54ba89d285648aab1cf5f",
+      "statement": "/healthz와 /readyz는 인증하지 않고, scope 부족은 403 insufficient_scope challenge를 반환하며, loopback 바인드의 /mcp는 Host 허용 목록과 Origin 검사를 먼저 적용하고 /v1과 같은 rate limiter를 쓴다. /admin/memory는 데이터나 토큰을 담지 않는 정적 페이지다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/security.ko.md#L22-L70",
+          "version": "repo-lines-v1:sha256:ad6233b3b49bac78ad751735bba9554c849ac633673059dc4cc28479921bdb29:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjZTYyOTIwMDFjMmVhMTM2MmVhMDY5NGExNjAwNzRkMzE4MGJmNGU2NGQ4NzNhNDhjZTFmYmQ0ZjUzMGYzNTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjNDVlOTkzNmQ5NmFmN2ViYTIzNDEwNmJjYTc3MTI4ZTUzY2RmZTkyNGYxNDE3NDEyN2NlNDZhNjQ3MDk1MGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiZTFhMzcwNTRlMTE3MDkzZGZlNDQ5MzEzOTcxMTk4M2FkMDJkOTQ3MGZhNmI4OTVmYTNhNTY3ZjIzZDk1NGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJmMjZhNWRjMDZhZGNkMDBkMzk5ZmMwODFlMzVlMTJjZDQxOGI5YjRkNTI1NTliNzA5N2FjMzgwZWExOTA3ZDAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b7428b23e0dc4273b7d4ba03f05118e9",
+      "statement": "필수 변수가 없거나 잘못되면 시작 시 실패하고, 명시적으로 설정한 공백뿐인 선택 변수도 잘못된 값이다. HOST 기본값은 127.0.0.1, PORT는 8787이다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/configuration.ko.md#L144-L150",
+          "version": "repo-lines-v1:sha256:402700c7839d7cee54f089cdcf5e3b1aa01ae0f6078ea7d2a2973c0f64c8eeba:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWMxNTFkNTFkZWQzNjY4ZTRkZDBlYjVlNGViYmU0YmUwODhkNzAyODQwMzJjOWMwYTNkMzBiNDQ5ODZlZWM0ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmZmNjhjNzkzMmEyMTUxNTM0MjZhZDczN2JlODE2MDQwMmFhZTUwZjNmNGVhOTM0ZjVlYTYwMTRiZGVlZGNlOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjRhMGQzM2NlNTQ2YjVlYzJlMzZlNDk3Y2M4MTA4Nzk2YmE4MzJjMWEyZWQ4MzJiNjk2Y2QyNTMwNWE4MWU1YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTRiMDU4ZTZkN2VjZmM5ZDE5YWUyOWI3OTYyNWZjZGMzNDA3MDk4NGY4MjRiYzM0MWE1ZTFjZThmMTcyODc0MiJ9"
+        },
+        {
+          "resource": "repo://packages/memory/docs/configuration.ko.md#L23-L33",
+          "version": "repo-lines-v1:sha256:74edf223888dcc5edacbeec841ec302f4563ab838ab3e7ba0bb3cd3c56fc2d64:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyMjQ1MDE0OTMyYWFmMWFjZmM5ZjcwZjhmY2U5MDliZWM1ZjFlNTA0MjdiNjQ0ZjA2MTM5OTcxYTIyMDllZWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyMzEzNDA3ZWI5NzNiMWFkMmZlNjJmYTViYzRlODI3MWE1NDg0NjA2MzUwMzViNjViYjA3M2Y0MTkyMGQ1NWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJmYzZjZTJkYTU2ZmRiNjllYWFlODA2MmY0NDUxNDk0NTljMGU0ODZhZWZkNDQzYzcwYWI4NGIzMDk0YTAwZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRhY2YwYzEwNjBiOWFkOTljYzEzOTM0YTQ3Njk5ODQ0MTVmM2Y1MjJhMDFjNzI4Nzc5YTI4ZGFlODlmMGNjM2IifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_53548c01ce5f4e4897cde06b43b054c4",
+      "statement": "RATE_LIMIT_PER_MINUTE는 토큰별 프로세스 로컬 token bucket이고, 두 sweeper는 기본 꺼져 있으며 tick당 최대 100행을 처리하고 5회 실패 시 failed로 표시한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/configuration.ko.md#L338-L383",
+          "version": "repo-lines-v1:sha256:f3658a93418c0152bb2fe262cbc9580b53c7fdb85f120f8aebe90b000e230c2f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJkOTliZmNjZDNkMmRhZGNlOTYzMmU5ZGRlNTc1NzNhZjI0YjA2OWNlNzgzOWRmZjRhNDU4NGNiODAxY2JiMTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyOTkzNDA0MzQ1NmRiNjVmOTFlYzJiOWUzYjAzMDRmYzQ3ZmQzYjNlYmUwYWJiNWM3MDA0ZjQxMThkMTU1OWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxYWVkNTc2YmEzZDgyZWJjZDI3YzA2ZDM1ZTlmYWFkNmQ1YzMzMzQwMjQ2NTcyOTI2ZDdhYzc5NDA2ZjJlMTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc5Y2FiZTBjYTliNTkyZjc4MWZkYmVlMjhkMjJlMzgzNTkyNWE5N2VmYWJhNTNkNzU2ZTFmYTQ4NjEyNWNjZGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4732635b1753458293f71b6e06b14edb",
+      "statement": "backup-create는 BACKUP_ENCRYPTION_KEY_FILE이 있으면 산출물을 암호화하고 BACKUP_TARGET_HOST가 있으면 ssh·scp로 복사하며, restore-smoke는 최신 manifest를 격리된 compose 프로젝트에 복원해 검색과 문맥 팩을 검사한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/configuration.ko.md#L385-L423",
+          "version": "repo-lines-v1:sha256:a829cc2fbcf0b628b9beecb43f42de6f45617d269e96200b17f28360b84fa4a5:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxYjMyZjhkZTg3OGQ1NzRiZWI1Nzc4ZmUzMzNlMDNkYWFiOGM2NGU4MTNiOWU3MGI5ZTMxYThmMzI3YjNjMmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkZWQ1NjdlYjlhNzAzNDAwNzYyYmU2Y2E0MzQ4OTM3MjZkM2JiM2E0ODAwNTg0YmI3Y2E4ODE0MGY4ZGRjYzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyZTMyYjM0ZDY1ZDcxNDA2ZTA2MWNhMDFhOGMyMmU1ZWNkZGM3NDlmNGY1NmMwZmU1YWQzNDIxY2U0OWQyYWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJlZTBhOGNiMjFmNzZjZDQ3Zjc5N2Y5NzgwMGI5OGU3ZjUwMDEyMDg1ZWQxNDU1OTlmNzJjNjRhNDJhNTM5ZDMifQ"
+        },
+        {
+          "resource": "repo://packages/memory/scripts/create-backup.sh#L73-L114",
+          "version": "repo-lines-v1:sha256:0b6235ea27356669a16fa3e609f439df3599deefe8be7802e0e6d0c31c3e49ef:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkZTU0ZWQ2NzkwNTIzYTRkOWUxNzlhYTlkYTI5NjFmMDc2NmZiMWI4OWQzZjBmYzQ4ZjY3YzRkODkzZGU5ZGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3NjlkMjM3Y2Q0MjBiOWQzOGI5ODFhMGE0ZjY3NzAxOTBhNGE4M2RjYTFmZTU2YzRmNWJhMWUyY2JjMGVmNzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZkNzJiZDkxNDQwMzA4ZTgzYjg1ZWE0MmRiMTEyYjNkNThkY2IyZjg1NGZhYTBjNDIwOGYyZDkwZWY5YjVmZGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_52562c3a264f4e43b7ea1a6015b12a20",
+      "statement": "http-node-v1 계약은 실제 createOperatorServer를 임시 loopback 포트에 띄워 인증·조직·scope 검사 순서와 응답을 골든으로 고정하며, 기본은 --check이고 --write로만 갱신한다.",
+      "evidence": [
+        {
+          "resource": "repo://contracts/memory/http-node-v1/README.md#L1-L30",
+          "version": "repo-lines-v1:sha256:1a4215c1d30c2e066871cafcf1c62374c1688f3c043744574102b436e2f1ba3f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhZjk5ODc3ZWU2YjkzMzFhODg3ZmJmMjBkZGY0NDY5ZWI3ODFlNWUyYmVlNzM3NjQxMTgxYWFlZGQwMjdmNWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjOGIwMTk3NjFlZmI3YTgwNTNlZjkyYWNmMGUyNGI0MDE3YmM5MTg5ZmY1NzU5YjYyNjRlMjdjM2Q3Y2I2OGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRhNGI0YTgxNzNlNDg3Mzk2MGNkNTJiMjU1YWQyNTljZjhhODRhZGE4OTBlYzFmYWIxYmM2OTQ2MzA5NTUxNGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_77e5a4d7f1fe4b1ab69661e15adfd40c",
+      "statement": "PostgreSQL 통합 테스트는 DATABASE_URL, pgvector 통합 테스트는 PGVECTOR_TEST_URL을 넣어 루트 memory.yml에서 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/memory.yml#L113-L117",
+          "version": "repo-lines-v1:sha256:20789dc8400952a8360d199e350771947d6c49d1dd358438d1c39173d5197bef:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDZlYzg4ZjM1ZjBmYzlhNGY5NTdkM2E3OGI4NmYwNjI3YWQ2M2M0M2ZjZjJiY2I2YTNmZTlkNTE5NmJlZTgxOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2IwNzg0OGE0MzY2NjU2YjJiYTYxOTdiZTAyYjkyMDgxNDU0NmY5ZDlhZDBiNTMzOWU0YzI2YTJjOTQ2NTExNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDM2MTNhY2JiYzdiNjliZmQ0MTRlMDEwMWQ3M2ZmMzI2Mjg5YzcyZWI0YmRkMGJjZWRkM2UyMzBhYmNiN2FmMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDA5ZDQ2YWM0MDk0YWY1MmE0MDMzMzBiMzRhOGY1M2JlMDY2MWVkYzlkZTU0MDg4NTdjMDdmZTMzZjYwNDFhZiJ9"
+        },
+        {
+          "resource": "repo://.github/workflows/memory.yml#L60-L75",
+          "version": "repo-lines-v1:sha256:9483a9d8fcdbc1f6a5b304b65fe6c4d5bc018e9c53979569e9f983a66c193b06:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjMDBiZDU0MzU5OWRkYzFmODExY2Y1MWJlZDlmNThhMzZkMWI5MDhkMjlhNWJhNjJkMjA3N2U1Y2Q5OGVhYTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwYjFlMTNjYTE3YmM5ZmIxM2ZkYzBhYmY1MjIwMTM2YzYyMDM5ZmY2MGZjNDkxMjI0MmRmNDMyYzU2ODg4MmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1NjE2OWNmNGRhMGY4YTdlNjgzNDI5NjRmZTczYjE2YzVmMGFiZmVlNDM2YWViZjBkYmU4NjFmNThjZjI5Y2IifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

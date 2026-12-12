@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:41ee4f0325f0f772ce8cc4008d9e9ff39315cf07a45d6d7a939151d3e5d00d10",
+  "claims": [
+    {
+      "id": "claim_d80d00ce75a5420f8cdadf324dfa1e87",
+      "statement": "루트 CLI는 ontology를 modules/ontology/cli.mjs로, knowledge promote|index를 modules/llm-wiki의 promote.mjs·graph-index.mjs로 라우팅하고 다른 하위 명령은 거절한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L39-L46",
+          "version": "repo-lines-v1:sha256:8e7b50602750d8445caa5e583f5c462ebcd9f015ec6d9509fc601778eb7e4753:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDMxMTY1MGE2YmI0NmUzYjMyZTVjMjc3YmFiZGY1ZmJhM2JiMmYyMGEyZmE2MDAxYjcxMDFiYzFkZDQ2ODNiMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdlNTc4OGQ1ZDlkNzNkMjRhODFkYmMwYTVhNzRiZmE4MmM5YzNiM2FmOTllNTJhZjc5NmU5MGI0NjhhOGEzZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWQyZDUzMTlhNDJkMTc0OTlkMzYyZWExZDJmMGExZmQ0YzllMzczMTZiNGU1NDQ4N2U1YWJiNzIyMjJjNGU1OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTI3ZmNlM2Q2Nzc2ZTQyYjA5ZGI1MGM1M2Q0ZmQ5OWRhYTI0NmE1MWI3YTA5NGQ4ZTQ2NzIxM2JkZjBlMzBjOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4afa54e9be6c4d109d10aa9c3a3374ae",
+      "statement": "위키 승격 흐름은 링크에서 유형이 있는 온톨로지 관계를 추론하지 않고, 온톨로지는 memory·code 패키지 없이 동작한다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/modular-ontology.md#L25-L25",
+          "version": "repo-lines-v1:sha256:bd2a6267a0fb4079874c3d16aed0602893dddae6bedd46b146a1ca8eb6c88326:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmQyYTYyNjdhMGZiNDA3OTg3NGMzZDE2YWVkMDYwMjg5M2RkZGFlNmJlZGQ0NmIxNDZhMWNhOGViNmM4ODMyNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmQyYTYyNjdhMGZiNDA3OTg3NGMzZDE2YWVkMDYwMjg5M2RkZGFlNmJlZGQ0NmIxNDZhMWNhOGViNmM4ODMyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODRkNWIwYmIwYzcwMjIyOTkyM2ZiYTFiMDkwZWQwZDM3ODU5MDFmNTJhZTkzYWUyNWY4YzVhMDhjYWVhMDE2MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzEyN2NmMThjZmMxZDhjOGZhNGRmYTE2MzAyMDdkZjRiZTRmOGQxNTE1OTFmNGJjYjJjMzQwMzI0NjQ5MjliYyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2b348643e6b14da5a2e17eb8ff3959a2",
+      "statement": "온톨로지 정의는 schema_version 1, terms(최대 1000), relations(최대 5000), 선택적 reviewed_digest만 허용하고, 용어 ID 형식·중복, 동의어 중복, 알 수 없는 용어를 가리키는 관계, 중복 관계를 거절한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/ontology/domain.mjs#L35-L60",
+          "version": "repo-lines-v1:sha256:1c2969c21d10ac4977655b7e29b604a195aaa70ecc7068a85fa9da104ddf1856:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2ZWQ2MmRmYWM0NmNmMjQ4YjdlNWY2ZjdlYWZmNjUxY2QyNzk5MWNjYjM4ODlhM2YxNjExYmU4MzY0OGM5MWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdhN2QwZDdiZDk3MTVlOWI3MzA1NTQ1Yzg3MDBmNjVjNzgzYWJjMTllYWM5OWNhYzQwYWViM2UwMzA3ZmI3YWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViNmZlYzdkZmU5NWQ0ZGNhNDg4MGEwOGQ5ODZhYmI2NGM3ZWU4N2U1Y2MwZGZjZTBkYWU1MTVhMTFkYTYxYTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c11d2f0fc99642a6827900dcdf17c7ce",
+      "statement": "출처는 항목당 최대 32개의 상대 경로여야 하고 역슬래시·드라이브·빈 조각·상위 이동·비밀 형태·중복을 거절한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/ontology/domain.mjs#L24-L33",
+          "version": "repo-lines-v1:sha256:621c16be3d36088da2048dc9dbd2a07402b851e3edd9105b0e5855f6bcd216cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxNWZmNTA5ZjkzYmJiY2E0Y2ZkYjIxYjdhYTk0ZWJkNzllM2Q4MTU1MzBlZDY1YzE2ODE1OTU1MzdjNWIyMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MmRlMmZiNDcxZGM1NjFkMTNiMzQ5ZTQ0NTZkZWQ3MTU1NDZjYjNiNmM1ZTViMWRmNmVmMDcxMGFkNzkyZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhkNjk2ZTJlOTA0ODRiYzM1YTdlMDU4MDdlMzU3OTBlYzYxMmYxYTk0NWE5YWU1M2ZhYTRiM2JhNzFlYTc2ZjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_93d53a0de21443539bf504a91a63b3de",
+      "statement": "loadOntology는 고유 출처가 32개를 넘으면 읽기 전에 실패하고, 정규화한 정의와 출처 SHA-256 목록을 fingerprint_version 1과 함께 해시해 digest를 만들며, reviewed_digest가 없으면 unreviewed, 같으면 current, 다르면 stale이다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/ontology/application.mjs#L4-L11",
+          "version": "repo-lines-v1:sha256:e4a2c9583e2ddae898048450b927ffc709ce9eb239abefadc68eb29dd1c0333c:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTJiYjRmM2RjNmI3MGJjZDg1ZGJiY2EzOWE2NWI3NmQwNWIyYjlkNzA4OWVlOGY4ZmIxYTM4YjFiMzQ5M2E4ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWRmYjY2MDU4ZDY4NjY2NDQ0OTg5ZjM0NDY2ZDM4ZTIxZjVjNzRhM2E5NjVhMTEwMzNhZjQ0Yjc2ZmRlZWU1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjU4MzM0MGFiMmFhYzljNjYxNjIyZDlhOGZjNDczZmEzMTdmMTcxOTliMzk2Y2E0MjBiZjdjOWQ3MTJiYTE3OSJ9"
+        },
+        {
+          "resource": "repo://modules/ontology/domain.mjs#L62-L64",
+          "version": "repo-lines-v1:sha256:3254a255f64f4398beae61f5ef48263f5ea04a3c20c0fb4b30fc014b00249abf:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWEyNTM3NjAwNmY3MzAzZTNhYWJlMDUxNGZmNjhhODIwY2NlOWMyN2NmODk4MGJjOGQ0ODI0YzgzMWUwYjlhOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGRmODMxMGFlNzkxZmM3MmJjZWUwYWQ1NWY1YjlkYTk5NDdmM2ZlNTg2Y2IwNmYxNTIzZTNiYzg0ZWUzN2NiYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmRiYjMxMmQxMzk2ODc5N2M3MTNkYWYxZmE4ZTkyYmRjNmFkZjYwNjFlNjU3MWM4YTliODcyYTlmYjVjNjUwZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_deeb3012fcdb4d66b619e27045aa3550",
+      "statement": "온톨로지 파일 어댑터는 정의 파일 디렉터리를 root로 readProjectText를 쓰고, 정의 파일과 같은 inode를 출처로 지정하면 거절한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/ontology/files.mjs#L5-L23",
+          "version": "repo-lines-v1:sha256:922e26c2d505b7362109ac362148d9da2b36cd2f92e45fddec0200b1203b556c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllNjcwZjhlOGZjODRkMGE2MmE0Mjg3ZWE1MWQ0NGRmODQxMzdmMjZlMTY4NTBlOWE3OTMzM2UwOGJkNWNlODMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkYTgwMWE5MjgwYmIwNGMyNWU4Y2YwZTZjNGFhZTZiNDY0MmQ3MmFiNDIyN2Q3MWJiMmU5NDMzNjA1NmM2ZTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bc962590b5664bc8bd22a457ae16e380",
+      "statement": "JSON 형식만 바꾸면 검토 상태가 유지되고 출처 바이트가 바뀌면 stale이 된다.",
+      "evidence": [
+        {
+          "resource": "repo://tests/ontology.test.mjs#L40-L57",
+          "version": "repo-lines-v1:sha256:9ded79346654d41bd94fa2f2592e637a30ce5319cdf36d06ce2dae10904f79f1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwYzc5NGRjZmM5OGFjOTI1NjMwNzdjMGNhM2ZhZDk0YmI5NTZlMTk1MDRlOTljYjlmNDQzM2NhMDJiYjFhNmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3ZDhmYzg2N2MxMzNiMWFjM2M0ZTlkZmQ1NDEzNzIzZjUzYmU1N2IxODM2YmNhY2FmZmM2NGM0MjNkZTA0ODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdhYWQzNGEyZjBmZTVjYzExYzM2ZTA5ZWE2NjViMTY4ZmFkMDViMzIyYTBjZDUxY2UwY2JjMzNkNjg3OWVmMGIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d052182982984d71a522c8fbacd264b9",
+      "statement": "searchTerms는 NFKC 정규화·소문자 변환 뒤 ID·이름·동의어 정확 일치 3점, 부분 일치 2점, 설명 포함 1점으로 점수를 매기고 동점은 ID 순으로 정렬하며, 정확 일치가 둘 이상이면 ambiguous, 용어와 관계를 limit(1~20)으로 자르고 잘림을 표시한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/ontology/domain.mjs#L66-L83",
+          "version": "repo-lines-v1:sha256:b3f5173550f71a425e8ebe526b9002c748db8bf05260fbed2f4f3a5374e3704d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5MTNhZGRmMzU5OGM5N2Y0MDJjZWQ5NjZkZmI4NDA4MzQzZWE4MDllZjQyZTBkZDIwNzYwNTZjNTQxYjY4OWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI0ZTk2NjRlMTVmOGMxMTcwMGEwMWZlZTllYTI3ODc5NTE5YTQxODcyNzkxNzQwY2Y0NTU0NjRjMjY4ZTU4ZGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f1942deb7f954f3497d76d19a363b35a",
+      "statement": "온톨로지 CLI는 inspect와 search만 받고 옵션 중복·잘못된 limit을 거절하며, 출력과 오류를 scrub하고 오류 시 종료 코드 2로 끝난다. 검색 결과에는 참조한 출처의 경로와 해시만 들어간다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/ontology/application.mjs#L13-L30",
+          "version": "repo-lines-v1:sha256:1b77d4552e58ddbe8c56fb4af0696b397e00a55cfcb8b9241507a1cf6b11dc3e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4OWYzOGMwZGIzZWMzZGJjNTUxZTU2NTFiMGQ5MTAxOTk0YmNjOTkyYTI2ZDE3Yzk4NTk1NWVkZjIzMjk2OGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyYzI2NWM1MjYwZmE1Njg0MGRjYWE5NGI0ZmY1OGI4MTg3NzNhYTgwZGJkNjc5MjY2OTNmMjYxYzM0NTQ4YzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://modules/ontology/cli.mjs#L6-L29",
+          "version": "repo-lines-v1:sha256:0c316fd314af05a146fd1855584a6d625fa091c551c0f13986d8ca7b2b866cab:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlZjc0OTA4OTc1MWQwMTk2YWVhZTMyZWZlMzI3NDQxNWM5OWI2NGMwZDM3ZTZhYjNjOWMyOWUzMjZmN2RhNmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEwZWMwMjRlNGE0NzkzNDYyNjM1ZTBlMWEwZTA0NWIxMTc5MzIwZjVhYTJlNmZlZTQyNDAyMWVlZTViOTJmNzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_376cbd7903f04244a3f61bb7e63215ef",
+      "statement": "promote는 .harness의 decisions·handoff LATEST·reqs를 읽어 <vault>/Projects/<project>/Long/llm-wiki/wiki/sources에 날짜별 페이지를 만들고, 본문을 scrub하며 내용이 바뀔 때만 쓰고 log.md에 기록을 한 번 추가한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/llm-wiki/application.mjs#L3-L11",
+          "version": "repo-lines-v1:sha256:c01dbf31d3720aaca2339067f9950823652aff3d847ab403d74dfd0c39fe1102:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjdkNjg5M2Y2M2QzYTY0MzYxNzk3MTM2NDEyYWI4M2EzMWZkMjZlODYwZGIwZjE0MjM2MzkzODJhZDEzNDg2MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGY1ZDBkNjk3NjZlZjQ0YTk5YjU3YmE4ODVlZWU3MzJiMDYyZDU4ZjRjNGE4ZDZiMTFjZjIxMTczMzQxNWRmOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTI0OTgwMWI4OGEzZTRmNzNlZTI2YTRlNzIzOTM5ODEwODRjNzM3MGVkMTNiYjQyNTk0Y2NhZTQzMzY4MjBiOCJ9"
+        },
+        {
+          "resource": "repo://modules/llm-wiki/domain.mjs#L6-L41",
+          "version": "repo-lines-v1:sha256:3b520d4f847df8051b2313b541e2a17cacd342428053c3096e8c4f7dca832811:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3YzI1NDk1ODdmOGJmMDVmYzRlMmNmZjU3ZmExMjQzNzRkOTk4ZmRjZDkyNmU5ZWY5NWJkNjUxMjM3MDI0MjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzNjhjNmZjN2JiNmMzMjUxMGRkZDQ0ZWJlZDY1NzI4Nzg4ZjU4OGMzMWJkNmVkODJkY2FkNTUxM2JkMjE2NzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY1NDVjYjYwZDgwYjY2OGZlNjkyN2M5MjY0MWY2NjY1ZjJjZDE1Mzk2NTQ0ZWFjODU2MjNjMzBlYzIzZmRiOWIifQ"
+        },
+        {
+          "resource": "repo://modules/llm-wiki/files.mjs#L4-L24",
+          "version": "repo-lines-v1:sha256:a4f3572f6bbe96e523f1a20985a5a0f3091c22615b0b1171ab3853b5b8859ef1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhlY2IzZDYzZDljMzA2MWY1ZjAxMjkwMjdmMzEyZTFhMGIxN2RkY2NlYmQ0ZmZjZTE1MTRmZjY0MzAwYjM2ODIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzMGExOTJkN2E4YmYwM2U5ZjczN2I4NGZhMWZkYmEwNzE5YmYyOTg3MjVlMzZhODViMjI4ZmYxYzAwMzM3OWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmMWEyZmZmMWU0MGE2ZjI4ZTYzNmZkNWE0ZGY0MzZkNjQ0OTQwNzNhNWUwODJmMmE5ZTc2MDVlYTIwNzRmMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ4MGQ4ZGJjMDhhNjc4OTk2ZTY5MjM4Mzg4ZTM4NTYyNmI1YzUzNmFiMTYwZTc3ODRlOWRjM2E3NGM3NzY5MjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_39a59c995f17499191fbfe945f6df4a2",
+      "statement": "graph-index는 볼트 전체 Markdown 이름을 존재 노트로 보고 llm-wiki 페이지의 위키링크를 코드 블록을 제외하고 추출해 관계와 미해결 링크로 나누고, <project> Ontology Index 페이지를 매번 전체 다시 쓴다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/llm-wiki/domain.mjs#L43-L89",
+          "version": "repo-lines-v1:sha256:98e3c3a160754f08d5cdcdd2430c566a9f14ef63f5a0774539b52a952cb50e5c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlMzU3MzAyMTYzYjA4MWZlYWNhOWFjNDc0MTNiMWEzYzgyNzAzMmY2Y2VhNmE2NGYzN2E3ZTQ0NWE1MGY0ZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://modules/llm-wiki/files.mjs#L25-L26",
+          "version": "repo-lines-v1:sha256:843eb076d34bd9ca382310464a635954893ffae727325073fe06355ac872ad0a:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjcwYjI2OTJjMWNmNzk1YmVlYTNlYThjOGRjYWNmMjJkMjQzNDkyN2EwNmM4ZDU1YzU4YzdlZGI3ZTVkNTFlZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTQxZGVmYzYxN2ViYWI2YWUzODU2YjU2YTI2MGUyNDc1MTMyMjdhODhhOTRjMDU3MDAwMmU1YTEyODNlOWY1NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGRiYThiMDVjNjFlNTI3MTdhMzA0MGNhOTA2NzZhNTIxMjg1NTczOGFkMGNkM2VhYTU2MDM4YjdhNGUzMWYzNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGY3MzlhMDZjMWNiYjEyNDRlMzM2M2QzOGJjZjlmYTUwY2U4NGZlZDM5OWMyMTkzYTNjN2YwOGQ1OTkxOGIyYSJ9"
+        },
+        {
+          "resource": "repo://tests/llm-wiki.test.mjs#L76-L87",
+          "version": "repo-lines-v1:sha256:eda131164358d17e960206ee5b1aa6f459e686ed9e7d5801927e9d81ea45ae6f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyYTdkNjIzYzg2NmYyZWM5ZTY0ZTc0NDMwNTdkODI4MzFjZGI1ZmFkODg3NDliOTRhOWNjZWJiZmUzNmQ3ODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRiMWQ5ZDRlY2UwNGQ5ODJhMmQ1OTlhY2NiMDNkOWZkNDIwYmE2NDdhYTIxMGQ0YzhmNDI1ZDYwZmJkNGZlOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE1OWYyYjkwNTIyOTdlYjVjYWU2YmUxNzAwOWNmOGY4ZWYyZDhiZDllZTBhMmNhOWM3YjBlZWIwYmI2OGIxNzYifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

@@ -1,0 +1,3 @@
+
+
+export { buildManifestKind,dedupeDependencies,errorMessage,escapeRegExp,evidenceForNeedle,evidenceLineAt,hasOddUnescapedDoubleQuotes,localPackage,maskCommentsAndStrings,matchingDelimiterIndex,normalizePythonPackageName,offsetPosition,packageKey,pythonDependencyName,stringValue,stripTomlComment,tomlArrayStringValues,tomlInlineString,tomlInlineStringField,tomlSection,tomlSectionBlock,tomlSections,tomlSectionsMatching,tomlStringArrayAssignments,tomlStringInSection,tomlSyntaxDiagnostics } from "../../infrastructure/extractors/build-system/shared.js";

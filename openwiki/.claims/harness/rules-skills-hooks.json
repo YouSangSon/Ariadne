@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:3304fe26af5e2be4ca9675a9c0b270f339aae620afd0dc5f4647921c2b4ed6d6",
+  "claims": [
+    {
+      "id": "claim_ab8d8f3a9c184488b16b95650ed4232d",
+      "statement": "core/AGENTS.core.md는 사용자 지시 → 프로젝트 AGENTS.md → 코어 규칙 순의 우선순위와 REQ-first 커밋, evidence 규범, 비밀 규율, wrapper·마커 블록 직접 수정 금지, CLAUDE.md는 @AGENTS.md 브리지만 쓴다는 규칙을 담는다.",
+      "evidence": [
+        {
+          "resource": "repo://core/AGENTS.core.md#L1-L61",
+          "version": "repo-lines-v1:sha256:d2ef5957617886fafbbd1d158bb92a3e6482226d677c2d1fb4d0c0438d18f2b1:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyMDk1NmY5MGMxYWNiY2Y1ZDIzNTNmNGQxNzA5NDBlMmY4NGY0ZmI3OTY5NDMxMTUxMTFmYjEzMDVmZmVlMmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3OWYyM2RmMDhjYzA1ZjExNGEzMjQ0ZTg4MjExODYzZDRlZTJkNmE3YWI2Yjc0MzE1MTlhNjExNDI3ZmY3Y2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJmN2I0MTZkZjZkNGRkZjlmYzY4YTlhMjEzNjhlMGQ2N2JlMmQxY2MxYzdmOWU1MTFjNGNlOTFhZDRiYTNjNzYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3249f001a7704f1183257d0adf19d932",
+      "statement": "스킬 미러는 skills/<name>/SKILL.md를 .claude와 .agents 두 곳에 frontmatter 뒤 원본 경로와 SHA-256 앞 12자를 담은 생성 주석을 넣어 쓰며, frontmatter가 없으면 실패한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/integration/application.mjs#L3-L22",
+          "version": "repo-lines-v1:sha256:0f733f7e6e6b42ae20156094bc0cd280b0ae3ede72f16dca232d25be2d0171a4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkZmQ4OWUwZWVlNzI5YjUyNzA4Y2I5ODNjYmE1NGYwY2M1NTdhNjdhNmM1ZTJkNzk1YTk3NTE1ZmViOWM1OGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlkN2NjYjZkNjIyNjRmMzZlMWU3MzQwZTQ1ODM2YTk5YTlmNTM0MDI1YmUyNzRmODJmNzM3MzZkOTM2ZDgzYzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxN2UzMDdlMDVmYWE4YzQwYWZlY2E1YzM0OWM2YzMzYjg0N2IwYzU0NTQxZjZiZDQwOGY2M2E1ZDI4MzNjN2YifQ"
+        },
+        {
+          "resource": "repo://modules/integration/domain.mjs#L23-L27",
+          "version": "repo-lines-v1:sha256:2f0d86661c1b61d1be273865ad77a22ce7975657f9276b031d2a56bdc8d6dc25:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGI3ZmU4MDg1Y2ZkOTU2Y2RiOThjNmUxMmFiODdmZmIxNTdjZTE2NDEwN2MyMWY4MmE5OGQ1YjFiMjk2YWVmNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODhkNTY4MjIzYTg0MmZiNmJiMzI4MjdkOGM2NWEwMzYzMDA4NzAyYmZmNDllNjBhOGFlMzVlNjQzZTI0ZWI0ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTgwOThmNTY2ZmU3ZGJiMTA4NDVlNjNjZmI4ODFhMGE1OWM3ZDI0YjNmY2JjZmFlNTc1NWJkOThhNzQ0NTdiOSJ9"
+        },
+        {
+          "resource": "repo://modules/integration/domain.mjs#L3-L3",
+          "version": "repo-lines-v1:sha256:a998c1293fbfdcb6535c9e168573ab4f40b91f4f5598ad4766fd86b9fcb61c6b:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTk5OGMxMjkzZmJmZGNiNjUzNWM5ZTE2ODU3M2FiNGY0MGI5MWY0ZjU1OThhZDQ3NjZmZDg2YjlmY2I2MWM2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTk5OGMxMjkzZmJmZGNiNjUzNWM5ZTE2ODU3M2FiNGY0MGI5MWY0ZjU1OThhZDQ3NjZmZDg2YjlmY2I2MWM2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWZmN2JmMWQwZWM4MjJhOTY4N2FhNDk1ZDkzYzhkZGE2NmExMDE4YTMwZDIxMGQ5OTU4YjEwNzA1NjFjY2M1YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTAzZGI1NTM3N2M0ZDdhM2I5OGEzNmQyNDE2YjNhMTYzMzIxNGQ1OGVjYTFhYjBlNWI0YTJlMTczMzI0MzNmOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7f7fce9825664427bae84b0604ea92d6",
+      "statement": "check-mirror는 코어 규칙 파일 누락이나 150줄 초과, 미러 누락, 1행이 ---가 아닌 미러, 원본과 다른 미러를 오류로 보고하며 verify의 check-mirror 단계에서 실행된다.",
+      "evidence": [
+        {
+          "resource": "repo://core/application/verification.mjs#L11-L11",
+          "version": "repo-lines-v1:sha256:14f7bec10a680d468adda133f9aa94492a367c2f6b89542b89a166d462173c55:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTRmN2JlYzEwYTY4MGQ0NjhhZGRhMTMzZjlhYTk0NDkyYTM2N2MyZjZiODk1NDJiODlhMTY2ZDQ2MjE3M2M1NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTRmN2JlYzEwYTY4MGQ0NjhhZGRhMTMzZjlhYTk0NDkyYTM2N2MyZjZiODk1NDJiODlhMTY2ZDQ2MjE3M2M1NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzNjMmY1NzYxMTZmYTJkOGI5Mzc4MWJkMjk0MTI1MjA2ZjdhY2MwNmE1N2YxN2QxNjEwYTFiODBlNzBjYjg3ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmMxM2VjNWYyMjc5MDU0OGEwNTFhZWRjNmY5MTM5ZTNkNzc5NTI4Mjk4YjNiZTkyMzgyNWRmYTM1ZTM2OGU0MCJ9"
+        },
+        {
+          "resource": "repo://modules/integration/domain.mjs#L88-L102",
+          "version": "repo-lines-v1:sha256:ba60739c8d8969a475259d2f1ac6a3265a17e02a8c71782f36a6cefaf5e8c44b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5ZDZlMzljYWI2ODVjMDVkOThhOTEyYzk0ZjIxM2EwMmQyMWQzNDE4MzFiZDUwNmM5ZmFhMmExMzg3Yzc3MDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_022a8075090041619faf168d4bf5a94a",
+      "statement": "install-rules는 기본 prefix ~/.harness에 core·skills·templates와 문맥 팩 런타임 파일을 복사하고 manifest.json에 파일 목록과 포인터 복원 기록을 쓴다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/integration/application.mjs#L64-L83",
+          "version": "repo-lines-v1:sha256:66e2bf117e711d2a259ce23e16d94d22ee094c47f1eb93e7ed177377f4afb99c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjZTFlMDg2YzZjYjdkNzJkYjJmM2I1NmUyYzZlOGFmOWJhZmRlN2RkM2ZiMDZhNzBhMGRlOGZjOTljYjIyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhNTU2N2JmOTA0Njc4OTI5ZGRmZGJmOTY5MjgxZDk0MjllNGNiMjExYTFmMGU5ZGVmNDEwY2Y0MmY3Y2M5MWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUxZWM5ZTc4ZTRkYzU3ZTdkNDc3Mzg5ODNiZWYwMDM3ZTEyZGUyMTU0NDU1YmExM2JmMmI0ZDYyM2ExZTFjNWUifQ"
+        },
+        {
+          "resource": "repo://modules/integration/domain.mjs#L9-L15",
+          "version": "repo-lines-v1:sha256:d9486c396034e9422f7d8d7a8099be9c781359f7c123ad1085173a8a43eeca46:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWRhY2QyMzI4ZjE3MDc2NGJlOThlMWZkMWU4MTNkNDEyNTA3M2JlODcyY2YxNDIzNzJjM2IyYjQ3ZTg5NWRlZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk0MTZlMDlmNzhiYTMxNmMwMzI1NjgyMTNiODU1ZWU3NTZlNDE1NjVkOTE4ZjA5NTE5YzgxZmQ2MjBmNDA2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWUzZjZkZjhhOTAxMGQ2YWFhZTlkMGMwZjY2MGI4ZTNiYzkxOWY1OTRkZWNkNTQ0OWRhZjAzZTFkMWU1MzJjYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWYyNjFlZWQ5ZGJjMWMwZjgyYmM5NWRiZmFkMzc1OTIyZTIwN2YwZmIzZDNmYjFiNzE5MzdhMzA4NGFiOTRlMiJ9"
+        },
+        {
+          "resource": "repo://scripts/install.mjs#L7-L15",
+          "version": "repo-lines-v1:sha256:7213b74c88f8bbf6f7c0ea2a6c71fb72987ec05a9ddfcf2388da3c65557c218a:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDZmNTE1ZGZkYWMwN2NhNTZlNWJkMjAwOGY4OTk0YjRjNzhjYzA2N2FjYTU5Nzg3YmZjYjdlMGU2YTkwNDM5MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTI4YWVlYWU3MjA2Y2YzMjQwNGMyZWRjOTMzYmI0MGVjNDlmOGQwNDVmYjQxMDcxY2I0MGRjOTBkMzEwYjM5NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_a1d5b1cce22c4f05be31f9b2cb35d515",
+      "statement": "--global-pointer를 줄 때만 ~/.claude/CLAUDE.md에는 설치본 코어 파일을 가리키는 @경로를, ~/.codex/AGENTS.md에는 코어 내용을 harness 마커 블록으로 넣고, 기존 파일은 prefix의 backup에 백업한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/integration/domain.mjs#L75-L86",
+          "version": "repo-lines-v1:sha256:ef1a1eff79f612271fbb32b6d5a8f860dfc6bc024387c4de1a35e3f4ecef9256:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwM2Y4ZDVkZDhiNTYxMzBmODkwOGQwNWQwYzk1OWEwMjFlZDQ5MzVlNTY1NmVhNWNiZjFmMDdjYWNhZmY4MTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljN2Q5ZTQ1OWY4ZDAwNzQzNWU0Mjc0YzhjZDQwMjkwYTgzZDFlOWY2NWI3M2U5ZWY1NzI0YWVkNmIzYTM4MWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYxN2Q5OTA2MTdjZjk1YTk1ZTViNzgxNDUwMTQ5MDBiNDRmMDMyOGQ1YWVlOTRhYTVlNDVjYzE3ZTMyOGI1MzEifQ"
+        },
+        {
+          "resource": "repo://modules/integration/files.mjs#L39-L46",
+          "version": "repo-lines-v1:sha256:e95a355eff0d63c322615ce0a5342129af59eac584e32fec9a5ae7456438051a:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmU0ZjdhZGVmMTFlNTI2ODlmNmY0YmNkZjBmYzA4ODQ0YTBjMGYwOWNkYzdiMzU2M2M0ZjNkNjU1ZWQ1MGI0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjhmMGE3NWE0MGUzMzVlMTM4MTZiMzNmNjdhMDA4MGEzMGE3MjczNDcyZGJjM2MzOWFjYWFhNTEzNGQ3YmU4YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzc2NjQ4NjQzZjVjMDljNzNmNjBjMTZkYTg3MGZhNmNhNjM3ZTQzYWM2NmI3MzA0ZjZmZGY0MWJlODY3ZmZmMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGY3MzlhMDZjMWNiYjEyNDRlMzM2M2QzOGJjZjlmYTUwY2U4NGZlZDM5OWMyMTkzYTNjN2YwOGQ1OTkxOGIyYSJ9"
+        },
+        {
+          "resource": "repo://tests/install-pointer.test.mjs#L31-L38",
+          "version": "repo-lines-v1:sha256:07e8799d18f5b486dd827e72ac65c428b98c34f35892a92fb2171d18e74352a3:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDdlYjlkOWJlZGE1OWUzNzcxNzY0MDQ0NmM4Y2E0NTI4OTMxNDAzNTIwY2VmYWFjODViMWQzMzQyOWEzMWY4ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2Y4NmM3OGRlNjkyODQzMjQ4NjQ5ZWFmMTkwZGU2MDM5YjkxNTc0OGZkMzkyYzM5MmU5Mzc0N2FmMmU5Y2QwMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzU0NWY0YzdlNjhmY2FiNTA2YjZhOTZiMDFiNzBkYTI3NTM0ZmVmYjg3OTBkMWQ5NTFiMDk0ODEyODljNGQ0NCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_0bda11a9da534474974c2fe7f2178a50",
+      "statement": "uninstall은 manifest에 기록된 포인터를 백업으로 복원하거나 삭제하고 manifest에 적힌 파일만 제거하며, manifest가 없으면 오류로 종료한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/integration/application.mjs#L85-L101",
+          "version": "repo-lines-v1:sha256:266d0e956ba21badb68a9bfbf17476ccf64ed72b2c32edcb9afb6b3fac2ef301:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzYjg0MzM2OTgzNmZhZWM3OGM4NDgzYWFlZjY2Mjg3Yzk2NzU2MzljMjYwZDFmNTUxMDZjNDMzOWJmMjI3OWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI5ZmE0ZjE5NDY3NjI5Y2NmNjE1MDdhYWZlMDNjYjU1NDdmNDRhZTNjMTc5MTIxM2RhMDY5NTIyNjdiYzY5OGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://scripts/uninstall.mjs#L6-L15",
+          "version": "repo-lines-v1:sha256:0bfa211689d31f02016c76507dcadb417b19b696df23c27aef97db0b6e54dade:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA2ZjUxNWRmZGFjMDdjYTU2ZTViZDIwMDhmODk5NGI0Yzc4Y2MwNjdhY2E1OTc4N2JmY2I3ZTBlNmE5MDQzOTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyZjIxN2JjYjcxNzE2YWNlY2E4ZTQ5Y2ZmMDJkYWM1YzFmZGMxOGRmYmJjNmZkOTQ4MWYxZTUwMGZmOWNiZTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6fd8d5835cf444b1b17940a8fc959815",
+      "statement": "applyAdapt는 AGENTS.md의 harness 마커 블록만 만들거나 교체하고 CLAUDE.md 첫 줄에 @AGENTS.md를 보장하며, 처음 수정한 파일을 .harness/backup에 백업하고 .harness/adapt-manifest.json에 기록한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/integration/application.mjs#L38-L48",
+          "version": "repo-lines-v1:sha256:3f23097c994701503d095a98e5ef91c4bde1c9f86e966c36e329e60cdfcb322e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhNGVmMjE4NWJkNDM1MTY0N2MwYTI3NjU4NTUxM2Y1MzgyNTJmYzZmZTJmOWJlYjBmYzU0ZDJhOTA1NzVlNjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhYmE5OTVmNTgxZWYxOGI3NjNkODZjZWFkZjJkMGY3YzRhNjljZjg0Nzk5ZTZhMjZlYjk0OTU5OGQ2MmNjODQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIyMWMyNTk2YTJkOTkzMDgxODY5ZTdkMDExNjYyY2UzZjYwZWU1Nzk4ZDFkMGFiNjU1YTExNjZkYzEwNDYwNWUifQ"
+        },
+        {
+          "resource": "repo://modules/integration/domain.mjs#L42-L63",
+          "version": "repo-lines-v1:sha256:feff9eafe79c7b03c0779eb4ac6d8b67d835adc13570589e0b7a9acba286bd17:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1ZGM0NzIwMGU2MDI0OTc5YjRiZTY4OWUyNGJmNzhlYTAxYjdkYzAxYjg4YzkzMDQ5MWY4ZGM3ZmM2NTA4NmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlZWQ0OGUzNWI1Njk0NzkyOTRmN2Q1MzdkZjkzMGJkMzJjMTI3YmJhZWM1MzQ3NDAzMWQwZGIzOTgyYjRhOTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4OTk5Nzg1YmM1ZjRhZTMyM2FhOWJlYjNmOWQ3NjFlZWViMTEwNmM3NjdhY2M0ZTZjNzE0ZjU5MmRhYzAzMGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_16e6c475df3d4c43ac1f7b9b903bc68c",
+      "statement": "adapt 블록의 파일 줄 수 상한은 기존 파일 최대 줄 수의 110% 올림과 신규 파일 314줄이다.",
+      "evidence": [
+        {
+          "resource": "repo://lib/caps.mjs#L1-L11",
+          "version": "repo-lines-v1:sha256:b94b18a6609364f3ec119f42e4b3e5ddd577bd421a0ed33bbb9a80da7953cc1a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzZDI2MjQzN2RkOGFlMTQzZjY1ZjQ5YWZhZmNhNThjNjc3OWY3YjRhOTdkMTA1M2U1YjZlZjhkZGFhZDcxZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://modules/integration/domain.mjs#L29-L40",
+          "version": "repo-lines-v1:sha256:c37ec9820fa6d55448ceaf58fcbc3403e9bed0613b2be06446cf0941ce062753:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0MDlmYzUwYjU1ZmJiMGEwMWI4NGFiODk2YzcwODM1NTM2NTUwYWQwMTdhMGViYjVmYTNlYzFlZTk0MzkzNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE0MjdlZWNjNjNkMTAzZTk0YTdmNDQ2OTE3ZTZjY2ViZjgxZDBkNmFkMzY2NTFiNzc4Yjc2MDZjMTlkNzk1ZTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ0MTgyNjZmZjdhNTZmYzg0MjVlMjBjZmQzZGI5NDZhOTViZmQwMzA5YzNmY2Y3NDA0MGFlODQxODk0MzA4ZWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a2697624dcc64e29b6bd9afbcef9c500",
+      "statement": "removeAdapt는 만든 파일을 지우고 수정한 파일을 백업에서 복원한 뒤 백업·manifest를 지우고 빈 .harness만 정리하며, 사용자의 .harness/reqs는 보존한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/integration/application.mjs#L50-L62",
+          "version": "repo-lines-v1:sha256:640558f5fd23fb33387b4b3f20361f14f9fc0e6a2ab90ef3ab1dbad4fac82c0f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2ZjI1NTU4MDQ4MTIwMmQyOTA5ZmM2YzAwNTE2MGUzMDk0NjgwNDI2NTlkM2ZlYzk5YjllMzEyNTNlODRlYmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU2YTY3Y2NmOGYwYjZhODZlMDdmMGUyMjVkMzY3NjlmYjNiOWM2OGFmMjEyMTAwYzgzODdkOGI5M2EwODYwMGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIwNDQwMWU4NDE3NmU1M2FmNTdhODRkZjNjMGU0OGI3OGVkZjBlNTZhZDIyZDBhZjYwZDU5NGEwODc0MTJiYWQifQ"
+        },
+        {
+          "resource": "repo://tests/adapt.test.mjs#L100-L108",
+          "version": "repo-lines-v1:sha256:58697838c7ceb4b503ad4a0c8ffd81c3056c4cc9d2aa1947c373715d894124dc:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWE0ODE0NDRiODE2MTNmOWZjMDY1Y2Y4NGI5MjVlMTUwMjdjYzdjNzExNTBlMDhhMDlkZGEwYzBlODdlYTY0OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTkxZDNlMmNlNWJiZWE4Y2ExZmJhNzJkYWRjYmVkYTIzZTU5NDFiOTQyY2U0ZTRiZDI2MDIxOGI3NDM0ZWI1YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWRmNzIxZDUyNTQ3MjAwYzBjNDdjMmViNDgzZGQxODVmYjcwNWI0MTA4NDM4ZjBjODE4MmM1MjA1Y2JhZWE3NiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ecb0073a0dea4c64a58ffa7847f1c50b",
+      "statement": "훅 설정 견본은 opt-in이며 자동 설치되지 않고, PreToolUse(Bash)에 commit-message, Stop에 handoff-check, SessionStart에 session-start를 연결한다.",
+      "evidence": [
+        {
+          "resource": "repo://samples/settings.claude.json#L1-L21",
+          "version": "repo-lines-v1:sha256:d86b2bd27618b4f9303e710db416eed419c5b10d25e32277618b6b27ad0ed9b5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2ZmIwOGZkYTFhY2I5NTdiNjExNmJkMzc4MTFhMWZlNDFhMDE2MTFjMDYzMWVkYmY3ODZkNjg4OWEyN2E1NWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9a5242e874d4416187786170d63b3fbb",
+      "statement": "훅 공통 IO는 깨진 stdin을 null로 처리해 fail-open하고 결과를 .harness/audit.jsonl에 append하며, PreToolUse 어댑터는 위반 시 종료 코드 2로 차단한다.",
+      "evidence": [
+        {
+          "resource": "repo://hooks/commit-message.mjs#L7-L13",
+          "version": "repo-lines-v1:sha256:996ceb56757ee915ea691565588904c4aed1687cd3f0044204a01b4eb82543ca:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTc2MDU2OWRjOTgzZGEyODJkYTNkYjAxNTZlYmFjMTY3NzE1MjhlMzJlZDQwYWU5OGQ3OGVjMWZjNjMyZDIwNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTI5OGQxNjNkYWJkMTQ1ZDRiMDI5NjFiOTkwYzc5N2YzMzAxMWE0NTcwNGI2YTAwYjFmYWFiN2QwMTRkOWU5NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTI3M2FiZDMyMTM2OTQ1MzQ3MzEzN2U2MTI2ZGY5NjBkMDMxYzllOTBiZWQ2N2EzZmUxYjU3ZDFiZTU0ZjMxMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://hooks/hook-io.mjs#L6-L38",
+          "version": "repo-lines-v1:sha256:c4c1a939ba20d3589fc33acb8892b4b7b759be0bbd3251a42214efeeb7bb4883:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwNWVhNzVhNjFlZWYxMDhlODkwYjA1OTIzZDhhMTlhMTU3OWZmMjRkZThjOGJiNzgwMDhjNjQzNDYzMTg4YzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwNzYzOWNjYWJjNWU3OWMzMGQ2ZmVmYmNhNTIxNGRlYzc3ZGI0NzRhOTFiMjkxNGYxODMxNzJlNWRhN2RkNjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c30c08b6435644e0a6ec3f933acdcb68",
+      "statement": "handoff-check는 stop_hook_active면 즉시 끝나고 오늘 수정된 LATEST.md가 없으면 경고만 하며 항상 0으로 종료한다. session-start는 설치 manifest 버전이 VERSION과 다르면 재설치를 권고하고 항상 0으로 종료한다.",
+      "evidence": [
+        {
+          "resource": "repo://hooks/handoff-check.mjs#L10-L21",
+          "version": "repo-lines-v1:sha256:5db0b68fc05102f65dd1d9857a273331e027a361865f85d5a1df446300813324:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAyNDFkMDM3ZTFmYWNmMDA0MjdkYzQ4NWZjZTdmYzFmY2E2ODQzYWUxMWFiN2UwMGIxYzgyMjNkMzllM2NkNDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1NDY5NjE2MTRhNjhkMTQxZDNhNGUxNGNhMjkwNjRiNGI2MjBjNTc3OWUzOGYzY2YzMmYyYWJlZDIwYWU4NzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJhNDNmMDAzODQwYTdlM2ZmOGUxNTdiZTVlOTY3Nzg5OTA4MjEyYjQ0N2ZkYTVlMDg0ZTAxNzczOTdlYmVhOWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://hooks/session-start.mjs#L8-L24",
+          "version": "repo-lines-v1:sha256:07b39bb9c6930a35dce6ebcdcfe573d54e51acf5f5e7f8b9c7a7693ca0451180:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NjA1NjlkYzk4M2RhMjgyZGEzZGIwMTU2ZWJhYzE2NzcxNTI4ZTMyZWQ0MGFlOThkNzhlYzFmYzYzMmQyMDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1NDY5NjE2MTRhNjhkMTQxZDNhNGUxNGNhMjkwNjRiNGI2MjBjNTc3OWUzOGYzY2YzMmYyYWJlZDIwYWU4NzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE3NWNjZjQyZmNlZWM5OTIyODQxMjNhODQ4MDU5OWM0ZDVlOTFmMjg0MDllYjkzZmYxN2MzY2IzMTAyMDNiNTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_41a6accd7d1b426fa2292a868b9e9211",
+      "statement": "checkCommitCommand는 git commit -m 메시지에 대해 --no-verify를 거절하고 conventional 제목 형식, 70자 이하 제목, REQ: <slug> 또는 REQ: none (<사유>) 줄을 요구하며 -F·에디터 커밋은 검사하지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/commit.mjs#L1-L16",
+          "version": "repo-lines-v1:sha256:2b0a5de10709049661c549b49684ae92ee8884ee0460936356acf4f4ee2819e2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1OWMzNWU0Mjg2MTFmNTZkMjI4MjJhZDkxNWQ1MDRkNGI1OTQ1NmY4NTFjMTAwYmU0NmNlYjgwMWIyOTkyNTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c052348090974fa9a95b6b9b6c6f7b83",
+      "statement": "verify의 commit-req-invariant 단계는 최근 20개 커밋 메시지에 같은 REQ_LINE을 적용하고 Dependabot 고정 서명 커밋만 예외로 둔다.",
+      "evidence": [
+        {
+          "resource": "repo://core/application/verification.mjs#L12-L15",
+          "version": "repo-lines-v1:sha256:3265b508a7ef416e50aab3e940314ce6172f94f3fe7a04a5e2e03ae93909291e:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTMwODNjMGE1NmRkYjEyN2QzMGU1NThmNWIyOTJiZGYyMjNlM2IwZTQ2NmQ5YmQyMTczODZmNDkyYjAzMTZhZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTI4ZmNjZDNiY2JhOWJhMjI2ODJlODc4NDI5NzIwMDFmZWFkM2I4MzE3NWQ1ZmIxMDE4N2FkMjE1MDQzZWRiMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjdlMWNiOTQ0YjliNTM1OTc4MTVhMGE1NGY0YzYwNmQ3ZjdiODg3MmFjZThmYTQxMzMyMmZhMjgyMmJmNjJlYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODA0YWUzNjE0NDhhMmNjYzQxMDVmZmE5NTExMDUzYjllNjkzZGQxMGZlYzU2MWEyN2U3OGM0MjAyZGVjNjk0MCJ9"
+        },
+        {
+          "resource": "repo://core/domain/verification.mjs#L10-L16",
+          "version": "repo-lines-v1:sha256:8cee81aafac069101b2c093efcf2f14a5686b980f35393265f3cb165bf35da68:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2U3YjcyMDExODYyOWI4YmU4ZTljODNjNzQ2Y2ExMmE3NmNhNGE4ZWFlZjBhNmZiNzViZTUyNTlhODA2YzU1NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzYwYWZhNzVhOWM1MjVkMTM5YTgxZjEwYjdjOWRmZDVkNDhlY2Y4MTA4YjMwMWUzNGNjZTQyMzg4NjZjN2MxNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://scripts/verify.mjs#L31-L32",
+          "version": "repo-lines-v1:sha256:bb83350fde7be3c5d7893259f6f31c06d5e5f455052b2379a5da532ccb37a059:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmVlYmY3YzQyYzM2NmY2NzBlMzYxYWRhZmQ3OTJhYTUzNmU2MjI5MmQwZDk3MjE4MzBlZGU4NjlhYWU0YzkwYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDcwODVhMTdlODUzZDMyMzA1NGYwZDg1M2E5NTE4NmNmZGNhN2I5NDhlN2Y3OGZhM2M3YWY4ODI5NjZhMGQ4MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjQ1YTQ5ODIyZWJjNjllOTFjNmY1YjQ5MWRhY2EzMTcyMGMwZGYxYzUxYmUyNGIwYmZiYjNiN2YyNDgyYThjZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWJjYjk5Y2NjM2ZkMzlmODBmNTk3NDk1OTYyNDk1MTQ4YTg3ZTUwY2Y1ZTg1YWEzOGM3YzBkNDJhNDYwZTMwOCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

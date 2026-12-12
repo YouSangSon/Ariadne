@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:26f0d06793504966b11acc2bee67bcb9cba00748839c64b444745584215a990a",
+  "claims": [
+    {
+      "id": "claim_cf91995ee8b2492c923f274ed449c05f",
+      "statement": "REQ 템플릿은 metadata·source·classification·clarification·requirement·functional_contract·code_mapping·verification·audit 블록을 가지며, 상태는 needs_intake, needs_clarification, ready_for_routing, verified 네 가지다.",
+      "evidence": [
+        {
+          "resource": "repo://templates/req.yaml#L1-L67",
+          "version": "repo-lines-v1:sha256:aec6fe8dbd3a467559d8fc5a5dc23a0abd86c7f8cb3b957a03053388c2ca2a6a:eyJzZWxlY3RlZExpbmVDb3VudCI6NjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNjBiOTRiOTBjYmI0ZTNkM2QzNTMwNTgyM2ZhYTBhM2I1MDhiNDFjYmZiZmIzODhiYjFjY2NjMGZkNGU1Y2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwOTc5YmQyNjk4OWZlZjFkYTNkMWMxYjM5NjQyMTRhOGU3OThiNzg0ZGZjZDJhYjQ0MTMzYWZlZDk4OWNlOGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7f948efe32394da09ab640849bd72523",
+      "statement": "route 스킬은 ready_for_routing REQ의 classification.category를 고정된 라우팅 표에 대조해 실행 경로를 정한다.",
+      "evidence": [
+        {
+          "resource": "repo://skills/route/SKILL.md#L1-L20",
+          "version": "repo-lines-v1:sha256:4981e0569112ebd5c7930636ecd5f70dbc53be6f4adbd58d0bdbe4a1cb3ce572:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1MmQ3MTExMDNkNTBhNDM3ODMwYzZmYmNkMDRmYjRiYWI0OWEwZjgyZjZkMjZkMWM3OTFjNmU4NDg4ZGQwOTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3MWE0NDVlMzk5NGJjNTQ4Nzk0YzIzNWZhNjhjMzZhNDRhMjEyNjUzMTQ4NmJlM2I5YWRlODQyOGJmMjViMWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg0NmJlYjEzZTI2YmY5ZTc2MTY0NTNiNzQ1ZTdiMTM2NGY5MmE4NTliMWJlM2FmOTQ2YzJiZGFkZTkzNTg4MGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c91e48b4bbcd4ecc8a3f47dfb1a742a0",
+      "statement": "fieldBlock은 두 칸 들여쓰기 mapping만 지원하고 중복 필드와 YAML alias/anchor를 거절하는 제한된 파서다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/requirement-fields.mjs#L1-L28",
+          "version": "repo-lines-v1:sha256:b42ba8decc94483dca7affac81be03c3a977266cb2b16a4f20de6178675397de:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwZTZlNTU2Yjg5OWU4YjQ2YzIxMTMwODM3NzQyMGE2ZTEwM2ZkOGYyMGI0MjNmNTc2ZTZhZjE2OTYxMTRjMGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4693c57094c645469f9d544840d188c0",
+      "statement": "parseContract는 req_id와 파일명 slug 일치, 네 상태 중 하나, 비어 있지 않은 AC를 요구하고, AC 필드를 id·priority·statement·verification·passes로 제한하며 priority는 P0/P1/P2, passes는 null/true/false만 허용한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/requirements/domain.mjs#L60-L124",
+          "version": "repo-lines-v1:sha256:c6268728ad3ca7b66b794a47e60da5058b62ead719e599522dd22eca788c4166:eyJzZWxlY3RlZExpbmVDb3VudCI6NjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3ZmUzOTU4N2Y0YmYxNzExMzM4Y2M0ZTRjM2Q1NTc0YTE5ODhhYmYzZjZjZmUxYTY3Yjg2YzQ4NmFlY2M0MDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhZWI1OTZiNDU4MWIwY2EwODk3MzYwMDVhYTI5MzE3NjAwZjQ2OGViZjM1OTlkNzYwYmZhM2IzMDA4MDMyZDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYzMGQwYzRiZGU2ZGIwZGNmYzA5M2ZmNTg4ODU4NDFiMjk1ZjU3ZDA3MzgyY2E0Y2QyZWQ5ZjcyODdiNjQ4MjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a94656f368b446a688db01873ffa4b30",
+      "statement": "계약 해시는 req_id, 정규화한 AC, 그리고 의도·결과·확정 사실·가정·경계 규칙·구현 금지·검증 명령·gate 설정·escalate_after scope 블록의 JSON SHA-256이다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/requirements/application.mjs#L3-L8",
+          "version": "repo-lines-v1:sha256:6086de6178613304a774f78cb00f6efa8ac9c6641e10859c721dfea01edba148:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk0NjIxYzc3MjQ3MzE2N2UyNGRjNmFlMzMyZjViOTU3OTZiYzdiMDc2OTc5ZDU0ZjExMDhlYTI5YzE5N2Q5NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjk5ZWY1ODc4MjYyZTM1YzA2ZDdhMzQxOTJlMjk4ZGQzZDJkZmE3OTU2MmU5ZjhjMTQ3NjJlMmNkMTUyY2VjYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODg5M2Q1NjM0NGE4NjEwMTgyNTFjOTA5MzUxYzQ5N2M2ZDhjZjYxM2IzYjk4OTAwN2ExMGU4NTA4ZDc1YjU4NSJ9"
+        },
+        {
+          "resource": "repo://modules/requirements/domain.mjs#L4-L8",
+          "version": "repo-lines-v1:sha256:e3fc8ecb714721326bad3da0fcb90d3dc74dbb9a5384f7b4acb213ebab87e4a2:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGYyMGFkZDdlOWRjMDQwMGZkN2Y3MzU5MmVkODAyYzc2YzljNjlkZWZjYWEzNmI3OWE1MzUyYWNmN2VkODY3MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjk0MTZlMDlmNzhiYTMxNmMwMzI1NjgyMTNiODU1ZWU3NTZlNDE1NjVkOTE4ZjA5NTE5YzgxZmQ2MjBmNDA2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDFhMjY2ZGUyZGQzZGQ0ODE0NThjODA5MDg1NzcxNWE3Njc2NDRmZThiNDg5ODg0NjJmNzM4MTI2MzNhNzNiZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWZlN2Q4Y2M5MDlmZmNmYmJlZWNmZmZlMGY4NmUzNzQ3ZDU2Njk3NjlkYmZkNDlkNTExZjcwNjc5OWI5ZjA2MyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_9bfd14a9d88949329890441a8a787da0",
+      "statement": "AC의 passes, verification evidence·attempts, 상태 변경은 계약 해시를 바꾸지 않고, 승인된 scope와 gate 필드 변경은 해시를 바꾼다.",
+      "evidence": [
+        {
+          "resource": "repo://tests/loop-contract.test.mjs#L81-L127",
+          "version": "repo-lines-v1:sha256:ce6cc3ee8c94819ac46ee48188675802b02aba3e398f56c1693028f7e5c075a4:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5YjNlMWRmY2E4NWQ1MzU5YzFmN2NlNjg4Y2Y5OGFlNDAzNjQ0ZDg4ZGVlZWEzZGZkNGFkMDgzNDBiNmE4OGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg4MThmMGQ3NmNhN2M5ZWY3MGEyOThlYWEwODIxNmE1MjEzNTBhYTE3NGU2NjE1ZjRjNjVmYjY4MWZlZWRmZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM2OTVkZGExNDZkMjY2MWQ2NTRjZDVkYTVlZTAwOWIyZDU3ZGM3YmE2ZTVhNTEwYjkzMjI3YTUxZDAwOGM1M2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fd7e3166b94a47c593bc347c356e08c5",
+      "statement": "REQ 파일 읽기는 symlink와 일반 파일이 아닌 대상을 거절하고 1 MiB 이하 엄격한 UTF-8만 받으며 BOM 하나를 소비하고 CRLF만 정규화한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/requirements/files.mjs#L7-L60",
+          "version": "repo-lines-v1:sha256:b8e55845853306c66fea478ca24fbbb0294aa224f51a55841b8d92b75e97ca75:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4MTRkMjE3NjQ1NTg5YWU4YmFlZmYzNjk0NzFjZTViY2FlMDM1YWU2NjdjNzgyMDEzZDA3NDczZmE0MTQyODIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyMjIzM2EwMmFjZmY3MTc0MTg4NGUxMDk0ODYxM2JhNmY0ZWViMjdmZGI3MWM5ODkzYjBjNTcyNjgwN2ZlYTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg0NmUwODJmZGUzNzE3NTRmMGU0YTg5NmYwYmYzYTk5MWVlZjc1YjE4ZjJkNmY5ZDJlMWQxYjhkYTc3MGY1MDQifQ"
+        },
+        {
+          "resource": "repo://tests/requirement-reader.test.mjs#L9-L22",
+          "version": "repo-lines-v1:sha256:7ae7b92c1234ca426804448036b3e375f57ee27efcbbaafbecfa6569cf7c01f1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1NWFkZjdiZGJkN2YzNmUxM2NhMmNiOWYyY2M5ZjAxMzBlYmIzODUyNjAyOTdkY2UzN2FlMDVmZTZhNzRlMjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQyZTU2NDUzNTAxZjliMjFhZmM1ZjkzYjQ5MGJlNDI3YjI3YWI4YzBhZDBlYjIzMGZkZTY0NDUxMWZmYWI3MjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcyNTJkNjI1ZDI4M2JmYjVmYTdjNDkwYTJlNTkyZjQyMGIzNjUzNThhYjVlZmMyZjk4NGMxMzU1ODJlOGJiNDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5b54216349914187a6543d113fdd14ba",
+      "statement": "sourceState는 core.fsmonitor=false와 5초 timeout으로 git ls-files --cached --others --exclude-standard를 실행하고, 프로젝트 루트가 Git 최상위여야 하며, 선택한 REQ·.git·node_modules·.harness/handoff를 제외하고 최대 10000개 파일을 다룬다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/requirements/domain.mjs#L126-L131",
+          "version": "repo-lines-v1:sha256:06448a42c1e3e7e6e5c061dad2f7c2f1151abf6550b613d0aa7fe254840f4b20:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGE1ZjQwYWYwMjA5Y2Y0YTc3OTIwN2YyM2MzYWRiODcxYWMzNDU2ZGIyNTU0OGVkMmI1NGI2OWViZGUzOTRlOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWQ5OTNkMjQxMzY3ZmRiMGUzZTRlNDQ1YmZkOTQ1YjRjNjlkMDZjZWM2NjA4OWQ4ZmRjM2NmN2ZmOTNhMTNiNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://modules/requirements/files.mjs#L62-L75",
+          "version": "repo-lines-v1:sha256:c0fd0872cfd552f5a712d72ade048d2a55bb3de0df8a26e408e42484adb1ee0a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwNjUzNjY1YWMwMzc3MDI2MDQxOTM3NmNlNDAxZDdhYzY1MjJhZmZmNTMzYThiY2U0NGVhYzUwZmM2N2Y2ZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzYmRhNDU2YjAwZThkN2ZlMDA5NjUzZDk3NWY5MWI5YjY5ZWIxZGY0YzAzZTQ5MWU0YTFkMDk0YmZiZDg0YTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEwYzMzNDFhNWVhOTFjN2U3YzAyMzVlMGQxNjBkZWEwMzNhNmM3NDJkNWVmYWQzYjU2ZjNiNTI0NDM1NjIzMmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3068a5d368fa4a7a8fcfad2156e9cf1f",
+      "statement": "소스 상태 해시는 경로·종류·mode·길이와 내용을 포함하고 symlink는 따라가지 않으며 전체 입력은 64 MiB로 제한하고, HEAD는 출처 기록일 뿐 같은 파일 내용이면 커밋이 달라도 해시가 같다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/requirements/application.mjs#L10-L55",
+          "version": "repo-lines-v1:sha256:cb2e7ac9fe3d3e0ad8ecb2e7f17c89be8df39c003fa7209dc43a6eea2919bb74:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0ZmUxNzBkNGZhOTgxYmY1YjYwZDAyZDk1NzM4NjZhOThjMDA2NzBkNTcxMWRlZjIyNTllMmQ4NDQyNTVhOTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRiNjhmZmFmZGU2NDk1MjZjMDI3MThmMTA3OGEyYmM2MjAzNTg3ZDA4OTkxNjAyYzA5MzQwNDY4OGRhNGE1YmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://tests/loop-contract.test.mjs#L220-L252",
+          "version": "repo-lines-v1:sha256:f6884560a20d3c46a959cdf9671960acbd85db6c4d58a6c79c5bdb3802206949:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1YTAyNGMwMTQ1MjBlNmMzZGRjODlmZWUyNWQ0MDFlMjljZmM4MWVkZmVjNzY5MWM3ZWIyZThkOGEzZjVmY2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxMjUxZjI5MmRjY2FhYjFkYTNkZWYxYzU4ODA5YTY0YzIyNjg4NTFiNjM0YzRkNjc3MWM3M2VkOGNmNGM3NjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU5M2YzNjkyZWY3NDQzNjY4YTFjNTY2ZDA4Y2E2MGI3YjJjYTZiZDFhMjNjNjU5OWVmOWQxNWYwMjMzOTAxMjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_924d73c9c5774298b86f4448f1db0e47",
+      "statement": "길이를 믿을 수 없는 큰 입력은 0600 권한의 임시 spool 파일에 먼저 복사해 길이를 재고, 읽는 도중 입력이 바뀌면 실패한다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/requirements/file-stream.mjs#L6-L40",
+          "version": "repo-lines-v1:sha256:667a820cea4cab0f7a2a4ceba96ddcc4598ed3f01290c3e3d4926c3122b419eb:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0MTA0MmRjZTNiZjFmNDI1MGQzNjVmNjE5NWY5M2IyY2MxMWVmNzVjZDllM2Y2MzhhZDc4NjYzYWYzZjVlMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA2NTk1ZjRlZTVmZjYzZDUwOTUwNDE5ZGMzNDQxNDUxMzg1MWRjOTczNmZkMTdhNGY3YmZhOTMwYjI2MWI2ZjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzZjFmMTBmODYyMGQ4YTcyOWZhMjhmNTdiOTQ3ZmRlM2M0Y2Y0ZWFmZmQyYmJhZWUzNjFhYzY2YWEwZWVlODAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlMzRmMTZkYmRjYWM4NGUzYzhhODNmOWM3ZTI0YmExZGUwYWRlNDEzOWJkN2QxNjFlMzZhMzgwNGE4MWJiNTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_75812a24db344baf812874267098b6c9",
+      "statement": "modules/loop/contract.mjs는 loadContract와 sourceState를 파일·Git 어댑터와 묶어 내보낸다.",
+      "evidence": [
+        {
+          "resource": "repo://modules/loop/contract.mjs#L1-L9",
+          "version": "repo-lines-v1:sha256:4f39e0d188d0643a07b0dc0ce294e3416d856b143ed7582129ea33f122e1fe0e:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTkxOGNjNTUwMzhmOThiNTZmYjliMjhjNzY0M2ZjZDg5NjVkYzMwMWFhMTgzOTlmMmZkZDQzYjZiZTU3YjA5ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

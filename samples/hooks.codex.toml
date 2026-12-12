@@ -1,0 +1,10 @@
+# opt-in 견본 — Codex 훅 (.codex/config.toml 또는 hooks.json에 수동 반영)
+# 검사 로직은 hooks/*.mjs가 공유한다 — 이 파일은 Codex용 등록 어댑터일 뿐이다
+# 주의: 실제 Codex 환경에서 훅이 발화하는지는 별도로 확인해야 한다
+
+[[hooks.pre_tool_use]]
+command = ["node", "hooks/commit-message.mjs", "--root", "."]
+match_tools = ["shell"]
+
+[[hooks.session_start]]
+command = ["node", "hooks/session-start.mjs", "--root", "."]

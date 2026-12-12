@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:615688e650d7941d6c4d08d80c6bffba3970a5d317f5f06fae4bd1cbd7153c54",
+  "claims": [
+    {
+      "id": "claim_8e0459e555ca4309b3d15c16b2901be6",
+      "statement": "Ariadne는 사용자의 목표를 실행과 검증으로 잇는 통합 에이전트 하네스이며 범용 작업을 자동으로 끝까지 수행하는 실행기는 아직 없다.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L22-L26",
+          "version": "repo-lines-v1:sha256:2c1848a1c97a57fe0584ec64c67f624020b1605844f85fe75f5de831b43248c8:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTAyMDc1ZDNlN2IzY2I0MzQ5MWU3OGI1NzU5YWVhY2ZmZTZjMmRlMTUxZDVjZTRkNjBkZDg1MzhmOTk5YjljZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDM0ZGY1MjY2NzExYTQ0N2M1MjE3ZjE2YzNlMTMxNTg5NjAwZjFmNzYwMDJjYWNkMDE4NjNjZDdhODBiM2E2MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDAxZjJlYzE3NTkzYzEwNTRlYjQ2MzY3ZDg0NTNlZjI0YTE3M2NlOTZiNzExN2Q5MWY5YTY4ZDQ0ZmVmOGIwMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGQ4MDgxODM5NWEwZTI2NDI3NTRhNjhhZWE5NGY1MWJhNzExMzZlZWMyYWE5NGNkMTA3OTA3NTM4MGMzZGUxNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_fc7fa74844e04a97aa20c05a18611f34",
+      "statement": "구현된 기능은 REQ 기반 작업, 필수 문맥 보존, 선택형 스킬, 영속 메모리, 코드 영향 분석, 온톨로지, 위키 승격, 공통 규칙과 미러, 기록 기반 평가, 실행 기반 요소다.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L30-L43",
+          "version": "repo-lines-v1:sha256:cb3ab543a6d71c64c943c6cbc796dc9470ac307c8852baba24bbf8b1649e44db:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2ZTEyNTRiOGE4N2NlMDUwYzA4ZjNjYTllYTQ2ZGI1Y2RjODgxMTYwYjhjYWVmOGI4MWM0NDBiNTQwNzdiODQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmZjQ4M2FhZjI4MGRmNWI2YmY0YzdjODlmYjU3ODUzMmNhMDJiOWFkN2RjN2NlYTU5ZDAxNmEyNmYzY2RlYTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkODA4MTgzOTVhMGUyNjQyNzU0YTY4YWVhOTRmNTFiYTcxMTM2ZWVjMmFhOTRjZDEwNzkwNzUzODBjM2RlMTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEyMDM2NjNlMWUxY2E1ZjNlNThhNmMzM2E4YWZjMTdmNjg4NDcxODljOWI0OTMzZTY4YjYxZTc5YjNmNzM2MjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4b59e1ca3562448bbe097257d65b4065",
+      "statement": "작업 DB, dispatcher, 자동 재개, 실행 풀, 완료 봉인, 사용자 확장 실행은 구현하지 않았다.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L45-L45",
+          "version": "repo-lines-v1:sha256:026bf0269a4fffe70f2df12ff32eee1bd4df474a8cd3ed64e814392c49c7e22a:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI2YmYwMjY5YTRmZmZlNzBmMmRmMTJmZjMyZWVlMWJkNGRmNDc0YThjZDNlZDY0ZTgxNDM5MmM0OWM3ZTIyYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI2YmYwMjY5YTRmZmZlNzBmMmRmMTJmZjMyZWVlMWJkNGRmNDc0YThjZDNlZDY0ZTgxNDM5MmM0OWM3ZTIyYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjMyNDFhZmE4MzVhMmIxM2QzOTUyNTM2OGJkNDNiNWI2ZTg4ZWY3MmNlZWExMzUwYjA5MTY5MWMzZDhiYzk1NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmUzNzZiZjNiNGM5OTI1NGRlY2Q3MTFkYzBhZDAyNGUwZGU2YTM4YWYzOGI4MTUxNmI2NTFhZDEyN2I0YmFjNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_db48420414ec4effa2ec4eb2bebe1fe3",
+      "statement": "runtime/go와 runtime/rust는 실험용이며 Node 제품을 대체하거나 사용자 확장 실행을 허가하지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L33-L43",
+          "version": "repo-lines-v1:sha256:1b894d3499ff41322a6acf6f2e813caabc35a18f1e27aaa60909d4c41d47071c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmMTc2YzY0YjRkYTg3OWM2M2U3MDE4ODg0NmFmYzcwYmFkZTJhMGY3ODAxMjJmOGJlY2U0ODlhZWYwYzZhYWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0YjlhZGFjMGZiYjJjMGQ4MzRjYjM3N2JlNDBjN2ZjYjlkZTA1ZjA1Nzk1YTBhZjM4YzNmMzJkZTRjZWM0ZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU5YjQ4YzFjOTNhZjYzMmQwZDU0ZjM3NWYzNGJlNjNiZmUwODRkYTIxZGJmOThkODlmMmM1MTc0ZjRmNTY2ZWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_903c5a32a7e74aa3bc33be109a70d299",
+      "statement": "도구 버전은 .tool-versions에 Go 1.27.4, Node 24.22.2, Rust 1.93.0, Python 3.14.5로 고정되고 package.json engines는 Node >=24.22.2다.",
+      "evidence": [
+        {
+          "resource": "repo://.tool-versions#L1-L4",
+          "version": "repo-lines-v1:sha256:abbc9427cb45e5498cec1634354d21ec231a2658701cc6a87624df44d6b81946:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWZmYjE5NGY0ZmUwNDVkYmNjOTMxZWQ4NTcyMDQ1MDNmZWVmOTJkZDU4Nzc4Y2U4MWVjMWI1ZjY3ZWRkN2MxZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWIwMmI5YmMwMjk4ZWUwNDcxNGFiZGY0MWM4ZDc4NjhlZjdhYTEwZDZjOGFjMTI0ZmZhNjlmMWU1YjcxMGE2NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://package.json#L8-L8",
+          "version": "repo-lines-v1:sha256:a28377c535dcb031bf95987ddfe46d070d3a17747ae421cfd1e355a76a4a2330:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTI4Mzc3YzUzNWRjYjAzMWJmOTU5ODdkZGZlNDZkMDcwZDNhMTc3NDdhZTQyMWNmZDFlMzU1YTc2YTRhMjMzMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTI4Mzc3YzUzNWRjYjAzMWJmOTU5ODdkZGZlNDZkMDcwZDNhMTc3NDdhZTQyMWNmZDFlMzU1YTc2YTRhMjMzMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzkyNzQ0OWM5ZjdmNWE0YjJjNDNhMDRkMzFlZjQ5MTlmN2NkZDdlODQyMzE1YTQ0OTE5NTA4MGFlMTgxZGI0OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjI1YjkyZjE3MDhhZTc1ODY4N2RlNWQ3MWIwMTJiNGJlZmU4YWJmZGNjZTE5MmQwMWJhN2M4ZTU2NGFmNDMyOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_074b6f64f92c44b39863521ca19451f6",
+      "statement": "파일 기반 코어와 온톨로지는 외부 DB 없이 동작하고 영속 메모리는 PostgreSQL과 벡터 저장소가 필요하다.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L97-L97",
+          "version": "repo-lines-v1:sha256:2522ca0f1a8547a1d6a2fbc9337b5d38817b8f49e8371dcc3a1619ae5d3cd758:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjUyMmNhMGYxYTg1NDdhMWQ2YTJmYmM5MzM3YjVkMzg4MTdiOGY0OWU4MzcxZGNjM2ExNjE5YWU1ZDNjZDc1OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjUyMmNhMGYxYTg1NDdhMWQ2YTJmYmM5MzM3YjVkMzg4MTdiOGY0OWU4MzcxZGNjM2ExNjE5YWU1ZDNjZDc1OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTlmNWYyZjFlN2VlN2Y0OGEzMDI4ZmVlOGY5Y2YwOTQ3MWJkZTlmZmY5Y2ExYWY2Yzc1MzNjNzIzOTZkOTYwZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTY3YzRmNzVjZmUxOThiNmNiOGM1YTBhZDcwYTY0NzEzYzZjMzlmYTFkNjE0MWU2MDA4OGE3ZThmYmNkMDEyOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f0367d36f3204021997afb5129d667f1",
+      "statement": "npm 스크립트 setup은 bin/Ariadne.mjs setup을, build·test·verify는 scripts/product.mjs를 호출한다.",
+      "evidence": [
+        {
+          "resource": "repo://package.json#L10-L15",
+          "version": "repo-lines-v1:sha256:90bef4544c4be405dbd0e0a7f2f2b57e365ad5894fb2fe6d2ea9269cd956a16b:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzQ4MzNkNTk0OWMwM2E0MGNhOTUyNDkxNjEwYTY2NTk2NDRiM2FhNDY2MzYyZjc5OTAyMGRiZjE5ODE1NDdkYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdlNTc4OGQ1ZDlkNzNkMjRhODFkYmMwYTVhNzRiZmE4MmM5YzNiM2FmOTllNTJhZjc5NmU5MGI0NjhhOGEzZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmFmNzYzOTBkYjllOGFlZTBmZDcxYjllOTdmOTAyNDkxYTViMWEyZjE3ZDcwNzlhNzkwNTY0ODVlNDFkMmQ3OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjEsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b479ed237ded4ea999f661a5e63cb31f",
+      "statement": "루트 CLI help는 setup, verify, context, skills, eval, code, ontology, memory, knowledge, install-rules 명령을 나열하고 외부 모델을 고르지 않으며 메모리 설정은 --env-file로 넘긴다.",
+      "evidence": [
+        {
+          "resource": "repo://bin/Ariadne.mjs#L12-L32",
+          "version": "repo-lines-v1:sha256:9ea97824267478884c8de5c7e9ac8ce588778954ecdee4b7eb025bb31ed0ce6d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiOTU5ZWJiM2ZhNjJlOTE2NWRlMTYyNDgzODA2MmFjMjc3MjBkOTllNmMzNTBjYzEwYjY0OWU1NjUwNTZjYjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjOGJhMGYwYzE2YjA3N2ViMjExMGZmNjdiYjNlYTdlMmMwOGQ5NDk0ZDIxZDJmN2M0NjhlYTg4MjUwZWI1YjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE0YzY4YzczN2RjYmMyMmM1YzI1ZTU5ZTJmMDRhODcxNTk0ZGU4MjcxNTg3ZmVjYmEwOGMzZWQ5ZmUxNWZiNmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzNTlmYTYyNzgwMTcwY2Q1NmYwZWE1ZjE0NWY1MTEyMTlkYzRmMmQwNTdkZDZlYjkwNzc5NWVmZTUwOTU3NzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b67071655d824bce99d1fe3e5d4d2a5a",
+      "statement": "--modules는 core, memory, code, ontology 중에서 고르고 core는 항상 포함되며, 선택은 저장되지 않고 설치한 의존성이나 데이터를 지우지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L125-L142",
+          "version": "repo-lines-v1:sha256:e2b95f2ffe92ea3b42b0b628067ae8b42b1128c3172a93b5951d446be54a3bd6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNkOTBmZDQ1YTc0ZTMyMjlkYWRlZmM1ZWU5MmEyZGYwM2I1YTU4YWRiMmIwNTk3MDIxMGRiNmI2ZmFjZjQyNmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0OTkzOTk1MGRiZjA5ODgxNTg1NDcyNTZiMzlkMGI4NjkyNTg2N2MxNzZlODA0YTVkNjRhZTk0NDRjYzc3MGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmZDU4MjczNWNmMjljNjdjY2M0YjE0MjExOTc5NGUxNTVmYmMyMDE0YmMwM2ExZmMxMWUxN2M5OWJhNDEzMWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBjMDYwZThhZWY5NzI1MTNlZTFlMDU5MWMxNzhkNzEyNjQ1YTc1NzNhNGY0YmU5NGViZmFiMmY0MDc2YzFjOTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_25777216047e4b6abffb36ad5a6a04cf",
+      "statement": "런타임 명령은 호출한 위치의 cwd를 유지한다.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L10-L10",
+          "version": "repo-lines-v1:sha256:03f3d033d4968efae07cd77cc942190af19a2bbccf4b61a60206ccaa165c3973:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDNmM2QwMzNkNDk2OGVmYWUwN2NkNzdjYzk0MjE5MGFmMTlhMmJiY2NmNGI2MWE2MDIwNmNjYWExNjVjMzk3MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDNmM2QwMzNkNDk2OGVmYWUwN2NkNzdjYzk0MjE5MGFmMTlhMmJiY2NmNGI2MWE2MDIwNmNjYWExNjVjMzk3MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGJhZDA4NjVkNzk3MWU5YzUyNWU1ZDgzN2JiNWQ3ODdiMGRiZjhmZDQ1Zjc0ZGM2Y2E1YWM2MThmNGRjODExYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWJiZDczNWM5ZTljOTg1ZmQ1MDcyODNhODQwY2Y2ZjY3MjI1NDYwM2MwMWU2ZGY1ZDJlMTNiYTU0OGFhNTczMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_eaf3ac3af9d84f5cb0944f1d40db6fa6",
+      "statement": "모든 커밋 메시지에 REQ 줄이 필요하고, 패키지 테스트는 소유 패키지 디렉터리에서 실행하며, docs/는 한국어와 영어 문서를 함께 갱신하고, .ariadne/private·.harness/handoff·.env는 비공개이며 .parallax는 사용자 메모리를 포함한다.",
+      "evidence": [
+        {
+          "resource": "repo://AGENTS.md#L14-L16",
+          "version": "repo-lines-v1:sha256:3531e9da80310b234bb0c76611bd3c54f7e4cec2f96ba0de27fb0cb1ce807d41:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmMxOGIxMGQwN2ZjZTAxM2EwNmI4ZjYzZmI0NzdhNTFjOWFlMDQ2NWEyN2JlMmRkOGI3NjRlM2ZmNjY4OWUzZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2EyYzUyZDc0YmI0MWM5ZWFmOWZiZjQxOTdjZDA5YzEwNWU4NjljNDM4YTgzYTAwZTM4OTNiOTA5ZjNiNmEyMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWJiZDczNWM5ZTljOTg1ZmQ1MDcyODNhODQwY2Y2ZjY3MjI1NDYwM2MwMWU2ZGY1ZDJlMTNiYTU0OGFhNTczMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2ViZWU2OTFiYTg3ZGVjYjc1NjA4OTJiNTE4NDdhNmZmZTU5Y2E0MzdiZWVhMzM3M2UxMDQ2YTI0NTYwZThjMiJ9"
+        },
+        {
+          "resource": "repo://AGENTS.md#L23-L23",
+          "version": "repo-lines-v1:sha256:d5217c1719bafd74166584b549d48aafafb53d34b279f147cac61f0cd4bdf926:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDUyMTdjMTcxOWJhZmQ3NDE2NjU4NGI1NDlkNDhhYWZhZmI1M2QzNGIyNzlmMTQ3Y2FjNjFmMGNkNGJkZjkyNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDUyMTdjMTcxOWJhZmQ3NDE2NjU4NGI1NDlkNDhhYWZhZmI1M2QzNGIyNzlmMTQ3Y2FjNjFmMGNkNGJkZjkyNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjlmMzMxM2EwMmVmYWI3M2QxZWQyYTA4ZDUyZTA5Y2QxZTRlNjY4OTRlNzM2ZjRhNjYyMmNiZDhjMWI2ZmRhZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTAxZGRiMWQ0MDQ5YmNjNWFkNDcyNjAzNzY0MzZjYjE4YjhkODQyOTNjMThlNzg2NmY2Y2U2MWJjZmEzOTBkNyJ9"
+        },
+        {
+          "resource": "repo://AGENTS.md#L26-L27",
+          "version": "repo-lines-v1:sha256:5481df6a641f63ef3c990ab07eabd585d569261c13af8719474e4c2810f819d9:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDgwYzllM2NlM2U1MmE3NGZlYzVmMTJiZDc0NTNmODJiYTU1NTkzMWVmNTY4MTI1MzRjMTFhMmZiZGIyYTUyNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzkxNTA0YWUwNzgxYjFkMjkwZGQ0YzcwYWFmYzA3NWVjYWM4YjlhMGFmY2U0ZWM5MzE1MzRiNjJlOTY4YTQ0MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTIwOWM4Njk3MGM1Mzk5ODUzOTRjMmExYzQ1MDJiZjNjYWU4OWE5YjVhYzQ1NDA1ZTdlNWViZWE1NmMzYzZjMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjI1M2YwZjNjZDU3MDBmYWU2ZjYyYjk0NjIxOGM3OGNiZmIxODkzNzUzYjNlMTQzNzdiMTk0ZGJhMzhjMGRkZCJ9"
+        },
+        {
+          "resource": "repo://AGENTS.md#L31-L32",
+          "version": "repo-lines-v1:sha256:4d822e86f02bb5b8fd60a1e86b10ca879bbc5e700dbd3764abc321d0df241a6e:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTlkYjc0NmMzZTJjMjRmYzZkNDFlYWRkZmYxNzdmNmZmZjQyZWY5MjhlZDE5NDMzMGEzZDYyNWU2Y2ZmYzRhMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWM0NzEzYWU2YTQ0NTk1NDk0NTk5YzJiNmEyYzdhZjliNTM0YzNiZGI1YzYyZTY2MzNlNWNmNzVjODQ1YzVjZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjI1M2YwZjNjZDU3MDBmYWU2ZjYyYjk0NjIxOGM3OGNiZmIxODkzNzUzYjNlMTQzNzdiMTk0ZGJhMzhjMGRkZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTJjMTQ0ODRlY2FmZmUwYmYwYjhiMTVjNTRkYzIzODgwNjhlMDc4Njg5OWNmNDNmYjhiNmM1ZGRkYWI1N2I4ZSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

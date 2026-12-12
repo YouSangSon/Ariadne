@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:07b207e44f3fc567cacd6d067cb5a47fea81ac720628a115046d6ab17f5f529c",
+  "claims": [
+    {
+      "id": "claim_28a896ea0549416d831d5e6fb80b301c",
+      "statement": "로컬 소스 테스트, DB 통합 테스트, CI, 배포, 실제 모델 품질은 서로 다른 근거이며 API 프로토콜 검사는 모델 품질이나 비용 절감의 근거가 아니다.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L231-L231",
+          "version": "repo-lines-v1:sha256:f6e3c58fabec9b69a0972188659cbb80cd8aa5d7de9bc5700506f63144e22989:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZlM2M1OGZhYmVjOWI2OWEwOTcyMTg4NjU5Y2JiODBjZDhhYTVkN2RlOWJjNTcwMDUwNmY2MzE0NGUyMjk4OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZlM2M1OGZhYmVjOWI2OWEwOTcyMTg4NjU5Y2JiODBjZDhhYTVkN2RlOWJjNTcwMDUwNmY2MzE0NGUyMjk4OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDAxNDVhOWE1YzA1OTMwYzFjOWQyZjUyODg4NGFlMTYxM2JhZjUzYTQ0MjViODVlYWY3NjQ1OWMxNzUxN2EyYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWNiYWUzYzc1ZDE4ZGIxYmU3ZmNmOTBlMDQ4MDFiNTZiYjAzNDEyOWZmOWJkYzAyNzk2NDNmOGRhMzFmNTQyYyJ9"
+        },
+        {
+          "resource": "repo://docs/architecture.md#L84-L84",
+          "version": "repo-lines-v1:sha256:f6766912f1c9ab812b758ae151d60e3de97bba5da61ac4b27ac49cb85d3b1cca:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjY3NjY5MTJmMWM5YWI4MTJiNzU4YWUxNTFkNjBlM2RlOTdiYmE1ZGE2MWFjNGIyN2FjNDljYjg1ZDNiMWNjYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjY3NjY5MTJmMWM5YWI4MTJiNzU4YWUxNTFkNjBlM2RlOTdiYmE1ZGE2MWFjNGIyN2FjNDljYjg1ZDNiMWNjYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmM3M2UzYmQwM2ZjOGJiOWYzNjAxZGYwMDllMjhlMGVmYzQyYTdmMTJhYjE3MjliNjYzMTZmNGM2OThhMDliNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjhlNDYwZWI2ODVkMjk3MzczNTQ1ZDQ2M2NlNjY4ZTQ3NTE4YTg2NGI1NGZmOGUzY2NjNzA4MDZkZWY5NGE5NiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_71d7d854552f44afa8cb511d9410f7f6",
+      "statement": "scripts/verify.mjs는 기본으로 core와 ontology 모듈을 선택하고 tests/ 목록, check-mirror.mjs, 최근 20개 커밋 로그를 포트로 넘겨 verifySources를 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/verify.mjs#L11-L41",
+          "version": "repo-lines-v1:sha256:952d8fbf7bbb537ec6096bcd681c25d6192a1067d436d189fa0cc0ddc218fbe3:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ1MTFkYzQ1OTIwZGIwMDQwZDdlNTkwMzJkYjM3NGQ5MGY4ZTc4NjQ3NWMwZGQ2M2VmZGY3Nzc2NTUyOTE2MTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1ODBiNzY1MThkYWU5NzlmYWViZDAyMzY3YTI5MjkyYTUwZDk3NjA5MjI1MWEzOGE2Y2UzMDg4MGJhNDI4MjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg5NzgxMTczMDJiZTYzNmVjZGYxMzRkZWViMjgzZmVlN2FhOTkyMDYzMDk4ZDYyODZhNTI3NzVkMzkyODk1MzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_aeaa8a4689834bcb9ea4c5bdc2053825",
+      "statement": "verifySources는 source tests, check-mirror, commit-req-invariant 단계를 차례로 실행해 첫 실패에서 1을 반환하고 모두 통과하면 verify: green을 보고한다. git log 실패도 실패다.",
+      "evidence": [
+        {
+          "resource": "repo://core/application/verification.mjs#L3-L25",
+          "version": "repo-lines-v1:sha256:92d5648c90bcef3a9c1df02ca58a8147013d3eec63a1358d11de444099e378ac:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIzNTQyNmRiMTY0ZjYzNTQxZDdhNDA3NmRlZjEzNzhkZjkwNjA4MWRlYTRiNDIzOWJhNzk0NWE4ZTVhODRlYzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUyY2Y1NTAxODZmZTU0NDMxMmY1Njg3OWNjYWMzNDNiNDQxM2EyMDBlNmJiMDYzNGQ3ZjBlMjlhNDMwMzllMjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_72be4c1e291245a1beb46553fa88109c",
+      "statement": "sourceTests는 *.test.mjs 중 product-mcp.test.mjs를 빼고 product-code.test.mjs는 code 모듈일 때만 포함하며, commitErrors는 REQ 줄이나 Dependabot 고정 서명이 없는 커밋을 오류로 보고한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/verification.mjs#L3-L16",
+          "version": "repo-lines-v1:sha256:db2bb27793a6451f126fc07739cf4f32db92018670696c00bc0298612aaad3b0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU5NzhjNmM1ZThmMDUxYTIyOGFlNzZjMWRjYThmY2RhMjJiYjFmNzliZWZkNTZiYzNlMGQ1MjRiZTFkZWNjYzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlMzUyOTY2NTBjZTE5OGE3YzE0NTBhMmUyNjYxMjJmMGFkNTJlNjVmMzk2ZWNkMjRjMmJlNjZhZjEzYzg1ZmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b1b113b5540c46e2a77376a0f11a339f",
+      "statement": "verify는 하위 명령의 0이 아닌 종료, signal, 실행 오류를 모두 실패로 보고 stdout·stderr를 scrub해 보여 주며, 테스트는 비밀 값 삭제와 패키지 내부 테스트 미실행을 확인한다.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/verify.mjs#L20-L25",
+          "version": "repo-lines-v1:sha256:79247abf8e338f7f83166aa06ceaad40b39b89a6170e7c3e811ba6897e459b87:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWJjMDgzYTljNDg3ZWRlODc0Nzg2YTg0ZjNlNmE1NmEwNDcxMTllYjlmZDcwMWU2ZDZjODc4NjgyNWM5YWNkMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODU2YmQzYWU3ZDkxNGE4ZjkyMGEyYTZkMTk2OTlkNDFhZmFiNWVhM2M1ZTQyNjdkNjAxMTk2YjUyNzdlNTc4ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2FlZGVjNWNjZDlhZGNjYjE4NmFhMDUyNGI3YTE5Y2ZmMThlOTY5YjdkZWRlZjcwYTdjNjBlNmRjZWVlOGY1YiJ9"
+        },
+        {
+          "resource": "repo://tests/verify.test.mjs#L39-L88",
+          "version": "repo-lines-v1:sha256:b734e28c4ce7d8661fbc7f4121f0ef6730477df2941845b4491f2b4f332f3cbc:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwOWZmZWY5ZjMxZjZlZjJkOTZlNjNmZWE4ODMxNzlmY2U3OTdjMjBhZDIxNzhmNTAwYjRhZmIxZDk4MDBiNmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1ODBiNzY1MThkYWU5NzlmYWViZDAyMzY3YTI5MjkyYTUwZDk3NjA5MjI1MWEzOGE2Y2UzMDg4MGJhNDI4MjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiMzFhYTYwMzkxMzQwMGFiMmVmNjIzNTU2YjBiNjAwOWU0ZGM5MzQ4OTZlZTNjN2U1M2IzNjIxN2FmZTI1MzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_79fa9ebf441a4a45b1ac92bf8fcdc0b8",
+      "statement": "test·verify lifecycle은 scripts/verify.mjs를 실행한 뒤 memory에서 typecheck와 maxWorkers=1 테스트, verify일 때 의존성 감사를 더하고 code에서는 verify일 때 npm run verify, test일 때 npm test를 실행하며 9개 guarded 환경 변수를 지운다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L1-L25",
+          "version": "repo-lines-v1:sha256:b0fc9d73e783861496713f5608f6ab600eaa970a169e54862a3bec963002c731:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwOGUxZjc2ODlkY2I1YzVhZDIwY2ZkNmI5NDU0MzA0ZTZlYWNlZmU4NWI5OGMxNjU2NTNjMGM3Y2FlNDU3ZDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhlN2Y3NDgyZGQxZmRlZjRjMzJmYWQyMTM3ZjJlZTYzMmVlYWVkOTQ3OTAwZmE0MDIzMzJiNmQwNmM0OTk0M2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6add5c8b6cf742cd919e382596476193",
+      "statement": "code 패키지의 verify는 lint, 설치 smoke, test, dogfood, bench, 의존성 감사를 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/package.json#L51-L51",
+          "version": "repo-lines-v1:sha256:ffa31f76b091185b2bc74833e02909441acf303bc1ab3aeb6fc0874b82423757:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmZhMzFmNzZiMDkxMTg1YjJiYzc0ODMzZTAyOTA5NDQxYWNmMzAzYmMxYWIzYWViNmZjMDg3NGI4MjQyMzc1NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmZhMzFmNzZiMDkxMTg1YjJiYzc0ODMzZTAyOTA5NDQxYWNmMzAzYmMxYWIzYWViNmZjMDg3NGI4MjQyMzc1NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTE5Zjc3NjEyNWEzYTYwNjNkNjNkOTAwYWMwMjhlYzZjMTE0MmQwMDg5OTg4Njc3NDA3NzdmOWVmODFhNzU0OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTM3ZTc1MDM5ZTQwYTdjYzMxZTVmNTIyOTQwNDY3ZjliOTdiM2M2MDQ4ZTBmMjI5ZDEzNDFjZGEyMDFhMTE4NyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8031d5e955be42b1802945e4c82fdb78",
+      "statement": "모듈 선택을 생략하면 기본값 전체를 쓰고 --modules를 주면 core가 항상 포함된다.",
+      "evidence": [
+        {
+          "resource": "repo://lib/module-selection.mjs#L1-L14",
+          "version": "repo-lines-v1:sha256:929fb52b4cd2c7028b49053db5fda9f6e269635a678cca69ee20186a812a3477:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0MzY5ZDYzNjQ0ZGY3YjEwMzdjNjVhOTU2NjUyOTUxYjVjZDdmNjExYzNlNGE0YjFhN2RiYzY2NGQ0ZjU1NmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f25f632110b94d39add243458d879879",
+      "statement": "Verify workflow는 main push와 pull request에서 .tool-versions Node 버전을 확인한 뒤 npm run setup과 npm run verify를 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/verify.yml#L1-L25",
+          "version": "repo-lines-v1:sha256:1e27626baa96de8fe0e0b099a9cf1faf2d8505c2b627d54a84ea025e9eaae5ce:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0NjAxYTRkMTBjMTczZGI1N2UzODQ0M2U2OTQwNzczNTUxMmEyMjE3MGY0ZWIyODlkMmM1ODc0ZTQ4MDlhZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhZDk3NDhkZWJmZDU1M2IwZDI1MDY0YjcxNGIxYjgwNzlkZTg0MzEyODJjOWQ4NmFiMDcxZWFjZTE1M2M5MTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e412d1bbc51f4ac499dfb56532f498c6",
+      "statement": "Memory integrations는 Postgres 통합, pgvector 통합과 product-mcp 검사, Qdrant 기반 두 임베딩 프로필 검색 평가 작업을 갖고, 패키지 테스트는 Node 22.23.4로 실행한 뒤 product-mcp 직전에 제품 Node로 바꾼다.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/memory.yml#L1-L76",
+          "version": "repo-lines-v1:sha256:b37147700a882358d63011ddbd8764fe6b30959432aabe8c4e06166d51b6a2c0:eyJzZWxlY3RlZExpbmVDb3VudCI6NzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5NTYyMWJjODhhZGQ0MWFlMTFkMjJhYWM5NzQ5OGQxYjE0NDcwNzJhMmI5NmI4YzNmMzliZWFhMmI1ZWE1YjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlM2UyY2RmOGJhMGI2MTFmMTkyMjQ5ZWY2MGY2YmU3ZjQ5YzQ0ZGExOTU3YWZjOTQ4ZGU1ZTAwNTljZTgwMjMifQ"
+        },
+        {
+          "resource": "repo://.github/workflows/memory.yml#L104-L139",
+          "version": "repo-lines-v1:sha256:35dc529f5889706a7aadd1cd608eba4cde8202d81b2169ec58119368d4034089:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmMTg0NDBmYWY4NDg0MDBhYzAxM2RlZDMyNGYzNjU2ODdlMTZiMjYyYzZhZTBmNTM2MTA4MTAyNDUwOWNjYjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzY2RlNTU0ODhkZjlkYjljMGVlOTc3ZWQyZTBiMzQxZGQ3ZWYwZTA0Y2YwNTI4ZTQ4MmM0OGIyOTNmMTYxOTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdmNjgxMzQ0NjVjZmNiMTQ2ZjVmN2QzZDhlY2E1OGNiMTlhYTU1ZTZmOTI1ZWRkMGZlYjQ2OGE2MzM4ODY0NDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwN2IzODUxZTJhZDBjZThlY2IxNGYyNWNmMTYwOThjYTQwNjVhYzYwOTRjYjMzYTI3ZTExYWI3NzBhZGZiNTMifQ"
+        },
+        {
+          "resource": "repo://.github/workflows/memory.yml#L141-L158",
+          "version": "repo-lines-v1:sha256:077991eac784a4baeaa7cdd2b79baf89cc641a65658227d87a7710bc5a3c195a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJkNGE3OTljMTljZDRlNGMyOTZiMjQ1YzU0YzdjOWI2ODNkZjE1Y2I2MTJkMDMxMGJmMTYwYTMwN2RiNDViMjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjZDk5ZWY5ZGIwZTY2YTc0ZTI1NjRjMmJlMWZhMjUwMjg1NWUxNzE2NGQ5OGU3NGU1ZmFkODQ1YjNlN2FlMDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyMWM0OTEwMTllMjQ5NTNiZWJlM2UzNTY4NWU5MGI5YzVmNDI4ZDhmMWM1ZDlkNjk3NzQ5Y2E0NTUzYTY4NzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY0OWQ1NWFmMGI4MmYxOWNmZjU0MjhmZDI4MWFhMWM1NmI5OWNhMTlhYTkzYTIyM2E1MmI5ZTk3ZTU3NWIzYWEifQ"
+        },
+        {
+          "resource": "repo://.github/workflows/memory.yml#L206-L218",
+          "version": "repo-lines-v1:sha256:c6ced94c2e6b9edbdad3799e95a6d08a17d09dea5c8717b29813af354c05af49:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFlMTEzYTAxNmI0ZGYzNDNjZmJmNzQxMmFmN2EwMGI2YzVkOTUxNWQ4ZDY2MjQ2ZDgzMGU1ZDY5ZmYzZDMyNTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJkNjJkNjNkNmY4ZTI0ZDEwNTEzYjFkNzc5ZTYwZjhmMDQyODA1OTNjNmY5ZjI0OGY0YWFjNTM2ZDI4YWU5ZDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmNmNmZWQ3MTZiMDYwYzMyODQwNGU2YTI1ZmViMWYwNTU4ZGUyYmM0ZDUwMzI3OWQ5NzcxMDdkOGU2YmZiMDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_aa4c13fa8f0b4157b352447eab41322a",
+      "statement": "native-contracts 작업은 도구 버전 확인, gofmt, check-architecture, go test -race, go vet, 네이티브 Context 파일 적합성 검사, MCP 적합성 스위트를 실행하고 정리 근거가 없으면 캐시를 남기고 실패한다.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/native.yml#L9-L81",
+          "version": "repo-lines-v1:sha256:d54b703d9b06ccd79863ef883766b258ae637b78598a094a3e11b2cc48f5778c:eyJzZWxlY3RlZExpbmVDb3VudCI6NzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMGFiM2ZjM2M4ZjIzZDhhMDJiYTI2ZGVkNWU1NWExYzcyYTcxODc3Y2Q0NjE3Zjk1YmEzNjcwZTU4N2ZhZGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViMTg1NmMxOWE4NTJkNDdjOGY1ZmRmYTRiM2I2YWNkNDhmMzU2MjU1MDRmYmI5NmIwMjY2MGI0NTcxMTBkMTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM0NWE2YTU0MGZkMWQzMTU4Y2IxZDIyNzg4NmRkNzFmNzQxMjRjMWI5NzY4MDFlMzJjMWM3YWVlM2I3MmU4ZGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc1NDY3MDBmOGQyNWY3OGI4NDNjMTE4MWJiMThiNjFlODI1OGY5YjdjMTA4MmM5OWUzZDlhMzIyYzRhYTdhYTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4ec260931c9b437a9ea15c46132df743",
+      "statement": "extension-worker 작업은 Rust fmt, ariadne-compute와 worker의 test·clippy, qualification-os-probe 테스트, Python 적합성 도구 테스트를 실행하고 compute-process 작업은 Rust 계산 실행 파일을 빌드해 Go computeprocess 어댑터 테스트를 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/native.yml#L99-L179",
+          "version": "repo-lines-v1:sha256:5cb3c36bd9192e3f74dae1fda7938b2ea45b949e43d07680e86d8626621aa24e:eyJzZWxlY3RlZExpbmVDb3VudCI6ODEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyOTJhNWRkZjczMDUxNGM4YWFlNmM3OGNiNWUwOTQ1ZTE4NjNkOWQyMjRlMTk0NWYwOTgzOGEzZDg4ODhiN2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4MDU0MjUyNGZhYWU5NzcyYWRlZGE4MzUwNTAwODdhYTI1NDc5NjI0NjA0NzI0OThlYjc1MWU4ZGFlMmNhMDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIwMTQ4YjM5ZTUzYWQxNmUwZGU1NDA2ZmNiZTllOTQxN2M5ZmIwZWJmNzY5N2RkMGMwNDM3ZmNkMzJjZmYzYWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d8b42bafc6bd490fb460710e7ddd2dc0",
+      "statement": "Security workflow는 gitleaks 전체 이력 검사와 packages/code 의존성 감사를 실행하고 주 1회 schedule이 있다.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/security.yml#L1-L56",
+          "version": "repo-lines-v1:sha256:679a341ea411c18d1ff1e602303a5611ee6c5291ea3ca2f1b8abf2bb827fbcaa:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmNTBkOGMyZjg5ZDNkY2Q4ZjdhMzU5NTA4YTk5MzAzYzY1YWNmYTVkMmNiYmYxNDBkNzBhNTNjZjYxYWY2MzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5MGQxZDIxZTFjZTYwMTUzZTdjOTcxYWViNTJlODdjYzkxNWJlOTQzODlmOTRiYjJiYjZiYTFkOGY2MmM2NjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_06b8f88608bd4db1b5a48469a020dd93",
+      "statement": "CodeQL workflow는 javascript-typescript를 security-extended 쿼리로 분석하며 이 작업만 security-events: write 권한을 받는다.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/codeql.yml#L1-L42",
+          "version": "repo-lines-v1:sha256:d03763930d2033e2a6d1739622f2a6d5ae5905fc63bf78cad05c80066f77005f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0NzZhYzM2NGZiYjU0NmViOWFlMzZmYmRiNTk4MWZjMjg1ZjI3ZDUwNWE1OTE1OTRlMzMwZGQ3YTFiZWU3ZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmZmFkNGMxM2QxYzZkNGQwYTZiYTk2N2Q4MTIzNjEzMTc5MTEwYzViZWUzZWM0YjU3NzgxNzAxMTU4NWEzZDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

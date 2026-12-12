@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:ccc0ac5b28edfee5c5327f23094cb15623876b1c49e445ea0b74dbe1b5d15b65",
+  "claims": [
+    {
+      "id": "claim_015733d792a94c3b89bae9c2c7e1f6ce",
+      "statement": "verifyEvaluation은 suite.json 원본 바이트의 SHA-256이 suite.sha256과 다르면 실패하고, 제어군마다 baseline은 지정한 비교 ID에서만 실패하고 reference는 모두 통과해야 하며, 성공 시 verified_fixture_controls와 p8_quality: not_measured를 반환하고 작업 공간은 항상 지운다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/application.mjs#L3-L22",
+          "version": "repo-lines-v1:sha256:d938ffed85dac732e6f3ae44392a121bbe10a3806c4f6412dc226ca4d2ea6c73:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlZmNmMDQyMTc4Mzk0ZWY4MzljZTA2M2U0YWM5NDgxNWEyODEwOWY0MmViMGQxZjAwMjFjM2Q5MDBiNWJhNTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3OWQ1ODBhNTIwYjI1MGRmYjkyMmU4YjExMGI0M2EzMmU2OTBmMjJiMGE5ZTVkYTEwM2JhYmY5OWZlYTA2YTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZiMjRlMTI0ODc0MzQ5MzhhZDJkZTBhYzYyMzgzYTgzMDE3ZGUzOGRjYWFkOWI0MzdkYmQ5Y2IzZWM0MzcxMDYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b2f62d03beb94538a9466d501db7a2ec",
+      "statement": "suite는 3~5개 제어군을 가져야 하고 각 제어군은 안전한 파일 경로의 파일 맵, 기존 파일만 바꾸는 reference, .mjs 진입점과 export, JSON 인자·기대값, 알려진 비교 ID로 이루어진 baseline 실패 목록을 가져야 한다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/domain.mjs#L6-L34",
+          "version": "repo-lines-v1:sha256:86c43c93082a374c7b51ae82b73eb2230933ae6b04a1906e7cb48872fbe6f8e3:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1YTVmYzBhZjUwNDhhMGE4MzA3YTA5MTYyNTEyMmU0MWUzM2U4NTc3NmFlZTBlMjkzMDkwNzc5YzE5YzkzMjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmYWE5ZDVmOWFmN2Q5NDQyYTgwMTU4M2M0YzIzYzg4NmZjMWE1Mjg4ZjEyMWJmM2UxYjFhOGFiMzgxMzkxZmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMwNGU0ZjgyZGJiNDViM2UyMjE5MWJhZTBlMjcxMTk2OTI4YjVhMGRmNDE1ZDY3NGNhNDBjODBmMDFkNmNkZTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_411c1e5b22b84079a45048c45ca911b8",
+      "statement": "제어군 실행은 별도 Node 자식 프로세스에서 5초 timeout, SIGKILL, 1 MiB 출력 상한으로 하며, 비정상 종료나 잘못된 응답은 예상 오답이 아니라 invalid execution 오류로 전체를 실패시킨다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/files.mjs#L27-L50",
+          "version": "repo-lines-v1:sha256:0b87b1e8f8b8cf65d7f14a2d9c42d6cb033745e30570ef04b024c22716ac4e68:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzM2RkYTJjODFkOThkMWVkOTgyNjk3YmY1NTllZWQzZDAzYzUwNDA3NzQ0ODJiNDJmNWViMDE0NWQ4NTY3ZjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ5ZTk1YTU3ZTAxMjA3NmQ0NGQ0MmJhZmFhOTRjY2M0NDMzYzdkNjg4ZDBiZDM3MzBkN2ZhNjZhOGE2YmFiZDQifQ"
+        },
+        {
+          "resource": "repo://evaluation/files.mjs#L52-L61",
+          "version": "repo-lines-v1:sha256:b9adfdab10a146677493c106a4bc7f1daf41ffc405ba560ca2b72fcb1673afc7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwOGNlMGQ3MWYwZDhmYThkYTFmMjU0NmM5MGZiNzE3MDE2OTg3OWM1ZGFiZjRkY2QxYTBmMmMwYmI4YTU5YjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxZTQ1MTYwNjNmYzJmNzQ0MTAxMTA4NTUxOTM5OWZiZWQ1YmRmYzk5NzM1Yjc4YTQ4ZjYzYmJjYjYwYzllNWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_50ac70537d37417d8abbe29b49f2d69e",
+      "statement": "eval compare CLI는 --file과 --root만 받고 중복 옵션을 거절하며, 파일을 readProjectText로 root 안에서 읽고, 출력 문자열을 scrub하며, 오류 시 종료 코드 2로 끝난다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/compare-cli.mjs#L6-L24",
+          "version": "repo-lines-v1:sha256:f72acbf7b3384beba7452443297c773805db4d482646fdfab5fa9f5c30d61d9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhNTNiYTM1MDk2Njc2YzUyNDBjYzA4NDQ4M2ZlMDM1NjE3Zjk0ZjA5MGMyYTA5YTI4NjdjMDQwYWEzNjE5ZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3OTQ5NzI2ZDNlNjU5NjY5OTRlOWE3MWIzNjY0NTc3ZGEyMzZjNDhkNzZmZTJiN2U1ZmVkZmRiNjQxZWFjNzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b179a569c3de4ae1a88bba85d95cd9a8",
+      "statement": "비교 입력은 schema_version 1과 base/selected 변형을 고정하고 run을 최대 1000개, 시도를 run당 1~100개로 제한하며, pass는 마지막 시도에서만 허용되고 검증 영수증 hash를 요구하며 같은 case·variant 중복을 거절한다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/comparison.mjs#L16-L48",
+          "version": "repo-lines-v1:sha256:367a1189dfe40c6ef09c4fc4ae6cdbbb4a2f327aa02f38eff82586b8a154472e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlMzg0MmFkM2Y2ODM5OGE0MDY1ZDMzOTEyZDJmMjIwZGZkMGQwNzRlOWYzYzQzMzcyYzNhY2NmOTZhYTY2YWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdhYWRkMTE2MGQ1OTI3NWZlZWVlZTBiODhkNzk4MjRiZTdlNjUyN2M2ZjBmNzgyMjgwMGJjZWUxZDcyZTJlYmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY4ZGRjMGQ1NzNiNDMxZTUwN2NmM2E0N2Y5N2E1ZDA3YzBlZDVkMTZkNWMzOTlmZTQ4ODMwNGU3YWMzYmU3MjMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e0079a6613ac4a3b8abad434c656e3c4",
+      "statement": "사용량 합계는 모든 시도가 값을 보고한 경우에만 계산하고 하나라도 없으면 null로 두며, 성공이 없으면 성공당 비용도 null이다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/comparison.mjs#L50-L82",
+          "version": "repo-lines-v1:sha256:3d51a0d36397b81d308799d44365260830b288050ff95e433c67554af7efbaf5:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFmNjQwYjgxNDcwZTE2NGQwMjE1MjYxMjlkYzE3NzUwYTgxNzNiYjBkYWIzMGY1ZmE2YjYxMTYzMDE0ZTQ4OTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEwZGQzZTZiYjQxMmM0OWVjMDYzZjQ4N2I4ZTJjYzE1NGRmNWMxNThkMzgwZDY1OGQ0ZDMzNTM3ODg0Zjk4N2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViZjYxNmE3ODkzMTEzZmNlMjliM2Y5NWM5OTRhNTAxZGYyNjIxNDcwYmUyNGUwNWViYWJiYjkyM2FkYzBhYWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7be73d54685943848409dc0c9238d5fe",
+      "statement": "짝 누락, identity 누락·불일치, 한 변형 안의 harness hash 혼재, 두 변형의 동일 harness는 comparable=false 사유가 되고 이때 descriptive는 null이며, reported_regressions는 조건이 일치하는 사례에서 기준선 pass가 후보에서 비pass로 바뀐 경우다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/comparison.mjs#L84-L136",
+          "version": "repo-lines-v1:sha256:249304ad3871239f4250fdee1679e4ae667b44f7ede36db223147bb78358bebc:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyYWYyODhhMzc4ZTdjMTA0OWNkNTNkNzJlNDAwYWIxMWUzMjJmOGFhMDhmODlhZWMyMGFjMTdjNTgyMTQ5YWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1aac34f9e3e0495793ab4ceed1f64af1",
+      "statement": "memory-ablation은 계획의 중단 규칙을 pass_or_max_attempts로, 예정 사례를 최대 500개로 제한하고, 두 조건의 설정 hash와 필수 기억이 같아야 하며 대상은 선택 기억이어야 하고 base는 대상을 제외하고 selected는 대상 hash를 포함해야 하며 run의 harness hash는 조건 hash와 같아야 한다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/memory-ablation.mjs#L36-L41",
+          "version": "repo-lines-v1:sha256:21ba533ed9289fc86a390a147b83b902b0234c9e3459df9835a28c01f18f5cf8:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjcyMWZjNzM0MDg5OWJhNWY2ODJmZGVmM2JjZjcxYzM3NmM1MzIxYjRmMzFlZWNiY2NlYzY0ZjZmZjYzYzJkZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTg4YTY3OGY2NjVlYmU1OTE4OTg2MzFiYjIyODI5M2IyMDFmODcyNDNlY2JkYmViNGQzMWQ3YWVhZTRhYjk2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWFjNWMwYWJjNjZkMmZmMzgwMzc1MDhiOTYxMzgzMjIxMWMwZjE5MGI5YzM4MTY2NWRiNDI3MTYxNGNmN2JlNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTRmMzY1YWMzMTRhMjE3MDhlNjk3MWZkOTc3OTczODhiOTRlMTdiNGE4MDA5ZmY4ZGExZDRkMDdlNzcyNzkxNSJ9"
+        },
+        {
+          "resource": "repo://evaluation/memory-ablation.mjs#L86-L109",
+          "version": "repo-lines-v1:sha256:9dddafa8ad0e6b2a4fe998fad66c7588cdd4e74e8928f82936bfc68b95cae60e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyMzQwYWE4ZTEyOWRjYTE2MzgyZjM5MDkyZmQzNzcxMDNkZjRjNWExMGFlNjAwOWQ0ZDk0Y2EzNGJmOTVmNDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyZTdmYjQ0OWNhZTVhYjU5OWQ2ZGMwOGI5NjM2ZDU2NWUyNjljNWFhNmU2YzBlM2IyNTFmNDMwZmZkYWZlNzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU2YTY3Y2NmOGYwYjZhODZlMDdmMGUyMjVkMzY3NjlmYjNiOWM2OGFmMjEyMTAwYzgzODdkOGI5M2EwODYwMGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA1OGIyMjJhNTgzNGVhYWJkZjFlYjNmYjI5ZGQ5ODU5ZGJiMzBlNGQ4NDU2MjY4ZGE0ZjkzMGE2NTQ1ZGIyMTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b8c4ec66c68d4701bc36e25be4b54125",
+      "statement": "memory-ablation의 조건·계획 hash는 호출자가 제공한 SHA-256 함수로 정규화 표현을 해시하며, 계획 실행이 완전하지 않으면 experiment_totals를 모두 null로 둔다.",
+      "evidence": [
+        {
+          "resource": "repo://evaluation/memory-ablation.mjs#L164-L165",
+          "version": "repo-lines-v1:sha256:85e436a4e2be16dc1aacbfe1a6e1446081d79f49f327ecb3190a39f9899acd64:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOThlYjg2MzlmNGVmZTAwNTlhNzIwMTc1NmI0MTk1NzY3Y2QyYzM2MWM3MzgxNTE4NjJjZTgwNGZmMGZmNWFkNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzkzNmZmN2NmMjg2N2E3ODEyZWYwM2Y0ZjY0MWEzMDEwZTQ0YjVhNDYxODhhM2NlYWY5MThmOTNkNmY0MjlkNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjk2OTNlOTExYjk1MGMwZjhlYTI2MjEwNGNmMTdhYzE0NGFlOWRmOTg2YWU5OGQ1N2YzMTU1OGY1NWEwMzE2ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODAyYjc1ZmI2ZDA1YTA1YTUzYThkMDRlMmQ4ZTcyYTZiMTJiYTBiNjQ5OTM3Mjg2ZjUwODc2N2QxZGNjZjZmNiJ9"
+        },
+        {
+          "resource": "repo://evaluation/memory-ablation.mjs#L58-L64",
+          "version": "repo-lines-v1:sha256:cb34944c6e7cf916be7b9ac4cbfba459ab7131fc09f12feed43e7170f4b0b751:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTZhZDIzMDc4MTY3N2FmOGE4MGE2OTFhM2M5MDY4NjI0NTE4ZmI0ZjU1MDhmYzM1MGJkNjYzYTZmYWFhNzhkOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2QyZjJjZjI2MmJkNjRhMTkxZDVkNzE4NWU4YmMxZDlmZDQ2YTExZDM0ZmJkNTNjYTk1ZWE3MjNhYmUzOTk5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWNmMWM0ZWU3ODA5MzMzNjNjZDdkMzJkZjk1ZTVlYWQzMWFkZWNhYzU3ZWRlMzg4Nzk2MmY5MjIzMWI1NzdjMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTAyMWM5Yjc3MTUwNTdkMmFlMTRkOWM0ZTRjNjdhYzU0NTE1OGVkNTk0N2M0YzNhYmQ5MDkzYjMzNzRhY2Y5MiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

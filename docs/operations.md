@@ -1,0 +1,193 @@
+# Ariadne 운영 가이드
+
+[English](operations.en.md)
+
+Ariadne를 설치하고, 대상 저장소와 에이전트 도구에 연결하고, 갱신·제거하는 절차를 정리한다. 기능 소개와 모듈 선택은 [README](../README.md), 내부 구조는 [아키텍처](architecture.md)에 있다.
+
+## 준비
+
+개발·검증 도구 버전은 저장소 루트의 `.tool-versions`가 정한다.
+
+| 도구 | 버전 | 용도 |
+| --- | --- | --- |
+| Node.js | 24.22.2 | 제품 전체. `package.json`의 `engines`도 `>=24.22.2` |
+| Go | 1.27.4 | 실험용 Go 런타임과 체크아웃용 Go 런처. CGO와 C 컴파일러 필요 |
+| Rust | 1.93.0 | 실험용 Rust worker와 계산 실행 파일 |
+| Python | 3.14.5 | native 적합성 시험 도구 |
+
+asdf를 쓰면 `asdf install`로 준비한다. Node 제품만 쓸 때는 Go·Rust·Python이 필요 없다. 영속 메모리를 쓰려면 PostgreSQL과 벡터 저장소(Qdrant 또는 pgvector)가 추가로 필요하다. `packages/memory`의 Docker Compose 파일로 로컬에서 띄울 수 있다.
+
+Codex CLI는 프로젝트를 신뢰(trusted)로 승인해야 그 프로젝트의 `.codex/config.toml`을 읽는다. 승인하지 않으면 프로젝트의 sandbox·훅 설정이 적용되지 않는다.
+
+## 제품 설치
+
+```sh
+git clone https://github.com/YouSangSon/Ariadne.git
+cd Ariadne
+npm run setup
+npm run verify
+node bin/Ariadne.mjs --help
+```
+
+`setup`과 `verify`에 `--modules core,ontology,memory,code` 중 필요한 이름을 쉼표로 지정할 수 있다. `core`는 항상 포함된다. 선택은 저장되지 않으므로 다음 실행에도 같은 옵션을 준다. 선택을 바꿔도 이미 설치한 의존성이나 저장된 데이터는 지우지 않는다.
+
+## 대상 저장소에서 실행
+
+코드 분석·문맥·메모리 같은 실행 명령은 작업할 저장소에서 런처의 절대 경로로 실행한다. 런처는 호출한 위치를 작업 디렉터리로 유지한다. 설치·빌드·감사·백업 스크립트만 내부 패키지 디렉터리에서 실행된다.
+
+```sh
+cd /path/to/project
+node /path/to/Ariadne/bin/Ariadne.mjs code init
+node /path/to/Ariadne/bin/Ariadne.mjs code index
+node /path/to/Ariadne/bin/Ariadne.mjs code analyze --changed src/example.ts --fail-on none
+node /path/to/Ariadne/bin/Ariadne.mjs context --root . --req my-task
+```
+
+코드 명령은 대상 저장소의 `.parallax/`에 데이터와 설정을 둔다. 전체 명령은 `node /path/to/Ariadne/bin/Ariadne.mjs code --help`와 [코드 CLI 참조](../packages/code/docs/cli-reference.ko.md)에 있다.
+
+## 메모리 서비스
+
+1. `packages/memory/.env.example`을 Ariadne 루트의 `.env`로 복사하고 DB·벡터·토큰 값을 채운다. `.env`는 Git에서 제외된다.
+2. PostgreSQL과 벡터 저장소를 준비한다. 배포 방법은 [메모리 배포 문서](../packages/memory/docs/deployment.ko.md)에 있다.
+3. 스키마를 적용하고 서버를 시작한다.
+
+```sh
+node --env-file=.env bin/Ariadne.mjs memory migrate
+node --env-file=.env bin/Ariadne.mjs memory serve
+```
+
+환경 변수 전체 목록과 기본값은 [메모리 설정](../packages/memory/docs/configuration.ko.md)에 있다. 기본 임베딩 공급자 `transformers`는 로컬에서 실행하며 첫 사용 때 모델 가중치를 내려받는다. `local` 공급자는 의미 검색 품질이 없는 결정론적 테스트용이다. `openai`는 유료이며 명시적으로 선택해야 한다. setup은 이를 고르거나 API 키를 만들지 않는다.
+
+대상 저장소에 메모리 연동 파일을 만들려면 `memory init`을 실행한다.
+
+```sh
+node /path/to/Ariadne/bin/Ariadne.mjs memory init --project my-project --organization-id personal
+```
+
+이 명령은 대상 저장소의 `.akasha/`에 MCP 서버 래퍼와 세션 시작·종료 훅 스크립트를 만든다. 래퍼는 이 Ariadne 설치와 루트 `.env`를 가리키고, 상대 경로 읽기는 대상 저장소를 기준으로 한다. 자격 증명은 실행할 때 읽으며 생성한 설정 파일에 값을 넣지 않는다.
+
+## 에이전트 클라이언트 연결
+
+MCP 클라이언트에는 같은 Ariadne 설치를 가리키는 항목 두 개를 등록할 수 있다.
+
+```sh
+node /path/to/Ariadne/bin/Ariadne.mjs code mcp serve
+node --env-file=/path/to/Ariadne/.env /path/to/Ariadne/bin/Ariadne.mjs memory mcp
+```
+
+코드 MCP의 작업 디렉터리는 대상 저장소로 둔다. `code install-agent`와 `code install-hook`은 MCP 설정과 Git 훅을 만든다. 런처가 실행 파일(`bin/code.mjs`)과 기본 이름 `ariadne-code`를 채워 넣으며, `--command`와 `--name`을 직접 주면 그 값을 쓴다.
+
+```sh
+node /path/to/Ariadne/bin/Ariadne.mjs code install-agent --dry-run
+```
+
+어떤 설치 명령도 전역 에이전트 자격 증명을 수정하지 않는다.
+
+## 공통 규칙과 스킬 배포
+
+공통 규칙(`core/AGENTS.core.md`)과 스킬을 설치 경로에 복사한다. 같은 명령을 다시 실행하면 바뀐 파일만 쓴다.
+
+```sh
+node scripts/install.mjs                  # 또는 node bin/Ariadne.mjs install-rules
+node scripts/install.mjs --prefix /path/to/prefix
+```
+
+기본 설치 경로는 `~/.harness`이며 `~/.claude`와 `~/.codex`는 건드리지 않는다. 전역 지침까지 연결하려면 `--global-pointer`를 명시한다.
+
+```sh
+node scripts/install.mjs --global-pointer
+# ~/.claude/CLAUDE.md  마커 블록 안에 @~/.harness/core/AGENTS.core.md 한 줄
+# ~/.codex/AGENTS.md   마커 블록 안에 코어 규칙 사본 (Codex는 import 문법이 없다)
+# 기존 파일은 ~/.harness/backup/에 백업하고 uninstall이 복원한다
+```
+
+## 프로젝트에 적용
+
+스킬 다섯 개가 작업 흐름을 나눠 맡는다. 원본은 `skills/`에 있고 `.claude/skills/`와 `.agents/skills/`는 생성한 미러다.
+
+| 스킬 | 역할 |
+| --- | --- |
+| `adapt` | 프로젝트의 검증 명령을 찾아 `AGENTS.md` 마커 블록과 `CLAUDE.md`(`@AGENTS.md`)를 만든다 |
+| `req-capture` | 요구를 `.harness/reqs/<slug>.yaml`로 정리한다. `ready_for_routing`이 되기 전에는 구현하지 않는다 |
+| `route` | `ready_for_routing` REQ의 분류에 따라 실행 경로를 정한다 |
+| `context` | REQ와 선택한 스킬로 예산 안의 문맥 팩을 만든다 |
+| `handoff` | 세션을 마칠 때 `.harness/handoff/LATEST.md`에 진행 상태를 남긴다 |
+
+`adapt` 스킬은 내부적으로 다음 스크립트를 실행한다. 직접 실행해도 된다. 다시 실행해도 결과가 같으므로 갱신에도 같은 명령을 쓴다.
+
+```sh
+node /path/to/Ariadne/scripts/adapt-apply.mjs --target /path/to/project --verify-cmd "npm test"
+```
+
+모든 커밋 메시지에는 `REQ: <slug>` 또는 `REQ: none (<사유>)` 줄이 있어야 한다. `node scripts/verify.mjs`의 `commit-req-invariant` 단계가 최근 커밋 20개를 검사한다. Dependabot 서명 줄이 있는 커밋은 예외다.
+
+## 훅 (선택)
+
+`samples/settings.claude.json`과 `samples/hooks.codex.toml`은 직접 복사해 켜는 견본이다. 자동으로 설치되지 않는다. 견본의 경로는 Ariadne 체크아웃 기준이므로 다른 저장소에서는 절대 경로로 바꾼다.
+
+| 훅 | 동작 |
+| --- | --- |
+| `hooks/commit-message.mjs` | Bash 도구 실행 전에 REQ 줄이 없는 커밋 명령을 막는다(exit 2) |
+| `hooks/handoff-check.mjs` | 세션 종료 때 인수인계 기록 상태를 알린다. 항상 exit 0 |
+| `hooks/session-start.mjs` | `~/.harness/manifest.json`의 설치 버전과 저장소의 `VERSION`(`modules/integration/domain.mjs`)을 비교한다. 다르면 규칙 재설치를 권하는 안내를 stderr로 출력한다. 항상 exit 0 |
+
+훅은 조기 경보다. 입력이 깨지면 통과시키며, 결정은 모두 `.harness/audit.jsonl`에 남긴다. 최종 강제 지점은 `node scripts/verify.mjs`와 CI다.
+
+## 갱신
+
+```sh
+cd /path/to/Ariadne
+git pull
+npm run setup
+node scripts/verify.mjs
+node scripts/install.mjs
+```
+
+설치 버전은 `manifest.json`과 프로젝트 `AGENTS.md`의 마커(`<!-- harness:begin v0.1.0 -->`)에 기록된다. 각 프로젝트에서 `adapt-apply.mjs`를 다시 실행하면 마커 블록이 새 버전으로 바뀐다.
+
+## 제거
+
+| 범위 | 명령 | 결과 |
+| --- | --- | --- |
+| 설치 경로 | `node scripts/uninstall.mjs` | manifest에 기록한 파일을 지우고 `--global-pointer`로 바꾼 전역 파일을 백업에서 복원한다 |
+| 프로젝트 | `node scripts/adapt-remove.mjs --target /path/to/project` | 마커 블록과 생성 파일을 지우고 백업을 복원한다. 사용자 파일과 `.harness/reqs/`는 남는다 |
+
+프로젝트 제거 뒤 `git status`가 깨끗하면 정상이다.
+
+## 비밀 정보와 기록
+
+- 비밀 값은 프로젝트의 `.env`에만 둔다. 저장소와 전역 설정에는 두지 않는다.
+- `.ariadne/private/`, `.harness/handoff/`, `.env`, 실행 데이터는 Git에서 제외한다. 이미 커밋된 비밀은 ignore 규칙으로 지워지지 않는다.
+- `.harness/reqs/`와 `.harness/decisions.md`는 커밋할 수 있다. 인수인계 기록은 로컬 전용이다.
+- 인수인계와 볼트 승격은 비밀 패턴을 가린(scrub) 텍스트만 쓴다.
+- 루트 비밀 스캔은 Gitleaks 기본 규칙을 쓴다. `.gitleaks.toml`의 예외는 정확한 파일 경로와 검토한 합성 값이 둘 다 맞아야 적용된다.
+
+## 데이터 보존과 복구
+
+- PostgreSQL·Qdrant·백업 볼륨은 소스 폴더 밖에 있다. Compose 파일을 쓰기 전에 기존 Compose 프로젝트·볼륨·DB·컬렉션을 확인하고, 확인한 프로젝트 이름을 `-p`로 명시한다. 정상 동작하는 빈 DB는 데이터가 옮겨졌다는 근거가 아니다.
+- `.parallax/impact.db`는 캐시가 아니다. 사실·트랜잭션·브랜치 기록이 들어 있다. 사용 중인 DB를 다른 DB로 덮어쓰지 않는다.
+- 메모리 백업은 `memory backup-create`, `memory backup-verify`, `memory restore-smoke`로 다룬다. 절차는 [자체 호스팅 운영](../packages/memory/docs/self-hosted-operations.ko.md)에 있다.
+
+## 로컬 UI와 설정 파일 동시성
+
+- 코드 분석 웹 UI의 소스 파일 미리보기는 꺼져 있다. `/source`는 경로를 열지 않고 HTTP 410을 반환한다. UI는 인덱싱한 코드 조각·경로·줄 번호를 보여 주며, 전체 파일은 로컬 편집기에서 연다.
+- 프로젝트 초기화는 설정 파일을 배타적으로 만든다.
+- MCP 설치기는 대상 파일 기준으로 잠그고, 일반 symlink와 권한 비트를 보존하며, 감지한 동시 수정을 원자적 교체 전에 거절한다. 끊어진 symlink는 실패로 처리한다. 원자적 교체는 inode를 바꾸므로 hardlink 별칭과 플랫폼 ACL은 보존하지 않는다. 같은 잠금 규칙을 따르지 않는 writer는 마지막 검사와 경쟁할 수 있다.
+
+## 의존성 갱신 PR
+
+`.github/dependabot.yml`은 매주 npm(`packages/memory`, `packages/code`), Go(`runtime/go`), Cargo(`runtime/rust`), GitHub Actions의 갱신 PR을 연다. minor와 patch는 생태계별 PR 하나로 묶고 major는 따로 연다. 고정된 계약에 닿는 PR은 아래 단계를 같은 PR에서 마친다.
+
+- **모든 갱신 PR:** Verify의 `commit-req-invariant`는 `Signed-off-by: dependabot[bot] <support@github.com>` 줄이 있는 커밋을 `REQ:` 줄 없이 통과시킨다. 봇 커밋은 고치지 않는다. 같은 PR에 사람이 더하는 커밋에는 `REQ:` 줄을 둔다. Verify는 main의 최근 커밋 20개도 읽으므로 squash merge 메시지에 서명 줄을 남기거나 `REQ: none (dependency update)`를 넣는다. GitHub의 Update branch 버튼은 REQ 줄 없는 merge 커밋을 만들어 Verify를 실패시키므로 쓰지 않는다. 봇 커밋만 있는 PR은 `@dependabot rebase` 댓글로, 사람 커밋을 더한 PR은 직접 rebase해 `--force-with-lease`로 push한다.
+- **Memory npm:** `packages/memory/package-lock.json`의 SHA-256이 Memory 골든 `http`·`mcp`·`oauth`의 출처 정보에 들어 있어 Verify가 실패한다. 세 생성기를 `--check`로 실행해 차이가 해시 한 줄뿐이면 `--write`로 갱신한다. 다른 줄도 바뀌었다면 Node 동작이 바뀐 것이므로 Go 구현과 해당 README를 함께 검토한다. 명령은 `contracts/memory/*-node-v1/README.md`에 있다.
+- **Go:** `golang.org/x/text`가 바뀌면 `contracts/ontology/unicode-17/license-provenance.json`의 버전 URL도 함께 고친다.
+- **보안 갱신:** 취약점 alert와 보안 갱신 PR은 저장소 설정에서 Dependabot alerts와 security updates를 켜야 열린다. 이 파일은 정기 버전 갱신만 정한다.
+
+## 여러 세션을 함께 쓸 때
+
+- 세션을 끝내기 전에 커밋한다. 되돌리기 어려운 작업 전에는 WIP 커밋을 남긴다. 커밋하지 않은 변경은 reflog로도 복구되지 않는다.
+- 커밋 전에 `git rev-parse --show-toplevel`로 작업 중인 저장소를 확인한다.
+- Claude Code와 Codex를 오갈 때는 WIP 커밋으로 경계를 남기고, 같은 브랜치의 커밋하지 않은 상태를 두 도구가 공유하지 않게 한다.
+- Codex 세션 여러 개가 설정을 공유하지 않게 하려면 세션마다 `CODEX_HOME`을 따로 지정한다.
+- worktree에 gitignore된 `.env` 같은 파일이 필요하면 `.worktreeinclude`로 가져온다.
+- 동시에 진행하는 REQ 수는 변경을 검토할 수 있는 사람 수 이하로 둔다.

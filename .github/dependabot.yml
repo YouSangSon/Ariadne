@@ -1,0 +1,33 @@
+# PRs that touch pinned contracts need extra steps: see docs/operations.md "의존성 갱신 PR" (English: docs/operations.en.md "Dependency update PRs").
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /packages/memory
+      - /packages/code
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: gomod
+    directory: /runtime/go
+    schedule:
+      interval: weekly
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: cargo
+    directory: /runtime/rust
+    schedule:
+      interval: weekly
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]

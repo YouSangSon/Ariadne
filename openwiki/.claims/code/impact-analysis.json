@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:547cab463fed20f68f9a6e76f3fb7944f7592660abdcc09cb6e44db37e8320fc",
+  "claims": [
+    {
+      "id": "claim_286bb6d6d35748f09b2f52f14445a9d6",
+      "statement": ".parallax/impact.db는 코드 그래프, 인덱스 상태, 에이전트 메모리(사실·트랜잭션·브랜치), 문맥 표면, FTS5 검색 projection을 함께 저장하고, 모든 migration은 추가 방식이다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/docs/architecture.ko.md#L76-L88",
+          "version": "repo-lines-v1:sha256:99659e345115d0a203b0d0509aaa1acf57a39cef3e6ac0b8af18ddb048adc310:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzMTMwZGMxOTI1MDk3MTc3ZmEyNjJjM2UzYjlkNGY3OGIyZmFmMDVhMGJkMjdkOGViYTI4Y2YwYTc3ZWMxYTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5MWUyN2VkZTFlM2ViNTc1ZjJiYTI3NDA5NWJmMjhkYWU5MDlhOTlmZjlhZGZhOGFiNjZkOTZiZDJhMmQyYWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzNjg3MzUxMzliZGI5Y2RiN2UyZDA2MzNjOWFhMjM0MGJhMDk0MmJhYjRkMTQwMTk5NjBlOTBlZjFkMjg1Y2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwOWI1N2Y4YTg5YjFjYmE1MDQ5M2FiYjg4MDRhNDdmNzZiNGJlODYxMjc2YWM4ZGJiNjY3N2I4ODU4NjA0NTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a12905f86c2949c19b0a206fced14774",
+      "statement": "indexProject는 기본 adapter registry와 루트 정규화·SQLite 인덱싱 세션·Git 스냅샷·커밋 이력·파일 스캔 포트를 indexProjectInternal에 연결한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/src/composition/indexing.ts#L11-L27",
+          "version": "repo-lines-v1:sha256:a1901998af5e98ca8cf083846f6c3527b57d224ab2a18e392d07c4220c0d1116:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3ZjgxNzA3NzNlOTBhNWUxZjgxMTQ4NGU5ZWFjN2I4ZWRiZmVlYTkyNmU5YzY3NTA3YjRhZWY5MTQxYjA1ZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMWQxYTYzMzkwMjI5Yzc5ODM0N2U4M2EwNDA1NDQxYzk0MDAwMzUyODRhZDE2OGMxYmY2Y2RmMWQ3MGEzNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZmMjgzNWU3NzQzNzgzNjAwYjM5Njc4MTY0ZWE3NmNjNTlmMTFjZDQ1ZjZlYzJlNDE3OTY4ZTc2NDdmMThjMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdkNzNlMTQ0N2I2MTZiOTQwZTBjYWQ0ODU1MjI5YmViOThkZWNkODU5NmM2ODZlMzNkN2IwMWQzY2VhOWUyODMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0991f6ec9bf342a1aae6a266d63645d7",
+      "statement": "인덱싱은 파일마다 adapter 하나를 고르고, adapter가 실패하면 현재 run을 failed로 두고 직전 completed 상태를 복구한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/docs/architecture.ko.md#L50-L58",
+          "version": "repo-lines-v1:sha256:85552182ad8ac856f1ad9f7028d3c5de35c0242d6ae217df6f2437623cfbfe08:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTYyMDc1OWRlYjA0MWNlMzUxMTU4OTAzYjdlZTliOWU2YjE4Y2YzMDA2MDdjMmFlYjczMjZlZTMzYzE4NGZjNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWFkY2VkNmVjNmYzNWYxNDUwZTYxOTc2YTljMTNhNjdmZmQ3YjMxMWY5ZThiZTNhZGIxMjNjZGUxZGRlYTQwYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTM3MGFmOThkYjk4ZjgyNmJkY2IyOTI1NWZkOTU4ZDNhNzNhMTUzODBjODhiNTYyYTNlOTMwOTA0NDdiODQwNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2E0NWIwNmRmMTQyNmFmNjY4ZmRlZTY0YjgyZTRkYjE5MDY4YjBlY2MwZThjMDJhNTAxYmY3N2M0M2JkZDFhZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_37803075ebe3442c8507189ea01e03bb",
+      "statement": "AdapterRegistry는 등록 순서대로 처음 supports가 참인 adapter를 고르고, 같은 id의 중복 등록과 catch-all adapter 뒤의 등록을 거절한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/src/domain/indexing/adapter-registry.ts#L30-L56",
+          "version": "repo-lines-v1:sha256:bd396c3e9673cfb426f3d1a194b50a7cf92b23a9e02d4524dc3625e807877497:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3NWRiNzY1N2Q1MDM5YmU5NzE4NThiYTRjZjk5NWJlZTU4NTcyZjQ2YzI1ODkwODAxOTlhNDBjMGRmY2U2ZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU0ZTQ2MzMxMDcxYjhiMWY0NGRlN2YxMmI0ZWFhMjAzZTFlOTMyM2RlNGMxMzU5MTYwYTZmODBiYzY1NGRmZmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdjNmU5YmU0YTQyMThkYmUyOGE0ZGVkYjBiZjdiYjYxN2MyZmVjMmM4ZTQ3NDkwOWJhYjZiM2VhYmI5ZjU0MmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_788c31c366d84714936264f18513f7a5",
+      "statement": "기본 registry는 빌드 시스템 패키지, 설정·인프라, TypeScript/JavaScript, JVM/Spring, Python, Go, Rust adapter 뒤에 다중 언어 정규식 adapter를 마지막으로 등록한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/src/composition/extractors.ts#L6-L17",
+          "version": "repo-lines-v1:sha256:fcdd68028abd3d91e59342fa76564fe3370d62a5210647c6dfa3510e535d9d9e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5YzkyY2YyZDYwYjE5ODg5MTY5YmM2MWE1NWNkZjc5ZjI4ZjAyZTlhZDEyNDNiZTliYTg3MGIyMmU4NWMxNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQxMGIzNmFhNzRhNTliY2Y0YTg4MTg1ODM3ZjY1OGFmYWYzNjQ2ZWZmMmJiMTZjMzkyOGQwZTkzMzVlOTQ1ZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiZGY2MDA1YzBmZDcyZjVhNjFmMWQ3NGQwZDI3NmMzY2M3YThmYzQxODk2YjEyNmM3YzNiMGM1NTU1NGI5OTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f94dce299b1e4e0db3e222d124279a88",
+      "statement": "analyzeDiff의 탐색 깊이는 기본 2(1~8), fanout은 기본 200(1~2000)이며, 변경 파일이 최신 인덱스와 다르면 stale index, 인덱스에 없으면 coverage gap 경고를 낸다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/src/application/impact/analyze.ts#L28-L80",
+          "version": "repo-lines-v1:sha256:2e91e9de625faf18abde5268e17b5b33855f50756ce57ce8705fba688f1a8d98:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExODY4MzczMzYzMjVkNjM2ZTQ3Njk0ZDM1ZDQ5MjNlNDRiNDVjOGZiYTk4NzU0MjZiOGVlYjM1YjQzNDM0NWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhYzNkNWNjNzExMGViYjhjZmE0ODZmMWQwMTU0MWY1YmNhNGZkZGY3OTgwMTgyNzRlM2Y4MDY0ZGZmNzNlNDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQyMmNkYmQxMzc4ZjQyNTRhZTBmZTUwNDFiZDAwY2M1ZDMxMTMxODRlNGNlMTgxNTJmYmJiZmIzYzc2NjFlZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwYzJmODYyNGJjYjlkNWYxNmY4Y2RjZTI5NGYyNGY5NzRiNzA1ZGUzY2FkMmMxMzY2OWY3OTFmOTc3MzYwMjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_07d4a518e8b54a9d8b34350b0a7c8cf9",
+      "statement": "영향 탐색은 inbound 관계를 깊이별로 따라가며 fanout 한도를 넘으면 해당 노드에서 자르고 경고를 남기며, 경로에 이미 있는 노드는 순환으로 보고 건너뛴다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/src/domain/impact/analysis.ts#L96-L126",
+          "version": "repo-lines-v1:sha256:148cd19fbeef00d2495cb23945e63f71bff084768e4cc34c0c49d8e6d82b30c9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2MmM2ZWYzMDhiMTk4MTY4NGU1MzU3NjgyOTEyYTIwMDFhNDY0MDU4YjkzZGVhNWM5ZGY1NmY2YmQ2NzJkZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNiMTQxYmViMDY3OGFmMGNlYzliOThmYmVjY2YwNWFjNmFhYTRkNmNkZmM0NzI0NjgzZDI4YjllNDZlYjRlY2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiM2M2YTlhM2NjNzFlMmUxNWYxYzgzMzU1NzJlYTVmOWNkZTAyM2E0ZDkzZjNlNDgxNjk3N2EzNDI4NDkwMGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlkNzczMzRhMWY2NjExODc3MjVmY2Y5ZGQ5M2FlZWM0ZGNhODg0YTI1OWMxMzBmNzliZWMwMmVhOGU3OThkMjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5ba3e509f4b145e8a71af17c89127fa7",
+      "statement": "analyze의 --fail-on은 생략·any이면 영향 파일이 하나라도 있을 때, 등급을 주면 그 등급 이상의 영향 파일이 있을 때 종료 코드 1을 내고 none이면 항상 0이다. 신뢰도 순서는 proven > inferred > heuristic > unknown이다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/src/domain/impact/confidence.ts#L12-L41",
+          "version": "repo-lines-v1:sha256:3d300ba08999d1ba32cd8bd6a41bd0d9766408e9786604e7546d64b2d6cceea5:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJkNzI2ZmE3OTY2M2U0ODU3N2Y3NWRlZDZmYjc4NmU3MjZmYTYxZDZhN2UzZWE4NzVkODgyMDk5NTc3YWFkN2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyZmRjMWMyYWE3ZDJhMjJmNDMyY2UzZDAzMDU4N2FkZjlmNDUwMDZjYWU1NzM4Y2I2YjYxNzE0ZTUxNjE3ZWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://packages/code/src/interfaces/cli.ts#L372-L412",
+          "version": "repo-lines-v1:sha256:8495d271f41ae5eedc17b5eacaea3155780e63068c52992bba46803dda6330f0:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2NzQ0N2UzOTM5MTUwYzRhYmU4M2UwOTY5OGZkNWIxYmExYjJiODAzZDRlYzExYjkyODEzNDc2MWFkODljOTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1OGUwNzI0YjhhMzAzMGYzNDY3NmRiOWIxZTMxOTRkODYxZjhhNTNmYjlkY2IwNDc1OTE2NTI4YTA2NWYxMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFmOTc4NTk1YTBjMmU3OWQ3ZTk5ZWMxNzY1OTcxZDdjMmZiYjU5M2YxMzMxZWMwOTNiMjQ5ZmI2YjdkYjcwOTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a4a4d25549f14bf7ae536c83ed9363c0",
+      "statement": "analyze --json은 보고서를 저장하지 않고 출력만 하며 --sarif-output과 함께 쓸 수 없다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/src/interfaces/cli.ts#L372-L392",
+          "version": "repo-lines-v1:sha256:f5434d92f63b64100e4a3b073f4f324d8b8facdb2e4f9ff2062279e603d3e5cd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2NzQ0N2UzOTM5MTUwYzRhYmU4M2UwOTY5OGZkNWIxYmExYjJiODAzZDRlYzExYjkyODEzNDc2MWFkODljOTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyZDExY2FmNDNlOTdlZjM2OWU2YmVlZDFhMjY4YmQwNTgzOGYyOWI5ZGQyNTRiZjY5YmE2NDg4NDE0NzIzNGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1OGUwNzI0YjhhMzAzMGYzNDY3NmRiOWIxZTMxOTRkODYxZjhhNTNmYjlkY2IwNDc1OTE2NTI4YTA2NWYxMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNiMzVmYjliY2I2ZjIxYTNiYzczZmY2YjJiMjAxOTU4NGNlYzRlMDc5MzQ5ZmViMjA0ZDUzMTZjZDY2YmRmMGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c855c1c710954a41983e9490eff9bb71",
+      "statement": "로컬 메모리 저장소는 사실·트랜잭션 부모·출처·임베딩·벡터 사본·브랜치 head를 함께 커밋하고 모델 작업은 쓰기 전에 끝낸다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/docs/architecture.ko.md#L44-L44",
+          "version": "repo-lines-v1:sha256:bc5e2a7bd4edba7301b13f88963117a678ae6f40e2f1e271579b833e400b18c6:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmM1ZTJhN2JkNGVkYmE3MzAxYjEzZjg4OTYzMTE3YTY3OGFlNmY0MGUyZjFlMjcxNTc5YjgzM2U0MDBiMThjNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmM1ZTJhN2JkNGVkYmE3MzAxYjEzZjg4OTYzMTE3YTY3OGFlNmY0MGUyZjFlMjcxNTc5YjgzM2U0MDBiMThjNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmY3NGVkZWE5NTg0NTY4MmUyODg1MTA1OTk4OGNlODdjNzUwNWJmNGY1YjM5OWEzYzU1NDdlYWZkZDY3N2VjZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDgwYTNjODMwZWUxNDFiNjllOWY4N2Q4MWNjOTAyNDA5MTI3MzIxZGU4NjYxNDE0OGY5OGVjNGQyZTJmZTMwMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ba724ba6f00d43cfbd60df7f85cdf5b7",
+      "statement": "MCP 서버와 UI는 같은 로컬 DB를 읽고 소스 파일을 수정하지 않지만, 일부 MCP 호출은 문맥 팩·telemetry 행을 DB에 저장한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/docs/architecture.ko.md#L105-L107",
+          "version": "repo-lines-v1:sha256:28e5e74c6c356d71c2ea1453520cad76fed08c47cc23a6bfa419279236be70ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGQ5ODE4YjdiNTkzMWU3NTNmZTVhYjZiMTA3ZDFkZDYyOWVhMDNmNzRmZTE1NDIzODUwMTlmM2NiYmUxZjI0NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjlhZjNmZTYzODk4OGRiODEzNjk3M2VjMWY1MjI3MmM5MTU1ODA3MjQ4Mzk5YTk2NTk4MjM3NDIzMjM1NmM3MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjIxMjg3NmI4NDgxNjhmNDEyYzliNzA3ZDgyYzMzY2UzYjFhZjEzMzcwMjExZjQ5YTBlZjdkNDZlOTYxMzk2OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzMwZTBlMzNjNjRkNWFhZjY0ZDAzZWZkYzczZGYzYmUyMzlhYzFjZjUxOWIxYzQ3YTRiMjA0NzJmNDExMmNiMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c8f5b603f1fe45fb84821ec88ca65c21",
+      "statement": "MCP 도구는 parallax_analyze_diff, parallax_context_for_change, parallax_remember, parallax_recall, parallax_branch 등 parallax_ 접두사 이름으로 등록된다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/src/interfaces/mcp/server.ts#L393-L395",
+          "version": "repo-lines-v1:sha256:4b06c50f82df06ea4f89aafc0f12186e055ecb562c9a5364a491019ae5630f09:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDg5NGY5MjIxMTIzM2UyMTE4ZDk4YmYyY2UxYWJjYjMxMjViZDUxMDAzZTM4YjEyNGM4ZDZhNzFkNmJlYjUzNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjljYTg5MWJmZjdhYzFmN2NlYWFlNDBlZjA1MTA2NmJlOWVmZTQ3YjRlNDI4MWU4NmMzMTliZTJjNTVlYmNlNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjNjMTIwZTJkNTFjZGY3YmFmN2RiMTU0MDI3YTQwYjBjNjJkYjJmZDI3ODUzZTkxMzliMjY2OWJhZjU0MThjZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2EzMTUxN2E0NDQ2NjU5YWUwNjljODIyOGJlMGZlYzdmNDA4NjBlMDAyNDI0ZWM1YzYyOWI1ZmJlYmQ4ODZlNiJ9"
+        },
+        {
+          "resource": "repo://packages/code/src/interfaces/mcp/server.ts#L44-L46",
+          "version": "repo-lines-v1:sha256:aa737886086c7318e448e5ebeaf7f72991ba3fada2b1a9eda3ab3d3bcb329482:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDg5NGY5MjIxMTIzM2UyMTE4ZDk4YmYyY2UxYWJjYjMxMjViZDUxMDAzZTM4YjEyNGM4ZDZhNzFkNmJlYjUzNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjljYTg5MWJmZjdhYzFmN2NlYWFlNDBlZjA1MTA2NmJlOWVmZTQ3YjRlNDI4MWU4NmMzMTliZTJjNTVlYmNlNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGMyNGM1M2M1ODU5YzJhOTdmZDkxNjM4NTNiMDg1MjBlNzM4MDYxNTljOGI3YTBkNWQ1MjEwNGIwZTU4ZDE1YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGVjMDQyNjU5NTk3ODZiMGYzMDFkMzdjNzY4NGE0MDc5NTk3ZDYzNmI4ZTVmMTcyOGQ3M2ExODY5OTY0ZWJhZiJ9"
+        },
+        {
+          "resource": "repo://packages/code/src/interfaces/mcp/server.ts#L84-L86",
+          "version": "repo-lines-v1:sha256:773e273113737c057fa8a8b464b63e86a0f66ee430482dd7c513307a23c00b84:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDg5NGY5MjIxMTIzM2UyMTE4ZDk4YmYyY2UxYWJjYjMxMjViZDUxMDAzZTM4YjEyNGM4ZDZhNzFkNmJlYjUzNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjljYTg5MWJmZjdhYzFmN2NlYWFlNDBlZjA1MTA2NmJlOWVmZTQ3YjRlNDI4MWU4NmMzMTliZTJjNTVlYmNlNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjNjMTIwZTJkNTFjZGY3YmFmN2RiMTU0MDI3YTQwYjBjNjJkYjJmZDI3ODUzZTkxMzliMjY2OWJhZjU0MThjZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTA3MTljMDEyOWNiYzdlNDVkZDQ3YTQyZmU1MmQ2ZTc1ODAxMTY3ZDhlY2Y0ZTkwMDRjMGRjNzY1MDE5M2I4NiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_71ec8cb5378344aab31b5e0cdea1026f",
+      "statement": "패키지 verify 스크립트는 lint(타입·문서·스키마·compute fixture 검사), 설치 스모크, 테스트, dogfood, 벤치마크, 의존성 감사를 차례로 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/code/package.json#L49-L53",
+          "version": "repo-lines-v1:sha256:84135a828a3e6402015222bb0a7a6609f099fef052f28e5a65ca36721d35430b:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWVmZGE3YTg1ZmNjYWJhY2ZkNmM1YmZmZGEzMDVmZGE5MTMzZmNkYWQ2OTU1YWU3YjJjMmY3YzM5MzVkNDk0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmUyMzRkNDlkNGE5MjE5NjE1NWJjMGIyYmQwMjJkOWY3OTYwYWY2ZWJjZjY2NGJlMjgyZGE4NTcwYjE2OWY5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWZjNTEzN2VkYTNmNmM1ZmU3NWY2NTJlNTU1NGMzZWQ2OWE0YzA3YzU4MWY3OTYzZjE3ZDY3MTg2NmExMDliMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmJjMjA5MDcwODJhZTk3MmNkZDJkZGM5NGVhNTc5ZDcyNjNlZGI3ZTI4ZmE4MmQxNDljYmJjNzM1NjJiMjgyNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f439be2b3ed4ea086117e7aff270b2c",
+      "statement": "루트 product-code 테스트는 임시 저장소에서 code init·index·analyze를 실행해 소비자 파일이 영향 대상으로 나오고 install-agent가 ariadne-code MCP 설정을 만드는지 확인하며, code 모듈을 선택했을 때만 코어 검증에 포함된다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/verification.mjs#L3-L8",
+          "version": "repo-lines-v1:sha256:a664a8794dfb5e4b9cbdc87f6863d942f2aab6f42cc1380c0dbe5aea90ba20d5:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTk3OGM2YzVlOGYwNTFhMjI4YWU3NmMxZGNhOGZjZGEyMmJiMWY3OWJlZmQ1NmJjM2UwZDUyNGJlMWRlY2NjMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmUzNTI5NjY1MGNlMTk4YTdjMTQ1MGEyZTI2NjEyMmYwYWQ1MmU2NWYzOTZlY2QyNGMyYmU2NmFmMTNjODVmYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTAxOTFkMWY1MDc4NzE4NmU0NTBiMDhjZDhjNzVjZWFkZDYwNDhlZmNjN2YwZmRkMGM3YjkzNmYzNzZiMzQ3OSJ9"
+        },
+        {
+          "resource": "repo://tests/product-code.test.mjs#L20-L39",
+          "version": "repo-lines-v1:sha256:ea99568d5be6b9b470e7f879e2fa0fa83288e76585136bfba2749e80e57b4de7:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5MjY3ZDk5NmE3NmIwZmYwZWQ3ZDJmNTdkZjBiYzNjZTg1Y2FlMDM2ZmYyZTMzNzMwMTU0MmYyMjQ2ZWQ5YTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1ODBiNzY1MThkYWU5NzlmYWViZDAyMzY3YTI5MjkyYTUwZDk3NjA5MjI1MWEzOGE2Y2UzMDg4MGJhNDI4MjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU3M2M0YTVmZmNkNjA0MWFjYWEwZjM5ZmE2MjI0YzUyNDJjZGMwN2YwMmM0YWI0MDYzMjg4ZjVlNGMzNjUzMWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

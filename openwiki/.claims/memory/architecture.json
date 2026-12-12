@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5d65038a538e8827fde6ca783f42885971a1e9462cd46a703e3bc6e2cf204e1a",
+  "claims": [
+    {
+      "id": "claim_77294ea6555b42e4b747564d16927e42",
+      "statement": "packages/memory는 패키지 이름 akasha-mcp의 TypeScript 패키지다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/package.json#L2-L2",
+          "version": "repo-lines-v1:sha256:e454a8d03414d427a641fab83f1dbfede0f0282238befaf10f0186bee9a02a5a:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTQ1NGE4ZDAzNDE0ZDQyN2E2NDFmYWI4M2YxZGJmZWRlMGYwMjgyMjM4YmVmYWYxMGYwMTg2YmVlOWEwMmE1YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTQ1NGE4ZDAzNDE0ZDQyN2E2NDFmYWI4M2YxZGJmZWRlMGYwMjgyMjM4YmVmYWYxMGYwMTg2YmVlOWEwMmE1YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjEsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTZmYjA4ZmRhMWFjYjk1N2I2MTE2YmQzNzgxMWExZmU0MWEwMTYxMWMwNjMxZWRiZjc4NmQ2ODg5YTI3YTU1YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODNkYjczYjVhZGZlN2M1YzMzZDU4NDIzYWI0Yzc1MjM2NjY1NWI0OTZkYmEyYTRkOThkOTc4NzFmZGRlZTVkYyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8af8279dc8014abd9ac0563d25af1125",
+      "statement": "메모리 패키지는 하나의 경계 컨텍스트로 domain/application/infrastructure/interfaces/composition 계층을 나누며, domain은 domain만, application은 domain과 application만 import하고 제품 dispatcher나 자동 복구 런타임은 없다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L51-L55",
+          "version": "repo-lines-v1:sha256:e422503475ac21a9352c6118687816b20615baf6627e4017965f6e08bbf56542:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdhNjFkYWEzZWNjMzFiNzdmZTI4NTg0N2NkYThkMmQwN2YzN2Q1MGVhZDIwYzY1OTJjOGY4NWYxMjFiZTczYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTc5YTNjNjE1ZmQyZjAxZTIzMjZmMTc0MjczOWU1YzdjYzY0NWY2NmQ3ZDYwZjVkZWZiYzAxYTE5ODI4ZWEwYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGEzMGY5MDMyYTc2YTVlNjI3ZmUwZTM3NjhkMDk4MzIwMjZhODg5Mzg0M2RiMDkxOWE2ZThhZjkxOWE5ZGY3YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzUzNDQ0YTg1NGI4NzUxYmI1NjlkYjQ0ZmM1MjdkODU1NTBlNjc5OTZhY2M3MTAwNWY4MjkwZjk5NTgyZDJjZSJ9"
+        },
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L9-L30",
+          "version": "repo-lines-v1:sha256:90edccde043688b6db1e678dcdaa1b4c3cb8cd0c915cc467df43b488c2da4d9d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1ZGEyYzE3OThhZGJiYzgyZmI4NjgxN2RmOWEyODRjM2UxZjA0MzFlNTJkODZhNWE5MTM3MzllYmU3ZGQ2ODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkYjQzMjg3NjViZjc3ZjE0NWY3MGYyMDBmNjFlN2Y3OTZmNDA4MWEwODQyNDFhNGEyNDZiMTI0Y2Q4OTA0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJiZWI2OGZiYTc4Y2M0N2MyNTk0NTlkMzQyZDk4ZGE0NjU5M2FiZWQ2NTlmODg0NzRkMGNjNTA1ZDI4YjZkNmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU4NmRjOWM2MDMxNjMyMjZiNzg3NzBiNjA3NjFmNzRlOWEyYWYyODU1ZjI4YjhmNGE4OTM2YTJlYmU5YWE4ZTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_fc2e5c77c4bf4ca089fa5bbe94858022",
+      "statement": "MemoryWriteCoordinator의 PostgreSQL 구현은 세션 하나를 예약해 쓰기 범위의 모든 저장소와 pgvector 어댑터를 만들고, advisory lock·트랜잭션·인덱싱 의도·보상·벡터 정리를 같은 범위에 둔다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L32-L36",
+          "version": "repo-lines-v1:sha256:5c2d89987e258a6349c786e7f3dc22beb0dc4a51f9c6c657b13e348f4709c77f:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGUxZTQ3NTYwNjNjZDNhNDVjNjRjYzA3YzI5NzAxZDExNjQ5MGJhYzRkZmJmN2U5YTIxZDRmMWZmOGE5ZGQ2NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2RmZWY3ZjBiMWI0ZjkwODlhZGQxZmQwMjhmYjU5MTU3MjZlNTM2M2I2OTJmZmEzZThlOTFkYzNkMmM0YzMzYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzM4MzZkOGYxNzU1OTNmNDEyMWYwZWNhZmU1OTE3ZWNhZWFjMDNhYTc3Zjg0MzAwNTk0OWEzMGVjYzUzNDE0MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjAyMDE2N2JlZWY1ZGUwYzIwNDk4ZTA3MDVkMWZmZjQ3MTE2YzM0ZWQwZTBhYzdlM2Q5MDBhMTQ5M2NkYTA1MSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_25fddefdcff04ec28491c6e9c9d8644a",
+      "statement": "writeCanonicalMemory는 content·title·summary에서 비밀을 발견하면 어떤 행도 만들기 전에 카테고리만 담은 SecretDetectedError를 던진다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/src/application/indexing/canonical-indexing.ts#L187-L203",
+          "version": "repo-lines-v1:sha256:1a5afd37c42571dadbd7f2992c87af6546c2c567ad566024bf3586f7a9f0ff81:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMjJjZDQ3OWMyNWI3MjhhYjZiZWQxN2E2YWVjNzNmMzMxMDU3YzcxNzM1N2ExZTZhMDg2MzFmYTgzZDRkNzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQxZTJmNGFiZjZiOTIwYTkxNWUxNTJhM2M3MjdmNjcxY2IwOGZkNTU2MjlmZWUzMGJiZjU3ZTRjODgzMWYwM2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU0MDhkMzI0M2IyOTNiOWRmZjAzZDAwNGQzOTQxNDliNzA0MTVjZDgwZDAyMzRlZTE1M2QyZWM5M2E4ZmI3NDkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c2a31315ee634f3ca28672b47b467257",
+      "statement": "쓰기 경로는 PostgreSQL 원본·청크 커밋 후 벡터 색인 전에 ingest job을 pending으로 예약하는 write-ahead outbox를 쓰며, 그 사이에 죽으면 opt-in ingest sweeper가 재색인하고, 프로세스 내 오류는 CASCADE 삭제로 정리한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L83-L121",
+          "version": "repo-lines-v1:sha256:9b31b0763d6936bfbf53ab55eddc102e4010763a73403b840268a52750b385e9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ2NDhmOTcwOTI1MmYzZTA3N2JlNDA4ODI0MjQ5ODNmNWE3ZTgyZGYzMjAxODg1ZTE4MGViM2Q2OGY3MDM2YzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkNmJlZGNiYWY3Y2NlMDNjNzNmMzUyODNlZjhjMTQ3OTljYTI4YmUzNzMyMzYxMTc2YTYzNGU5Yjk4OTBlNWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlNTdjNDNhNDU1YjM1ZTZlMTJjOGYyNDY1MzAzMzc1MTc5ZTZlZTUyNTkyZGZjN2M1NTM0NTg0YjMwMTk2NDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFhMjhhOTVlOTJhMGY4ODNlOWRiMWNiN2E5NWNkMjc3Zjc1NjUwN2RhMDU4MWE0ZGI0ODU0NDIwOGM5ZDRlYzYifQ"
+        },
+        {
+          "resource": "repo://packages/memory/src/application/indexing/canonical-indexing.ts#L240-L300",
+          "version": "repo-lines-v1:sha256:5a970342321de980257a00886c995c22725dd7b56faa56bfaa0b4c34badc4f51:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyZDExY2FmNDNlOTdlZjM2OWU2YmVlZDFhMjY4YmQwNTgzOGYyOWI5ZGQyNTRiZjY5YmE2NDg4NDE0NzIzNGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiZmYzYTEwZjliM2JhYTliZmJlZDgyYzUxYzdiOTE0MzI0ZjY2NzEwMzc2OTVhYmM4NjZiMmQ0ZmI5YTlmZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJmMTkxNGMyYWIxOTdlZTMzYWRiYWFmMTM2NmM5NDNhMjRjMWNiNGUwNzY3MDNiMDkxMDhiMzI3MGUyYWUyZmMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9fc2d9f2f8d2488db0e18f0ba38918d3",
+      "statement": "검색 경로는 벡터 백엔드의 범위 필터 유사도와 PostgreSQL 어휘 후보(search_vector GIN·ts_rank_cd·부분 문자열·엔티티 그래프)를 합쳐 순위를 매기며 조직 필터를 양쪽에 적용한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L123-L147",
+          "version": "repo-lines-v1:sha256:c8926f501b623b93c367615c21e2606b6cde98f75ea8a6f7f5a4bded7b9dfac1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYmY1ZGY4OGQzOTExMGE4NTM2NzI1NTZhZGUyMDRiMzc2YjYyYmQzZWMzYTEzODdjZDEzMDIyMGJkMjdiYjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5N2YxMmVhNGNlMDkwZmUyYThkMWQzYWE3OTA0NjUzMmU3ODlmNTFiZjA4Yzc4ODc0MTAzYTZkYTZlNmNlYmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3NGVjZjc3YTFkOTczMzYyYTFhMjkzZTNiYzYxNTVlMzIxYzViZmNjZjYzM2YxMjRiN2E2ZDhlOTc2MWFmMzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM4YzE0MDM4YjA4MWVmZTQzNDg1MzhmMDQwMDA2OGJlNmFkZWViNWE5OTg2ODY2OGM0MWI1M2ViODU3NTMzNDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e9ba3b1c7bc2452b92b8273c3c9ebbcd",
+      "statement": "검색·목록·벡터 hydrate는 organizationId가 없으면 LEGACY_ANONYMOUS_SEARCH가 켜져 있지 않는 한 오류를 던지고, 조직에 묶인 토큰의 조직이 body·헤더보다 우선하며 불일치는 403이다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L308-L327",
+          "version": "repo-lines-v1:sha256:bc8eea8d58aecf904e4cfb3daebf7ab22e7c1480a3b17774f61c1f829817b649:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYxMGJmNDNmOThmNDYzMjNiMjIyNThkMjY3YjFjYjZkMDE5YzU2Mjg0NTVhMmQ4YmZjZjMzZTg1MTg1NWMxM2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhYjE3NzNlMDQ5Yzk0Y2Y3MWRlMzRkZTc5MjI5Y2IzNTU4OTlkNWE1OWRlMjNhMmFiN2I3MTZmOWZhMDJhZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1ZDM5Njc3YjU1ZDEwNTdiMzMzNmRhZjk0NTIyZDI2OWUxOTRiMDQ3NTAwYjM5NGRlZjQ1ZGNjZTQ0MDY3ZWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNiY2RmMzYyMjEzNzQxMTM4NWFjZWFlYTJlYmM0Y2I4Yjg0OGYzY2FlNzU4M2EyODcxODA0NDQ5ZTBmY2NlMDQifQ"
+        },
+        {
+          "resource": "repo://packages/memory/src/domain/policies/assert-organization-id.ts#L11-L29",
+          "version": "repo-lines-v1:sha256:0cffe697d5de945c57d8fd329f30f29a31b6ed9017b60c7197caca7fee1331a1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExZmZjY2Q0ZmUyMmRjNDNiOGFmMTA5OTdmOGIyMzVmMDA4NGFiYTJjOWJjNGFlNzlkZmVhMjNiODY2MWY3MjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzYmQzZWIwN2JjNzczZTdiOTQ4OTcwZjM0ODk0ZGZjOTU3YmU1YzJlMThjMmY3ZmY4YWU1NDllYjA1MWVhNjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b1184af12ff84c47a97c75c48fcc47f3",
+      "statement": "압축 적용은 조직별 기본 시간당 1회 제한, idempotency key, 원본 삭제와 보관 삽입을 한 CTE로 처리하는 TOCTOU 가드를 쓰고, PostgreSQL을 먼저 커밋한 뒤 벡터를 지우며 실패분은 FOR UPDATE SKIP LOCKED sweeper가 정리한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L149-L181",
+          "version": "repo-lines-v1:sha256:15ebdbf6e3caadc663449dabef8ae4a455ce3834ab332d6d9c603adee95b3e3f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1NjRhYmFlOGI5YmI5MjBmM2EwNTRhMjM3ZjkwNTQ2NzUwNThkZTdiMDZkNzliNDZjNjM5ODI1OWVmZmQ3ZWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxZjdmYmQ3NmEzZTRhY2Y4YThjNTU5ZWYwODNkMWVkYTIxNjNlYzJjMGJjMjg4NWMyZjFlYjIwZTA0NzBjMGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3MmMyZjY4OTg4ZDM2NzA1NmUyZTdjY2MxNTA0NWZmZDVmNmZjYWQyYmM3MWVmNDBlOWQ5N2YwOGFiNzcyYzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRkYTkwNzU3MzNmMjUyZGE1Y2U0MWI3ZjNlNWRhMWYzNTZkODg1ZTUwZDA5YTQ1MWFlMjJiNTY1YjM3MTBlOGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c37378fe4879432193c37677651ee8cc",
+      "statement": "unarchive는 원래 시각과 source_id를 보존해 새 ID로 복원하고 청크·임베딩·벡터를 다시 만들며, 항목별 실패를 격리해 outcomes[]로 보고한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L183-L207",
+          "version": "repo-lines-v1:sha256:fc811d2c98311113688f8a5d0ce8d1438d3a2012e03a437c29cb7787d55aef58:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3MmUzZjMwYmM5NDE0MGFiZTM4OGM4NWY1ZDhlMjRlNWE4ODk0NDk4MWY0MTliMzU1NTA0ZmIwNTQ4NzJiMmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRkNGJlYWNhOTk2MWJlNmUyOTY5YWE3YzgyMDg2ZTRlY2Y0NmVjODdkZDJkMGE4Y2IxMGYwYTE1OWU4YTRkM2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhZGFjNTA0M2IxZmEwODJkZDRiMDQ2OGQ1MmZjZDAwMDA0MGE3NDJkYWY1OWEzMGQwZDNmOTcyNGVhYzc0MGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjOTZjMzkzY2ZkOTQxNjdiMTliMjExZDkwNTZhODY5MTUxMzdlZmUyMDY2MjM2NzdjOThkMWQ3NjBiZTE0NzUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_17f4478f53ce4106bf0a6b71abc837b4",
+      "statement": "목표 실행 도구는 start_goal_run, record_iteration, get_goal_run, list_goal_runs, complete_goal_run, abandon_goal_run, build_goal_context이며, memory_records.goal_run_id로 진행 중 목표 실행의 기억을 압축에서 보호한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L296-L299",
+          "version": "repo-lines-v1:sha256:da02e989f6da86c9d4078fe78ff676b41fd3d62c2b744b53792b60c74f50873d:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjQ2ZDhmZGEzMTZmMjM3OGJjNGE3MzFjNjA3YTk4MWVlOTAxNDk3YTBjOWRkNDA2N2ZkNjg5NGI2MGY0OGZmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTg5ZjU4NjU5MDE4OThiNjA0OTA2M2I1ZmUzZTI4NmFmOGVjYTZkNjMyMTU3OGFjYjQ3ZDk3YjM2NzQ3MDYzNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzQ5MTU4ODRlOTZiNWU5MDI3MThlODQyM2FmODQ2NjEyNzJkYTkzNDA4YjM5Yzk1YWU1NzViNTYyODg0YTNiZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDMyYzI5NmRiY2Q2ZjM3OWExYjNjYzA0NDQxODljMmE5N2NlZTM1OTRjOGZhNzY3ZGMwYjBhYjNkYjM4ZmQxZSJ9"
+        },
+        {
+          "resource": "repo://packages/memory/src/application/tools/goal-run-handlers.ts#L14-L22",
+          "version": "repo-lines-v1:sha256:17b278bfe9589e8b35b38856ec7a593d5f33784b7cf33ca1542de23dbe0366cc:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGM2YTY0NGNkYmY1YjFlZGZmMGZiNDA3NDQ0NTE5MGQ4MWFmZmRjMjJhYWUzMTFkNTE1NWFkMjQ5YTI0OGQ3ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMmUwZWRhYTFiYWY5YTBlMzQzZWE2NjZhMzYzZjlmMGQ2ZTQ1NGRiOTIwYWIxZTM5N2FkZTc2ZWY1OTY4OGYyZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWZjNWZmOTFhNjQwNTBjMzYyMDNmOGI3NmJlOGM3YWIwNmRkYTExYmRiZTk1Mjc1NjY3ZDJiMDY1MzE4NzUyMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTNiODU5YTAwZTM1NDZiYjE3NTJiZjNmMjQ4ZDFjNjZiMzkyN2QzYzVmOTU0MTlmOWMzZTBmODAzOTEyNWU1ZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c7260b626202429d912f08f5b806c42d",
+      "statement": "revalidation 메타데이터는 update_memory에서 expectedRecordDigest로 낙관적 동시성 검사를 거쳐 저장·삭제하고, 충돌은 HTTP 409이며, sourceCurrentness는 unknown이고 근거는 reported로 남는다. inspect_memory_impact는 등록된 의존 관계를 거꾸로 따라간다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/memory-reuse.md#L19-L42",
+          "version": "repo-lines-v1:sha256:989172b5c3553a6a1981e63c07cb7d05f5c98bc94e2e91ecc30b67dfc76ed5b0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzYmZhZTA3YzA5MzExZjhlOTg1ZWVkMThlNTk0Yzg4ODkwY2JhMjI4ZTcwNTFkY2M3M2FhNDM4NjVjNjMxNDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3ZGZmMWE4MGJmNDA0NGQzYTQyMDI2NmEzZjY3MjNkYWZjOTU2Yzk1YjcwMmI1Yjg4NWEzNmFiMjNmNTk0ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhZTRhN2I1NmM4MWNhMTM2ZTEzYjJlYThlZWRmNDkxNjZjZjdlZmNiMjMxZTAwZTZlNDZkNjg4MTBjODVmOTAifQ"
+        },
+        {
+          "resource": "repo://docs/memory-reuse.md#L66-L80",
+          "version": "repo-lines-v1:sha256:17df370bb7a7481320aaa8e18a3588e7a1bcc3ba490b135464109006afd51ead:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmZGQwYTY4YzZiNzc5ZjRhMGQwZTA3YTcyZmRjZDBiOTJjZmNiY2UyZTZkNDViNDM1M2ViZDM3NGU1NDQ1MGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2NWM5ZDUxMDAzNDg3M2M3Mzc4NjQ0ODg5Yzg0YTRjZTk1ZmQyN2NhNGY3ZGY4ZGQwYmMzMjFhZDY3ZGFkN2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg4MDkxOGFjNjQzMDcwNDAzMDA0MzI3OGFiYjE2NzAwMWM2ODM0M2ZjNWEzYWRmN2Y4MmI2MTY5NTI5Yjg0YWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwNmUyNjhjMjM5NDgyNTNjODM3ZTczM2MzMjlhZDhjYmQyM2FhMjk1ZjJmZWYyNzFiY2NlY2ZhZjYwMDcwOGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1f82c5134d4b49a2b2f9b51132563847",
+      "statement": "VECTOR_BACKEND는 qdrant(기본)와 pgvector를, EMBEDDING_PROVIDER는 transformers(기본, 384차원)·openai(1536차원)·local(결정론적 384차원)을 지원하며, 바꾸면 reindex_memory가 필요하다. 벡터 point ID는 chunk ID에서 결정론적으로 유도한다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L341-L394",
+          "version": "repo-lines-v1:sha256:2822da3a0ad403a98fed6ec3fb3c545d9e419f502a2bc006b9695508ad3c095a:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwYmY0Y2E3NGZiOWFhM2NlNTAzYzdjYzhkODAzZDBhZTgwNDQ2NGI4ZWRkNTQwYjE4ZjBjM2RmMmIwYWRhMzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhNTZkMGRmMGEwOTQ1ZGNmNjBiZGRhZWNkMWYyNjY2MmZjYTQ3ZGRlYWEwOWNkYmRiMDllZDIyNzA2MWM4NzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ0YzZmZTY2MjgwYTE5NjcyYzEzOTU4ZWQyYTRmZWIxMzU0MzNjZDc3MGIxNWNkYWJkYzcxMjhmMjRlZjY5ZGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bc630454093a4f1ea0630f6cf25f6e79",
+      "statement": "migration은 001부터 016까지이며 migrate.ts의 MIGRATION_FILES가 적용 목록이고 src/db/schema.sql은 현재 스키마가 아니다.",
+      "evidence": [
+        {
+          "resource": "repo://packages/memory/docs/architecture.ko.md#L283-L288",
+          "version": "repo-lines-v1:sha256:71f394385d66638c5e8c2c45f8ca5496f039da0a7823d4b89bb90c58feb55f21:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTdmNWU2ZWUyN2UyMGVhMmM3NzY4ZmVmNDVkYzQxNzkyYWUxYjYyODQ3OGU0NDdhZjIzOTQzZjg1MzhmN2RjOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2I2NDNlZjc3NmUxODk3YWNkMzgwZGM5YjJjY2VmZThmMDEyYTVkNGU4YWI1NTg2ZDQzNTI3NjJjYjRhYTJhYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzU4YWY3NDZiZDU0ZWFhZTg2YzQ2YjVhMWVjN2MwNzUyN2M4OGE5MTc4OGZhZmNmNTM2ODI3NmIxMDlhNzI3NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDFlYWUwOGYyNTk4NzMwZGE5ODkzMmM0ZmEyNDIwNjkzMDE1YWNjODRkMjI3Zjg0ZThkNTI2M2M1MmVkNWRkNCJ9"
+        },
+        {
+          "resource": "repo://packages/memory/src/infrastructure/postgres/migrate.ts#L14-L31",
+          "version": "repo-lines-v1:sha256:9d9ec440a45bca331681cea81c7cce2352564c817c60a1646e0063da0eab78b3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ1ZDVhNDdjM2EzYzVhNGJkNzljODEzZGEyMmFlNDJiZTVjOTcxNzg5NWU5NWI3MWM5NGFlYTAxZDVjZDM2NzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjZGM3NmQxMmU1MzA0ZDMwNzllZGI1Zjg5MDAwN2VhMDVmMjI2ZTRkOTNiNjk1Njg0NjBjYWZhZjgwMDc0NGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYwZDEyZTQzODk0YjcyYzM0NTRhNWVkZDI3MjFiMzAzMzYzYmNmNWUyMzk3MWEyZThlYTUxNjMzNzkxNmZiNTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY4ZmRmODk2ZTMyMDliZGVjMjdhNjRlODkyM2VlNmVlODA0M2Y5YWI2MDdhYWFkNTEwOTBiMzc1YTJhNTkzZjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c1cf40aa7aed4da69821e3edfd49031c",
+      "statement": "루트 memory.yml CI는 PostgreSQL과 pgvector 서비스 컨테이너로 통합 테스트를 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/memory.yml#L27-L29",
+          "version": "repo-lines-v1:sha256:390b32773cea26a5fe8c5f05cf4c881ca31c9ddd73ba050a75f51c704259b252:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzAyYWQ3NmEzMjY0ODdhODM5ZmZiZjI0NzhjMjZhZTE5OWRmMGRmZWJlZTViM2Q1YmUyYTQzYWQzY2NlNzA4NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzVkNzFiNTJmMzVjNjk2ZjRhNDAxZjA5YTdkZTNjNzQ1OTk3OTg2NWY1YTJlOTMxNDI4YjI4MDhlYWZiY2Q0ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGNkMGU1NTZiODM0NmE5YWQ3YjM3NTdhNTdhYmIyOTM2ODQxYmI3ZGI1ZjI4MWQ2MDIyNmVjN2QyZmQxOGY4MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmE1YmQ5MDgxZTMxMGYzMGQyNDgxNmM5MWVjYWRkYTM0YzAwYzZiOTM0NDY3YWQ1YTI3NjU5YzExZjFkZTBjNiJ9"
+        },
+        {
+          "resource": "repo://.github/workflows/memory.yml#L77-L82",
+          "version": "repo-lines-v1:sha256:d26fd72904b1f2f28c322adcc2c2a3d6fa3d5d89ee24d3c580d87b1c2a535a37:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDNjOWMzZjhiMDM2ZjAxNWQ2N2JlZWE0OTkyZmFiYzQ5M2QwZDRjNDdkZTRhODNkODJhNjcyMTQ5YmZiMTY4MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTNkYmE0OTQ3MWZmODI4YjMwNzg3MTg1MTk1ODExYzY2YWNmNmE2NDVlM2EyZGZmMTYwMzE3ZWM3N2Y0ZTViZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTU3NzA3YWVkODlhZWY4OThjZmYzNTVhNzVmM2FjNDE2Y2U1YzAzZTQ1MDk4ZWU4NGE5M2YyNWFmZGU1MTlmNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWQyYjBmZDg2ZWRlMWMwZTBlZDc2MjNjMjdiYjUyMWY1MjI1NGEyZmE5M2U1ZjEzYWVkNjdhNDgwZGJlYTA2YyJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

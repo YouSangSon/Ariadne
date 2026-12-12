@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:50bdf01e4c133029dc2d5afe8c77f0ab022376fabe5156003262d845d97f35ed",
+  "claims": [
+    {
+      "id": "claim_3d0a652421cf47beb28e641b6b50ba51",
+      "statement": "각 업무 영역의 도메인·애플리케이션 코드는 모델·정책·포트에만 의존하고, 파일·DB·모델·프로세스·네트워크 I/O는 어댑터가 포트를 구현해 연결하며, 진입점이 조립 단계에서 어댑터를 붙인다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/architecture.md#L5-L5",
+          "version": "repo-lines-v1:sha256:48b37da9f10699d6db73e0bd7a5b40e1b4a51c1450951d523b8520b050e9ed15:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDhiMzdkYTlmMTA2OTlkNmRiNzNlMGJkN2E1YjQwZTFiNGE1MWMxNDUwOTUxZDUyM2I4NTIwYjA1MGU5ZWQxNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDhiMzdkYTlmMTA2OTlkNmRiNzNlMGJkN2E1YjQwZTFiNGE1MWMxNDUwOTUxZDUyM2I4NTIwYjA1MGU5ZWQxNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmRkM2RhNjQzN2NhYjU0YWVmNGI1ODZkNGZlY2VhNjdlOGI0MmI0YTg3Yzc4YzNkOTlmMjE4OTM5NjQ0OTVlMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDhkZjRjZWYxNTYyNTRiMWYyZDI5Y2IwMWI4NWY5MTliOTgyM2M4ODcyYjg3NDNhZDA2NTQ0YWZmOWQyNmJlOSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_9d3ec9b6cf64486ca6eec46fe80161d4",
+      "statement": "packages/memory와 packages/code는 독립 배포하지 않는 private 내부 패키지이며 각자의 lockfile로 의존성과 도구 버전을 따로 고정한다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/architecture.md#L19-L19",
+          "version": "repo-lines-v1:sha256:1bf4665a8e0506512e77887fad9378bdf95cb9a34e75b136b49a72ee77bb2ead:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWJmNDY2NWE4ZTA1MDY1MTJlNzc4ODdmYWQ5Mzc4YmRmOTVjYjlhMzRlNzViMTM2YjQ5YTcyZWU3N2JiMmVhZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWJmNDY2NWE4ZTA1MDY1MTJlNzc4ODdmYWQ5Mzc4YmRmOTVjYjlhMzRlNzViMTM2YjQ5YTcyZWU3N2JiMmVhZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDBjNzQ3MzBhNTk3ODc0OTAwZGMyNDlhM2RlMmY2YmJmYjdlOWRlM2ZiNzBkN2Q4MTg0YjNiNDYwOWMwYjEwZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjIwMDQzNGYyMjBlNGEyNGU2NGE0MDNlMmNjODFmYWY3Y2UxMjYxZjY5MWNiN2ZkODM3YWYwMWI1NWQ1ZmY0OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_9654b319b08d41028aa583445458408c",
+      "statement": "기존 데이터 연결을 유지하기 위해 .akasha/, akasha:* scope, .parallax/, PARALLAX_* 접두사, .harness/ 같은 이전 프로젝트의 데이터 이름을 그대로 쓰며, .parallax/impact.db는 사실·트랜잭션·브랜치 기록을 포함하므로 캐시로 취급하지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/architecture.md#L21-L30",
+          "version": "repo-lines-v1:sha256:f85bb4545a3cc019878f28c168bd02dba86c02937ce633c671450dc65d989176:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhMDgyM2NhMTNjMjhiOGI0ZWI1MWM3OTRhM2JmYjNjNDYxNWNiZTc5NjYzNDYzNGJlMzczNWJkYTA5NDc4OTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiMDYwMWI5MTk1MmE0NDVlYTEyOGIxMDQwMjI5Y2Q2NWVhNTg2NmEwMmMyMmY2NWJlMzczMTYxOGMxYzg0OWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4ZWZlNzA4OWNhMGExZjIzNDBhMDE2Yzk3MjgyODJmODkxNzhjZDViYjU2ZjhkZDE3YzU4ODc3OWE0MDEwNTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZhN2VkNmYxMGFkZTFmNjFhZGE0MTZiZDA2YmU3N2U1ZmNhOTM3MmFhN2NlYWM0MjcxMjEyMWQ0MTgzYTI1MGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_00c11c8c82574f329d00aac8eab3850c",
+      "statement": "영역 간에 공유가 허용된 순수 모듈은 lib/scrub.mjs, lib/budget.mjs, lib/caps.mjs, lib/module-selection.mjs, core/domain/requirement-fields.mjs이고, project-files 어댑터·hook-io·mirror-lib은 바깥 계층에서만 영역을 넘어 쓸 수 있는 공개 진입점이다.",
+      "evidence": [
+        {
+          "resource": "repo://core/tooling/architecture.mjs#L13-L15",
+          "version": "repo-lines-v1:sha256:9052f5c891d6cecb3c877d9de2da0fbe17ed6ebc012e0268e87361a607e448fa:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODhiNWExZmQ2ZTU5OTVhNWJhNWJmMzYyN2ZiNDhlODc4YTdlOTZhNWM2ZjRmYWM4NWJlZmY5ZjcyNjcxZWU5ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTYxNjhiZWVlNGRjOTY5NDhhNTc1MDU4NTA0ODA1NTFjY2RhMmJlZmRhNTNlYzAwMTA5NzRiN2QzNTg2OTJkYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjk4YjZkY2QxNWY4NDY0NDE2OWIwYWNkMjBlNDUxYjYwOGJmMWQyNjdjNDAxNTBkY2YxZmRmMTE0ZjVmNDUyOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTZjZGMzYTI0Y2VlMWUwN2IyZGI4ZWE0NjU3ZTZhNjlkZDljN2MxOTlhNjEwMGY4ZDQzNTJkYWQ0NDljYjhiZiJ9"
+        },
+        {
+          "resource": "repo://core/tooling/architecture.mjs#L237-L237",
+          "version": "repo-lines-v1:sha256:a0b5a4f7364ef3a7595978039b1e7f4afe984eb4ee20e63683b73d0338ec1f13:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTBiNWE0ZjczNjRlZjNhNzU5NTk3ODAzOWIxZTdmNGFmZTk4NGViNGVlMjBlNjM2ODNiNzNkMDMzOGVjMWYxMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTBiNWE0ZjczNjRlZjNhNzU5NTk3ODAzOWIxZTdmNGFmZTk4NGViNGVlMjBlNjM2ODNiNzNkMDMzOGVjMWYxMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjBmY2Y1ZWJiYzhiNDU5YTc5NDg0N2U5MjZlYjBmYjNjNDcxOGNhNzQ2OWE3OWFjM2NjZTYwZTI2ZTc2OGY1MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2FiOTNjOTRkOWVjODFiZDgxNjEwNDhlMzI1YmJhY2YwZmZhM2I0YzUxNGQ3NzdmZTgwMjI0MmVlMWQ1M2QzZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a4bf8e2f5a845c89b864d6168b39a6b",
+      "statement": "readInventory는 루트·memory·code 세 architecture-map.json을 합치고, packages·.harness·.ariadne를 제외한 루트 소스, contracts 아래 JSON/텍스트, Go·Cargo manifest, Containerfile, .github/workflows와 samples의 설정 파일을 소유권 기록이 필요한 실제 파일로 수집한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/tooling/architecture.mjs#L10-L12",
+          "version": "repo-lines-v1:sha256:b98b6dcd15f84644169b0acd20e451b608bf1d267c40150dcf1fdf114f5f4529:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTI5Zjc2NWY1ODI1OTMxODgwOWQwOGZkNDkzNGMyZWVjOGMyZjI0NjY0ZDdkOWYzM2JmZDliMjVmNjg3YmEwZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTk4ZGY2ZmJiMTVlZjI5NzViZjNhOTk2YTg2ZDc2ZGQ5MzkyYjgwNjEwNjViZDRhM2FlNmY2ODgxMjU3NmQ5YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjUxYWUwYjk2ZmI2MTc1MGNlNGQ1ZjI2NzBjY2NhZjQ4YWYzMWY2NGM1M2M0YzRmYTZlZGJkZTJjMzkxZTMyNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTA1MmY1Yzg5MWQ2Y2VjYjNjODc3ZDlkZTJkYTBmYmUxN2VkNmViYzAxMmUwMjY4ZTg3MzYxYTYwN2U0NDhmYSJ9"
+        },
+        {
+          "resource": "repo://core/tooling/architecture.mjs#L160-L193",
+          "version": "repo-lines-v1:sha256:35af7c38d7f0252fe907ba9440bf3d045be66ef692336e3eeb40673debaa72fa:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlMzEwYzA3MjMyMDQyM2RmMDk3Zjk3YjI0ODAxN2EzZmRjMDA0ZTY0ZWE2ZWIwMzllMWI0OWUzMWIwM2IzMzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ5OTBlMmE1ODE1ZjI4ZWZhYzliMWYyNWU1NjRmNzJkMjYwNjgzMjMyZTY2ZjMyZTVkNTY3OGQ2ZWU5NjM2M2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU4MjUyYjFkYTgzMDBiZmU5MjEzNTc2ZTIzZWI5OTFkZjMwY2Q3MzkzZWVhNjNhYjc0NWJjODYyZjk1ZjFkMzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f76f52b890ea46fc94d2244bd550a256",
+      "statement": "경계 검사는 맵에 없는 파일(unowned source), 디스크에 없는 기록(stale ownership), 영역 간 내부 의존, 도메인·애플리케이션의 바깥 계층 의존, 안쪽 계층의 플랫폼·패키지 import와 전역 런타임 I/O 접근, 루트 소스의 npm 패키지 import를 오류로 보고한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/tooling/architecture.mjs#L197-L202",
+          "version": "repo-lines-v1:sha256:958145c28f6397ca40afc4cef9a854c74ca0df2182eed462cfcb1591c806f8d2:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTRmNTY3ZjcxMDhlYTU0MjgyNmIyOWNjMjUzZGZhYTIxMDAxNzg5NTA3MzE0Yzc5Yjk3YjRmMDY3OTRhMDFjYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWEwNWNkY2UxMDU2ZTA0MjUwYjFiNTM3MmRhOWQzMjhjMzNjYTRmYTJmZjMxZWI4MTcyODI2ZTNmYTE0MWY3NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTgyNTJiMWRhODMwMGJmZTkyMTM1NzZlMjNlYjk5MWRmMzBjZDczOTNlZWE2M2FiNzQ1YmM4NjJmOTVmMWQzMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzY3ZTY3ZDJjMDkxZTllNTNmYTg2OTUzMDU1M2MyNDIwMmUxY2Q2ZDVkMjIxZTkyMmY2MjI0Y2YzOTA5NzE1YiJ9"
+        },
+        {
+          "resource": "repo://core/tooling/architecture.mjs#L216-L239",
+          "version": "repo-lines-v1:sha256:35270ff0379e0a74a588886a52fe0c2da7312499935474aa086005098266dcc6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5MTVjNDk3NzRlZmYyOTVmNTMwM2ZiYTIxZWMwNTI5MmY5ZmU5YTEwYmM5MGUwZDRhODMyNzVmYTAxODBmZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjNTc4ZjkxNzA3MGRkYjBjMjhlZjcwOTcxYjViZDM3YjRkYjFhNTg5NDY0ZWQ3ZmJhMTE5YzE1YmZhZjliYTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhNGJjNjcxNDA1MzhjOThkYzU2MzI0MWJkNzAzZTkyOTI1NTQzODNkMDUxOTY4ZTVmZjRmMGMyZTA4MjcxNDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3MTAzZGMyMTBmNmNmZGEwNzY3YTA1ZTk4ZWYwN2NjOTFiYjY0Y2I0YjVjZDUyMjdlNDc1ODY5NWEwYzU3ZTAifQ"
+        },
+        {
+          "resource": "repo://core/tooling/architecture.mjs#L242-L257",
+          "version": "repo-lines-v1:sha256:ad8a3966f12906e359043a979821bddca335b4c4161f95d31b1ff911977dd670:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyMTRjYmZlOTU2MGI4MGIxZDIxMzg5MTkzYzM1NDRmZmZlY2EwOGY5MzQ2NTQ1OTVhN2UzZWVlMTRlMWVjNWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlZmMwMmZkZTY3N2NiZTBjNDI4ZjkyMTBlMmJhOTk4NTcwYTA2NjBmMDU4OTI0NzJjYmMxZDFiNjRlNzU0MzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdkZTgyN2YzMjliOTg5NzZjNGY0NDU0ZjQ3ZmI5NjFlNGU2NWQ1NGMwYmUyZmVjNTdjYmZiOGM2NGQzMGJmNWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwYjQ2OTQ5YTUyYjk0Yjg5OTkyZDMwMWE5OWQ3YjBiNjM5M2ZjNTcyODM5NGViN2VhOTY4ZjdkMGIzZDA5NDMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0b6bee0cbbac43a9901f9b9619166c33",
+      "statement": "tests/module-boundaries.test.mjs는 checkArchitecture(root)가 빈 오류 목록을 반환해야 통과하며, 역방향 계층·영역 간 내부 의존·미분류 소스·오래된 기록·잘못된 계층 분류를 주입한 음성 대조군도 포함한다.",
+      "evidence": [
+        {
+          "resource": "repo://tests/module-boundaries.test.mjs#L12-L14",
+          "version": "repo-lines-v1:sha256:5a82a8924998ec9f10072928479f943912be3cc54d1be333d6fc97c67fb7163f:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTM5ZjMzMzZmNWRiZWVlMzBmZjA1ZjY3Yzk3YzJmZjQ2NGNlNDJlMTMzZWM5ZGE4NTZiMmZmOTUxNjhmNjUyNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODU4MGI3NjUxOGRhZTk3OWZhZWJkMDIzNjdhMjkyOTJhNTBkOTc2MDkyMjUxYTM4YTZjZTMwODgwYmE0MjgyNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODA4MTRiY2ZhOGRjOWEzOTAxZWUyYjMzOTMyMzIzYjJlYzNmZDVjMjIyZjY4YmM5MTNhMGRjNWFiZjg2MWI0YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjM0Mzg3MDIzZDllYThhNWUyNmVkNTJlZTkwMGE0ZTBjNWRhZTQwNjJhYTk3M2Q4ZGQ3ZjE2YWJiZTkwYmY2MyJ9"
+        },
+        {
+          "resource": "repo://tests/module-boundaries.test.mjs#L48-L70",
+          "version": "repo-lines-v1:sha256:a0acb4ce86349df33c5201493e04ec5344b14f4f4bf696ce570e3303d8e29ea6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjODI2YmZhZmRkNmIzYTFmOWYxMGEzMzdhNzMxMTc1YTk0ZjBhMjZkZTJmYzdmMGRmYTZkNDJjMDA2YzlhZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFhYmE4ZmI0M2JhNmMyYmMzNzk1NmE1MjhhYjhlZTU2YWU1YmQ1OWRkZmQ4YTk5YjA3MDY3MGI3YmQ4NTkzYTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRjYzdkYWU4MTJlMzVkN2FjYTZiN2ZhYWEzNjYzMzU2NDI4MDE3MWJmNGIwYmViM2FmMzNmYjNlNDcwMGRlNmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0d94f6b701424346a3560491e924a0f8",
+      "statement": "루트 스캐너는 AST 파서나 런타임 sandbox가 아니라 literal import·re-export·dynamic import·CommonJS 로드를 읽는 의존성 없는 스캐너이며, 검토된 계산식 import만 허용한다. Go는 별도 AST 검사, Rust는 syn 기반 테스트가 같은 맵으로 경계를 검사한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/tooling/architecture.mjs#L16-L24",
+          "version": "repo-lines-v1:sha256:63c02f5319bd27932c75bc683d5fb774ffdec70be0fc21934d86aaf175d02fbe:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWI0NjBmYjFiNDI2ZmJiYWViMzM5ODNkMGYzYzdmMzY1YjI0ZjMxNmJhMjFiOGE1ZTdmMmE5ZTE5NDU0MzhkMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTA1MmY1Yzg5MWQ2Y2VjYjNjODc3ZDlkZTJkYTBmYmUxN2VkNmViYzAxMmUwMjY4ZTg3MzYxYTYwN2U0NDhmYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzVlNmY2NmQ2NDZiZjk2ZTgxZmUyMmUzN2UwZTVlZDI3MTY0Zjg1ZmMxYzQxZGY3ZTNjMDkwMTFhODI0YzkyYyJ9"
+        },
+        {
+          "resource": "repo://docs/architecture.md#L73-L75",
+          "version": "repo-lines-v1:sha256:db19cc9b6dc9aad3c03c9dafb4f2496dfb4f08b2ffb7d795d99077f0629e4091:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWIzODZmMzRiNjlhM2I5MGJhYTM4YWExM2I1NThlYWJlNjhkZDc5YjAyOTM5MzYzMjliZjU2NjhjZTI3NjkxMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTRiZTc5MzY2ZWVkMzk1ZmM4N2ExZDhiMTIyMjc4ZWUzZTBjMzhhNmVlNjRhODk2MDgxZGQ3YTVhMDk4YzJhZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmE5ODM0ZWM1Y2VhMDJmYzYxZWY5YzllYTdhM2Y4NTgwM2IzZjFlODM3NzVjYzVjNmZhOTQ4MTM2Y2Y5OTUxNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWQwNDFhYzBjMzM0MTI1NzM2YzcyMjQyOTlmZjM2NDgxMmYwOTY5NWE0N2RmODM3YWNhYzNhN2Y5YWI3MGI0MyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_bed20a17b68342338ca44aa3f3df3141",
+      "statement": "메모리 쓰기는 PostgreSQL 세션 하나를 예약해 쓰기 범위를 유지하고, 코드 분석은 동기 SQLite 트랜잭션과 savepoint로 쓰기를 묶으며, 두 경우 모두 외부 모델 호출은 트랜잭션 밖에서 한다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/architecture.md#L61-L61",
+          "version": "repo-lines-v1:sha256:8ad0eae0b7956741405b86ff174e77788f697ece80320acea07b2911163bbdec:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGFkMGVhZTBiNzk1Njc0MTQwNWI4NmZmMTc0ZTc3Nzg4ZjY5N2VjZTgwMzIwYWNlYTA3YjI5MTExNjNiYmRlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGFkMGVhZTBiNzk1Njc0MTQwNWI4NmZmMTc0ZTc3Nzg4ZjY5N2VjZTgwMzIwYWNlYTA3YjI5MTExNjNiYmRlYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDlmYzBiOWQ0YzkzOWEwMDk0ZmRlNmZlNDhhZDZlYjUxMjk5MTkyYzE3YjBjNmIzZWJjYWE5YzMwOTY5YjJhOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWI3Mjk3NTAyOGFmOTBjYzQ0MjQ4NTYwNGY4MmZhMzAxODk5NzE4ZDEwZjU2MzhmNjM4Njg1Y2U1MjEwY2IwYiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e5c27050d4c04570a96c1166a87654a5",
+      "statement": "작업 DB, dispatcher, 자동 재개, 실행 풀, 완료 봉인, 사용자 확장 실행은 구현되어 있지 않고, 실험용 Go·Rust 코드는 Node 제품을 대체하지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/architecture.md#L90-L92",
+          "version": "repo-lines-v1:sha256:76c553dd05fe93c4f4bb154004e232aae0e21fde9f96de6e0df5798291e9bcbc:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjQzYmUxZGZlZmNjN2Y2Zjg2ODk5M2QyZTU2YjBkZjllNTY2MmQ4OTExYjQwNzQzOGY3NDNjYTUxM2JhNDRlMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTY5MTVmYzZiMGU3YjdjNmE0MDdmMDI2YjAxNmU1MzdiNzk3MmZkNTc0NjAzMzgxNGU3NmVjMDAzZTFlMTBjNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2MzZWVmMmM5ZWFmMmYxOTdkMjgxOGMzMWExYTYxNWM2MGFmMzMyMGU4Mzg5ZWE1NWE5ZGMzZDFlYWU5MjI1MiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

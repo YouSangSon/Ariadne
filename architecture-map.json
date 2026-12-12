@@ -1,0 +1,2472 @@
+{
+  "schema_version": 1,
+  "files": {
+    ".github/workflows/codeql.yml": {
+      "layer": "tooling",
+      "context": "automation"
+    },
+    ".github/workflows/memory.yml": {
+      "layer": "tooling",
+      "context": "automation"
+    },
+    ".github/workflows/native.yml": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    ".github/workflows/security.yml": {
+      "layer": "tooling",
+      "context": "automation"
+    },
+    ".github/workflows/verify.yml": {
+      "layer": "tooling",
+      "context": "automation"
+    },
+    ".gitignore": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    ".gitleaks.toml": {
+      "layer": "tooling",
+      "context": "security"
+    },
+    ".gitleaksignore": {
+      "layer": "tooling",
+      "context": "security"
+    },
+    ".tool-versions": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "bin/Ariadne.mjs": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "bin/code.mjs": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "contracts/compute/v1/fixtures/cases.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/duplicate-paths-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/duplicate-paths-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/duplicate-paths-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/empty-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/empty-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/empty-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-BUSY.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-CANCELLED.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-DEADLINE_EXCEEDED.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-ENGINE_FAILED.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-INVALID_INPUT.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-LIMIT_EXCEEDED.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-PROTOCOL_ERROR.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-UNAVAILABLE.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/error-UNSUPPORTED_VERSION.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/first-seen-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/first-seen-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/first-seen-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/raw26-unique25-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/raw26-unique25-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/raw26-unique25-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-bad-digest.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-bad-id.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-case-field.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-commits-string.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-future-bad-id-duplicate.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-future-bad-id-negative-zero.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-future-bad-id-shape.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-future-good-id-duplicate.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-future-good-id-negative-zero.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-future-good-id-shape.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-v1-bad-id-duplicate.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-v1-bad-id-negative-zero.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-v1-bad-id-shape.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-v1-good-id-duplicate.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-v1-good-id-negative-zero.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-cross-v1-good-id-shape.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-duplicate-envelope.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-duplicate-fileCount.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-duplicate-fileu0043ount.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-duplicate-id.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-empty-id.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-id-number--0.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-id-number--1.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-id-number-1.0.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-id-number-1e0.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-id-number-3.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-id-number-4294967296.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-id-number-null.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-id-number-true.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-invalid-utf8.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-long-id.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-missing-inputDigest.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-missing-operation.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-missing-payload-commits.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-missing-payload-fileCount.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-missing-payload.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-missing-protocol.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-missing-requestId.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-nested-case.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-nested-unknown.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-null-commit.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-null-inputDigest.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-null-operation.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-null-payload-commits.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-null-payload-fileCount.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-null-payload.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-null-protocol.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-null-requestId.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-number--0.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-number--1.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-number-1.0.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-number-1e0.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-number-3.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-number-4294967296.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-number-null.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-number-true.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-escaped-backslash.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-high-before-ascii.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-lone-high.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-lone-low.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-paired.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-replacement-escaped.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-replacement-literal.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-reversed.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-operation-two-high.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-out-of-range.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-escaped-backslash.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-high-before-ascii.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-lone-high.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-lone-low.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-paired.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-replacement-escaped.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-replacement-literal.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-reversed.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-protocol-two-high.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-trailing.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-inputDigest-array.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-inputDigest-number.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-inputDigest-object.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-operation-array.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-operation-number.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-operation-object.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-protocol-array.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-protocol-number.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-protocol-object.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-requestId-array.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-requestId-number.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-type-requestId-object.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-unicode-id.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-unknown.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-unsorted.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-uppercase-digest.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-wrong-operation.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-wrong-version-null-operation.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-request-wrong-version.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-bad-status.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-count-over.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-duplicate.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-error-with-counts.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-exponent.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-fraction.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-frequency-over.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-invalid-utf8.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-missing-frequencies.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-missing-inputDigest.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-missing-operation.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-missing-pairs.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-missing-protocol.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-missing-requestId.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-missing-status.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-negative-zero.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-null-frequencies.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-null-inputDigest.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-null-operation.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-null-pairs.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-null-protocol.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-null-requestId.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-null-status.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-operation-lone-high.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-operation-lone-low.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-ordinal-duplicate.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-ordinal-gap.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-overflow.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-pair-duplicate.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-pair-range.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-pair-reversed.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-pair-unsorted.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-protocol-lone-high.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-protocol-lone-low.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-short-frequencies.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-trailing.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-tuple-long.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-tuple-short.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-inputDigest-array.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-inputDigest-number.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-inputDigest-object.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-operation-array.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-operation-number.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-operation-object.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-protocol-array.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-protocol-number.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-protocol-object.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-requestId-array.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-requestId-number.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-type-requestId-object.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-unknown-code.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-unknown.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-wrong-digest.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-wrong-id.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-wrong-operation.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-wrong-version.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/reject-response-zero-count.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/rounding-five-eighths-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/rounding-five-eighths-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/rounding-five-eighths-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/singletons-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/singletons-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/singletons-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-count-below-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-count-below-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-count-below-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-inclusive-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-inclusive-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-inclusive-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-score-below-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-score-below-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/threshold-score-below-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/tiny-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/tiny-reordered-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/tiny-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/tiny-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/ts-oracle.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-case-punctuation-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-case-punctuation-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-case-punctuation-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-ties-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-ties-reordered-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-ties-reordered-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-ties-reordered-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-ties-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unicode-ties-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unique26-noisy-canonical.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unique26-noisy-request.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/fixtures/unique26-noisy-response.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/request.schema.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/compute/v1/response.schema.json": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "contracts/context/files-cli-v1/cases.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/context/files-cli-v1/expected.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/context/node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "contracts/context/node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "contracts/core/product-node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "contracts/core/product-node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "contracts/core/verification-node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "contracts/core/verification-node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "contracts/extensions/v1/fixtures/cases.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-comparable.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-cost-underflow-negative.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-cost-underflow-positive.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-fractional-tokens.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-known-missing.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-negative-cost.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-nested-duplicate.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-null.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-status.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-token-integer-decimal.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-token-integer-exponent.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-token-integer-shifted.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-token-precision.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-unknown-value.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-unknown.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/input-unsafe-integer.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-capability.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-case-alias.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-duplicate-key.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-hash.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-id.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-invalid-utf8.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-lone-surrogate.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-major.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-missing.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-null.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-schema-version.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-type.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-unknown-field.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-valid.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/manifest-world.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-cells-limit.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-control.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-duplicate-source.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-forged-receipt.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-missing-source.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-multibyte-limit.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-null.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-ragged-table.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-sections-limit.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-source-reference.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-string-limit.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/fixtures/output-valid.json": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "contracts/extensions/v1/manifest.schema.json": {
+      "layer": "interfaces",
+      "context": "extensions"
+    },
+    "contracts/extensions/v1/projection-input.schema.json": {
+      "layer": "interfaces",
+      "context": "extensions"
+    },
+    "contracts/extensions/v1/projection-output.schema.json": {
+      "layer": "interfaces",
+      "context": "extensions"
+    },
+    "contracts/extensions/v1/report-projector.wit": {
+      "layer": "interfaces",
+      "context": "extensions"
+    },
+    "contracts/memory/auth-node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/auth-node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/http-node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/http-node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/mcp-node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/mcp-node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/oauth-node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/oauth-node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/memory/oauth-node-v1/material.json": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "contracts/ontology/files-cli-v1/cases.json": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/files-cli-v1/dependency-provenance.json": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/files-cli-v1/expected.json": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/files-cli-v1/x-sys-LICENSE.txt": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/unicode-17/DerivedCoreProperties.txt": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/unicode-17/NormalizationTest.txt": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/unicode-17/SpecialCasing.txt": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/unicode-17/license-provenance.json": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/unicode-17/scrub-cases.json": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/unicode-17/unicode-LICENSE.txt": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/unicode-17/unicode-data.json": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/ontology/unicode-17/x-text-LICENSE.txt": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "contracts/requirements/node-v1/cases.json": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "contracts/requirements/node-v1/expected.json": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "core/application/product.mjs": {
+      "layer": "application",
+      "context": "core"
+    },
+    "core/application/verification.mjs": {
+      "layer": "application",
+      "context": "core"
+    },
+    "core/domain/commit.mjs": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "core/domain/product.mjs": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "core/domain/project-files.mjs": {
+      "layer": "domain",
+      "context": "workspace"
+    },
+    "core/domain/requirement-fields.mjs": {
+      "layer": "domain",
+      "context": "shared"
+    },
+    "core/domain/verification.mjs": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "core/infrastructure/project-files.mjs": {
+      "layer": "infrastructure",
+      "context": "workspace"
+    },
+    "core/tooling/architecture.mjs": {
+      "layer": "tooling",
+      "context": "architecture"
+    },
+    "evaluation/application.mjs": {
+      "layer": "application",
+      "context": "evaluation"
+    },
+    "evaluation/compare-cli.mjs": {
+      "layer": "composition",
+      "context": "evaluation"
+    },
+    "evaluation/comparison-example.json": {
+      "context": "evaluation",
+      "layer": "tooling"
+    },
+    "evaluation/comparison.mjs": {
+      "layer": "domain",
+      "context": "evaluation"
+    },
+    "evaluation/domain.mjs": {
+      "layer": "domain",
+      "context": "evaluation"
+    },
+    "evaluation/files.mjs": {
+      "layer": "infrastructure",
+      "context": "evaluation"
+    },
+    "evaluation/memory-ablation-cli.mjs": {
+      "layer": "composition",
+      "context": "evaluation"
+    },
+    "evaluation/memory-ablation-example.json": {
+      "layer": "tooling",
+      "context": "evaluation"
+    },
+    "evaluation/memory-ablation.mjs": {
+      "layer": "domain",
+      "context": "evaluation"
+    },
+    "evaluation/suite.json": {
+      "layer": "tooling",
+      "context": "evaluation"
+    },
+    "evaluation/suite.sha256": {
+      "layer": "tooling",
+      "context": "evaluation"
+    },
+    "hooks/commit-message.mjs": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "hooks/handoff-check.mjs": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "hooks/hook-io.mjs": {
+      "layer": "infrastructure",
+      "context": "shared"
+    },
+    "hooks/session-start.mjs": {
+      "layer": "composition",
+      "context": "integration"
+    },
+    "lib/budget.mjs": {
+      "layer": "domain",
+      "context": "shared"
+    },
+    "lib/caps.mjs": {
+      "layer": "domain",
+      "context": "shared"
+    },
+    "lib/command.mjs": {
+      "layer": "infrastructure",
+      "context": "core"
+    },
+    "lib/context-pack.mjs": {
+      "layer": "composition",
+      "context": "context"
+    },
+    "lib/module-selection.mjs": {
+      "layer": "domain",
+      "context": "shared"
+    },
+    "lib/project-files.mjs": {
+      "layer": "compatibility",
+      "context": "workspace",
+      "target": "core/infrastructure/project-files.mjs"
+    },
+    "lib/scrub.mjs": {
+      "layer": "domain",
+      "context": "shared"
+    },
+    "lib/skill-catalog.mjs": {
+      "layer": "composition",
+      "context": "context"
+    },
+    "modules/context/application.mjs": {
+      "layer": "application",
+      "context": "context"
+    },
+    "modules/context/domain.mjs": {
+      "layer": "domain",
+      "context": "context"
+    },
+    "modules/context/files.mjs": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "modules/context/skills.mjs": {
+      "layer": "domain",
+      "context": "context"
+    },
+    "modules/integration/application.mjs": {
+      "layer": "application",
+      "context": "integration"
+    },
+    "modules/integration/domain.mjs": {
+      "layer": "domain",
+      "context": "integration"
+    },
+    "modules/integration/files.mjs": {
+      "layer": "infrastructure",
+      "context": "integration"
+    },
+    "modules/llm-wiki/application.mjs": {
+      "layer": "application",
+      "context": "wiki"
+    },
+    "modules/llm-wiki/domain.mjs": {
+      "layer": "domain",
+      "context": "wiki"
+    },
+    "modules/llm-wiki/files.mjs": {
+      "layer": "infrastructure",
+      "context": "wiki"
+    },
+    "modules/llm-wiki/graph-index.mjs": {
+      "layer": "composition",
+      "context": "wiki"
+    },
+    "modules/llm-wiki/promote.mjs": {
+      "layer": "composition",
+      "context": "wiki"
+    },
+    "modules/loop/adapters/api-wire.mjs": {
+      "layer": "infrastructure",
+      "context": "execution"
+    },
+    "modules/loop/adapters/api.mjs": {
+      "layer": "infrastructure",
+      "context": "execution"
+    },
+    "modules/loop/api.mjs": {
+      "layer": "compatibility",
+      "context": "execution"
+    },
+    "modules/loop/contract.mjs": {
+      "layer": "compatibility",
+      "context": "requirements",
+      "target": "modules/requirements/application.mjs"
+    },
+    "modules/loop/domain.mjs": {
+      "layer": "domain",
+      "context": "execution"
+    },
+    "modules/loop/files.mjs": {
+      "layer": "compatibility",
+      "context": "workspace",
+      "target": "core/infrastructure/project-files.mjs"
+    },
+    "modules/loop/native.mjs": {
+      "layer": "domain",
+      "context": "execution"
+    },
+    "modules/ontology/application.mjs": {
+      "layer": "application",
+      "context": "ontology"
+    },
+    "modules/ontology/cli.mjs": {
+      "layer": "composition",
+      "context": "ontology"
+    },
+    "modules/ontology/domain.mjs": {
+      "layer": "domain",
+      "context": "ontology"
+    },
+    "modules/ontology/example.json": {
+      "layer": "domain",
+      "context": "ontology"
+    },
+    "modules/ontology/files.mjs": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "modules/requirements/application.mjs": {
+      "layer": "application",
+      "context": "requirements"
+    },
+    "modules/requirements/domain.mjs": {
+      "layer": "domain",
+      "context": "requirements"
+    },
+    "modules/requirements/file-stream.mjs": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "modules/requirements/files.mjs": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "package.json": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "runtime/extensions/Containerfile": {
+      "layer": "tooling",
+      "context": "extensions"
+    },
+    "runtime/go/cmd/Ariadne/checkout.go": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "runtime/go/cmd/Ariadne/checkout_other.go": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "runtime/go/cmd/Ariadne/checkout_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/cmd/Ariadne/main.go": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "runtime/go/cmd/check-architecture/main.go": {
+      "layer": "tooling",
+      "context": "architecture"
+    },
+    "runtime/go/cmd/memory-conformance/main.go": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "runtime/go/cmd/memory-conformance/main_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/cmd/qualification-profile/main.go": {
+      "layer": "tooling",
+      "context": "extensions"
+    },
+    "runtime/go/go.mod": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "runtime/go/internal/architecture/check.go": {
+      "layer": "tooling",
+      "context": "architecture"
+    },
+    "runtime/go/internal/architecture/check_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/architecture/context_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/architecture/product_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/architecture/requirements_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/architecture/verification_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/code/adapters/computeprocess/counter.go": {
+      "layer": "infrastructure",
+      "context": "code"
+    },
+    "runtime/go/internal/code/adapters/computeprocess/counter_test.go": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "runtime/go/internal/code/adapters/computewire/protocol.go": {
+      "layer": "infrastructure",
+      "context": "code"
+    },
+    "runtime/go/internal/code/adapters/computewire/protocol_test.go": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "runtime/go/internal/code/domain/cochange.go": {
+      "layer": "domain",
+      "context": "code"
+    },
+    "runtime/go/internal/code/domain/cochange_test.go": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "runtime/go/internal/composition/cli.go": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "runtime/go/internal/composition/cli_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/composition/context_linux_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/composition/context_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/composition/ontology_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/context/adapters/cli/cli.go": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/cli/cwd_unix.go": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/cli/cwd_unsupported.go": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/files/directory_unix.go": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/files/directory_unix_test.go": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/files/directory_unsupported.go": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/files/native_linux_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/context/adapters/files/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/files/store.go": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/files/utf8.go": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "runtime/go/internal/context/adapters/json/catalog.go": {
+      "layer": "infrastructure",
+      "context": "context"
+    },
+    "runtime/go/internal/context/application/context.go": {
+      "layer": "application",
+      "context": "context"
+    },
+    "runtime/go/internal/context/application/context_test.go": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "runtime/go/internal/context/domain/pack.go": {
+      "layer": "domain",
+      "context": "context"
+    },
+    "runtime/go/internal/context/domain/requirements.go": {
+      "layer": "domain",
+      "context": "context"
+    },
+    "runtime/go/internal/context/domain/skills.go": {
+      "layer": "domain",
+      "context": "context"
+    },
+    "runtime/go/internal/context/domain/text.go": {
+      "layer": "domain",
+      "context": "context"
+    },
+    "runtime/go/internal/context/domain/text_test.go": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "runtime/go/internal/core/adapters/files/cycle_linux_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/core/adapters/files/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/core/adapters/files/project_text.go": {
+      "layer": "infrastructure",
+      "context": "core"
+    },
+    "runtime/go/internal/core/adapters/files/project_text_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/core/adapters/files/read_unix.go": {
+      "layer": "infrastructure",
+      "context": "core"
+    },
+    "runtime/go/internal/core/adapters/files/read_unsupported.go": {
+      "layer": "infrastructure",
+      "context": "core"
+    },
+    "runtime/go/internal/core/adapters/files/root_unix_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/core/application/product/product.go": {
+      "layer": "application",
+      "context": "core"
+    },
+    "runtime/go/internal/core/application/product/product_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/core/application/project_files.go": {
+      "layer": "application",
+      "context": "core",
+      "public": true
+    },
+    "runtime/go/internal/core/application/scrub.go": {
+      "layer": "application",
+      "context": "core",
+      "public": true
+    },
+    "runtime/go/internal/core/application/verification/verification.go": {
+      "layer": "application",
+      "context": "core"
+    },
+    "runtime/go/internal/core/application/verification/verification_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/core/domain/product/product.go": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "runtime/go/internal/core/domain/product/product_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/core/domain/projectfiles/path.go": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "runtime/go/internal/core/domain/projectfiles/path_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/core/domain/requirementfields/fields.go": {
+      "layer": "domain",
+      "context": "shared"
+    },
+    "runtime/go/internal/core/domain/requirementfields/fields_test.go": {
+      "layer": "tooling",
+      "context": "shared"
+    },
+    "runtime/go/internal/core/domain/scrub/scrub.go": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "runtime/go/internal/core/domain/scrub/scrub_test.go": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "runtime/go/internal/core/domain/verification/commit.go": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "runtime/go/internal/core/domain/verification/sources.go": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "runtime/go/internal/core/domain/verification/text.go": {
+      "layer": "domain",
+      "context": "core"
+    },
+    "runtime/go/internal/core/domain/verification/verification_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/evaluation/application/projection.go": {
+      "layer": "application",
+      "context": "evaluation",
+      "public": true
+    },
+    "runtime/go/internal/evaluation/application/projection_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/extensions/adapters/files/package.go": {
+      "layer": "infrastructure",
+      "context": "extensions"
+    },
+    "runtime/go/internal/extensions/adapters/files/package_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/extensions/adapters/podman/profile.go": {
+      "layer": "infrastructure",
+      "context": "extensions"
+    },
+    "runtime/go/internal/extensions/adapters/podman/profile_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/extensions/adapters/sqlite/store.go": {
+      "layer": "infrastructure",
+      "context": "extensions"
+    },
+    "runtime/go/internal/extensions/adapters/sqlite/store_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/extensions/application/environment.go": {
+      "layer": "application",
+      "context": "extensions"
+    },
+    "runtime/go/internal/extensions/application/environment_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/extensions/application/projection_contract.go": {
+      "layer": "application",
+      "context": "extensions",
+      "public": true
+    },
+    "runtime/go/internal/extensions/application/projection_contract_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/extensions/application/registry.go": {
+      "layer": "application",
+      "context": "extensions"
+    },
+    "runtime/go/internal/extensions/domain/contracts.go": {
+      "layer": "domain",
+      "context": "extensions"
+    },
+    "runtime/go/internal/extensions/domain/contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/extensions/domain/registry.go": {
+      "layer": "domain",
+      "context": "extensions"
+    },
+    "runtime/go/internal/extensions/domain/registry_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/extensions/domain/strict_json.go": {
+      "layer": "domain",
+      "context": "extensions"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/handler.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/limit.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/limit_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/mcp.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/mcp_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/mcp_schema.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/mcp_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/adapters/httpapi/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/adapters/oauth/config.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/oauth/jose.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/oauth/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/adapters/oauth/url.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/oauth/url_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/adapters/oauth/verifier.go": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/adapters/oauth/verifier_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/application/authenticate.go": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/application/authenticate_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/application/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/application/tools.go": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/application/tools_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/composition/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/composition/server.go": {
+      "layer": "composition",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/composition/server_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/auth.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/jsvalue/jsvalue.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/jsvalue/jsvalue_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/organization.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/revalidation.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/revalidation_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/scope.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/scope_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/secrets.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/secrets_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/toolschema/catalog.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/toolschema/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/toolschema/schema.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/toolschema/schema_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/ontology/adapters/cli/cli.go": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/adapters/files/cwd_unix_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/ontology/adapters/files/files.go": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/adapters/files/files_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/ontology/adapters/files/native_linux_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/ontology/adapters/files/path_unix.go": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/adapters/files/path_unsupported.go": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/adapters/json/contracts_test.go": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/adapters/json/decode.go": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/adapters/json/fingerprint.go": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/adapters/json/quote.go": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/adapters/json/result.go": {
+      "layer": "infrastructure",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/application/ontology.go": {
+      "layer": "application",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/domain/definition.go": {
+      "layer": "domain",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/domain/normalize.go": {
+      "layer": "domain",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/domain/normalize_test.go": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/domain/search.go": {
+      "layer": "domain",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/domain/text.go": {
+      "layer": "domain",
+      "context": "ontology"
+    },
+    "runtime/go/internal/ontology/domain/unicode_properties_generated.go": {
+      "layer": "domain",
+      "context": "ontology"
+    },
+    "runtime/go/internal/platform/computeprocess/preflight_unix_test.go": {
+      "layer": "tooling",
+      "context": "platform"
+    },
+    "runtime/go/internal/platform/computeprocess/protocol.go": {
+      "layer": "infrastructure",
+      "context": "platform"
+    },
+    "runtime/go/internal/platform/computeprocess/runner.go": {
+      "layer": "infrastructure",
+      "context": "platform"
+    },
+    "runtime/go/internal/platform/computeprocess/runner_test.go": {
+      "layer": "tooling",
+      "context": "platform"
+    },
+    "runtime/go/internal/platform/nodepath/realpath_unix.go": {
+      "layer": "infrastructure",
+      "context": "platform"
+    },
+    "runtime/go/internal/requirements/adapters/files/git_unix.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/adapters/files/read_unix.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/adapters/files/read_unsupported.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/adapters/files/reader.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/adapters/files/reader_unix_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/requirements/adapters/files/search_darwin.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/adapters/files/search_linux.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/adapters/files/source_content_unix.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/adapters/files/source_content_unix_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/requirements/adapters/files/source_unix.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/adapters/files/source_unix_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/requirements/adapters/files/source_unsupported.go": {
+      "layer": "infrastructure",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/application/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/application/requirements.go": {
+      "layer": "application",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/application/stream_test.go": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/domain/contract.go": {
+      "layer": "domain",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/domain/node_contracts_test.go": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/domain/scalar.go": {
+      "layer": "domain",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/domain/source.go": {
+      "layer": "domain",
+      "context": "requirements"
+    },
+    "runtime/go/internal/requirements/domain/text.go": {
+      "layer": "domain",
+      "context": "requirements"
+    },
+    "runtime/rust/Cargo.lock": {
+      "layer": "tooling",
+      "context": "extensions"
+    },
+    "runtime/rust/Cargo.toml": {
+      "layer": "tooling",
+      "context": "extensions"
+    },
+    "runtime/rust/crates/ariadne-compute/Cargo.toml": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "runtime/rust/crates/ariadne-compute/src/cochange.rs": {
+      "layer": "domain",
+      "context": "code"
+    },
+    "runtime/rust/crates/ariadne-compute/src/lib.rs": {
+      "layer": "composition",
+      "context": "code"
+    },
+    "runtime/rust/crates/ariadne-compute/src/main.rs": {
+      "layer": "composition",
+      "context": "code"
+    },
+    "runtime/rust/crates/ariadne-compute/src/protocol.rs": {
+      "layer": "infrastructure",
+      "context": "code"
+    },
+    "runtime/rust/crates/ariadne-compute/tests/contracts.rs": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "runtime/rust/crates/ariadne-compute/tests/process.rs": {
+      "layer": "tooling",
+      "context": "code"
+    },
+    "runtime/rust/examples/qualification-os-probe.rs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/rust/src/domain.rs": {
+      "layer": "domain",
+      "context": "extensions"
+    },
+    "runtime/rust/src/engine.rs": {
+      "layer": "infrastructure",
+      "context": "extensions"
+    },
+    "runtime/rust/src/lib.rs": {
+      "layer": "composition",
+      "context": "extensions"
+    },
+    "runtime/rust/src/main.rs": {
+      "layer": "composition",
+      "context": "extensions"
+    },
+    "runtime/rust/src/protocol.rs": {
+      "layer": "interfaces",
+      "context": "extensions"
+    },
+    "runtime/rust/tests/architecture.rs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/rust/tests/engine.rs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/rust/tests/protocol.rs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/rust/tests/wit_contract.rs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/rust/tests/worker.rs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "samples/hooks.codex.toml": {
+      "layer": "interfaces",
+      "context": "core"
+    },
+    "samples/settings.claude.json": {
+      "layer": "interfaces",
+      "context": "core"
+    },
+    "scripts/adapt-apply.mjs": {
+      "layer": "composition",
+      "context": "integration"
+    },
+    "scripts/adapt-remove.mjs": {
+      "layer": "composition",
+      "context": "integration"
+    },
+    "scripts/build-go-checkout.mjs": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "scripts/check-mirror.mjs": {
+      "layer": "composition",
+      "context": "integration"
+    },
+    "scripts/context-files-node-goldens.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "scripts/context-node-goldens.mjs": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "scripts/core-verification-node-goldens.mjs": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "scripts/generate-mirrors.mjs": {
+      "layer": "composition",
+      "context": "integration"
+    },
+    "scripts/generate-ontology-unicode.mjs": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "scripts/install.mjs": {
+      "layer": "composition",
+      "context": "integration"
+    },
+    "scripts/memory-mcp-conformance.mjs": {
+      "layer": "tooling",
+      "context": "memory"
+    },
+    "scripts/mirror-lib.mjs": {
+      "layer": "composition",
+      "context": "integration"
+    },
+    "scripts/ontology-files-cli-goldens.mjs": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "scripts/ontology-node-goldens.mjs": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "scripts/ontology-scrub-goldens.mjs": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "scripts/ontology-unicode-oracle.mjs": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "scripts/product-node-goldens.mjs": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "scripts/product.mjs": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "scripts/requirements-node-goldens.mjs": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "scripts/uninstall.mjs": {
+      "layer": "composition",
+      "context": "integration"
+    },
+    "scripts/verify-evaluation.mjs": {
+      "layer": "composition",
+      "context": "evaluation"
+    },
+    "scripts/verify.mjs": {
+      "layer": "composition",
+      "context": "core"
+    },
+    "templates/req.yaml": {
+      "layer": "domain",
+      "context": "requirements"
+    },
+    "tests/adapt.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/caps.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/command.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/context-files-node-contracts.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/context-node-contracts.test.mjs": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "tests/context-pack.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/core-verification-node-contracts.test.mjs": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "tests/evaluation-compare.test.mjs": {
+      "layer": "tooling",
+      "context": "evaluation"
+    },
+    "tests/evaluation.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/generators.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/git-fingerprint-stream.test.mjs": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "tests/gitignore.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/hooks.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/install-pointer.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/llm-wiki.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/loop-api.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/loop-contract.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/loop-files.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/loop-native.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/memory-ablation.test.mjs": {
+      "layer": "tooling",
+      "context": "evaluation"
+    },
+    "tests/module-boundaries.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/modules.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/ontology-files-cli-contracts.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/ontology-node-contracts.test.mjs": {
+      "layer": "tooling",
+      "context": "ontology"
+    },
+    "tests/ontology.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/product-cli.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/product-code.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/product-mcp.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/product-node-contracts.test.mjs": {
+      "layer": "tooling",
+      "context": "core"
+    },
+    "tests/requirement-reader.test.mjs": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "tests/requirements-node-contracts.test.mjs": {
+      "layer": "tooling",
+      "context": "requirements"
+    },
+    "tests/scrub.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tests/skill-catalog.test.mjs": {
+      "layer": "tooling",
+      "context": "context"
+    },
+    "tests/verify.test.mjs": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tools/measure_context_cli.py": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tools/qualify_context_files.py": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tools/qualify_extension_runtime.py": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tools/test_qualify_context_files.py": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "tools/test_qualify_extension_runtime.py": {
+      "layer": "tooling",
+      "context": "validation"
+    }
+  }
+}

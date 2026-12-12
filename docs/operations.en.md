@@ -1,0 +1,193 @@
+# Ariadne operations guide
+
+[한국어](operations.md)
+
+How to install Ariadne, connect it to target repositories and agent tools, update it and remove it. Features and module selection are in the [README](../README.en.md); the internal structure is in the [architecture](architecture.en.md).
+
+## Prerequisites
+
+`.tool-versions` at the repository root sets the development and verification tool versions.
+
+| Tool | Version | Used for |
+| --- | --- | --- |
+| Node.js | 24.22.2 | The whole product. `engines` in `package.json` is also `>=24.22.2` |
+| Go | 1.27.4 | The experimental Go runtime and the checkout Go launcher. Needs CGO and a C compiler |
+| Rust | 1.93.0 | The experimental Rust worker and compute executable |
+| Python | 3.14.5 | Native qualification tooling |
+
+With asdf, run `asdf install`. The Node product alone needs no Go, Rust or Python. Durable memory also needs PostgreSQL and a vector store (Qdrant or pgvector); the Docker Compose files in `packages/memory` can run them locally.
+
+Codex CLI reads a project's `.codex/config.toml` only after you approve the project as trusted. Until then, the project's sandbox and hook settings do not apply.
+
+## Install the product
+
+```sh
+git clone https://github.com/YouSangSon/Ariadne.git
+cd Ariadne
+npm run setup
+npm run verify
+node bin/Ariadne.mjs --help
+```
+
+`setup` and `verify` accept `--modules` with a comma-separated subset of `core,ontology,memory,code`. `core` is always included. The selection is not saved, so pass the same option on every run. Changing the selection never removes installed dependencies or stored data.
+
+## Run from a target repository
+
+Run code analysis, context and memory commands from the repository you work on, using the absolute launcher path. The launcher keeps the caller's working directory. Only install, build, audit and backup scripts run inside the internal package directories.
+
+```sh
+cd /path/to/project
+node /path/to/Ariadne/bin/Ariadne.mjs code init
+node /path/to/Ariadne/bin/Ariadne.mjs code index
+node /path/to/Ariadne/bin/Ariadne.mjs code analyze --changed src/example.ts --fail-on none
+node /path/to/Ariadne/bin/Ariadne.mjs context --root . --req my-task
+```
+
+Code commands keep data and configuration in the target repository's `.parallax/`. The full command list is in `node /path/to/Ariadne/bin/Ariadne.mjs code --help` and the [code CLI reference](../packages/code/docs/cli-reference.md).
+
+## Memory service
+
+1. Copy `packages/memory/.env.example` to `.env` at the Ariadne root and fill in the database, vector and token values. `.env` is excluded from Git.
+2. Provide PostgreSQL and a vector store. See the [memory deployment guide](../packages/memory/docs/deployment.md).
+3. Apply the schema and start the server.
+
+```sh
+node --env-file=.env bin/Ariadne.mjs memory migrate
+node --env-file=.env bin/Ariadne.mjs memory serve
+```
+
+The full list of environment variables and defaults is in the [memory configuration](../packages/memory/docs/configuration.md). The default embedding provider `transformers` runs locally and downloads model weights on first use. The `local` provider is a deterministic test provider with no semantic retrieval quality. `openai` is paid and must be selected explicitly; setup never selects it or creates API keys.
+
+To create memory integration files in a target repository, run `memory init`:
+
+```sh
+node /path/to/Ariadne/bin/Ariadne.mjs memory init --project my-project --organization-id personal
+```
+
+This writes an MCP server wrapper and session start and end hook scripts into the target repository's `.akasha/`. The wrappers point at this Ariadne installation and its root `.env`, while relative reads resolve from the target repository. Credentials are read at run time; their values are never written into the generated configuration.
+
+## Connect agent clients
+
+An MCP client can register two entries that point at the same Ariadne installation:
+
+```sh
+node /path/to/Ariadne/bin/Ariadne.mjs code mcp serve
+node --env-file=/path/to/Ariadne/.env /path/to/Ariadne/bin/Ariadne.mjs memory mcp
+```
+
+Keep the code MCP working directory at the target repository. `code install-agent` and `code install-hook` create MCP configuration and Git hooks. The launcher fills in the executable (`bin/code.mjs`) and the default name `ariadne-code`; explicit `--command` and `--name` values take precedence.
+
+```sh
+node /path/to/Ariadne/bin/Ariadne.mjs code install-agent --dry-run
+```
+
+No install command edits global agent credentials.
+
+## Distribute shared rules and skills
+
+Copy the shared rules (`core/AGENTS.core.md`) and skills into the install prefix. Running the command again writes only changed files.
+
+```sh
+node scripts/install.mjs                  # or: node bin/Ariadne.mjs install-rules
+node scripts/install.mjs --prefix /path/to/prefix
+```
+
+The default prefix is `~/.harness`, and `~/.claude` and `~/.codex` are left alone. To link the global instruction files too, pass `--global-pointer`:
+
+```sh
+node scripts/install.mjs --global-pointer
+# ~/.claude/CLAUDE.md  one line @~/.harness/core/AGENTS.core.md inside a marker block
+# ~/.codex/AGENTS.md   a copy of the core rules inside a marker block (Codex has no import syntax)
+# existing files are backed up to ~/.harness/backup/ and restored by uninstall
+```
+
+## Apply to a project
+
+Five skills split the workflow. The sources are in `skills/`; `.claude/skills/` and `.agents/skills/` are generated mirrors.
+
+| Skill | Role |
+| --- | --- |
+| `adapt` | Finds the project's verification command and writes the `AGENTS.md` marker block and `CLAUDE.md` (`@AGENTS.md`) |
+| `req-capture` | Turns a request into `.harness/reqs/<slug>.yaml`. No implementation before the REQ reaches `ready_for_routing` |
+| `route` | Chooses the execution path from the classification of a `ready_for_routing` REQ |
+| `context` | Builds a budgeted context pack from a REQ and selected skills |
+| `handoff` | Records progress in `.harness/handoff/LATEST.md` at the end of a session |
+
+The `adapt` skill runs the script below; you can also run it directly. It gives the same result when run again, so use the same command to refresh.
+
+```sh
+node /path/to/Ariadne/scripts/adapt-apply.mjs --target /path/to/project --verify-cmd "npm test"
+```
+
+Every commit message needs a `REQ: <slug>` or `REQ: none (<reason>)` line. The `commit-req-invariant` step of `node scripts/verify.mjs` checks the latest 20 commits. Commits with the Dependabot sign-off line are exempt.
+
+## Hooks (optional)
+
+`samples/settings.claude.json` and `samples/hooks.codex.toml` are samples you copy to enable. They are never installed automatically. Their paths are relative to the Ariadne checkout, so use absolute paths in other repositories.
+
+| Hook | Behavior |
+| --- | --- |
+| `hooks/commit-message.mjs` | Blocks a commit command without a REQ line before the Bash tool runs (exit 2) |
+| `hooks/handoff-check.mjs` | Reports the handoff record state when a session stops. Always exits 0 |
+| `hooks/session-start.mjs` | Compares the installed version in `~/.harness/manifest.json` with the repository `VERSION` (`modules/integration/domain.mjs`). On mismatch it prints an advisory to reinstall the rules on stderr. Always exits 0 |
+
+Hooks are early warnings. They pass on malformed input and log every decision to `.harness/audit.jsonl`. The final enforcement points are `node scripts/verify.mjs` and CI.
+
+## Update
+
+```sh
+cd /path/to/Ariadne
+git pull
+npm run setup
+node scripts/verify.mjs
+node scripts/install.mjs
+```
+
+The installed version is recorded in `manifest.json` and in the project `AGENTS.md` marker (`<!-- harness:begin v0.1.0 -->`). Run `adapt-apply.mjs` again in each project to move its marker block to the new version.
+
+## Remove
+
+| Scope | Command | Result |
+| --- | --- | --- |
+| Install prefix | `node scripts/uninstall.mjs` | Removes the files recorded in the manifest and restores global files changed by `--global-pointer` from backup |
+| Project | `node scripts/adapt-remove.mjs --target /path/to/project` | Removes the marker block and generated files and restores backups. User files and `.harness/reqs/` stay |
+
+After a project removal, a clean `git status` is the expected result.
+
+## Secrets and records
+
+- Keep secret values only in the project's `.env`, never in the repository or global configuration.
+- `.ariadne/private/`, `.harness/handoff/`, `.env` and runtime data are excluded from Git. Ignore rules do not remove secrets that are already committed.
+- `.harness/reqs/` and `.harness/decisions.md` may be committed. Handoff records are local only.
+- Handoff and vault promotion write only scrubbed text with secret patterns masked.
+- The root secret scan uses the default Gitleaks rules. An exception in `.gitleaks.toml` applies only when both the exact file path and the reviewed synthetic value match.
+
+## Data preservation and recovery
+
+- PostgreSQL, Qdrant and backup volumes live outside the source folder. Before using the Compose files, identify the existing Compose project, volumes, database and collection, and pass the confirmed project name with `-p`. A healthy empty database is not evidence that data was transferred.
+- `.parallax/impact.db` is not a cache. It contains facts, transactions and branches. Never overwrite an active database with another one.
+- Memory backups use `memory backup-create`, `memory backup-verify` and `memory restore-smoke`. See [self-hosted operations](../packages/memory/docs/self-hosted-operations.md) for the procedure.
+
+## Local UI and configuration file concurrency
+
+- The source file preview in the code analysis web UI is disabled. `/source` returns HTTP 410 without opening the path. The UI shows indexed snippets, paths and line numbers; open full files in a local editor.
+- Project initialization creates its configuration file exclusively.
+- MCP installers lock on the target file, keep ordinary symlinks and permission bits, and reject detected concurrent edits before the atomic replacement. A dangling symlink fails. Atomic replacement changes the inode, so hardlink aliases and platform ACLs are not preserved. A writer that ignores the same lock protocol can race the final check.
+
+## Dependency update PRs
+
+`.github/dependabot.yml` opens weekly update PRs for npm (`packages/memory`, `packages/code`), Go (`runtime/go`), Cargo (`runtime/rust`) and GitHub Actions. Minor and patch updates are grouped into one PR per ecosystem; majors open separately. A PR that touches a pinned contract finishes these steps in the same PR.
+
+- **Every update PR:** the Verify `commit-req-invariant` passes commits that carry `Signed-off-by: dependabot[bot] <support@github.com>` without a `REQ:` line. Do not edit bot commits. Human commits added to the same PR need a `REQ:` line. Verify also reads the latest 20 commits on main, so keep the sign-off line in a squash merge message or add `REQ: none (dependency update)`. Do not use GitHub's Update branch button: it creates a merge commit without a REQ line and fails Verify. For a PR with only bot commits, comment `@dependabot rebase`; for a PR with added human commits, rebase it yourself and push with `--force-with-lease`.
+- **Memory npm:** the SHA-256 of `packages/memory/package-lock.json` is part of the provenance in the Memory `http`, `mcp` and `oauth` goldens, so Verify fails. Run the three generators with `--check`; if only the hash line differs, update with `--write`. If other lines changed, Node behavior changed: review the Go implementation and the matching README together. The commands are in `contracts/memory/*-node-v1/README.md`.
+- **Go:** when `golang.org/x/text` changes, also update the version URL in `contracts/ontology/unicode-17/license-provenance.json`.
+- **Security updates:** vulnerability alerts and security update PRs open only after Dependabot alerts and security updates are enabled in the repository settings. This file only schedules regular version updates.
+
+## Working with several sessions
+
+- Commit before ending a session, and make a WIP commit before hard-to-undo work. Uncommitted changes cannot be recovered from the reflog.
+- Before committing, check the repository with `git rev-parse --show-toplevel`.
+- When switching between Claude Code and Codex, leave a WIP commit as the boundary; never let both tools share uncommitted state on the same branch.
+- To keep several Codex sessions from sharing configuration, set a separate `CODEX_HOME` per session.
+- If a worktree needs gitignored files such as `.env`, bring them in with `.worktreeinclude`.
+- Keep the number of REQs in progress at or below the number of people who can review the changes.

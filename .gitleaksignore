@@ -1,0 +1,2 @@
+# Synthetic fixtures are allowlisted by exact path and secret in .gitleaks.toml.
+# Add a fingerprint here only for a reviewed finding that cannot be expressed there.

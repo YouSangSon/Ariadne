@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7303a19fc9252c35882fbeadff76cb055f680e5767187f68a19d3b06c732cba3",
+  "claims": [
+    {
+      "id": "claim_012b4942589a453a9ab42d1583824992",
+      "statement": "commandPlan은 명령 이름을 setup/verify→scripts/product.mjs, context→lib/context-pack.mjs, skills→lib/skill-catalog.mjs, eval→evaluation CLI, ontology→modules/ontology/cli.mjs, install-rules→scripts/install.mjs, knowledge→modules/llm-wiki 스크립트, code→packages/code 빌드 산출물, memory→packages/memory 빌드 산출물로 라우팅하고 그 외 명령은 unknown command 오류를 던진다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L27-L69",
+          "version": "repo-lines-v1:sha256:c347a41321710368affbeb1bf759338c36c1afe372237bbdf3e7ca353624cf4f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4YWU2N2U3OTA1NTEzYWVlMzlhMWEwNjMwMjcxNzFkMDlkNmNiYmE4MTI4M2Q0ZmFiNmUyMTg0NTljOThkNjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUzYmNlZTNhNzhmMDkyMWJkZTEyYTk5ZTNiZjZiMDliMmEyMDgzYWEzZGUzZWMwYzIwOWZmYmQ4MzM2YzVkZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dbc1b54ef4dd4b5ebcdc53d47b324f2a",
+      "statement": "eval·knowledge·memory 하위 명령 조회는 Object.hasOwn으로 자기 속성만 읽어, 상속 속성 이름은 eval·knowledge에서 오류가 되고 memory에서는 일반 메모리 CLI로 전달된다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L33-L46",
+          "version": "repo-lines-v1:sha256:6b6807383d1093b6c3ee5d5112949d0e607761da73389829a5d2a5ca61fdab8d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmZGMzNGI1ZTE0ZTExMWNiMjY4NGZjY2I4MGZhZDNlYmEyZDVlM2M2NDIwOWZmYTY4NzM5MjJmMTU0OGQxN2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4YjYxZDA3YjI1ODYxYmNlNjMzZWQ1MjZlYjE5YjM5NmMzMGFkZGI1ZjM5Y2QwNDE1MmI5YzY4N2M5NTQ1MzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyN2ZjZTNkNjc3NmU0MmIwOWRiNTBjNTNkNGZkOTlkYWEyNDZhNTFiN2EwOTRkOGU0NjcyMTNiZGYwZTMwYzkifQ"
+        },
+        {
+          "resource": "repo://core/domain/product.mjs#L64-L66",
+          "version": "repo-lines-v1:sha256:ce97bdf99e8eb971bb47f1cea7252303f6076bb01a43ac6e12da2a8589ac2b29:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJiZjY0NzEzMTVmMDZmYTVmMTdlN2RkMDAyNTIyMzQzNmI4MzM3Y2FmNDY5MDcwNmNjZWJkM2U5OTNlOTAzNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGViNGU0M2ZmMGFjMWIxZGI3NmQ4MGYzYzY3OWIxNTM0M2IwOTcxMGRhYWMyMGM0MDdlZWNlYzY3MzAxOTE3ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGM0MzcxN2Y3ZDgxMzdlYTAyYjE5NzMwNjAyZDIyZTljNjE5NTFkZTc5MDhhMDcyZTM2MGQwZWUxNGYwMmUwNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2U4YTYxZjRjZDc1N2RhZDcyZGEzZjQ0OGE0NzM5ZDdiZGVmYmFhYmMxNTFkNDQ2YjMzYmNiNjkzZjEzZmIxMyJ9"
+        },
+        {
+          "resource": "repo://tests/product-cli.test.mjs#L57-L69",
+          "version": "repo-lines-v1:sha256:6a53a56082c93e917f0a1e0d5e5ab274846ec84daa2d7566a1256fdecf8b1105:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyMWE1NTc1OGIyMmQ4NDk4ODVkOTJkOTA5ZWI4NDIzOTAyMTNhNjg3Y2FiOWU5MGQyZGM1MThjNWJiMWFkZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQwMzM0ZGY2NDUwNTg4YThiNGQzMGExOTNiMjM3NDhjYTQ4MjBjYjE2MjY3ODMyMmU4OTc4ODJkMThkZDQyZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_04bda11ff4ff441e89b5b428ca5a9858",
+      "statement": "code install-agent/install-hook에 --command가 없으면 bin/code.mjs 경로를, install-agent에 --name이 없으면 ariadne-code를 붙이며, bin/code.mjs는 argv에 code를 끼워 넣고 bin/Ariadne.mjs를 import한다.",
+      "evidence": [
+        {
+          "resource": "repo://bin/code.mjs#L1-L4",
+          "version": "repo-lines-v1:sha256:4a232b30a9deae539cd9df2c7a00f2a8c89d0d0e60127c7c2e5f5019df457424:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTU5YzQ3ODcyYjcxZjEyNTg5OTQyODkyNDY0ZTc2NGMwZGIzNTBjMjBiNzIyMjg2NDU2MTVjYzM2ZTBhMDcyNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjJmN2Y1NTc2MmJjZDU1MmZiMTViMmI3MmUzNDBlOWNlNjJhMDI0NTc3NWU5OGRkMDcwZjlkZDdhNmQ2NTM5OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://core/domain/product.mjs#L47-L54",
+          "version": "repo-lines-v1:sha256:a6a57e1b1b56a1f0bf19b2ce5722f90b49f1c8e6ee24c66f853acfbea43715e7:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODEyMDUyNjk5M2Y4ZGUyNjc3ZTZjYzg2YTY3MmM3OWE1OGE4OTQ3YjljZDE3YmRjNmYxNGJiNTBjOGI1NGIxNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdlNTc4OGQ1ZDlkNzNkMjRhODFkYmMwYTVhNzRiZmE4MmM5YzNiM2FmOTllNTJhZjc5NmU5MGI0NjhhOGEzZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDRjM2ZiNWQ3NDEyNjJhOTkzYWQ4ZWFhOTkwYzU3ZWQzOGEzOWM1Mzk5ZTBhZDEyMTBjZDAzODQxY2YzMTY4ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmRhNWZhNTBjNzZhZTY5OWFjN2Y0NGViNWRlM2Y3MGYxYjQ2ZWZkZGYzYzYxOWU5MDgzOGU3MWFjMDZlMzFkZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_1a276e22905a4d619f6a65ac3752ad83",
+      "statement": "런처는 계획에 module이 있으면 빌드 산출물 존재를 확인해 없으면 setup 안내와 함께 실패하고, memory init은 같은 프로세스에서 runCli를 호출하며, 나머지는 자식 프로세스로 실행하고 예외 메시지를 scrub해 종료 코드 2로 끝낸다.",
+      "evidence": [
+        {
+          "resource": "repo://bin/Ariadne.mjs#L34-L52",
+          "version": "repo-lines-v1:sha256:0df627ed3eb37c6b592a546f2ab45e269d796ebd0a552ceafb131d5f708ce61e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkMTVhNGU5MDI1ODc5MzViNTY5MDc0YmU2MjAxOTI1OWRhY2UxN2I5NzIxNGJkN2JhY2RiZDgyN2JmZTNmYjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmMmJjMDE4YWYxYmZiOGE0ZTZmNmQyODJkMDliODZjZjFhMjVmMmNmOWExOGU4Y2IzMjc1YTI3M2E5MjA0YmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk1NWRkNmE4MThmYjQ1MTA5MmRiNTI5OTc4Y2I4MTZhNDcxNjk2YzU4MTNlMzMzNTlmOGFjNmY1YTFlZDNiYzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3ce86c62bc4849998db6c6c90fa399de",
+      "statement": "runCommand는 stdio를 상속해 자식을 띄우고 부모의 SIGINT·SIGTERM을 자식에 전달하며, 자식이 닫히면 종료 코드 또는 128+시그널 번호를 반환한다.",
+      "evidence": [
+        {
+          "resource": "repo://lib/command.mjs#L4-L22",
+          "version": "repo-lines-v1:sha256:19c128973086196f5da7b4d2b7fc3b66f5d96ffb78d0a124450f0cef9584d0c3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3NzhlNDRkY2QxZDBlZGQ3ZjcxNDkwMWRjODFlMDhlODlkMzVhNjNkYzRhOTg3MGRhMGY2ZjJjNTIwOTI5MDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJiNWZmNmFmNDg3MGQ5NzYzNTljYTUwODgwMTljYzZjYWZiNDBiMmNkYzA4MTM0YjFmOWQ2ZmNiNDlkMDNkMjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3dbb99904e814497b8ba901aae641f5d",
+      "statement": "lifecycleSteps는 setup에서 패키지별 npm ci 후 build를, test/verify에서 scripts/verify.mjs를 먼저 실행한 뒤 memory typecheck·test(및 verify에서는 audit:dependencies)와 code test 또는 npm run verify를 실행하며, 패키지 순서는 memory 다음 code다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L9-L25",
+          "version": "repo-lines-v1:sha256:d071e70fcdd1ade6cef3246ff9e35790f782ba88f24180e61d7ed32884e5eb75:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2ODg1N2Q2YmY3N2M4ZTdkMDFmOWE1Nzc3NmU3NGU5MThmZGI2ZjBlMDJmOWJiNjE2YWM1NTA1MDVjY2YzMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmZDI1NjljZmZlMjVlNzc1ODcwZWMxMmI3ZGQyZjQ2OTU3YTJjNzg3YzQyYzMxMGQyYzZjNjk4ZjRkMzQxMjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhlN2Y3NDgyZGQxZmRlZjRjMzJmYWQyMTM3ZjJlZTYzMmVlYWVkOTQ3OTAwZmE0MDIzMzJiNmQwNmM0OTk0M2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d41be129b3a741e5966caa97eb621279",
+      "statement": "runProduct는 단계를 순서대로 실행하다가 처음 0이 아닌 상태를 바로 반환하고, 모두 성공해야 완료 보고를 출력한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/application/product.mjs#L3-L12",
+          "version": "repo-lines-v1:sha256:61f50ddb39908bd932e599e568ebe1f0a060f28fb2a19343705c15faa57fc139:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2NGNmNWFkMTI5MGExMTFjOGMzYzE4ZDI1ZWM1Y2IzOGQ3Yzg1YTEzYWI0NDRjNTM1N2IzZmRhY2YzNzk3OTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkMjdlYmFhNzFkM2E3MDE1YzZmMDExNDVlYTY4MGNhZGRjMTkzMmM5M2RhMmUwNGM4ZmU1MjYyNjFlOTZlMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_eb50e6bff2f54c3b9022e87e865afcc5",
+      "statement": "selectModules는 --modules 한 가지 형태만 받고 core·memory·code·ontology 외 이름과 중복을 거절하며 core를 항상 포함하고, 인자가 없으면 호출자가 준 기본값을 쓴다. scripts/verify.mjs의 기본값은 core와 ontology다.",
+      "evidence": [
+        {
+          "resource": "repo://lib/module-selection.mjs#L1-L14",
+          "version": "repo-lines-v1:sha256:929fb52b4cd2c7028b49053db5fda9f6e269635a678cca69ee20186a812a3477:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0MzY5ZDYzNjQ0ZGY3YjEwMzdjNjVhOTU2NjUyOTUxYjVjZDdmNjExYzNlNGE0YjFhN2RiYzY2NGQ0ZjU1NmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://scripts/verify.mjs#L15-L17",
+          "version": "repo-lines-v1:sha256:1beec42c2a2f6a7ed3e8450ad0bd3233df41b391ea2fc716de0ef4c217af57b8:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWQ2ZWUyN2UwMzAxNDA0NGRjMTQ0NDc3MjQ2NjNkYzMyOWJlZjUxZGEyMDU2M2MzMTIzMDQ2OTJkMGExYjJkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTYyM2M3OTJlMTRiZTYzMTNjNWRhZDExYWYyMjI5YTc2ZGYwNmJiZDNkZTI4Yzc2MTQyNDVmZDhiMGUwNWMwZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDQ4NmVmNzNmZWU4YmFiYzYyMDI1YTUwY2EyOGRhM2FhNTEyMjQzZTZkNGEzODk3ODliZjJjMDYxMWI1MTEyMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmE1ODRjZDA3ZWQxM2NkZGE4NmY1MDZjZGExNjk3ZjM2Y2I1ODAxMGYyNzljYWRmMjllYjQzZjMyYmEyZTNmNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_207baad2147642938f8c52413d3f83e6",
+      "statement": "lifecycleEnvironment는 항상 ONNXRUNTIME_NODE_INSTALL=skip을 넣고, test·verify에서는 DB URL·통합 테스트 스위치·API 키 등 9개 guarded 환경 변수를 제거한다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/product.mjs#L1-L7",
+          "version": "repo-lines-v1:sha256:a1a71c71de95689c8bda422907227a43c3ce984c7f7f340dd5dbc5b64181e631:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjA4ZTFmNzY4OWRjYjVjNWFkMjBjZmQ2Yjk0NTQzMDRlNmVhY2VmZTg1Yjk4YzE2NTY1M2MwYzdjYWU0NTdkNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDNhNTBkZTYzZTVhOGNkOTlhOGVjNTk1NTRmMzM3NTQ2MzEwNTM0N2ZhM2ZhNDU1YmQ4YmI3ZDk2Zjc5ZWM1ZSJ9"
+        },
+        {
+          "resource": "repo://scripts/product.mjs#L17-L24",
+          "version": "repo-lines-v1:sha256:2803924b439087f534ed662af087c62142a7b49bee2b2053d9f278d2d2029a5c:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTI2YzA5MDY3OWEzYTI3MmU4ZDJkMWRlMWJlOWYwYWQ3ZTU5ZGM0ZDVlNmI1ZjZiZTA2MTNhZTMwNTgzNWEyNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzAxOTk1ZjJhM2U0YTNhNzBmMmVjNmVlZWNmN2I4MTZiZDY5Mjc4ZDRlM2E2NzZhOWZmNDkxOTQ0MGJhYzcyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDY1MTg1MjE1N2FkYzcyNTM5YzIxNWEzMGViZTg1Njg4MmE4NjVkMDdmOTJkMDk1ZGE5NjhkNmNlYTlhNjI1NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjEsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODU4MGI3NjUxOGRhZTk3OWZhZWJkMDIzNjdhMjkyOTJhNTBkOTc2MDkyMjUxYTM4YTZjZTMwODgwYmE0MjgyNSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

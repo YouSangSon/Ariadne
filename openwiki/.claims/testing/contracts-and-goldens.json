@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d2127eacb19758999a709c2dc186f0dff23b49b0625ea1ff754ee3f7f78f572b",
+  "claims": [
+    {
+      "id": "claim_ab89b93521994317a639d99b006124e0",
+      "statement": "골든 fixture는 Go 구현이 따라야 할 Node 원본의 선택된 동작을 고정하며 공개 제품 API나 Go 호환성 보증이 아니다.",
+      "evidence": [
+        {
+          "resource": "repo://contracts/context/node-v1/README.md#L34-L35",
+          "version": "repo-lines-v1:sha256:a2dae17696b5b7db0003c68ba7c1816025c095bb6a191b8539633a605929e6a6:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzZjMjBlNWI2ZDcxYWEzMTkzZmJkMWMzZTRhOWI0YTU3Mjg5ZjQ0NzExYTA3NmI5NjQ5MWIxMmRlYzZjOTQ3YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTA3ZGI0MmFkMGJhYmQzZTk2YjI4NTc0YjBmODVjNTliZDFkNGY2ZTQ0MjQ2NjAwYzJmMDViNmI3NzkxMTlhNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODUyZWQzYWJhMGJiNzU1MTg2NWQ3NWRhZWEyNzg3NDNjOWE0Yjg5MWM1NTFiY2VkYzQzZjk4NjBhODM2ZjkyYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://contracts/ontology/node-v1/README.md#L1-L5",
+          "version": "repo-lines-v1:sha256:9cf90a2a5e00aa779e426e22ed470a041b7a20e968387d04d99e3c2c396f5e96:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGI0ZjQ1YWFhOTQ2ZGM3ZTY4ZDQwOTAwZTNmNDAyNWMzODVhMWVhNTlhM2I2Y2YyMjEwMzliY2VkMjBiYWQxYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDg0MjAzNjA3ZTAxYTY2M2JjODZmYjg5Y2U0YjdjZjg4MTljMWY1MGNiMDNkNDM1ZDZkNDAxZGFkNmM3YjBkMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGYwOGUzMTY1YmNlNzdlZDQyNGMwZDIyYjU3MWEwYjRiYmE1NDg0OTI3YWI1Njg4ZTkzMDQzYTI4MDY4YjkxOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_fc0354b1f4214cdfb1ce35a8afe0648b",
+      "statement": "product 골든 생성기는 실제 commandPlan, selectModules, lifecycleEnvironment, lifecycleSteps, runProduct를 import해 호출하고 Node 버전이 v24.22.2가 아니면 실패하며 입력 사례가 변형되지 않았는지 확인한다.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/product-node-goldens.mjs#L5-L50",
+          "version": "repo-lines-v1:sha256:1b50d0a9323e86b3164aa04f696654ea3c841e6ce3c18f0869b0f7e77fd5d8ab:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4NmNiNjlkYmYzZTA5MDhiY2E3YzEzM2ZlOWI3NjUwMTA2ZWNhODliMWRjNmI0Mjg3ZGY5M2NkZjZjNWQ1ZTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5MDZiOWZjNWY4MWY4NjkxMTZiMzk1NzJhNWZkNTE4ZTE0YmZjMWY3MmRjOGViZDEyNzI1NTY4NDBhNjk4NDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM1NzY5YzMyYWFiYmMzZDM1ZjhhMWJmNzliZjhiMGJhY2Y1NDNlNTJlOWNmNTQ4MDA0ZTNhOTkwZWE0MzJiZTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f824ce1151d549f38fa92d7896513668",
+      "statement": "product 골든의 provenance는 Node·V8·Unicode 버전, 원본 소스별 SHA-256, 입력 SHA-256, 생성기 자신의 SHA-256을 기록한다.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/product-node-goldens.mjs#L51-L60",
+          "version": "repo-lines-v1:sha256:7ab62dcba0ad1be11c7aa5726161f2eb8b8e618c4c003b133018a693b74424d9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA5NWZhMGYxMTE3YjVlYTQwNDM0MTQwZGRlMWEzNDBjNzIwZGRiZjMyNjIxMmUxOTE4MzhkNGIxNTZkMzE2YmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI1NDgyMDdmMzczN2EyZjgwNWQ0N2Q4NDgwNTg3ZWFkODNmMzM2ODBkNmQxNjk1ODBjODIzYmQwZjAxMmFlNGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY0ZDFhNDhjOWYwNWJhMTE2MjI2Njc0YjU5NGIwZDEyMDdjYjM3ZjY3NDg1YTk1OGZkYmNiOTQ2MjRlNmQ1OGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_85d179caf0cc4347a2c6f18a71f5c546",
+      "statement": "생성기는 인자가 없거나 --check이면 현재 원본 결과를 expected.json과 비교만 하고 --write일 때만 expected.json을 다시 쓴다.",
+      "evidence": [
+        {
+          "resource": "repo://contracts/requirements/node-v1/README.md#L9-L14",
+          "version": "repo-lines-v1:sha256:a3a19fb861df67dd71ebe92a3cd4ffafb5292dbd3cabbe385c0fa4f30fb23cc8:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGM0M2ZiODlkZDcxMzkxNzA2YmI2NTUzMzcxMzlhZTY2YWMxMGZhY2M0MjYyYmNkMjQ4YzIyOWNmMGUyNWQwNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFlOTljODIyOTYwMWZmODNkN2U3MWQ0Y2I2YzNjZDU1MTZiYjcwN2I2MWJlYmQ5N2E3MmE3OTUwNDllMjEyYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGRmMzg0YjVhMzRhMmEwNGE5MjMzYTUwNzcxZDNiYWJhNzJkMDgwZTI1ZDkzNTgwMmNkODRjZGI3YWFmY2UyMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTdmYzNlYWZjNDI5MTI0MTQxM2Q4MzdlMmY2Y2RmMDljOTAwOTI0YzFjMDdmYWI1MzQwYTE2YWRhZmIzNDUzMiJ9"
+        },
+        {
+          "resource": "repo://scripts/product-node-goldens.mjs#L63-L70",
+          "version": "repo-lines-v1:sha256:77bf6a301f8b6cfce2c05507310c5cb5622f2f55325acdb86faad806b23bbae3:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTFjZGNmMDdiYWQ2ZmNkZDk0NzZlZTkxMmJlZDViYmEzYWVkY2U4ZjkxYjU0ZTgyNWE3ZGQ1MzI0ZDU0MjBhYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmI1ODBlOTY0ZjgzYTQ3M2Y0M2Q0NDM4NDYyOTQ5ZDY4YjU2MDBmZGE3ODdmMTYzNzQ1ZDAwZGU4OWNiZjM2YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://scripts/requirements-node-goldens.mjs#L166-L172",
+          "version": "repo-lines-v1:sha256:8fd4ccdd0f70c2b354fa0e25ffe668d131186f4242dbbf54833341d3111db60d:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGEyZWU4OGRiYmYyNmQ2Nzc4ODlkMzY3MDFkYjc2NGY4NmI3YjgxNDk1NDBhMDQwOWM5ZWY2YzY1ZDY4MDc0MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTA1ODYxYjNmNzU2MmJmMDA3ZDNjZThkYjY5OGQ0Zjk2MGEwMDYwYWNkY2ZhMzQ2N2FiNzQyYmEwNjQzOWE2ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGQ2NjNkY2FiYjQ3NTcwMmMyNTZjZmQ0ZDU3MTk1MjhlMDUyZWEyZmE2MGJkNDUyODMyYzZlYTc4MDQwNGY3NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjEsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f6c5b6b4dd1c4174bad3e782a564005e",
+      "statement": "context 골든 기대값은 --write로만 생성하며 Go 결과나 사람이 쓴 값으로 바꾸지 않고, 손실 가능한 문자열은 UTF-16BE hex로 기록한다.",
+      "evidence": [
+        {
+          "resource": "repo://contracts/context/node-v1/README.md#L6-L16",
+          "version": "repo-lines-v1:sha256:d4c3cefe1dcff846ce54e0aac33590fab2da1b8d5d5ccdf839728eadc3f1ffdd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3OWE2ZDM4MDhhNTM1ZTQxNDhjNDk3ZWVhZjk0OGEzYjUxYzI2Y2IwOGE4MTE1NDYyYzJkNjFmNTZhOTcxZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhZmRiNGE4MTNlNTQyMTNiMGNmNzI5MzEwODlmYjVkMzM1NDkwMjg5NTI0M2IzMzgxMmE4ZDM5ZWJlOWM2ZWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI4MDk0NjJjNTJhZWFlZWZjNjc3YTQwZWMyNGNlMzEwZmU1YjZiMGJhOGM3ZGNmZGU5N2FkMTljMTM5NGMxYWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFlY2E2YmVlYzE5OTAxOTIwMGUwYjQ0MzIxOTQyZGIwZTFjYTQ3MjgzMGFiM2YxOTBlNDQwYjAwY2E1MjBjMTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_985d35a4cda04778a9805be599266da1",
+      "statement": "product 계약 테스트는 결과 값, 이벤트 순서, 소스 해시, 입력 해시, 생성기 해시, Node 버전을 각각 바꾸면 product golden drift로 실패하는지 확인한다.",
+      "evidence": [
+        {
+          "resource": "repo://tests/product-node-contracts.test.mjs#L8-L25",
+          "version": "repo-lines-v1:sha256:d1991a8acdab7f88c8e526588df63eecf697a60beb15b365dbb6f779d5a7fe76:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwNDVkN2VkYTBlNzZlNWVjOWYyOWYxNDI3NzM4MDE1NGNkMjAyNjQ3YzJiNGJmYzg4ZjUzNTllNjBkNWQ4ODciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1ODBiNzY1MThkYWU5NzlmYWViZDAyMzY3YTI5MjkyYTUwZDk3NjA5MjI1MWEzOGE2Y2UzMDg4MGJhNDI4MjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyMDNjYzg0MTJhZDUwYmI1YjViYzAyYmU2Y2JlYWNmODY0MmIwZWM3MWVkMDFhNjJjZjhmZjg1NmNiMjVmM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_df3e0909040640ef9be299f6ae6cc732",
+      "statement": "requirements 골든은 포트 호출 순서, loadContract가 hash 포트에 넘긴 실제 UTF-8 바이트, sourceState의 update 바이트를 기록하고 큰 입력은 recipe로 표현한다.",
+      "evidence": [
+        {
+          "resource": "repo://contracts/requirements/node-v1/README.md#L18-L28",
+          "version": "repo-lines-v1:sha256:25913f822c1536707dbc05f4a1b091c006f7ed3c52b91ab1d68008348745f865:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkNGEwNmNkODgzN2Y1ODk4MGEyNzU0ZTQ0Y2NjOTVlMzgyYWUxODFlY2FmNjA0ZTNiNTdjYzE3NTJmNzIyZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiMjEzY2JkZjJlZTE0YzcwMWE5ZjIxYjE3MjM5MDhmMDU1M2YxZWZhZmY5YzYzZTllNmE2MWI0YWE5OGIyNzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE3ZmMzZWFmYzQyOTEyNDE0MTNkODM3ZTJmNmNkZjA5YzkwMDkyNGMxYzA3ZmFiNTM0MGExNmFkYWZiMzQ1MzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNmNjE5MTY0YmRlZDU3NmU5Mzk1NTFjY2I4MTI0ZmZkZDRmMWUyNDMxMjQ3YTBjMTQwYTE5NGI2ODhjZmIzYjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_082542c0f25b4121a127db96d6d94d6e",
+      "statement": "core verification 골든 생성기는 checkCommitCommand, REQ_LINE, sourceTests, commitErrors, verifySources를 호출한다.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/core-verification-node-goldens.mjs#L5-L12",
+          "version": "repo-lines-v1:sha256:551b4881bd76007b0df0bd67d7a3e0c3fcbab3da40ce7cfdcb66e1b2737db877:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGJhNmNlYmJkZDRkODBhNDE3MzVmNWQ3ZWUxYzk0MGMyZGFjMmYxYTNkMGQxYTAxMGU1ZDkwOGU1ZjMzMTNlZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWE2Y2IzMWRiMzU3ZmIyMzQ5OTdiZDhiYTAwNzU0MzY3ZjlmMDc5NjA0YWUwMDhjZGJiM2I4MmJmN2JjN2MwNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDkwNmI5ZmM1ZjgxZjg2OTExNmIzOTU3MmE1ZmQ1MThlMTRiZmMxZjcyZGM4ZWJkMTI3MjU1Njg0MGE2OTg0NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTA2YzFkM2Q0NzU4ODFhNWEwNjYzMjI2NGUwMWRhYzc2NmE1ZWU2MDczOTYyODU4NmRhNmVmYWI4MjQyYjg3MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3f2c3b2d85814f4aa881d8f4fd592f39",
+      "statement": "메모리 HTTP·MCP 골든은 실제 createOperatorServer를 127.0.0.1 임시 포트에 띄워 raw socket으로 요청하며, npm run verify와 CI Verify의 vitest node-contract-goldens 테스트가 같은 --check를 실행하고 package-lock.json SHA-256이 출처에 들어간다.",
+      "evidence": [
+        {
+          "resource": "repo://contracts/memory/http-node-v1/README.md#L7-L14",
+          "version": "repo-lines-v1:sha256:2ca2736275bb4a88e9e03ece3caad796fb411874833ca39ba0e219c246715fa6:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2E2ODIxM2Q5Nzk3NGFhNTIyMTFjMmFkMjhmMzE1MjVhMGJhNDZmNzAzZGYzMDNkNDViYmRiNjA5NTQ2ZDkwNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDE2NjdjYWM2MmQwOTdhNjg0ZTgzNWJiY2UxMDUwNTgwYjE2NWI4NGY2NWViOWJhNTljNTMzMDkxYWI0MGU3NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmYwNmI1YzVlYWI2YzgxYWI2YjNhOWUwNTdhYWRhNzY3MDdkZTkxYjY0OTEzNzhiMzc2OTdiYTVjMTcxNzE0NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzE0MDMxZjNjNDVhNGVjODU5Y2I4YmNmMGQ3ZWUwZjU3ODhkYWY4MTdmNzE0Yzk5ODllZWQwYjMxMDNiOTQ5YyJ9"
+        },
+        {
+          "resource": "repo://contracts/memory/mcp-node-v1/README.md#L22-L22",
+          "version": "repo-lines-v1:sha256:01667cac62d097a684e835bbce1050580b165b84f65eb9ba59c533091ab40e77:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDE2NjdjYWM2MmQwOTdhNjg0ZTgzNWJiY2UxMDUwNTgwYjE2NWI4NGY2NWViOWJhNTljNTMzMDkxYWI0MGU3NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDE2NjdjYWM2MmQwOTdhNjg0ZTgzNWJiY2UxMDUwNTgwYjE2NWI4NGY2NWViOWJhNTljNTMzMDkxYWI0MGU3NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGE0NDdjN2Q1OGQyNTBkZjUyMGNjODU1NTQ3OGM2MDQ2MDg5NDA1Y2Y3NDU1YjE0MjQ0MmQ1NDE0NTk0ZGRkOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzBiODIzNDA4MjljZGNhYzExODJiODcyN2MxMDBkZmZjMDRmN2MzMDdhNWNmOTRmNTFkNWVhMTAxZjM2MjJhMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_84d8c768b5b145998b159db3f785a4e6",
+      "statement": "Node 소스 테스트 목록은 tests/의 *.test.mjs 파일로 구성되어 *-node-contracts 테스트도 core 검증에 포함된다.",
+      "evidence": [
+        {
+          "resource": "repo://core/domain/verification.mjs#L3-L8",
+          "version": "repo-lines-v1:sha256:a664a8794dfb5e4b9cbdc87f6863d942f2aab6f42cc1380c0dbe5aea90ba20d5:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTk3OGM2YzVlOGYwNTFhMjI4YWU3NmMxZGNhOGZjZGEyMmJiMWY3OWJlZmQ1NmJjM2UwZDUyNGJlMWRlY2NjMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmUzNTI5NjY1MGNlMTk4YTdjMTQ1MGEyZTI2NjEyMmYwYWQ1MmU2NWYzOTZlY2QyNGMyYmU2NmFmMTNjODVmYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTAxOTFkMWY1MDc4NzE4NmU0NTBiMDhjZDhjNzVjZWFkZDYwNDhlZmNjN2YwZmRkMGM3YjkzNmYzNzZiMzQ3OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2302ce33c6fa429c802030f9b730f69a",
+      "statement": "Go 테스트는 contracts/core/product-node-v1 등 계약 디렉터리를 읽고 Rust ariadne-compute 테스트는 contracts/compute/v1 fixture를 읽는다.",
+      "evidence": [
+        {
+          "resource": "repo://runtime/go/internal/core/domain/product/product_test.go#L31-L31",
+          "version": "repo-lines-v1:sha256:2c3d18b17e718217f2edcdee23aab86cea67d9f83c2b21352e2e67ca04140f3e:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmMzZDE4YjE3ZTcxODIxN2YyZWRjZGVlMjNhYWI4NmNlYTY3ZDlmODNjMmIyMTM1MmUyZTY3Y2EwNDE0MGYzZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMmMzZDE4YjE3ZTcxODIxN2YyZWRjZGVlMjNhYWI4NmNlYTY3ZDlmODNjMmIyMTM1MmUyZTY3Y2EwNDE0MGYzZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2FiNWZhZDAxZGU4YzgxZjJjZGEwZGNjNGIyYTFjM2M0YTM5YjhmOGMwNDI1NzBiZGQyMGYwNWNmMjQ4MmM2NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWM1YjdkMTQ5MTEyZGZlOGE3YTZjMjQxYmNjOWJlM2Q5NWYzMGFiNTA3NWQ5ZjU0YWQ4ZTQ2NmQyNTkyMWFlOCJ9"
+        },
+        {
+          "resource": "repo://runtime/rust/crates/ariadne-compute/tests/contracts.rs#L7-L7",
+          "version": "repo-lines-v1:sha256:c333b9aeeb74ec855ed6de68fd3f1cf66a650aa602893443117c22588d96cd44:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzMzM2I5YWVlYjc0ZWM4NTVlZDZkZTY4ZmQzZjFjZjY2YTY1MGFhNjAyODkzNDQzMTE3YzIyNTg4ZDk2Y2Q0NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzMzM2I5YWVlYjc0ZWM4NTVlZDZkZTY4ZmQzZjFjZjY2YTY1MGFhNjAyODkzNDQzMTE3YzIyNTg4ZDk2Y2Q0NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWFlMTAzNTExYjJmN2UyY2M2NjZkNDczOGZhMTllMTQ5OGEyZTU0M2M5Mjg4YzU5MzhhZjMxMGMxYmZiNWU3MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2Q3YTcwNTM0ZmZhZTAxYjY1M2UzMjJlNGY3MzFlZGQ4ZjQxODVkMDVmMjMwMDAxOTlmY2EzOTFjMWQ2MWJiZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d1cd23a289f347579af8e2f3ad424a93",
+      "statement": "memory-mcp-conformance.mjs는 Go 메모리 서버를 빌드해 @modelcontextprotocol/conformance@0.1.16을 spec 2025-11-25로 실행하며 실패가 모두 검토한 baseline에 있으면 0, 아니면 1, 하네스 오류는 2로 끝난다.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/memory-mcp-conformance.mjs#L1-L20",
+          "version": "repo-lines-v1:sha256:6cf604cd331bd8d3cb6661a97009478b6465b38437102840575b1f797dbfb728:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNzNkZWRjMGIxNDliMWQxYzRlOTExMGRhZDdkZGIzODdjM2U1NTc2NTM1YTA3ZWI2YjliMjU3MjM0YzkwMDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAyNGE4NGYyM2M2MzE5ZDg0MzY3MzkxOTRhNTRjYzU0N2Q2Mzk0M2VkY2UwZmRiYmU4MjBlMTI4MjI5N2M0MTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZkMjMxYjM2ZGIyZjMyMTRmOTEzNjlkYTY2Y2U1YzllZThiZmJiMTQxMzE1NWVhMDUwYTkwOGZmOTRlZDE0NDYifQ"
+        },
+        {
+          "resource": "repo://scripts/memory-mcp-conformance.mjs#L43-L58",
+          "version": "repo-lines-v1:sha256:3fe43791c5db646c36f2c3e2f34745b903ba1a493996fc7a76fc58a07e81762d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhNTNiYTM1MDk2Njc2YzUyNDBjYzA4NDQ4M2ZlMDM1NjE3Zjk0ZjA5MGMyYTA5YTI4NjdjMDQwYWEzNjE5ZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3OTFhNjIwYWFjNjAyMGJkZGVhMzhkNTA2NjBjNDczZWUyNzk3NWIxMjY1OTJlYWFiYmRlNTEzNmRiNjc1ZjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3OTUzZDI4Mzk0ZDIyNzU4NzQ1ZjBhOTkyNTg0OWUyZmRjM2U3MjZjMjU4Mjc5MDg2OGRlODRkNWE3YmNmNDQifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

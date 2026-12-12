@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d70b4aec4d90b873015cce0469ea2392d208c10e94a8fb11df642589b0f092d8",
+  "claims": [
+    {
+      "id": "claim_808ce869a9374884a9083bb8fbcd382f",
+      "statement": "runtime/go와 runtime/rust는 실험 단계 native 코드로 Node 제품을 대체하지 않으며 사용자 확장 실행, sandbox 지원, 설치 패키지, 배포 대상을 제공하지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/native-runtimes.md#L139-L144",
+          "version": "repo-lines-v1:sha256:855a65d3a3132eea0c4f52876567100afc7b96f3fa46cbd6fee3e9f5a985f260:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWZhZGU4YmE3YmM4OGRlZjhkOTdhMWM3NzQzNDQzM2E2Y2ZlMWExZGQyMjgwZmI1MTgwMWUxZDk0NTQ1OTE5MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjU4ZDM5Y2Y1ZWY5NjIyZWQwYjU5YjA4NmQ0YWY2NTY5OTA3MzJmOTE1Nzc2MGJjOTg4ZGM5N2EwYTZmMjBhNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2RjZDMxNWU3ODVlZDU1MGQ0YjhiYTQzMWU2ZTI3ZDRhYzE3OTdmNGY1MmZhMzhkNDhkZjM1YWU0ODFlYjhlYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://docs/native-runtimes.md#L5-L5",
+          "version": "repo-lines-v1:sha256:ea3fbebf8450b9918ddb3f7d6839fcab87e5346b3353c971b38895165d2c01a1:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWEzZmJlYmY4NDUwYjk5MThkZGIzZjdkNjgzOWZjYWI4N2U1MzQ2YjMzNTNjOTcxYjM4ODk1MTY1ZDJjMDFhMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWEzZmJlYmY4NDUwYjk5MThkZGIzZjdkNjgzOWZjYWI4N2U1MzQ2YjMzNTNjOTcxYjM4ODk1MTY1ZDJjMDFhMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWQ1NTEzMGZjN2RmNTk2YjVhYmNjYjRkNjUwOWM5NzlmMjA0ZTVjZDYxZDg4YjE0NjgxZWY5OTVlNjg4MGYxOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTlmMDMwMzA3YjJhOWY1YmJkNGNmNDdhY2FhNGYzNDE2MmRiM2I4OWI4NjUzNTVlZTE4OTFmM2ExYTJmNjZlOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f566b962b434bcc94c18b3967b1af3a",
+      "statement": "Go module은 ariadne/runtime이고 최소 Go 버전 1.27.4와 go-sqlite3, x/sys, x/text 세 의존성을 가진다.",
+      "evidence": [
+        {
+          "resource": "repo://runtime/go/go.mod#L1-L9",
+          "version": "repo-lines-v1:sha256:d2c50d0e8c6db42767ab3c6967d734e1cafef2ca948626e6ff84cee102e33c67:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjMxYzYzOGRmYzhmMGM1MjVlZmVjNTliYmFlMzU4MzZlMjE2Nzc1MjhmZjI4Y2JmYTAzM2YzMDkzNzRjMTE1MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmFmYmEwNTI3YzM5NTNjNGI2ZTBlNWI1NzM5YmE4MzYxMmY4MDUzYmNkYzk0NjY3MzAxOTNjZDFkNTkwYjQwOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ae43915602174b2daaa29bad19296f4b",
+      "statement": "Go 구현은 영역별 internal/<영역>/{domain,application,adapters}와 internal/composition으로 나뉘며 다른 영역의 어댑터는 조립 지점에서만 묶는다. cmd에는 Ariadne, check-architecture, qualification-profile, memory-conformance가 있다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/native-runtimes.md#L9-L21",
+          "version": "repo-lines-v1:sha256:bc932e9c28387e19351a321e0642e8230adc587d123e503d91cd42d348a22562:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5MDhjOTI0ZmFmZmVkNTE2ZWE4MDhiMWVlNTkyZDc3NzI2ODhhZDEzNGFmNDUxMTQ4ZTI0MzYzNWU4NTU4ODAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4MDY0ZjU2ODI5YTQwMTQxZTA4NWY0NDlkNzcyZTg5NTUxNGU2YTQ5MzA0NTVhNDg1ZTM1ZDdjNzk3YWM0MjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE5ZjAzMDMwN2IyYTlmNWJiZDRjZjQ3YWNhYTRmMzQxNjJkYjNiODliODY1MzU1ZWUxODkxZjNhMWEyZjY2ZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcyOGMzYmFhYTJiNzZkM2FlNjc2OWE2ZGNhZDNhOGVlYzQ1ZjhjNDlkYmFlMGZmYjFjNTNkYWFmZjUyMzcwNTYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e4e4d1c89a7c48048f27b56b6a03e534",
+      "statement": "Go main은 먼저 체크아웃 런처 처리를 시도하고 아니면 composition.Run으로 넘기며, Run은 context·skills·ontology·extensions 명령을 처리한다.",
+      "evidence": [
+        {
+          "resource": "repo://runtime/go/cmd/Ariadne/main.go#L8-L14",
+          "version": "repo-lines-v1:sha256:064f5e8d2d29a42614c38b7ee958077629e41ba1b38dddbba85f5fc629ce8249:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzE1ZDY0Zjk3MWIyNGY3MDFkMzRjNzdmMTI1YWQ5M2Q3MGI3YjQwYTAyYzAyMzZiMDQ1MzkzZTI0YmY2YjVmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDAwMTg1OWMzOGZmMmM3MzYxYmYzYmI0ODg0M2IzOGNmNGYyMGI3ZTIyNjhjMDVhOGMwMTJhYzY2ZGNhNzQwNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://runtime/go/internal/composition/cli.go#L122-L130",
+          "version": "repo-lines-v1:sha256:5ca6eb357a447416c150b6cd474e12c861e747fff56f97ab9d2f58ce6525d6e7:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjkzY2NhZWM5Y2NjYTE1ZWJmMGZmZjYyMTRkMWIwYmU3YTEzZjU1ZmJjNWQ1Y2E3YWM3NjZmMDQ2YWU0ZTBiYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTg1MmQ1ZTE0YTMxZDJkY2ViMzg0Zjg4M2MyMGNjNjA3Y2MyZDI2ODY1MzY4ZGIwYjhmOTBlNzljNGI4ZjYwOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGFkNjgxMDI0MjIzMmVjY2Q5YTBlYWVkNTU0MzgzNmNhZWFkZTU1MDc2ZDhjMTlhZTc0N2M2NWRiMWRmMThiMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTk1ZjVlNzdjMDE1MzhiYjVjMmQ5MDhlZjNhYmI3YzIwNmJlMjIwZTk4MDI0NDZiNGFmODU4ZGJkZThhMWVhMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_30790946dec3419abd53dfa17e558583",
+      "statement": "확장 명령은 project, inspect, environment, install, activate, disable, remove이며 .ariadne/private/extensions의 SQLite 레지스트리와 artifact를 관리하고, inspect는 runtimeQualified: false를 보고하며, 활성화는 실행 권한이 아니고 run 명령은 없다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/native-runtimes.md#L91-L112",
+          "version": "repo-lines-v1:sha256:58f5cca8fe77e9408871736fe18bd7a8a90adec448e49d3bdabb684bfea52d6d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhMGY3YjMxYzQ0NjZmZmI2ZTQ2NmE0NWI1M2VmMDI2YTE5YjI5NmQwZjM1ZmU5ZTFmNDQyMzk5NTZmNGNmODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjOWFkOTE2ZDM5MTNjYTlhYzYzZTBiZGVhYzVmYTU5MzAzMzVmMTU0MTgwNzE0NjcxOGQ5ZmNmOGVkZTQ2ZWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM3NmExMDlkMTYxMDM2OWZhYTY3Yzk0Mzg4Nzg5OWFhMzc3MjYxOTJjZWZkYmNjZDJhNjA1YjlmYTNlMTQwYzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkZDQ3MWQ5MWVlNmY2MWJhZWFhN2Q5Y2IwOGM1NGJkZjAzMWQ2YzM5ZGRhYTM2MjQyZjZiNDlmZDc0YjgyYzAifQ"
+        },
+        {
+          "resource": "repo://runtime/go/internal/composition/cli.go#L47-L72",
+          "version": "repo-lines-v1:sha256:3e1840b26924ac6479486ca2faf2112a1b428482b10ddc63389e09d103c84c33:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzZjA2OWU4ZTA5MzA0MDJhYjk0YTIwZjM1YTRjODI3ZmU4ZGM0NGJiZmI0YmY0N2Q4NThkYWNlNzdhNjhjY2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQzMmU3MjRhMTMyNTMzMDE4ODM1YWZhMzU2MGZjZDMwYTkwNzRlYmJlNmNjNDFjMjhkMTM1MjU2ZjQxYmU4MTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmYTZlNTdlMzdjODAxNzM4ZjQwNTM1NWRkYmNkN2UyMjdkNDBmNGMyOGQxNzM4ZTFiZDVhMjQyZjhjOWVmOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVmNTEwYjQyNWVjYmNkODllMWE5MTg2OWY1MmJlMWUxZjQ3YzhmYTM3OTZkODkxMGU3NDk2ZDgwZGVlYzhhOWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e08cb1ff31194a26811031cf2d3a8795",
+      "statement": "build-go-checkout.mjs는 macOS·Linux에서만 동작하고 체크아웃과 Node 절대 경로를 hex로 -ldflags -X에 기록해 호스트 아키텍처로 ./cmd/Ariadne를 빌드한다.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/build-go-checkout.mjs#L7-L31",
+          "version": "repo-lines-v1:sha256:e2e0edcadb62f9e28330dc3d51b9ccdc0bd43d65b3b1cb92f1163d932a7453d9:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlNGEyNzNiMGQ3OGRmZTJhMWNmM2YxN2I3NmQ5NTg5Y2M2N2U0NzA3ZTE5Mzc3ZDZkMjAxZjFjNWViM2RhYTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUzMzU5NWUwMjA5ZTk2OTAyNDE0Nzk4OTI1YTVhZGVmOTRiNTcyMTYyNDI4NGQ4MjdlNjBlNDQ4NDcxOTNmMWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2db591b9c9ed49038d6623e965405965",
+      "statement": "체크아웃 런처는 경로가 기록된 빌드에서만 setup·verify·eval을 처리하며, 명령 계획의 대상이 scripts/product.mjs 또는 평가 CLI인지 확인한다.",
+      "evidence": [
+        {
+          "resource": "repo://runtime/go/cmd/Ariadne/checkout.go#L23-L48",
+          "version": "repo-lines-v1:sha256:53eca905081377f91368e141cebf23bd1651efc02be14ad205a2e42bae8863aa:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyNjUyODRhNDgxNjEyOWI2ZWEyMTViZWYzZDUwYzM5YjcxNDIyNmViODQ4OWZjN2Y1YTVmZmM2NDU3YTg1N2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4M2VhMGI0OTBjNDEwODdjOWYyYjgzZjM1NWY4YTY4YWE0OTE1MmFjZDhiOWM5Nzk0MmU3ZTdlZjAxODE3ZjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiNmQ2YWQ1ZTRmZDg0YjUwOTFiOWQ4M2NhZjg2ZjRjY2VmMDE1ODBhODlkZTEzNzczYzBmNzg3YTA4NTQwZDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3MDA1MDEwOTUyYzhhOTAzNmIyYWFhMWY2OTBkOTM1NTJiMjllZGQyMzgxNDFlOWI1ZmJlNzYwYTdmM2EzYzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_197cb5ddbbf14a649e2ed1f3bc6e69e7",
+      "statement": "런처는 인자·환경·표준 입출력을 넘기고 SIGINT·SIGTERM을 자식에 전달하며, 시그널 종료는 128+번호, Node 시작 실패는 2를 반환하고, 일반 go build 바이너리는 이 명령을 지원하지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/native-runtimes.md#L126-L130",
+          "version": "repo-lines-v1:sha256:cd3e4bc3323e46be963e6c02d0bdcf1c32e790895400bf18ffb9a291e2c0dc9e:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTIwMDdhMzBjNmJiZDQxODI5YmZiZTlmMmIxY2ZmYTJmNDVlNTMxMjYwOGQxNGNjMjc4ZDg1OGI4YWY1ZjRlOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmRmOTZjODYwZGFlOGVjYTgxMzhkZjVhNzdkNDg4ZTU0N2FlOThhYjU4MzhhMGUxNGZhOGMyZmYzNTYwY2RiZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWUxNjIyNDE5NzlkMDJmMzM3MWEzZjViNWY2ZjgzMmIyZWI1MGU4OGQ1M2NhZDgyMjlmZDI1ZWMzNGY2ODIzMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_18dc2d3b04bb4ee88fdb42ee49bcfc33",
+      "statement": "check-architecture는 루트 architecture-map.json(schema_version 1)을 읽어 소유 기록 누락·오래된 기록·계층 불일치, 안쪽 계층의 비순수 import, 비공개 다른 컨텍스트 의존, domain·application의 바깥 의존, import·컨텍스트 순환을 위반으로 보고한다.",
+      "evidence": [
+        {
+          "resource": "repo://runtime/go/cmd/check-architecture/main.go#L11-L30",
+          "version": "repo-lines-v1:sha256:3a509448e4074c5561b2c39a3623473093bd22889ebee66c6d15c2bf06d8a660:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxNWQ2NGY5NzFiMjRmNzAxZDM0Yzc3ZjEyNWFkOTNkNzBiN2I0MGEwMmMwMjM2YjA0NTM5M2UyNGJmNmI1ZmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlhNGMzZDc4MmM4MzIzOGUxZjlmMDhjYzAyOGQ0NjM4ZmZiZGI0MmE5OGMxMzIxNzQyNjE5ZjczMmEyMGY1NTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://runtime/go/internal/architecture/check.go#L106-L135",
+          "version": "repo-lines-v1:sha256:a436a340c92d847d56863c1430827511ae0aaf1276eb5da214a29f4ba813033a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlODYxYTEyYWRlMWEzOWJlNzJkYTAzZDFiNjJlMjdhOTI2YzQxMTk1MzQwNzBjNjBjNmNjODgxZjBjOWRlODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM3NTBlMGIwNTk2YjJiYTYyZjEyMTMzNDFlNTNlY2FkNjIzZDkxNGQzYTg2MmUxMjk5YzA3MWRiYzI4ZTQyNjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA3NjgwNjllMDg4NDZlMjVjZmM3OTU4MDNhMmFhZDZiNjFiMzk0ZjEyMDBmMmJhYTk3ODBhNjJmZGY4YmUwMWEifQ"
+        },
+        {
+          "resource": "repo://runtime/go/internal/architecture/check.go#L140-L194",
+          "version": "repo-lines-v1:sha256:739ddf70fe65be17c9d7d74a88d1637e05d4cbf566b9008ec9d94f958e2e2a88:eyJzZWxlY3RlZExpbmVDb3VudCI6NTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjMDkzMTA1OTM3NjM5YzYzNjg5MWY4OTgzNTI3ZWQ3MGFjMGEwZDk3ZDllMjA0N2IxNWQyZTQ4YTVjODg2NWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFkOWJhZTY0ZDViZGI1ZWQwMDhkMGI0OWQ5Njc3NWQ5YTkwNGExZWNkZmRiZDE0MmQ1NGY2N2I2MzQyMjcxNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA2NWVkMzRhOTI3YTliNzdlMzk5YWMyNGQ1MTI4ZDU3ZTQ2YWMxNjJhYWM5YTIzMjBiNDRlNmY3ZDVlYjZjMzgifQ"
+        },
+        {
+          "resource": "repo://runtime/go/internal/architecture/check.go#L234-L244",
+          "version": "repo-lines-v1:sha256:fb8cd1742e2335479e10ede8077b3080d7bcb10c296cf755b56394e3f6277ee0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0Y2UyMGI4YzQ2NGFhMGQ4NDdiYmY2NTljMjBiNTNhNjE1ZmNhOWQzNTY3N2ZlNmUzMGI5MTI0OTMwNDFjNTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNjU5NzA4NjNkNTgxM2JmOTcwYjAyZTM0YjU1YTIxMDIyZmY5MWZiYjM3NjAwYmM5ZjZhNzY2NzkwZWVkMjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://runtime/go/internal/architecture/check.go#L30-L44",
+          "version": "repo-lines-v1:sha256:6e6992ef1c2fab2234d7d8b733d271fc2cead147e27273d3b61f8480e08a3b53:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmZTEyOTFjZTdiZTkzYjNlNjQzOTFiNzA3ZDgwYjAwNTYwNzRjMDkyZDQ0MDc4ODFiMmZiMGRiMTg2YTE5M2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNhY2E1NzY2YjM1MDk0ZTU1MzA3Mjg4ZTBlZjQ2NjFkYTgzYzBiOGIzZGE3YWRiYTk3NWRmM2NjYTcwODhiODIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzNTlkYzE5ZTYyZGQwNTJkOTI0ZDkyNWU5MWZiOTNiMjdlY2IyYjFjNzIwYmVkMTkzODM1ZTNlN2MxN2FiMDAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7aa48899e6774e3bb5ec8aa8e3a6e2bc",
+      "statement": "Go 검사는 gofmt, check-architecture, go test -race, go vet이며 native.yml의 native-contracts 작업이 Context 파일·메모리 MCP 적합성 검사를 더해 실행한다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/native-runtimes.md#L29-L45",
+          "version": "repo-lines-v1:sha256:38aaecedef672bad397abc7d55fb675bd14ed507aed55f04caa6afe5ad855bf2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjNjZhMGQyNzdiZTNjNGY2ZmM3Mjc1NjhhN2E5Yjg2NTk1YWQ3MzU4MTBjZjE1NmQzMDlhMTVhMjc3YzhkOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY2MGRiNTQwZjU4ODY1MGY0NjNiMjgwNGI1YzMxZGQwYjdkYjA5NmY3YWJjZWQwNjM5N2UxMjYwNGQxYzNkMzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjViYWUzYmYyMjZiOWY4NjlhNzMzYTVjMDIxYjAxZDBlMjNjZTZiNzFlNjc5YmJiNDM5ODc2Y2Q3YjUzNjM3ODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlMTQzMjU5OGRlNjc3ZDc3MzgwNzRkNmIyZjhiODBiNmI4MDg0N2Q1MmU5MWFiNWI0MjZlMDQ0NmEzNWI1OTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c8e339c54b3340d0b09a01f9b09538d2",
+      "statement": "Rust 계산 실행 파일 비교 테스트는 ARIADNE_COMPUTE_TEST_BINARY가 없으면 건너뛰며 이 경로는 Node 제품의 코드 분석·공개 CLI·DB 쓰기에 연결되지 않는다.",
+      "evidence": [
+        {
+          "resource": "repo://docs/native-runtimes.md#L65-L76",
+          "version": "repo-lines-v1:sha256:0261fc0cd865f43799318b5d81f88bb1a582e7d57d26bf65a53804901bd69a8a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxMjllMGVmZmIwZjY4YzRjYTQ4ZDAyNDBiYjZmYjlmNTVhYWY2N2I2YTU3ZTBiZjQxMjk1OTc0NTIxZGZhM2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2MGJiOTU5NjRhZTA4MWRjODBjOTdmYTQ1NjhkZTg5MDkyYTZmZjM4MjgxZjgxMzNhYWNkYjg3ZDhhNTkyOWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhODZmODZmN2YxZDgwMTgyYzBlYmYzOTMzMjJkZTgxZjgyMmY5MzQzOTg2OTYyNGM1MTU4OGIyMTkzZjcxNjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJmYzQ0OTZmMTRmYzIwOTRlOTNhNDQ3MmRhYjBjN2Y2MzYwODQxMmZmNDQ4ZGU3ZDk0ZThlMDgzN2MxODA5YTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_479eae4bb8b843ffae5e1e9a762a2ea0",
+      "statement": "Go 메모리 서버에는 아직 도구 실행기, HOST·PORT 환경 변수 읽기, 서버 실행 명령이 없다.",
+      "evidence": [
+        {
+          "resource": "repo://contracts/memory/http-node-v1/README.md#L48-L48",
+          "version": "repo-lines-v1:sha256:aeab6c17ada76e915b84708b235ecbd2891bba9ce46708fc2b69dc7539079191:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWVhYjZjMTdhZGE3NmU5MTViODQ3MDhiMjM1ZWNiZDI4OTFiYmE5Y2U0NjcwOGZjMmI2OWRjNzUzOTA3OTE5MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWVhYjZjMTdhZGE3NmU5MTViODQ3MDhiMjM1ZWNiZDI4OTFiYmE5Y2U0NjcwOGZjMmI2OWRjNzUzOTA3OTE5MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzJmMTY4NmU0ODI0YmU4NTkwNjFhZGVlY2Q2NTMzMGRkZGYxMzVhMzQzZDc1NTdlOTQ0NGE1ZTI3MzMwM2UzNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2Y3ODFmZGMwMTBjZmZhZmRjOTMxZDBiMTFmZGU1ZWIwZWY0MWI4ZDI3ODg5NDAxN2UwN2E1Y2RhYzlmZTk4NiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-12T08:02:09.750Z"
+  }
+}

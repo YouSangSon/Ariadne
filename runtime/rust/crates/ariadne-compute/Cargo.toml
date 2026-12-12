@@ -1,0 +1,11 @@
+[package]
+name = "ariadne-compute"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[dependencies]
+serde = "=1.0.228"
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
+sha2 = "=0.11.3"

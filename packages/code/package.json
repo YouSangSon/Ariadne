@@ -1,0 +1,78 @@
+{
+  "name": "parallax",
+  "version": "0.1.0",
+  "description": "Local-first code impact analysis for agentic coding workflows.",
+  "license": "UNLICENSED",
+  "author": "YouSangSon",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YouSangSon/Ariadne.git",
+    "directory": "packages/code"
+  },
+  "bugs": {
+    "url": "https://github.com/YouSangSon/Ariadne/issues"
+  },
+  "homepage": "https://github.com/YouSangSon/Ariadne/tree/main/packages/code#readme",
+  "keywords": [
+    "agentic-coding",
+    "code-analysis",
+    "impact-analysis",
+    "mcp",
+    "typescript"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/src/index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "parallax": "./dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "bench": "tsx bench/impact-bench.ts",
+    "bench:report": "tsx bench/impact-bench-report.ts",
+    "bench:perf": "tsx bench/impact-perf.ts",
+    "audit:dependencies": "node scripts/dependency-audit.js",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test --test-concurrency=2 tests/**/*.test.ts",
+    "test:fixtures": "npm test",
+    "test:security": "tsx --test tests/security.test.ts",
+    "test:mcp": "tsx --test tests/mcp.test.ts",
+    "test:ui": "tsx --test tests/ui.test.ts",
+    "test:dogfood": "tsx --test tests/dogfood.integration.ts",
+    "test:benchmark": "npm run bench",
+    "test:install-smoke": "npm run build && node dist/src/cli.js --help",
+    "docs:lint": "node scripts/docs-lint.js",
+    "schemas:build": "tsx scripts/generate-report-schema.ts",
+    "schemas:check": "tsx scripts/generate-report-schema.ts --check",
+    "lint": "npm run check && npm run docs:lint && npm run schemas:check && npm run compute:fixtures:check",
+    "verify": "npm run lint && npm run test:install-smoke && npm test && npm run test:dogfood && npm run bench && npm run audit:dependencies",
+    "test:architecture": "tsx --test tests/architecture-boundaries.test.ts tests/architecture-usecases.test.ts",
+    "compute:fixtures:check": "tsx scripts/generate-compute-fixtures.ts --check"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "docs",
+    "!docs/superpowers/plans",
+    "schemas"
+  ],
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "sqlite-vec": "^0.1.9",
+    "typescript": "^5.9.3",
+    "yaml": "^2.9.1",
+    "zod": "^4.3.6"
+  },
+  "private": true
+}

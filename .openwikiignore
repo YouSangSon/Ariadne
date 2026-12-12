@@ -1,0 +1,19 @@
+# OpenWiki가 읽지 않을 경로: 생성물, 대용량 고정 데이터, 로컬 데이터
+**/node_modules/
+**/dist/
+**/coverage/
+runtime/rust/target/
+**/package-lock.json
+**/Cargo.lock
+**/go.sum
+contracts/ontology/unicode-17/*.txt
+contracts/**/cases.json
+contracts/**/expected.json
+packages/*/tests/fixtures/
+.parallax/
+.akasha/
+.ariadne/private/
+.harness/handoff/
+.harness/runtime/
+.env
+.env.*
