@@ -12,20 +12,31 @@ type Decision struct {
 
 func CheckCommitCommand(command Text) Decision {
 	const subjectMax = 70
-	gitEnd := wordEnd(command.units, "git", 0, true)
-	if gitEnd < 0 || wordEnd(command.units, "commit", gitEnd, true) < 0 {
+	units := command.units
+	gitEnd := wordEnd(units, "git", 0, true)
+	if gitEnd < 0 || wordEnd(units, "commit", gitEnd, true) < 0 {
 		return Decision{OK: true, Skip: true}
 	}
-	if wordEnd(command.units, "--no-verify", 0, false) >= 0 {
+	// The hook joins every message argument as a git paragraph and looks for flags outside them.
+	args := messageArgs(units)
+	var message, rest []uint16
+	last, unreadable := 0, false
+	for i, arg := range args {
+		rest = append(append(rest, units[last:arg.start]...), ' ')
+		last = arg.end
+		unreadable = unreadable || arg.unreadable
+		if i > 0 {
+			message = append(message, '\n', '\n')
+		}
+		message = append(message, arg.text...)
+	}
+	rest = append(rest, units[last:]...)
+	if wordEnd(rest, "--no-verify", 0, false) >= 0 {
 		return reject(TextOf("--no-verify 금지 — 우회는 CI에서 잡힌다. 훅/검사를 고치든가 사유를 REQ에 남겨라"))
 	}
-	quoted := quotedCommitMessage(command.units)
-	if quoted == nil {
+	if len(args) == 0 || unreadable {
 		return Decision{OK: true, Skip: true}
 	}
-	// The hook performs two literal substitutions on the first complete match.
-	message := replaceEscapedUnit(slices.Clone(quoted), 'n', '\n')
-	message = replaceEscapedUnit(message, '"', '"')
 	subject := message
 	if end := slices.Index(message, '\n'); end >= 0 {
 		subject = message[:end]
@@ -67,31 +78,156 @@ func asciiLowerOrDigit(unit uint16) bool {
 	return unit >= 'a' && unit <= 'z' || unit >= '0' && unit <= '9'
 }
 
-func quotedCommitMessage(units []uint16) []uint16 {
-	for start := 0; start+2 < len(units); start++ {
+type messageArg struct {
+	start, end int
+	text       []uint16
+	unreadable bool
+}
+
+// messageArgs mirrors the hook's global match: each "-m" tries a heredoc argument, then a quoted one.
+func messageArgs(units []uint16) []messageArg {
+	var args []messageArg
+	for start := 0; start+2 < len(units); {
 		if units[start] != '-' || units[start+1] != 'm' || !jsWhitespace(units[start+2]) {
+			start++
 			continue
 		}
 		quote := start + 3
 		for quote < len(units) && jsWhitespace(units[quote]) {
 			quote++
 		}
-		if quote == len(units) {
-			return nil
+		arg, ok := heredocArg(units, quote)
+		if !ok {
+			arg, ok = quotedArg(units, quote)
 		}
-		content := units[quote+1:]
-		switch units[quote] {
-		case '\'':
-			if end := slices.Index(content, '\''); end >= 0 {
-				return content[:end]
+		if !ok {
+			start++
+			continue
+		}
+		arg.start = start
+		args = append(args, arg)
+		start = arg.end
+	}
+	return args
+}
+
+func heredocArg(units []uint16, i int) (messageArg, bool) {
+	if !hasASCIIPrefix(units[i:], "\"$(cat") {
+		return messageArg{}, false
+	}
+	i += len("\"$(cat")
+	spaces := i
+	for i < len(units) && jsWhitespace(units[i]) {
+		i++
+	}
+	if i == spaces || !hasASCIIPrefix(units[i:], "<<") {
+		return messageArg{}, false
+	}
+	i += 2
+	stripTabs := i < len(units) && units[i] == '-'
+	if stripTabs {
+		i++
+	}
+	for i < len(units) && jsWhitespace(units[i]) {
+		i++
+	}
+	var quote uint16
+	if i < len(units) && (units[i] == '\'' || units[i] == '"') {
+		quote = units[i]
+		i++
+	}
+	tagStart := i
+	if i == len(units) || !asciiWord(units[i]) || units[i] >= '0' && units[i] <= '9' {
+		return messageArg{}, false
+	}
+	for i < len(units) && asciiWord(units[i]) {
+		i++
+	}
+	tag := units[tagStart:i]
+	if quote != 0 {
+		if i == len(units) || units[i] != quote {
+			return messageArg{}, false
+		}
+		i++
+	}
+	if i == len(units) || units[i] != '\n' {
+		return messageArg{}, false
+	}
+	body := i + 1
+	for end := body; end < len(units); end++ {
+		if units[end] != '\n' {
+			continue
+		}
+		if close, ok := heredocClose(units, end+1, tag); ok {
+			text := slices.Clone(units[body:end])
+			if stripTabs {
+				text = stripLineTabs(text)
 			}
-		case '"':
-			if end := doubleQuoteEnd(content); end >= 0 {
-				return content[:end]
-			}
+			return messageArg{end: close, text: text}, true
 		}
 	}
-	return nil
+	return messageArg{}, false
+}
+
+// stripLineTabs mirrors JavaScript's /^\t+/gm: tabs are dropped at the start and after every JS line terminator.
+func stripLineTabs(text []uint16) []uint16 {
+	out := text[:0]
+	lineStart := true
+	for _, unit := range text {
+		if lineStart && unit == '\t' {
+			continue
+		}
+		out = append(out, unit)
+		lineStart = unit == '\n' || unit == '\r' || unit == 0x2028 || unit == 0x2029
+	}
+	return out
+}
+
+func heredocClose(units []uint16, i int, tag []uint16) (int, bool) {
+	blank := func(unit uint16) bool { return unit == ' ' || unit == '\t' }
+	for i < len(units) && blank(units[i]) {
+		i++
+	}
+	if len(units)-i < len(tag) || !slices.Equal(units[i:i+len(tag)], tag) {
+		return 0, false
+	}
+	i += len(tag)
+	for i < len(units) && blank(units[i]) {
+		i++
+	}
+	if i == len(units) || units[i] != '\n' {
+		return 0, false
+	}
+	i++
+	for i < len(units) && jsWhitespace(units[i]) {
+		i++
+	}
+	if i+1 < len(units) && units[i] == ')' && units[i+1] == '"' {
+		return i + 2, true
+	}
+	return 0, false
+}
+
+func quotedArg(units []uint16, quote int) (messageArg, bool) {
+	if quote >= len(units) {
+		return messageArg{}, false
+	}
+	content := units[quote+1:]
+	end := -1
+	switch units[quote] {
+	case '\'':
+		end = slices.Index(content, '\'')
+	case '"':
+		end = doubleQuoteEnd(content)
+	}
+	if end < 0 {
+		return messageArg{}, false
+	}
+	raw := content[:end]
+	// The hook performs two literal substitutions on each quoted argument.
+	text := replaceEscapedUnit(slices.Clone(raw), 'n', '\n')
+	text = replaceEscapedUnit(text, '"', '"')
+	return messageArg{end: quote + end + 2, text: text, unreadable: units[quote] == '"' && hasASCIIPrefix(raw, "$(")}, true
 }
 
 func doubleQuoteEnd(units []uint16) int {

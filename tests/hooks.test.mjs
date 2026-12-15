@@ -21,6 +21,9 @@ function runHook(script, stdinObj, root) {
 const commitCmd = (msg, extra = '') =>
   ({ tool_input: { command: `git commit ${extra} -m ${JSON.stringify(msg)}` } })
 
+const heredocCmd = (msg, extra = '') =>
+  ({ tool_input: { command: `git commit ${extra} -m "$(cat <<'EOF'\n${msg}\nEOF\n)"` } })
+
 const tmp = () => { const root = mkdtempSync(join(tmpdir(), 'harness-p4-')); temporaryDirectories.push(root); return root }
 
 test('commit-message: 형식+REQ 참조가 유효하면 통과', () => {
@@ -53,6 +56,28 @@ test('commit-message: --no-verify 차단', () => {
   const r = runHook('commit-message.mjs', commitCmd('feat: x\n\nREQ: demo', '--no-verify'), tmp())
   assert.equal(r.status, 2)
   assert.match(r.stderr, /no-verify/)
+})
+
+test('commit-message: 호스트 기본 heredoc 메시지를 읽는다', () => {
+  assert.equal(runHook('commit-message.mjs', heredocCmd('fix: 훅 수정\n\n본문 "인용"\n\nREQ: demo'), tmp()).status, 0)
+  const r = runHook('commit-message.mjs', heredocCmd('fix: 훅 수정'), tmp())
+  assert.equal(r.status, 2)
+  assert.match(r.stderr, /REQ/)
+})
+
+test('commit-message: -m 여러 개는 git처럼 문단으로 이어 읽는다', () => {
+  const r = runHook('commit-message.mjs', { tool_input: { command: 'git commit -m "fix: x" -m "REQ: demo"' } }, tmp())
+  assert.equal(r.status, 0, r.stderr)
+})
+
+test('commit-message: 메시지 안의 --no-verify 글자는 플래그가 아니다', () => {
+  assert.equal(runHook('commit-message.mjs', commitCmd('docs: --no-verify 금지 이유\n\nREQ: demo'), tmp()).status, 0)
+  assert.equal(runHook('commit-message.mjs', heredocCmd('docs: --no-verify 설명\n\nREQ: demo', '--no-verify'), tmp()).status, 2)
+})
+
+test('commit-message: 명령 치환으로 만든 메시지는 읽을 수 없으니 막지 않는다', () => {
+  const r = runHook('commit-message.mjs', { tool_input: { command: `git commit -m "$(printf 'fix: x')"` } }, tmp())
+  assert.equal(r.status, 0, r.stderr)
 })
 
 test('commit-message: git commit이 아닌 명령은 통과', () => {
