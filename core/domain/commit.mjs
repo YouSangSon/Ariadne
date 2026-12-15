@@ -14,8 +14,8 @@ export function checkCommitCommand(command) {
     if (match[5].startsWith('"$(')) unreadable = true
     paragraphs.push(match[5].slice(1, -1).replace(/\\n/g, '\n').replace(/\\"/g, '"'))
   }
-  // 메시지 인자 안의 글자는 플래그가 아니다
-  if (/--no-verify\b/.test(command.replace(MESSAGE_ARG, ' '))) return { ok: false, reason: '--no-verify 금지 — 우회는 CI에서 잡힌다. 훅/검사를 고치든가 사유를 REQ에 남겨라' }
+  // 메시지 인자 안의 글자는 플래그가 아니다. 인자 전체가 플래그면 셸이 플래그로 넘겼을 수 있다(x-m "--no-verify", -m -m "--no-verify")
+  if (/--no-verify\b/.test(command.replace(MESSAGE_ARG, ' ')) || paragraphs.includes('--no-verify')) return { ok: false, reason: '--no-verify 금지 — 우회는 CI에서 잡힌다. 훅/검사를 고치든가 사유를 REQ에 남겨라' }
   if (paragraphs.length === 0 || unreadable) return { ok: true, skip: true } // -F/에디터/명령 치환 커밋은 verify가 검사
   const msg = paragraphs.join('\n\n')
   const subject = msg.split('\n')[0]
