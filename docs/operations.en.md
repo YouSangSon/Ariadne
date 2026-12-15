@@ -98,7 +98,7 @@ The default prefix is `~/.harness`, and `~/.claude` and `~/.codex` are left alon
 node scripts/install.mjs --global-pointer
 # ~/.claude/CLAUDE.md  one line @~/.harness/core/AGENTS.core.md inside a marker block
 # ~/.codex/AGENTS.md   a copy of the core rules inside a marker block (Codex has no import syntax)
-# existing files are backed up to ~/.harness/backup/ and restored by uninstall
+# existing files are backed up to ~/.harness/backup/; uninstall restores a backup only when the file is unchanged since install
 ```
 
 ## Apply to a project
@@ -149,8 +149,8 @@ The installed version is recorded in `manifest.json` and in the project `AGENTS.
 
 | Scope | Command | Result |
 | --- | --- | --- |
-| Install prefix | `node scripts/uninstall.mjs` | Removes the files recorded in the manifest and restores global files changed by `--global-pointer` from backup |
-| Project | `node scripts/adapt-remove.mjs --target /path/to/project` | Removes the marker block and generated files and restores backups. User files and `.harness/reqs/` stay |
+| Install prefix | `node scripts/uninstall.mjs` | Removes the files recorded in the manifest. Strips only the marker blocks `--global-pointer` added and keeps edits made after install. A backup is restored only when everything outside the block is unchanged |
+| Project | `node scripts/adapt-remove.mjs --target /path/to/project` | Removes the marker block, the `@AGENTS.md` line in `CLAUDE.md` and generated files. Keeps edits made after install, and restores a backup only when everything outside the block is unchanged. User files and `.harness/reqs/` stay |
 
 After a project removal, a clean `git status` is the expected result.
 

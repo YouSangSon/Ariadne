@@ -97,6 +97,41 @@ test('그린필드: AGENTS.md·CLAUDE.md가 없으면 생성하고, remove 시 �
   assert.ok(!existsSync(join(dir, 'CLAUDE.md')))
 })
 
+test('remove: 설치 뒤 사용자가 고친 내용은 남기고 하네스가 더한 부분만 걷어낸다', () => {
+  const dir = makeBrownfield()
+  run('adapt-apply.mjs', ['--target', dir, '--verify-cmd', 'npm test'])
+  writeFileSync(join(dir, 'AGENTS.md'), readFileSync(join(dir, 'AGENTS.md'), 'utf8') + '\n설치 뒤 추가한 팀 규칙.\n')
+  writeFileSync(join(dir, 'CLAUDE.md'), readFileSync(join(dir, 'CLAUDE.md'), 'utf8') + '\n설치 뒤 추가한 메모.\n')
+  const r = run('adapt-remove.mjs', ['--target', dir])
+  assert.equal(r.status, 0, r.stderr)
+  const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8')
+  assert.ok(agents.includes('사용자 소유 섹션이다.') && agents.includes('설치 뒤 추가한 팀 규칙.'), agents)
+  assert.ok(!agents.includes('harness:begin'), agents)
+  assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), USER_CLAUDE + '\n설치 뒤 추가한 메모.\n')
+})
+
+test('remove: 그린필드에서 만든 파일도 사용자가 내용을 더했으면 지우지 않는다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'harness-p5-green-'))
+  temporaryDirectories.push(dir)
+  run('adapt-apply.mjs', ['--target', dir, '--verify-cmd', 'make check'])
+  writeFileSync(join(dir, 'AGENTS.md'), readFileSync(join(dir, 'AGENTS.md'), 'utf8') + '\n# 내 규칙\n')
+  run('adapt-remove.mjs', ['--target', dir])
+  assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), '# 내 규칙\n')
+  assert.ok(!existsSync(join(dir, 'CLAUDE.md')))
+})
+
+test('apply·재apply·remove: 본문에 짝 없는 시작 마커가 있어도 사용자 텍스트를 지우지 않는다', () => {
+  const dir = makeBrownfield({ withAgents: false })
+  const original = '# Team rules\nNever edit below the `<!-- harness:begin` line.\n\n## Deploy\nShip on Fridays.\n'
+  writeFileSync(join(dir, 'AGENTS.md'), original)
+  run('adapt-apply.mjs', ['--target', dir, '--verify-cmd', 'npm test'])
+  run('adapt-apply.mjs', ['--target', dir, '--verify-cmd', 'npm run check'])
+  assert.ok(readFileSync(join(dir, 'AGENTS.md'), 'utf8').includes('## Deploy'))
+  const r = run('adapt-remove.mjs', ['--target', dir])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), original)
+})
+
 test('remove: 사용자가 만든 .harness/reqs는 보존한다', () => {
   const dir = makeBrownfield()
   run('adapt-apply.mjs', ['--target', dir, '--verify-cmd', 'npm test'])

@@ -72,6 +72,40 @@ test('uninstall: 포인터 블록 제거 — 기존 파일은 원상, 생성 파
   assert.ok(!existsSync(join(home, '.codex', 'AGENTS.md')), '생성 파일이 남아 있음')
 })
 
+test('uninstall: 설치 뒤 사용자가 고친 글로벌 파일은 블록만 걷어내고 수정은 남긴다', () => {
+  const home = makeHome()
+  run('install.mjs', ['--global-pointer'], home)
+  const claude = join(home, '.claude', 'CLAUDE.md')
+  const codex = join(home, '.codex', 'AGENTS.md')
+  writeFileSync(claude, readFileSync(claude, 'utf8') + '\n설치 뒤 추가한 규칙.\n')
+  writeFileSync(codex, readFileSync(codex, 'utf8') + '\n# 내 Codex 메모\n')
+  const r = run('uninstall.mjs', [], home)
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(readFileSync(claude, 'utf8'), USER_CLAUDE_GLOBAL + '\n설치 뒤 추가한 규칙.\n')
+  assert.equal(readFileSync(codex, 'utf8'), '# 내 Codex 메모\n')
+})
+
+test('uninstall: 백업 기록이 없는 기존 파일을 통째로 지우지 않는다', () => {
+  const home = makeHome()
+  const claude = join(home, '.claude', 'CLAUDE.md')
+  writeFileSync(claude, USER_CLAUDE_GLOBAL + '\n<!-- harness:begin v0.0.1 -->\n옛 포인터\n<!-- harness:end -->\n')
+  run('install.mjs', ['--global-pointer'], home)
+  const r = run('uninstall.mjs', [], home)
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(readFileSync(claude, 'utf8'), USER_CLAUDE_GLOBAL)
+})
+
+test('uninstall: UTF-8이 아닌 기존 글로벌 파일은 백업의 원래 바이트로 되돌린다', () => {
+  const home = makeHome()
+  const claude = join(home, '.claude', 'CLAUDE.md')
+  const original = Buffer.from('# caf\xe9 rules\n', 'latin1')
+  writeFileSync(claude, original)
+  run('install.mjs', ['--global-pointer'], home)
+  const r = run('uninstall.mjs', [], home)
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(readFileSync(claude), original)
+})
+
 test('installed context entrypoint includes its runtime closure and uninstall preserves foreign files', () => {
   const home = makeHome()
   const prefix = join(home, '.harness')

@@ -42,7 +42,8 @@ export function integrationFiles({ root, target = root, home }) {
     ].map((entry) => ({ ...entry, current: readIf(entry.path), backupExists: existsSync(join(target, 'backup', `${entry.id}.bak`)) })),
     backupPointer: (path, backup) => { mkdirSync(dirname(join(target, backup)), { recursive: true }); copyFileSync(path, join(target, backup)) },
     writePointer: write,
-    restorePointer(path, backup) { writeFileSync(path, readFileSync(join(target, backup))); rmSync(join(target, backup)) },
+    readPointer: readIf,
+    restorePointer: (path, backup) => writeFileSync(path, readFileSync(join(target, backup))),
     removePointer(path) { if (existsSync(path)) { rmSync(path); prune(dirname(path)) } },
   }
 }
