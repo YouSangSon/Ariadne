@@ -4063,6 +4063,37 @@ describe.skipIf(!process.env.POSTGRES_HOST)("reported revalidation integration",
       expect((await repository.listMemoryRevalidationSnapshot!({scopeType:"project",scopeId:"alpha"},{organizationId:"org-a",limit:1})).truncated).toBe(true);
     }finally{await pool.end();}
   });
+  it("counts archive cleanup attempts when they start so a crashed sweeper still reaches the give-up limit", async () => {
+    const { createMemoryArchiveRepository } = await import("../../src/infrastructure/postgres/memory-archive-repository.js");
+    const { randomUUID } = await import("node:crypto");
+    const pool = createPgPool({ connectionString: testConnectionString });
+    try {
+      const repository = createMemoryRepository(pool);
+      const archive = createMemoryArchiveRepository(pool);
+      const original = await repository.addMemory({ organizationId: "org-a", scopeType: "project", scopeId: "alpha", memoryType: "fact", content: "Cleanup attempts", source: { scopeType: "project", scopeId: "alpha", sourceType: "document", sourceRef: "alpha" } });
+      const run = await archive.createCompactionRun({ organizationId: "org-a", actor: "test", scopeType: "project", scopeId: "alpha", dryRun: false, planGeneratedAt: new Date(Date.now() + 1000), idempotencyKey: randomUUID() });
+      const { archiveId } = await archive.applyCompactionRecord({ organizationId: "org-a", recordId: original.id, runId: run.id, reason: "decay", planGeneratedAt: new Date(Date.now() + 1000) });
+      const attempts = async () => (await pool.query<{ n: number }>("SELECT qdrant_attempt_count AS n FROM memory_archive WHERE id = $1", [archiveId])).rows[0]!.n;
+
+      expect(await attempts()).toBe(1); // the inline cleanup attempt
+      await archive.markQdrantStatus(archiveId!, "pending", "vector store offline");
+      expect(await attempts()).toBe(1);
+
+      const later = new Date(Date.now() + 5 * 60_000);
+      const [claimed] = await archive.claimPendingQdrantCleanup({ limit: 10, now: later });
+      expect(claimed).toMatchObject({ archiveId, attemptCount: 1 });
+      await expect(archive.startQdrantCleanupAttempt([archiveId!])).resolves.toEqual([{ archiveId, attemptCount: 2 }]);
+      // The sweeper dies without recording an outcome; the row is claimable again after the visibility window.
+      const [reclaimed] = await archive.claimPendingQdrantCleanup({ limit: 10, now: new Date(later.getTime() + 5 * 60_000) });
+      expect(reclaimed).toMatchObject({ archiveId, attemptCount: 2 });
+      await expect(archive.startQdrantCleanupAttempt([archiveId!])).resolves.toEqual([{ archiveId, attemptCount: 3 }]);
+      await archive.markQdrantStatus(archiveId!, "pending", "vector store offline");
+      expect(await attempts()).toBe(3);
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("preserves the reported recipe and old dependency ids on archive restore without rebinding the new identity",async()=>{
     const {createMemoryArchiveRepository}=await import("../../src/infrastructure/postgres/memory-archive-repository.js");
     const {randomUUID}=await import("node:crypto");

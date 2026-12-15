@@ -4501,6 +4501,7 @@ function createCanonicalServices() {
       markQdrantFailed: vi.fn(),
       listPendingForRetry: vi.fn().mockResolvedValue([]),
       claimPendingForRetry: vi.fn().mockResolvedValue([]),
+      startQdrantAttempt: vi.fn().mockResolvedValue(null),
     },
     auditLog: {
       record: vi.fn().mockResolvedValue(undefined),
@@ -4535,6 +4536,7 @@ function createCanonicalServices() {
       completeCompactionRun: vi.fn().mockResolvedValue(undefined),
       findPendingQdrantCleanup: vi.fn().mockResolvedValue([]),
       claimPendingQdrantCleanup: vi.fn().mockResolvedValue([]),
+      startQdrantCleanupAttempt: vi.fn().mockResolvedValue([]),
       acquireScopeLock: vi.fn().mockResolvedValue(true),
       countRecentApplyRuns: vi.fn().mockResolvedValue(0),
       findArchiveByIds: vi.fn().mockResolvedValue([]),

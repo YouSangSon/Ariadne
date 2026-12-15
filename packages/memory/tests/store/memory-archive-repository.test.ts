@@ -343,6 +343,8 @@ describe("MemoryArchiveRepository.applyCompactionRecord", () => {
     const sql = query.mock.calls[0]![0] as string;
     expect(sql).toContain("WITH deleted AS");
     expect(sql).toContain("updated_at <= $7"); // TOCTOU guard
+    // The inline cleanup attempt that follows the archive insert is counted with the insert.
+    expect(sql).toMatch(/qdrant_next_retry_at, qdrant_attempt_count,/);
     expect(sql).toContain("organization_id = $2"); // org isolation
     expect(sql).toMatch(/NOT EXISTS\s*\(\s*SELECT 1 FROM goal_runs gr/);
     expect(sql).toContain("gr.id = memory_records.goal_run_id");
@@ -584,6 +586,19 @@ describe("MemoryArchiveRepository.markQdrantStatus", () => {
     expect(sql).toContain("qdrant_next_retry_at = NOW() + INTERVAL '30 seconds'");
     expect(params).toEqual([42, "Qdrant 503"]);
   });
+
+  it.each(["deleted", "failed", "pending"] as const)(
+    "records the %s outcome without counting another attempt",
+    async (status) => {
+      const { pool, query } = makeMockPool(async () => ({ rows: [] }));
+      const repo = createMemoryArchiveRepository(pool);
+
+      await repo.markQdrantStatus(42, status, "Qdrant 503");
+
+      // Attempts are counted when they start: the archive insert and each claim.
+      expect(query.mock.calls[0]![0] as string).not.toContain("qdrant_attempt_count");
+    },
+  );
 
   it("stores blank qdrant error messages as null", async () => {
     const { pool, query } = makeMockPool(async () => ({ rows: [] }));
@@ -937,6 +952,8 @@ describe("MemoryArchiveRepository.claimPendingQdrantCleanup", () => {
     expect(sql).toContain("UPDATE memory_archive");
     expect(sql).toContain("FOR UPDATE SKIP LOCKED");
     expect(sql).toContain("qdrant_next_retry_at = $3");
+    // The claim counts nothing; the sweeper starts each attempt per organization batch.
+    expect(sql).not.toContain("qdrant_attempt_count =");
     expect(sql).toContain("archived_at < $1::timestamptz - INTERVAL '60 seconds'");
     expect(sql).toContain("source_record_id");
     expect(sql).not.toContain("array_length(qdrant_point_ids");
@@ -1051,6 +1068,31 @@ describe("MemoryArchiveRepository.claimPendingQdrantCleanup", () => {
         now: new Date("2026-06-25T00:00:00.000Z"),
       }),
     ).rejects.toThrow(message);
+  });
+});
+
+describe("MemoryArchiveRepository.startQdrantCleanupAttempt", () => {
+  it("counts one attempt only for rows still pending and maps their counts", async () => {
+    const { pool, query } = makeMockPool(async () => ({
+      rows: [{ id: "1", qdrant_attempt_count: "3" }],
+    }));
+    const repo = createMemoryArchiveRepository(pool);
+
+    await expect(repo.startQdrantCleanupAttempt([1, 2])).resolves.toEqual([{ archiveId: 1, attemptCount: 3 }]);
+
+    const sql = query.mock.calls[0]![0] as string;
+    expect(sql).toMatch(/qdrant_attempt_count\s*=\s*qdrant_attempt_count\s*\+\s*1/);
+    expect(sql).toContain("qdrant_status = 'pending'");
+    expect(query.mock.calls[0]![1]).toEqual([[1, 2]]);
+  });
+
+  it("rejects malformed ids and skips the query for an empty batch", async () => {
+    const { pool, query } = makeMockPool(async () => ({ rows: [] }));
+    const repo = createMemoryArchiveRepository(pool);
+
+    await expect(repo.startQdrantCleanupAttempt([0])).rejects.toThrow("archiveIds[0] must be a positive safe integer");
+    await expect(repo.startQdrantCleanupAttempt([])).resolves.toEqual([]);
+    expect(query).not.toHaveBeenCalled();
   });
 });
 

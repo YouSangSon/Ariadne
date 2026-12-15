@@ -73,6 +73,7 @@ function makeRepoMocks(overrides: Partial<MemoryArchiveRepository> = {}) {
     completeCompactionRun,
     findPendingQdrantCleanup,
     claimPendingQdrantCleanup,
+    startQdrantCleanupAttempt: vi.fn().mockResolvedValue([]),
     acquireScopeLock,
     countRecentApplyRuns,
     findArchiveByIds: vi.fn().mockResolvedValue([]),

@@ -86,6 +86,35 @@ function groupRowsByOrganization(
 
 async function sweepBatch(
   input: Readonly<RunOutboxSweepInput>,
+  claimed: PendingQdrantCleanup[],
+  maxAttempts: number,
+): Promise<Omit<SweepResult, "scanned">> {
+  // Count this attempt for the rows still pending, right before the batched delete.
+  const started = new Map(
+    (await input.archiveRepository.startQdrantCleanupAttempt(claimed.map((row) => row.archiveId)))
+      .map((row) => [row.archiveId, row.attemptCount]),
+  );
+  let exhaustedCount = 0;
+  const rows: PendingQdrantCleanup[] = [];
+  for (const row of claimed) {
+    const attemptCount = started.get(row.archiveId);
+    if (attemptCount === undefined) continue;
+    if (attemptCount > maxAttempts) {
+      // Past the limit, earlier attempts ended without an outcome (crash or timeout).
+      await markRowFailure(input, { ...row, attemptCount }, maxAttempts, new Error(
+        `qdrant cleanup spent ${maxAttempts} attempts without a recorded outcome (worker crash or claim timeout)`,
+      ));
+      exhaustedCount += 1;
+    } else {
+      rows.push({ ...row, attemptCount });
+    }
+  }
+  const outcome = await sweepStartedBatch(input, rows, maxAttempts);
+  return { ...outcome, failed: outcome.failed + exhaustedCount };
+}
+
+async function sweepStartedBatch(
+  input: Readonly<RunOutboxSweepInput>,
   rows: PendingQdrantCleanup[],
   maxAttempts: number,
 ): Promise<Omit<SweepResult, "scanned">> {
@@ -154,8 +183,8 @@ async function markRowFailure(
   err: unknown,
 ): Promise<"retry" | "failed"> {
   const errorMessage = err instanceof Error ? err.message : String(err);
-  const nextAttempt = row.attemptCount + 1;
-  const giveUp = nextAttempt >= maxAttempts;
+  const attempt = Math.min(row.attemptCount, maxAttempts);
+  const giveUp = attempt >= maxAttempts;
   const status = giveUp ? "failed" : "pending";
 
   input.logger.warn(
@@ -164,7 +193,7 @@ async function markRowFailure(
         ? "compact.sweep_giveup"
         : "compact.sweep_retry_failed",
       archiveId: row.archiveId,
-      attempt: nextAttempt,
+      attempt,
       err: errorMessage,
     },
     giveUp
@@ -210,6 +239,10 @@ function assertRunOutboxSweepInput(
   assertFunction(
     archiveRepository.markQdrantStatus,
     "archiveRepository.markQdrantStatus",
+  );
+  assertFunction(
+    archiveRepository.startQdrantCleanupAttempt,
+    "archiveRepository.startQdrantCleanupAttempt",
   );
   assertFunction(vectorIndex.delete, "vectorIndex.delete");
   assertFunction(logger.warn, "logger.warn");

@@ -123,6 +123,10 @@ export type IngestJobRepository = {
     limit: number;
     now: Date;
   }): Promise<IngestJob[]>;
+  // Counts one attempt right before a sweeper works on a still-pending job and
+  // returns it (null when the job is no longer pending). A worker that dies
+  // mid-job has spent the attempt, so crash loops still reach the give-up limit.
+  startQdrantAttempt(jobId: number): Promise<IngestJob | null>;
 };
 
 export type GoalRunRepository = {

@@ -63,6 +63,11 @@ function makeIngestJobRepo(
   overrides: Partial<IngestJobRepository> = {},
 ): { repo: IngestJobRepository; markQdrantCompleted: ReturnType<typeof vi.fn>; markQdrantPending: ReturnType<typeof vi.fn>; markQdrantFailed: ReturnType<typeof vi.fn> } {
   const claimPendingForRetry = vi.fn().mockResolvedValue(claimed);
+  // Mirrors the repository: counting the attempt returns the still-pending job.
+  const startQdrantAttempt = vi.fn(async (jobId: number) => {
+    const job = claimed.find((candidate) => candidate.id === jobId);
+    return job ? { ...job, qdrantAttempts: job.qdrantAttempts + 1 } : null;
+  });
   const markQdrantCompleted = vi.fn().mockResolvedValue(undefined);
   const markQdrantPending = vi.fn().mockResolvedValue(undefined);
   const markQdrantFailed = vi.fn().mockResolvedValue(undefined);
@@ -76,6 +81,7 @@ function makeIngestJobRepo(
     markQdrantFailed,
     listPendingForRetry: vi.fn(),
     claimPendingForRetry,
+    startQdrantAttempt,
     ...overrides,
   };
   return { repo, markQdrantCompleted, markQdrantPending, markQdrantFailed };
@@ -629,6 +635,65 @@ describe("runIngestSweep", () => {
       attempts: 5,
       error: expect.any(Error),
     });
+  });
+
+  it("marks failed without re-embedding when crashed attempts already spent the limit", async () => {
+    const job = makeJob({ id: 9, memoryRecordId: 10, qdrantAttempts: 5 });
+    const { repo, markQdrantFailed, markQdrantPending } = makeIngestJobRepo([job]);
+    const embeddings = makeEmbeddings();
+    const vectorIndex = makeVectorIndex();
+
+    const result = await runIngestSweep({
+      ingestJobs: repo,
+      chunkRepository: makeChunkRepo([makeChunk()]),
+      embeddings,
+      vectorIndex,
+      logger: SILENT_LOGGER,
+      maxAttempts: 5,
+    });
+
+    expect(result).toEqual({ scanned: 1, completed: 0, retried: 0, failed: 1 });
+    expect(embeddings.embedBatch).not.toHaveBeenCalled();
+    expect(vectorIndex.upsert).not.toHaveBeenCalled();
+    expect(markQdrantPending).not.toHaveBeenCalled();
+    expect(markQdrantFailed).toHaveBeenCalledWith({ jobId: 9, attempts: 5, error: expect.any(Error) });
+  });
+
+  it("spends attempts only on jobs it starts when the coordinated sweep aborts", async () => {
+    const jobs = [1, 2, 3].map((id) => makeJob({ id, memoryRecordId: 10 + id }));
+    const { repo } = makeIngestJobRepo(jobs);
+    const writes = { record: vi.fn().mockRejectedValue(new Error("record lock unavailable")) };
+
+    await expect(runIngestSweep({
+      ingestJobs: repo,
+      chunkRepository: makeChunkRepo([]),
+      embeddings: makeEmbeddings(),
+      vectorIndex: makeVectorIndex(),
+      logger: SILENT_LOGGER,
+      writes: writes as unknown as RunIngestSweepInput["writes"],
+    })).rejects.toThrow("record lock unavailable");
+
+    expect(repo.startQdrantAttempt).not.toHaveBeenCalled();
+  });
+
+  it("skips a claimed job that is no longer pending when its attempt starts", async () => {
+    const job = makeJob({ id: 4, memoryRecordId: 10 });
+    const { repo, markQdrantCompleted } = makeIngestJobRepo([job], {
+      startQdrantAttempt: vi.fn().mockResolvedValue(null),
+    });
+    const embeddings = makeEmbeddings();
+
+    const result = await runIngestSweep({
+      ingestJobs: repo,
+      chunkRepository: makeChunkRepo([makeChunk()]),
+      embeddings,
+      vectorIndex: makeVectorIndex(),
+      logger: SILENT_LOGGER,
+    });
+
+    expect(result).toEqual({ scanned: 1, completed: 0, retried: 0, failed: 0 });
+    expect(embeddings.embedBatch).not.toHaveBeenCalled();
+    expect(markQdrantCompleted).not.toHaveBeenCalled();
   });
 
   it("respects custom batchSize by passing it to claimPendingForRetry", async () => {

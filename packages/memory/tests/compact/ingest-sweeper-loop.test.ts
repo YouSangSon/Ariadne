@@ -28,6 +28,7 @@ function makeIngestJobRepo(): IngestJobRepository {
     markQdrantFailed: vi.fn().mockResolvedValue(undefined),
     listPendingForRetry: vi.fn().mockResolvedValue([]),
     claimPendingForRetry: vi.fn().mockResolvedValue([]),
+    startQdrantAttempt: vi.fn().mockResolvedValue(null),
   };
 }
 

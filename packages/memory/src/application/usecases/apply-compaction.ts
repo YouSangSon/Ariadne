@@ -263,8 +263,8 @@ export async function applyCompaction(
         );
         qdrantFailedRecords += 1;
         qdrantPointsPending += archiveResult.qdrantPointIds.length;
-        // Leave qdrant_status='pending' — the sweeper picks it up. Bumping
-        // attempt_count + last_error here is best-effort.
+        // Leave qdrant_status='pending' — the sweeper picks it up. Recording
+        // last_error here is best-effort; the archive insert counted this attempt.
         try {
           await candidateDeps.archiveRepository.markQdrantStatus(
             archiveResult.archiveId,

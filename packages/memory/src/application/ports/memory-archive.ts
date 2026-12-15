@@ -79,6 +79,12 @@ export type MemoryArchiveRepository = {
     limit: number;
     now: Date;
   }): Promise<PendingQdrantCleanup[]>;
+  // Counts one attempt right before a sweeper cleans these still-pending rows and
+  // returns their counts; rows no longer pending are left out. A worker that dies
+  // mid-cleanup has spent the attempt, so crash loops still reach the give-up limit.
+  startQdrantCleanupAttempt(
+    archiveIds: number[],
+  ): Promise<Array<{ archiveId: number; attemptCount: number }>>;
   acquireScopeLock(args: {
     organizationId: string;
     scopeType: string;

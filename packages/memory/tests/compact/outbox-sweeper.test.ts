@@ -23,6 +23,10 @@ function makeRepoWithPending(
   const findPendingQdrantCleanup = vi.fn().mockResolvedValue(pending);
   const claimPendingQdrantCleanup = vi.fn().mockResolvedValue(pending);
   const markQdrantStatus = vi.fn().mockResolvedValue(undefined);
+  // Mirrors the repository: counting the attempt returns the rows still pending.
+  const startQdrantCleanupAttempt = vi.fn(async (archiveIds: number[]) => pending
+    .filter((row) => archiveIds.includes(row.archiveId))
+    .map((row) => ({ archiveId: row.archiveId, attemptCount: row.attemptCount + 1 })));
 
   const repo: MemoryArchiveRepository = {
     createCompactionRun: vi.fn(),
@@ -32,6 +36,7 @@ function makeRepoWithPending(
     completeCompactionRun: vi.fn(),
     findPendingQdrantCleanup,
     claimPendingQdrantCleanup,
+    startQdrantCleanupAttempt,
     acquireScopeLock: vi.fn(),
     countRecentApplyRuns: vi.fn().mockResolvedValue(0),
     findArchiveByIds: vi.fn().mockResolvedValue([]),
@@ -222,7 +227,7 @@ describe("runOutboxSweep", () => {
       },
     ];
     const claimPendingQdrantCleanup = vi.fn().mockResolvedValue(pending);
-    const { repo } = makeRepoWithPending([], { claimPendingQdrantCleanup });
+    const { repo } = makeRepoWithPending(pending, { claimPendingQdrantCleanup });
     const vectorIndex = makeVectorIndex();
     const now = new Date("2026-06-25T00:00:00.000Z");
 
@@ -382,6 +387,49 @@ describe("runOutboxSweep", () => {
 
     expect(result).toEqual({ scanned: 1, cleaned: 0, retried: 0, failed: 1 });
     expect(markQdrantStatus).toHaveBeenCalledWith(1, "failed", "Qdrant 503");
+  });
+
+  it("marks failed without deleting vectors when crashed attempts already spent the limit", async () => {
+    const pending: PendingQdrantCleanup[] = [
+      { archiveId: 1, organizationId: "org-a", qdrantPointIds: ["p1"], attemptCount: 5 },
+      { archiveId: 2, organizationId: "org-a", qdrantPointIds: ["p2"], attemptCount: 1 },
+    ];
+    const { repo, markQdrantStatus } = makeRepoWithPending(pending);
+    const vectorIndex = makeVectorIndex();
+
+    const result = await runOutboxSweep({
+      archiveRepository: repo,
+      vectorIndex,
+      logger: SILENT_LOGGER,
+    });
+
+    expect(result).toEqual({ scanned: 2, cleaned: 1, retried: 0, failed: 1 });
+    expect(vectorIndex.delete).toHaveBeenCalledExactlyOnceWith(["p2"], { organizationId: "org-a" });
+    expect(markQdrantStatus).toHaveBeenCalledWith(1, "failed", expect.stringContaining("without a recorded outcome"));
+    expect(markQdrantStatus).toHaveBeenCalledWith(2, "deleted");
+  });
+
+  it("starts attempts per organization batch and skips rows no longer pending", async () => {
+    const pending: PendingQdrantCleanup[] = [
+      { archiveId: 1, organizationId: "org-a", qdrantPointIds: ["p1"], attemptCount: 0 },
+      { archiveId: 2, organizationId: "org-b", qdrantPointIds: ["p2"], attemptCount: 0 },
+    ];
+    const { repo, markQdrantStatus } = makeRepoWithPending(pending, {
+      startQdrantCleanupAttempt: vi.fn(async (ids: number[]) => ids.includes(1) ? [{ archiveId: 1, attemptCount: 1 }] : []),
+    });
+    const vectorIndex = makeVectorIndex();
+
+    const result = await runOutboxSweep({
+      archiveRepository: repo,
+      vectorIndex,
+      logger: SILENT_LOGGER,
+    });
+
+    expect(result).toEqual({ scanned: 2, cleaned: 1, retried: 0, failed: 0 });
+    expect(repo.startQdrantCleanupAttempt).toHaveBeenNthCalledWith(1, [1]);
+    expect(repo.startQdrantCleanupAttempt).toHaveBeenNthCalledWith(2, [2]);
+    expect(vectorIndex.delete).toHaveBeenCalledExactlyOnceWith(["p1"], { organizationId: "org-a" });
+    expect(markQdrantStatus).toHaveBeenCalledExactlyOnceWith(1, "deleted");
   });
 
   it("keeps row-level retry and failed counts when a batched delete fails", async () => {

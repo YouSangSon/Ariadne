@@ -363,7 +363,9 @@ archive 된 레코드의 인라인 Qdrant delete가 실패한 경우 sweeper가 
 | `COMPACTION_SWEEP_INTERVAL_MS` | `30000` | tick 간격. ≥ 1000 필수. |
 
 활성 시 각 tick 에서 pending row 최대 100개 처리, 5회 시도 후 포기
-(`qdrant_status='failed'` 로 표시 — ops 검토용).
+(`qdrant_status='failed'` 로 표시 — ops 검토용). 시도 횟수는 시도를 시작할 때
+센다(archive 직후 인라인 정리, sweeper 삭제). 그래서 정리 도중 죽은 worker도 한도에 닿는다.
+claim만 되고 시작하지 않은 row는 횟수를 쓰지 않는다.
 
 ## Ingest sweeper
 
@@ -379,7 +381,9 @@ ingest sweeper 는 write-ahead `markQdrantPending` 과 `markQdrantCompleted`
 | `INGEST_SWEEP_INTERVAL_MS` | `30000` | tick 간격(ms). ≥ 1000 필수. |
 
 활성 시 각 tick 에서 만료된 row 최대 100개 claim, 5회 시도 후 포기
-(`qdrant_status='failed'` 로 표시 — ops 검토용). 백오프는 지수 증가:
+(`qdrant_status='failed'` 로 표시 — ops 검토용). 시도 횟수는 sweeper가 row 작업을
+시작할 때 세므로 sweep 도중 죽은 worker의 row도 한도에 닿는다. claim만 되고 시작하지 않은
+row는 횟수를 쓰지 않는다. 백오프는 지수 증가:
 1 s, 2 s, 4 s, 8 s, 최대 5분.
 
 ## 백업

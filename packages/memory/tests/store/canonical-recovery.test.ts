@@ -79,6 +79,14 @@ function recoveryFixture(initialRecords = [memory()]) {
   };
   const ingestJobs = {
     claimPendingForRetry: vi.fn(async () => [pendingJob()]),
+    startQdrantAttempt: vi.fn(async (id: number) => {
+      assertLocked();
+      const job = jobs.get(id);
+      if (!job || job.qdrantStatus !== "pending") return null;
+      const started = { ...job, qdrantAttempts: job.qdrantAttempts + 1 };
+      jobs.set(id, started);
+      return started;
+    }),
     getById: vi.fn(async (id: number, _organizationId: string) => {
       assertLocked();
       return jobs.get(id) ?? null;
