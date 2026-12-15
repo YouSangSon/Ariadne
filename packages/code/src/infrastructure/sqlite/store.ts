@@ -50,6 +50,12 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
   const db = new DatabaseSync(dbPath, { readOnly: options.readOnly ?? false, timeout: 5000, allowExtension: true });
   db.exec('PRAGMA foreign_keys = ON;');
   if (!options.readOnly) {
+    // An older build must not migrate or write a database a newer build created; .parallax holds user facts.
+    const applied = tableExists(db, 'schema_versions') ? maxAppliedSchemaVersion(db) : 0;
+    if (applied > CURRENT_SCHEMA_VERSION) {
+      db.close();
+      throw new Error(`${PRODUCT_NAME} database schema v${applied} is newer than this build supports (v${CURRENT_SCHEMA_VERSION}); refusing to write. Use the newer ${PACKAGE_NAME} build that created it.`);
+    }
     // WAL + synchronous=NORMAL is the standard durable-enough setting for a
     // rebuildable derived index: fsync only at checkpoints, not per commit, so
     // the many small writes during indexing are far cheaper while the DB stays

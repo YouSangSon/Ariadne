@@ -21,6 +21,23 @@ function withTempDb<T>(callback: (db: Db) => T): T {
   }
 }
 
+test('openDatabase refuses to write a database created by a newer schema', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'parallax-store-'));
+  try {
+    const seed = openDatabase(dir);
+    try {
+      seed.prepare("INSERT INTO schema_versions (version, applied_at) VALUES (99, datetime('now'))").run();
+    } finally { seed.close(); }
+    assert.throws(() => openDatabase(dir), /schema v99 is newer than this build/);
+    const reader = openDatabase(dir, { readOnly: true });
+    try {
+      assert.equal(reader.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v, 99);
+    } finally { reader.close(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('migrate records schema_versions through v17', () => {
   withTempDb((db) => {
     const versions = db
