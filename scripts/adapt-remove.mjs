@@ -7,7 +7,7 @@ const target = index !== -1 && process.argv[index + 1] ? process.argv[index + 1]
 try {
   const result = removeAdapt(integrationFiles({ root: target }))
   if (!result) { console.error(`adapt-remove: ${join(target, '.harness', 'adapt-manifest.json')} 없음 — adapt 적용본이 아니다`); process.exit(1) }
-  console.log(`adapt-remove: target=${target} restored=${result.restored} removed=${result.removed}`)
+  console.log(`adapt-remove: target=${target} restored=${result.restored} removed=${result.removed} kept=${result.kept}`)
 } catch (error) {
   console.error(`adapt-remove: ${error.message}`)
   process.exit(1)

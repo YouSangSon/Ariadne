@@ -98,7 +98,7 @@ node scripts/install.mjs --prefix /path/to/prefix
 node scripts/install.mjs --global-pointer
 # ~/.claude/CLAUDE.md  마커 블록 안에 @~/.harness/core/AGENTS.core.md 한 줄
 # ~/.codex/AGENTS.md   마커 블록 안에 코어 규칙 사본 (Codex는 import 문법이 없다)
-# 기존 파일은 ~/.harness/backup/에 백업하고 uninstall이 복원한다
+# 기존 파일은 ~/.harness/backup/에 백업한다. uninstall은 설치 뒤 바뀌지 않은 파일만 백업으로 되돌린다
 ```
 
 ## 프로젝트에 적용
@@ -149,8 +149,8 @@ node scripts/install.mjs
 
 | 범위 | 명령 | 결과 |
 | --- | --- | --- |
-| 설치 경로 | `node scripts/uninstall.mjs` | manifest에 기록한 파일을 지우고 `--global-pointer`로 바꾼 전역 파일을 백업에서 복원한다 |
-| 프로젝트 | `node scripts/adapt-remove.mjs --target /path/to/project` | 마커 블록과 생성 파일을 지우고 백업을 복원한다. 사용자 파일과 `.harness/reqs/`는 남는다 |
+| 설치 경로 | `node scripts/uninstall.mjs` | manifest에 기록한 파일을 지운다. `--global-pointer`가 넣은 마커 블록만 걷어내며, 설치 뒤 사용자가 고친 내용은 남긴다. 백업은 블록 밖이 그대로일 때만 되돌린다 |
+| 프로젝트 | `node scripts/adapt-remove.mjs --target /path/to/project` | 마커 블록, `CLAUDE.md`의 `@AGENTS.md` 줄, 생성 파일을 지운다. 설치 뒤 고친 내용은 남기고, 백업은 블록 밖이 그대로일 때만 되돌린다. 사용자 파일과 `.harness/reqs/`는 남는다 |
 
 프로젝트 제거 뒤 `git status`가 깨끗하면 정상이다.
 

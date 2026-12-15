@@ -5,7 +5,8 @@ export const CORE_LINE_CAP = 150
 export const VERSION = '0.1.0'
 export const BLOCK_BEGIN = `<!-- harness:begin v${VERSION} -->`
 export const BLOCK_END = '<!-- harness:end -->'
-export const BLOCK_RE = /\n?<!-- harness:begin[\s\S]*?<!-- harness:end -->\n?/
+// 블록 안에 또 다른 시작 마커가 오면 그 앞은 사용자 텍스트다 — 마지막 시작 마커부터 맞춘다
+export const BLOCK_RE = /\n?<!-- harness:begin(?:(?!<!-- harness:begin)[\s\S])*?<!-- harness:end -->\n?/
 export const INSTALL_AREAS = ['core', 'skills', 'templates']
 export const INSTALL_RUNTIME_FILES = [
   'lib/context-pack.mjs', 'lib/skill-catalog.mjs', 'lib/budget.mjs', 'lib/scrub.mjs',
@@ -47,6 +48,29 @@ export function markedText(current, body) {
     ? current.replace(BLOCK_RE, (match) => (match.startsWith('\n') ? '\n' : '') + block + '\n')
     : current.trimEnd() + '\n\n' + block + '\n'
   return { content, backup: !marked, state: content === current ? 'skipped' : 'updated' }
+}
+
+// install이 더한 블록만 걷어낸다. 백업은 사용자가 그 밖을 고치지 않았을 때만 그대로 되돌린다
+export function undoMarkedText(current, backup) {
+  if (current === null || !BLOCK_RE.test(current)) return { state: 'skipped' }
+  const stripped = current.replace(BLOCK_RE, (match, at) => {
+    const before = current.slice(0, at)
+    const after = current.slice(at + match.length)
+    return !before || !after || (before.endsWith('\n') && after.startsWith('\n')) ? '' : '\n'
+  })
+  const content = stripped.replace(/^\n+/, '').trimEnd() + '\n'
+  if (backup !== null && content === backup.trimEnd() + '\n') return { state: 'restored' }
+  if (!stripped.trim()) return { state: 'removed' }
+  return { state: 'updated', content }
+}
+
+// adapt가 CLAUDE.md 첫 줄에 더한 import만 걷어낸다
+export function undoClaudeImport(current, backup) {
+  if (current === null || current.split('\n')[0] !== '@AGENTS.md') return { state: 'skipped' }
+  const content = current.slice('@AGENTS.md'.length).replace(/^\n\n?/, '')
+  if (backup !== null && content === backup) return { state: 'restored' }
+  if (!content.trim()) return { state: 'removed' }
+  return { state: 'updated', content }
 }
 
 export function planAdapt({ agents, claude, manifest, lineCounts, verifyCommand }) {

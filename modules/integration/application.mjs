@@ -1,4 +1,4 @@
-import { INSTALL_AREAS, INSTALL_RUNTIME_FILES, MIRROR_DIRS, VERSION, capSource, countPlans, mirrorErrors, planAdapt, planGlobalPointer, planInstallFile, renderMirrorSource } from './domain.mjs'
+import { INSTALL_AREAS, INSTALL_RUNTIME_FILES, MIRROR_DIRS, VERSION, capSource, countPlans, mirrorErrors, planAdapt, planGlobalPointer, planInstallFile, renderMirrorSource, undoClaudeImport, undoMarkedText } from './domain.mjs'
 
 export function renderMirror(store, name) {
   const relative = `skills/${name}/SKILL.md`
@@ -47,18 +47,23 @@ export function applyAdapt(store, verifyCommand) {
   return result
 }
 
+const ADAPT_UNDO = { 'AGENTS.md': undoMarkedText, 'CLAUDE.md': undoClaudeImport }
+
 export function removeAdapt(store) {
   const manifest = store.readManifest('.harness/adapt-manifest.json')
   if (!manifest) return null
-  for (const path of manifest.created) store.remove(path)
-  for (const path of manifest.modified) {
+  const result = { restored: 0, removed: 0, kept: 0 }
+  for (const path of new Set([...manifest.created, ...manifest.modified])) {
     const backup = `.harness/backup/${path}.bak`
-    if (store.exists(backup)) store.copy(backup, path)
+    const plan = ADAPT_UNDO[path]?.(store.read(path), store.read(backup)) ?? { state: 'skipped' }
+    if (plan.state === 'removed') { store.remove(path); result.removed++ }
+    else if (plan.state === 'restored') { store.copy(backup, path); result.restored++ } // 디코딩하지 않은 원래 바이트
+    else if (plan.state === 'updated') { store.write(path, plan.content); result.kept++ }
   }
   store.remove('.harness/backup', { recursive: true })
   store.remove('.harness/adapt-manifest.json')
   store.prune('.harness')
-  return { restored: manifest.modified.length, removed: manifest.created.length }
+  return result
 }
 
 export function installRules(store, globalPointer) {
@@ -87,8 +92,11 @@ export function uninstallRules(store) {
   if (!manifest) return null
   let removed = 0
   for (const entry of manifest.globalPointer ?? []) {
-    if (entry.backup) store.restorePointer(entry.path, entry.backup)
-    else store.removePointer(entry.path)
+    const plan = undoMarkedText(store.readPointer(entry.path), entry.backup ? store.read(entry.backup) : null)
+    if (plan.state === 'removed') store.removePointer(entry.path)
+    else if (plan.state === 'restored') store.restorePointer(entry.path, entry.backup) // 디코딩하지 않은 원래 바이트
+    else if (plan.state !== 'skipped') store.writePointer(entry.path, plan.content)
+    if (entry.backup) store.remove(entry.backup)
     removed++
   }
   store.prune('backup')
