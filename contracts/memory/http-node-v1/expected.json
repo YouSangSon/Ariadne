@@ -3,7 +3,7 @@
   "source_manifest": {
     "runtime": "v24.22.2",
     "sources_sha256": {
-      "packages/memory/package-lock.json": "436c9c0af114718bb3353a62d7f09a7b1d57a7aac014b382156bbaa7c0f67f5d",
+      "packages/memory/package-lock.json": "8075194ef75070a43f4ca82691b291b7bf0ee7e2af6053efad51e96b29024c98",
       "packages/memory/src/interfaces/http/server.ts": "a735a59ffda1fca11137b44665cc41d0ae05a816cb39aa008a4a471016bd127e",
       "packages/memory/src/interfaces/http/mcp-http.ts": "59077292ef52bd51f2ba44249e840fb1ccc5cc39b2b03bae10aa3dccc7d10d61",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
