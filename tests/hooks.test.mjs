@@ -105,7 +105,10 @@ test('commit-message: 셸이 git에 -n/--no-verify로 넘기는 형태를 모두
     `git commit ${M} --mess -m -n`, `git commit -m x\${X:+'}'} -n ${M}`, `cat <<EOF\n$(git commit -n ${M})\nEOF`,
     `((x=1<<2))\ngit commit -n ${M}\n2`, `echo $((1<<X\n))\ngit commit -n ${M}\nX\n))`, `echo $[1<<2]\ngit commit -n ${M}\n2]`,
     `cat <<EOF\nE\\\nOF\ngit commit -n ${M}\nEOF`, `bash -c 'git commit -n ${M}'`, `eval 'git commit -n ${M}'`,
-    `sh <<< 'git commit -n ${M}'`, `bash <<'EOF'\ngit commit -n ${M}\nEOF`,
+    `sh <<< 'git commit -n ${M}'`, `bash <<'EOF'\ngit commit -n ${M}\nEOF`, `bash /dev/stdin <<< 'git commit -n ${M}'`,
+    `bash 0<<< 'git commit -n ${M}'`, `bash --rcfile /dev/null -c 'git commit -n ${M}'`,
+    `X='a[$(git commit -n ${M})]'; (( X ))`, `declare -i X='a[$(git commit -n ${M})]'`, `PS4='$(git commit -n ${M})' bash -xc :`,
+    `trap 'git commit -n ${M}' EXIT`, `env -S 'git commit -n ${M}'`,
     `D=.; bash -c "cd $D && git commit -n ${M.replace(/"/g, '\\"')}"`,
   ]) {
     assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
@@ -162,7 +165,8 @@ test('commit-message: core.hooksPath로 git hook을 끄는 커밋을 막는다',
   for (const command of [
     `git -c core.hooksPath=/dev/null commit ${M}`, `X=/dev/null git --config-env=core.hooksPath=X commit ${M}`,
     `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit ${M}`,
-    `git config core.hooksPath /dev/null && git commit ${M}`,
+    `git config core.hooksPath /dev/null && git commit ${M}`, `bash -c 'git config core.hooksPath /dev/null'; git commit ${M}`,
+    `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null bash -c 'git commit ${M}'`,
   ]) {
     assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
     const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())

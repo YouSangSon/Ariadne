@@ -69,16 +69,21 @@ function readCommands(command, memo, result) {
     const previous = words[i - 1], assignment = w => /^[A-Za-z_]\w*=/.test(w.text)
     const head = !previous || assignment(previous) || (!previous.dynamic && /^(?:do|then|else|elif|if|while|until|time|!|\{|exec|command|builtin|env|sudo|nohup|nice)$/.test(previous.text))
     if (word.dynamic && head && !assignment(word)) result.opaque = true
-    if (!word.dynamic) {
-      const name = word.text.slice(word.text.lastIndexOf('/') + 1)
-      if (CONFIG_ENV.test(word.text)) hooks = true
-      if (name === 'xargs') xargs = true
-      // bash -c, eval, alias가 다시 읽는 문자열도 명령으로 읽는다. 그 명령 자리가 확장이면 실행할 코드를 모른다
-      for (const text of nestedCommands(words, i, name, head)) {
-        const nested = text === null ? { opaque: true } : nest({ opaque: true }, () => hookBypass(text, memo))
-        if (nested.reason) return nested.reason
-        if (nested.opaque) unknown = true
-      }
+    const name = word.text.slice(word.text.lastIndexOf('/') + 1)
+    if (!word.dynamic && CONFIG_ENV.test(word.text)) hooks = true
+    if (!word.dynamic && name === 'xargs') xargs = true
+    // bash -c, eval, alias가 다시 읽는 문자열도 명령으로 읽는다. 그 명령 자리가 확장이면 실행할 코드를 모른다
+    const texts = word.dynamic ? [] : nestedCommands(words, i, name, head)
+    // 대입한 글자 속 $(…)와 `…`는 산술식(a[$(…)])과 PS4가 다시 읽어 실행한다
+    // shortcut: read, printf -v처럼 대입 단어 밖에서 넣은 값은 보지 않는다
+    if (word.code && /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(word.text)) texts.push(word.multi || word.opaque ? null : word.template)
+    for (const text of texts) {
+      const nested = text === null ? { opaque: true } : nest({ opaque: true }, () => hookBypass(text, memo))
+      if (nested.reason) return nested.reason
+      if (nested.opaque) unknown = true
+      // 안에서 바꾼 core.hooksPath와 안에서 한 커밋도 바깥과 합쳐 본다
+      hooks ||= nested.hooks
+      commits ||= nested.commits
     }
     // 확장한 명령 이름(git이 될 수 있다)은 뒤에 commit이 그대로 올 때만 본다
     const git = !word.dynamic && /^(?:=|[\s\S]*\/)?[gG][iI][tT]$/.test(word.text) // 대소문자 무시 파일시스템과 zsh의 =git
@@ -108,6 +113,8 @@ function readCommands(command, memo, result) {
     const reason = commitBypass(words, j + 1)
     if (reason) return git ? reason : UNREADABLE
   }
+  result.hooks = hooks
+  result.commits = commits
   if (hooks && commits) return HOOKS_PATH
   // 파싱이 멈춘 뒤와 값을 모르는 중첩 명령은 읽지 못했다
   const bare = command.replace(/["'\\]/g, '')
@@ -117,10 +124,10 @@ function readCommands(command, memo, result) {
 // git은 설정 키를 ASCII로만 소문자화한다
 const asciiLower = text => text.replace(/[A-Z]/g, c => String.fromCharCode(c.charCodeAt(0) + 32))
 
-// words[i]가 bash -c, eval, alias면 셸이 다시 명령으로 읽을 문자열들을 돌려준다. null은 값을 모르는 문자열이다
+// words[i]가 bash -c, eval, alias, source, trap, env -S면 셸이 다시 명령으로 읽을 문자열들을 돌려준다. null은 값을 모르는 문자열이다
 function nestedCommands(words, i, name, head) {
   const command = words[i].text
-  if (!(head && ['eval', 'alias', 'source', '.'].includes(command)) && !SHELLS.includes(name)) return []
+  if (!(head && ['eval', 'alias', 'source', '.', 'trap', 'env'].includes(command)) && !SHELLS.includes(name)) return []
   const rest = words.slice(i + 1, words.indexOf(null, i))
   // 셸이 다시 읽는 글자는 template다. 확장은 원문으로 남아 다시 읽을 때도 확장으로 읽힌다.
   // shortcut: 인자 자리 확장의 값에 ;나 &&가 있으면 셸은 명령으로 다시 읽지만 여기서는 단어 하나로 본다(eval "cargo $c").
@@ -128,23 +135,44 @@ function nestedCommands(words, i, name, head) {
   const text = word => word.multi || word.opaque ? null : word.template
   const generated = word => word?.dynamic && word.template.startsWith('<(')
   if (command === 'eval') return rest.length ? [rest.some(w => text(w) === null) ? null : rest.map(text).join(' ')] : []
+  if (command === 'trap') {
+    const k = rest[0]?.text === '--' && !rest[0].dynamic ? 1 : 0
+    return rest[k] && !(!rest[k].dynamic && /^-[lp]$/.test(rest[k].text)) ? [text(rest[k])] : []
+  }
+  // env -S는 문자열을 셸처럼 나눠 실행한다
+  if (command === 'env') {
+    for (let k = 0; rest[k] && !rest[k].dynamic && rest[k].text.startsWith('-') && rest[k].text !== '--'; k++) {
+      const option = rest[k].text
+      if (option === '-S' || option === '--split-string') return rest[k + 1] ? [text(rest[k + 1])] : []
+      if (option.startsWith('--split-string=')) return [text(rest[k])?.slice(15) ?? null]
+      if (/^-[^-uCP]*S/.test(option)) return [text(rest[k])?.slice(option.indexOf('S') + 1) ?? null]
+      if (/^-[^-]*[uCP]$/.test(option) || option === '--unset' || option === '--chdir') k++
+    }
+    return []
+  }
   if (command === 'alias') return rest.map(text).filter(t => t === null || t.includes('=')).map(t => t === null ? null : t.slice(t.indexOf('=') + 1))
-  if (command === 'source' || command === '.') return generated(rest[0]) ? [null] : []
+  const shell = SHELLS.includes(name)
   let k = 0, string = false, stdin = false
-  for (; rest[k] && !rest[k].dynamic && /^[-+]/.test(rest[k].text); k++) {
+  for (; shell && rest[k] && !rest[k].dynamic && /^[-+]/.test(rest[k].text); k++) {
     const option = rest[k].text
     if (option === '--' || option === '-') { k++; break }
     if (option === '--version' || option === '--help') return []
-    if (/^[-+][oO]$/.test(option)) k++
+    if (/^(?:[-+][oO]|--rcfile|--init-file|--emulate)$/.test(option)) k++
     else if (!option.startsWith('--')) { string ||= option.includes('c'); stdin ||= option.includes('s') }
   }
   if (string) return rest[k] ? [text(rest[k])] : []
-  // 스크립트 파일 대신 stdin이나 <(…)에서 명령을 읽는다. heredoc과 <<<의 글자는 다시 읽고, 파이프로 오는 글자는 모른다.
+  if (!head) return []
+  // 스크립트 파일 대신 stdin이나 <(…)에서 명령을 읽는다. heredoc과 <<<의 글자는 스크립트 파일이 있어도 그 파일이
+  // stdin을 읽을 수 있으니 다시 읽고, 파이프로 오는 글자는 모른다. -s가 없을 때 확장한 스크립트 자리는 -c일 수 있으니
+  // 다음 단어도 읽는다.
   // shortcut: 스크립트 파일 내용은 보지 않는다
-  if (!head || !(stdin || !rest[k] || generated(rest[k]))) return []
   let first = i
   while (first > 0 && words[first - 1]) first--
-  return (!generated(rest[k]) && words[first].stdin) || [null]
+  const script = rest[k], texts = generated(script) ? [null] : []
+  if (shell && !stdin && script?.dynamic && !generated(script) && rest[k + 1]) texts.push(text(rest[k + 1]))
+  if (words[first].stdin) texts.push(...words[first].stdin)
+  else if (stdin || !script || (!script.dynamic && ['/dev/stdin', '/dev/fd/0', '/proc/self/fd/0'].includes(script.text))) texts.push(null)
+  return texts
 }
 
 // 플래그가 될 수 있는 확장은 값을 몰라 막는다(fail-closed). 못 읽는 메시지와 달리 여기서 넘기면 git commit $(echo -n)
@@ -173,7 +201,7 @@ function commitBypass(words, j) {
 }
 
 // bash가 나누는 단어 { text: 첫 확장 앞 글자, dynamic: 확장 포함, quoted, multi: 중괄호 확장, template: 디코드한 글자와
-// 확장 원문, opaque: template로 나타낼 수 없음 }, null은 명령 경계다.
+// 확장 원문, opaque: template로 나타낼 수 없음, code: 글자로 들어온 $(나 ` }, null은 명령 경계다.
 // 명령 치환 안의 명령은 끝에 따로 붙인다. failed면 bash가 파싱하지 못할 자리에서 멈췄다
 function shellWords(command) {
   const words = [], inner = []
@@ -190,8 +218,14 @@ function scan(...args) {
 function scanWords(s, i, words, inner, nested, mode) {
   let word = null, target = null, depth = 0, cases = 0
   const heredocs = []
-  const piece = () => (word ??= { text: '', dynamic: false, quoted: false, multi: false, template: '', opaque: false })
-  const literal = text => { piece(); word.template += text; if (!word.dynamic) word.text += text }
+  const piece = () => (word ??= { text: '', dynamic: false, quoted: false, multi: false, template: '', opaque: false, code: false, dollar: false })
+  const literal = text => {
+    piece()
+    word.template += text
+    if (!word.dynamic) word.text += text
+    // code: 글자로 들어온 $(나 `가 있다. dollar: 마지막 글자가 $였다
+    for (const c of text) { if (c === '`' || (c === '(' && word.dollar)) word.code = true; word.dollar = c === '$' }
+  }
   const expansion = () => { piece(); word.dynamic = true }
   const quote = () => { piece(); word.quoted = true }
   // 지금 명령의 첫 단어. heredoc과 <<<의 글자는 그 명령이 stdin으로 읽으니 거기에 단다
@@ -355,6 +389,8 @@ function scanWords(s, i, words, inner, nested, mode) {
       literal(c)
       i++
     } else if ((operator = OPERATORS.find(op => s.startsWith(op, i)))) {
+      // 2>, 0<<<처럼 리다이렉션에 붙은 숫자는 fd 번호이지 단어가 아니다
+      if (word && /[<>]/.test(operator) && /^\d+$/.test(word.text) && !word.dynamic && !word.quoted) word = null
       finish()
       i += operator.length
       if (operator.includes('<') || operator.includes('>')) target = operator

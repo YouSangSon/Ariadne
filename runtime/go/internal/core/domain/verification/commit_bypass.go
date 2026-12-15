@@ -35,14 +35,18 @@ type shellWord struct {
 	multi    bool
 	template []uint16
 	opaque   bool
+	// code marks a $( or ` that came in as literal units; dollar marks a literal $ as the last unit.
+	code, dollar bool
 	// stdin holds what a heredoc or <<< gives this command's first word to read, as nestedCommands returns it.
 	stdin [][]uint16
 }
 
 // commandRead is what hookBypass found in one command string; opaque marks an expansion in command position.
 type commandRead struct {
-	reason string
-	opaque bool
+	reason  string
+	opaque  bool
+	hooks   bool
+	commits bool
 }
 
 // hookBypass reads the arguments of every git commit the way git's option parser does. memo reads each nested command
@@ -71,6 +75,7 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 		if word.dynamic && head && !assignment(word.text) {
 			result.opaque = true
 		}
+		var texts [][]uint16
 		if !word.dynamic {
 			name := word.text
 			for k := len(name) - 1; k >= 0; k-- {
@@ -83,18 +88,31 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 			xargs = xargs || equalASCII(name, "xargs")
 			// Strings that bash -c, eval and alias read again are commands too. An expansion in their command position
 			// runs code nobody can read.
-			for _, text := range nestedCommands(words, i, name, head) {
-				nested := &commandRead{opaque: true}
-				if text != nil && *nesting < maxNesting {
-					*nesting++
-					nested = hookBypass(text, memo, nesting)
-					*nesting--
-				}
-				if nested.reason != "" {
-					return nested.reason
-				}
-				unknown = unknown || nested.opaque
+			texts = nestedCommands(words, i, name, head)
+		}
+		// A literal $(…) or `…` in an assigned value runs when arithmetic (a[$(…)]) or PS4 reads the value again.
+		// shortcut: a value put in outside an assignment word, as read or printf -v do, is not read.
+		if word.code && assigns(word.text) {
+			if word.multi || word.opaque {
+				texts = append(texts, nil)
+			} else {
+				texts = append(texts, word.template)
 			}
+		}
+		for _, text := range texts {
+			nested := &commandRead{opaque: true}
+			if text != nil && *nesting < maxNesting {
+				*nesting++
+				nested = hookBypass(text, memo, nesting)
+				*nesting--
+			}
+			if nested.reason != "" {
+				return nested.reason
+			}
+			unknown = unknown || nested.opaque
+			// A core.hooksPath change or a commit inside counts together with the outer command.
+			hooks = hooks || nested.hooks
+			commits = commits || nested.commits
 		}
 		// An expanded command name could be git; it is read only when a literal commit follows.
 		git := !word.dynamic && isGit(word.text)
@@ -159,6 +177,7 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 			return unreadableReason
 		}
 	}
+	result.hooks, result.commits = hooks, commits
 	if hooks && commits {
 		return hooksPathReason
 	}
@@ -170,14 +189,14 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 	return ""
 }
 
-// nestedCommands returns the strings a shell reads again as commands when words[i] is bash -c, eval or alias; nil
-// stands for one it cannot represent, such as a shell reading commands from stdin. A shell reads the template: an
+// nestedCommands returns the strings a shell reads again as commands when words[i] is bash -c, eval, alias, source,
+// trap or env -S; nil stands for one it cannot represent, such as a shell reading commands from stdin. A shell reads the template: an
 // expansion kept as written is read again as one.
 // shortcut: a shell reads ; or && in an argument expansion's value as commands, but this sees one word (eval "cargo $c").
 // Treating it as unknown blocked 2 of 1,237 real commands. Widen once assignments in the same command are followed.
 func nestedCommands(words []*shellWord, i int, name []uint16, head bool) [][]uint16 {
 	command := words[i].text
-	reread := head && (equalASCII(command, "eval") || equalASCII(command, "alias") || equalASCII(command, "source") || equalASCII(command, "."))
+	reread := head && oneOf([]string{"eval", "alias", "source", ".", "trap", "env"}, command)
 	if !reread && !oneOf(shells, name) {
 		return nil
 	}
@@ -207,6 +226,42 @@ func nestedCommands(words []*shellWord, i int, name []uint16, head bool) [][]uin
 			joined = append(joined, w.template...)
 		}
 		return [][]uint16{joined}
+	case equalASCII(command, "trap"):
+		k := 0
+		if len(rest) > 0 && !rest[0].dynamic && equalASCII(rest[0].text, "--") {
+			k = 1
+		}
+		if k >= len(rest) || !rest[k].dynamic && (equalASCII(rest[k].text, "-l") || equalASCII(rest[k].text, "-p")) {
+			return nil
+		}
+		return [][]uint16{text(rest[k])}
+	case equalASCII(command, "env"):
+		// env -S splits its string like a shell and runs it.
+		for k := 0; k < len(rest) && !rest[k].dynamic && hasASCIIPrefix(rest[k].text, "-") && !equalASCII(rest[k].text, "--"); k++ {
+			option := rest[k].text
+			if equalASCII(option, "-S") || equalASCII(option, "--split-string") {
+				if k+1 < len(rest) {
+					return [][]uint16{text(rest[k+1])}
+				}
+				return nil
+			}
+			cut := 0
+			if hasASCIIPrefix(option, "--split-string=") {
+				cut = 15
+			} else if s := slices.Index(option, 'S'); s > 0 && option[1] != '-' && !slices.ContainsFunc(option[1:s], func(u uint16) bool { return asciiIn("-uCP", u) }) {
+				cut = s + 1
+			}
+			if cut > 0 {
+				if t := text(rest[k]); t != nil {
+					return [][]uint16{t[cut:]}
+				}
+				return [][]uint16{nil}
+			}
+			if len(option) > 1 && option[1] != '-' && asciiIn("uCP", option[len(option)-1]) && !slices.Contains(option[1:], '-') || oneOf([]string{"--unset", "--chdir"}, option) {
+				k++
+			}
+		}
+		return nil
 	case equalASCII(command, "alias"):
 		var texts [][]uint16
 		for _, w := range rest {
@@ -218,14 +273,10 @@ func nestedCommands(words []*shellWord, i int, name []uint16, head bool) [][]uin
 			}
 		}
 		return texts
-	case equalASCII(command, "source") || equalASCII(command, "."):
-		if generated(0) {
-			return [][]uint16{nil}
-		}
-		return nil
 	}
+	shell := oneOf(shells, name)
 	k, str, stdin := 0, false, false
-	for ; k < len(rest) && !rest[k].dynamic && len(rest[k].text) > 0 && (rest[k].text[0] == '-' || rest[k].text[0] == '+'); k++ {
+	for ; shell && k < len(rest) && !rest[k].dynamic && len(rest[k].text) > 0 && (rest[k].text[0] == '-' || rest[k].text[0] == '+'); k++ {
 		option := rest[k].text
 		if equalASCII(option, "--") || equalASCII(option, "-") {
 			k++
@@ -234,7 +285,7 @@ func nestedCommands(words []*shellWord, i int, name []uint16, head bool) [][]uin
 		if equalASCII(option, "--version") || equalASCII(option, "--help") {
 			return nil
 		}
-		if len(option) == 2 && (option[1] == 'o' || option[1] == 'O') {
+		if len(option) == 2 && (option[1] == 'o' || option[1] == 'O') || oneOf([]string{"--rcfile", "--init-file", "--emulate"}, option) {
 			k++
 		} else if !hasASCIIPrefix(option, "--") {
 			str = str || slices.Contains(option, 'c')
@@ -247,19 +298,30 @@ func nestedCommands(words []*shellWord, i int, name []uint16, head bool) [][]uin
 		}
 		return [][]uint16{text(rest[k])}
 	}
-	// The shell reads commands from stdin or <(…) instead of a script file. The units of a heredoc or <<< are read
-	// again; what comes through a pipe is unknown. shortcut: a script file's contents are not read.
-	if !head || !(stdin || k >= len(rest) || generated(k)) {
+	if !head {
 		return nil
 	}
+	// The shell or source reads commands from stdin or <(…) instead of a script file. The units of a heredoc or <<< are
+	// read again even with a script file, which may read stdin; what comes through a pipe is unknown. Without -s an
+	// expanded script position may be -c, so the next word is read too. shortcut: a script file's contents are not read.
 	first := i
 	for first > 0 && words[first-1] != nil {
 		first--
 	}
-	if !generated(k) && words[first].stdin != nil {
-		return words[first].stdin
+	var texts [][]uint16
+	if generated(k) {
+		texts = append(texts, nil)
 	}
-	return [][]uint16{nil}
+	if shell && !stdin && k < len(rest) && rest[k].dynamic && !generated(k) && k+1 < len(rest) {
+		texts = append(texts, text(rest[k+1]))
+	}
+	switch {
+	case words[first].stdin != nil:
+		texts = append(texts, words[first].stdin...)
+	case stdin || k >= len(rest) || !rest[k].dynamic && oneOf([]string{"/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}, rest[k].text):
+		texts = append(texts, nil)
+	}
+	return texts
 }
 
 // reservedPrefix matches a word after which the next word is still in command position.
@@ -279,6 +341,28 @@ func assignment(text []uint16) bool {
 		k++
 	}
 	return k > 0 && k < len(text) && text[k] == '='
+}
+
+// assigns reports an assignment word: a name, an optional [subscript] and an optional +, then =.
+func assigns(text []uint16) bool {
+	k := 0
+	for k < len(text) && (text[k] == '_' || text[k] >= 'A' && text[k] <= 'Z' || text[k] >= 'a' && text[k] <= 'z' || k > 0 && text[k] >= '0' && text[k] <= '9') {
+		k++
+	}
+	if k == 0 {
+		return false
+	}
+	if k < len(text) && text[k] == '[' {
+		end := slices.Index(text[k:], ']')
+		if end < 0 {
+			return false
+		}
+		k += end + 1
+	}
+	if k < len(text) && text[k] == '+' {
+		k++
+	}
+	return k < len(text) && text[k] == '='
 }
 
 // configEnv matches the GIT_CONFIG_* assignments git reads like -c, which can set core.hooksPath.
@@ -412,6 +496,10 @@ func (w *wordScan) literal(units ...uint16) {
 	w.word.template = append(w.word.template, units...)
 	if !w.word.dynamic {
 		w.word.text = append(w.word.text, units...)
+	}
+	for _, u := range units {
+		w.word.code = w.word.code || u == '`' || u == '(' && w.word.dollar
+		w.word.dollar = u == '$'
 	}
 }
 
@@ -600,6 +688,11 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 				w.literal(c)
 				i++
 				break
+			}
+			// A number joined to a redirection (2>, 0<<<) is a file descriptor, not a word.
+			if w.word != nil && strings.ContainsAny(op, "<>") && !w.word.dynamic && !w.word.quoted && len(w.word.text) > 0 &&
+				!slices.ContainsFunc(w.word.text, func(u uint16) bool { return u < '0' || u > '9' }) {
+				w.word = nil
 			}
 			w.finish()
 			i += len(op)
