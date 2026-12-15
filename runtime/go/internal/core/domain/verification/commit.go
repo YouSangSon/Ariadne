@@ -13,7 +13,7 @@ type Decision struct {
 func CheckCommitCommand(command Text) Decision {
 	const subjectMax = 70
 	units := command.units
-	if reason := hookBypass(units); reason != "" {
+	if reason := hookBypass(units, map[string]*commandRead{}, new(int)).reason; reason != "" {
 		return reject(TextOf(reason))
 	}
 	gitEnd := wordEnd(units, "git", 0, true)

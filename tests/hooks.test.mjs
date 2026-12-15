@@ -103,6 +103,10 @@ test('commit-message: 셸이 git에 -n/--no-verify로 넘기는 형태를 모두
     `git commit $'-n' ${M}`, `git commit $'\\x2dn' ${M}`, `git commit -a$'\\156' ${M}`, `git commit $"-n" ${M}`,
     `git commit ${M} -m -m -n`, `git commit ${M} 2>&1 -n`, `git -C . -c a.b=c commit -n ${M}`, `g"it" c"ommit" -n ${M}`,
     `git commit ${M} --mess -m -n`, `git commit -m x\${X:+'}'} -n ${M}`, `cat <<EOF\n$(git commit -n ${M})\nEOF`,
+    `((x=1<<2))\ngit commit -n ${M}\n2`, `echo $((1<<X\n))\ngit commit -n ${M}\nX\n))`, `echo $[1<<2]\ngit commit -n ${M}\n2]`,
+    `cat <<EOF\nE\\\nOF\ngit commit -n ${M}\nEOF`, `bash -c 'git commit -n ${M}'`, `eval 'git commit -n ${M}'`,
+    `sh <<< 'git commit -n ${M}'`, `bash <<'EOF'\ngit commit -n ${M}\nEOF`,
+    `D=.; bash -c "cd $D && git commit -n ${M.replace(/"/g, '\\"')}"`,
   ]) {
     assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
     const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
@@ -117,7 +121,10 @@ test('commit-message: 값 자리의 -n, git이 거부하는 접두사, -- 뒤 �
     `git commit --no-ver ${M}`, `git commit ${M} -- -n`, `git commit ${M} --end-of-options -n`, `git commit ${M} # -n`,
     'git commit -m "fix: ${X}y\\n\\nREQ: demo"',
     'git commit -m "$(printf "fix: a -n\\n\\nREQ: demo")"', heredocCmd('fix: -n 설명\n\nREQ: demo').tool_input.command,
-    'W=.; git commit -q -F $W/f',
+    'W=.; git commit -q -F $W/f', `echo $((1<<2)); git commit ${M}`, `cat <<EOF\nE\\\\\nOF\nEOF\ngit commit ${M}`,
+    `N=t; git -c user.name="$N" commit ${M}`,
+    `for c in true :; do eval "echo $c"; done; git commit ${M}`, `bash -c 'H=$(git rev-parse HEAD); echo $H'; git commit ${M}`,
+    `which bash >/dev/null && git commit ${M}`, `bash -c 'C=($(git rev-parse HEAD)); echo $C'; git commit ${M}`,
   ]) {
     assert.equal(gitSkipsHooks(command), false, `git이 hook을 실행해야 함: ${command}`)
     const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
@@ -129,12 +136,38 @@ test('commit-message: 플래그가 될 수 있는 셸 확장은 읽을 수 없�
   for (const command of [
     `git commit {-n,} ${M}`, `git commit ${M} $(printf -- -n)`, `git commit ${M} \`printf -- -n\``, `N=-n; git commit "$N" ${M}`,
     `A=(-n); git commit "\${A[@]}" ${M}`, `V=verify; git commit --no-$V ${M}`, `Z=; git $Z commit -n ${M}`,
-    `git commit$Z -n ${M}`, `((x=1<<2))\ngit commit -n ${M}`,
+    `git commit$Z -n ${M}`, `cat <<a$X\na$X\ngit commit -n ${M}\n\na`, `G=git; $G commit -n ${M}`,
+    `printf -- -n | xargs git commit ${M}`, `git -c alias.ci='commit -n' ci ${M}`, `K=core.hooksPath; git -c "$K=/dev/null" commit ${M}`,
+    `C="git commit -n ${M.replace(/"/g, "'")}"; eval "$C"`, `echo 'git commit -n ${M}' | bash`,
   ]) {
     assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
     const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
     assert.equal(r.status, 2, command)
     assert.match(r.stderr, /셸 확장/, command)
+  }
+})
+
+test('commit-message: 아주 깊은 중첩도 스택을 넘기지 않고 막는다', () => {
+  for (const command of [
+    `${'$('.repeat(2000)}git commit -n ${M}${')'.repeat(2000)}`, `${'eval '.repeat(3000)}'git commit -n'`,
+    `git commit ${'${'.repeat(5000)}V${'}'.repeat(5000)}`,
+  ]) {
+    const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
+    assert.equal(r.status, 2, command.slice(0, 40))
+    assert.match(r.stderr, /셸 확장/)
+  }
+})
+
+test('commit-message: core.hooksPath로 git hook을 끄는 커밋을 막는다', () => {
+  for (const command of [
+    `git -c core.hooksPath=/dev/null commit ${M}`, `X=/dev/null git --config-env=core.hooksPath=X commit ${M}`,
+    `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit ${M}`,
+    `git config core.hooksPath /dev/null && git commit ${M}`,
+  ]) {
+    assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
+    const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
+    assert.equal(r.status, 2, command)
+    assert.match(r.stderr, /core\.hooksPath/, command)
   }
 })
 

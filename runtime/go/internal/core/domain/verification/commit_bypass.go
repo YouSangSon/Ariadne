@@ -8,8 +8,12 @@ import (
 const (
 	noVerifyReason   = "--no-verify 금지 — 우회는 CI에서 잡힌다. 훅/검사를 고치든가 사유를 REQ에 남겨라"
 	unreadableReason = "셸 확장이나 읽지 못한 구문 때문에 git commit 인자가 --no-verify인지 확인할 수 없다 — 플래그는 그대로 쓰고, 경로 확장은 -- 뒤에, 값 확장은 따옴표 안에 넘겨라"
+	hooksPathReason  = "core.hooksPath를 바꿔 git hook을 끄는 커밋 금지 — 우회는 CI에서 잡힌다. 훅/검사를 고치든가 사유를 REQ에 남겨라"
 	valueShort       = "mFcCtU"
 	optionalShort    = "Su"
+	// maxNesting bounds shell syntax and strings read again. Deeper is unreadable: Node would overflow its stack, and a
+	// hook that ends with exit 1 lets the commit through.
+	maxNesting = 100
 )
 
 // From git 2.56's commit options: --no-ver and shorter are ambiguous with --no-verbose, so git rejects them.
@@ -17,29 +21,105 @@ var (
 	noVerifyLong = []string{"no-veri", "no-verif", "no-verify"}
 	valueLong    = []string{"author", "cleanup", "date", "file", "fixup", "inter-hunk-context", "message", "pathspec-from-file", "reedit-message", "reuse-message", "squash", "template", "trailer", "unified"}
 	gitValue     = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--shallow-file", "--attr-source"}
+	shells       = []string{"bash", "sh", "zsh", "dash", "ksh", "mksh", "ash"}
 	operators    = []string{";;&", "&>>", "<<<", "<<-", ">&|", ">&!", "&>|", "&>!", ">>|", ">>!", "&&", "||", ";;", ";&", "|&", "&>", "<<", "<>", "<&", ">>", ">&", ">|", ">!", "&", "|", ";", "(", ")", "<", ">"}
 )
 
 // shellWord is a word as bash splits it: text holds the literal units before the first expansion, and multi marks a
-// brace expansion that makes several words.
+// brace expansion that makes several words. template holds the decoded units with each expansion as written, and
+// opaque marks a word template cannot represent.
 type shellWord struct {
-	text    []uint16
-	dynamic bool
-	quoted  bool
-	multi   bool
+	text     []uint16
+	dynamic  bool
+	quoted   bool
+	multi    bool
+	template []uint16
+	opaque   bool
+	// stdin holds what a heredoc or <<< gives this command's first word to read, as nestedCommands returns it.
+	stdin [][]uint16
 }
 
-// hookBypass reads the arguments of every git commit the way git's option parser does.
-func hookBypass(command []uint16) string {
-	words, failed := shellWords(command)
-	for i, git := range words {
-		if git == nil || git.dynamic || !isGit(git.text) {
+// commandRead is what hookBypass found in one command string; opaque marks an expansion in command position.
+type commandRead struct {
+	reason string
+	opaque bool
+}
+
+// hookBypass reads the arguments of every git commit the way git's option parser does. memo reads each nested command
+// string once, so eval eval … does not take exponential time; nesting counts the constructs being read.
+func hookBypass(command []uint16, memo map[string]*commandRead, nesting *int) *commandRead {
+	key := unitsKey(command)
+	if result, ok := memo[key]; ok {
+		return result
+	}
+	result := &commandRead{}
+	memo[key] = result
+	result.reason = readCommands(command, memo, nesting, result)
+	return result
+}
+
+func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, result *commandRead) string {
+	words, unknown := shellWords(command, nesting)
+	commits, hooks, xargs := false, false, false
+	for i, word := range words {
+		if word == nil {
+			xargs = false
 			continue
 		}
-		j := i + 1
+		// An assignment (X=$(…)) is not a command, and the word after it is still in command position.
+		head := i == 0 || words[i-1] == nil || assignment(words[i-1].text) || !words[i-1].dynamic && reservedPrefix(words[i-1].text)
+		if word.dynamic && head && !assignment(word.text) {
+			result.opaque = true
+		}
+		if !word.dynamic {
+			name := word.text
+			for k := len(name) - 1; k >= 0; k-- {
+				if name[k] == '/' {
+					name = name[k+1:]
+					break
+				}
+			}
+			hooks = hooks || configEnv(word.text)
+			xargs = xargs || equalASCII(name, "xargs")
+			// Strings that bash -c, eval and alias read again are commands too. An expansion in their command position
+			// runs code nobody can read.
+			for _, text := range nestedCommands(words, i, name, head) {
+				nested := &commandRead{opaque: true}
+				if text != nil && *nesting < maxNesting {
+					*nesting++
+					nested = hookBypass(text, memo, nesting)
+					*nesting--
+				}
+				if nested.reason != "" {
+					return nested.reason
+				}
+				unknown = unknown || nested.opaque
+			}
+		}
+		// An expanded command name could be git; it is read only when a literal commit follows.
+		git := !word.dynamic && isGit(word.text)
+		if !git && !word.dynamic {
+			continue
+		}
+		j, unknownKey := i+1, false
+		var keys [][]uint16
 		for j < len(words) && words[j] != nil && !words[j].dynamic && hasASCIIPrefix(words[j].text, "-") {
+			option := words[j].text
+			var value *shellWord
+			if j+1 < len(words) {
+				value = words[j+1]
+			}
+			switch {
+			case hasASCIIPrefix(option, "--config-env="):
+				keys = append(keys, configKey(option[len("--config-env="):]))
+			case (equalASCII(option, "-c") || equalASCII(option, "--config-env")) && value != nil:
+				if value.dynamic && !slices.Contains(value.text, '=') || value.multi {
+					unknownKey = true
+				}
+				keys = append(keys, configKey(value.text))
+			}
 			j++
-			if oneOf(gitValue, words[j-1].text) {
+			if oneOf(gitValue, option) {
 				j++
 			}
 		}
@@ -47,22 +127,191 @@ func hookBypass(command []uint16) string {
 			continue
 		}
 		sub := words[j]
-		// An expansion that could become commit or a global option: read the words after it as commit arguments.
-		if sub.dynamic && (prefixOf(sub.text, "commit") || hasASCIIPrefix(sub.text, "-")) && (sub.multi || commitBypass(words, j+1) != "") {
+		if git && !sub.dynamic && equalASCII(sub.text, "config") && slices.ContainsFunc(words[j+1:commandEnd(words, j)], func(w *shellWord) bool {
+			return !w.dynamic && containsFoldASCII(w.text, "hookspath")
+		}) {
+			hooks = true
+		}
+		if git && !sub.dynamic && slices.ContainsFunc(keys, func(key []uint16) bool {
+			return len(key) == len("alias.")+len(sub.text) && equalFoldASCII(key[:len("alias.")], "alias.") && equalFoldUnits(key[len("alias."):], sub.text)
+		}) {
 			return unreadableReason
 		}
-		if !sub.dynamic && equalASCII(sub.text, "commit") {
-			if reason := commitBypass(words, j+1); reason != "" {
+		// An expansion that could become commit or a global option: read the words after it as commit arguments.
+		if git && sub.dynamic && (prefixOf(sub.text, "commit") || hasASCIIPrefix(sub.text, "-")) && (sub.multi || commitBypass(words, j+1) != "") {
+			return unreadableReason
+		}
+		if sub.dynamic || !equalASCII(sub.text, "commit") {
+			continue
+		}
+		commits = true
+		// xargs appends the values it reads to the arguments.
+		if unknownKey || xargs {
+			return unreadableReason
+		}
+		if slices.ContainsFunc(keys, func(key []uint16) bool { return equalFoldASCII(key, "core.hookspath") }) {
+			return hooksPathReason
+		}
+		if reason := commitBypass(words, j+1); reason != "" {
+			if git {
 				return reason
 			}
+			return unreadableReason
 		}
 	}
-	// Nothing after a parse failure was read.
+	if hooks && commits {
+		return hooksPathReason
+	}
+	// Nothing after a parse failure, nor a nested command of unknown value, was read.
 	bare := slices.DeleteFunc(slices.Clone(command), func(unit uint16) bool { return unit == '"' || unit == '\'' || unit == '\\' })
-	if failed && containsFoldASCII(bare, "git") && containsFoldASCII(bare, "commit") {
+	if unknown && containsFoldASCII(bare, "git") && containsFoldASCII(bare, "commit") {
 		return unreadableReason
 	}
 	return ""
+}
+
+// nestedCommands returns the strings a shell reads again as commands when words[i] is bash -c, eval or alias; nil
+// stands for one it cannot represent, such as a shell reading commands from stdin. A shell reads the template: an
+// expansion kept as written is read again as one.
+// shortcut: a shell reads ; or && in an argument expansion's value as commands, but this sees one word (eval "cargo $c").
+// Treating it as unknown blocked 2 of 1,237 real commands. Widen once assignments in the same command are followed.
+func nestedCommands(words []*shellWord, i int, name []uint16, head bool) [][]uint16 {
+	command := words[i].text
+	reread := head && (equalASCII(command, "eval") || equalASCII(command, "alias") || equalASCII(command, "source") || equalASCII(command, "."))
+	if !reread && !oneOf(shells, name) {
+		return nil
+	}
+	rest := words[i+1 : commandEnd(words, i)]
+	text := func(w *shellWord) []uint16 {
+		if w.multi || w.opaque {
+			return nil
+		}
+		return append([]uint16{}, w.template...)
+	}
+	generated := func(k int) bool {
+		return k < len(rest) && rest[k].dynamic && hasASCIIPrefix(rest[k].template, "<(")
+	}
+	switch {
+	case equalASCII(command, "eval"):
+		if len(rest) == 0 {
+			return nil
+		}
+		joined := []uint16{}
+		for k, w := range rest {
+			if text(w) == nil {
+				return [][]uint16{nil}
+			}
+			if k > 0 {
+				joined = append(joined, ' ')
+			}
+			joined = append(joined, w.template...)
+		}
+		return [][]uint16{joined}
+	case equalASCII(command, "alias"):
+		var texts [][]uint16
+		for _, w := range rest {
+			t := text(w)
+			if t == nil {
+				texts = append(texts, nil)
+			} else if k := slices.Index(t, '='); k >= 0 {
+				texts = append(texts, t[k+1:])
+			}
+		}
+		return texts
+	case equalASCII(command, "source") || equalASCII(command, "."):
+		if generated(0) {
+			return [][]uint16{nil}
+		}
+		return nil
+	}
+	k, str, stdin := 0, false, false
+	for ; k < len(rest) && !rest[k].dynamic && len(rest[k].text) > 0 && (rest[k].text[0] == '-' || rest[k].text[0] == '+'); k++ {
+		option := rest[k].text
+		if equalASCII(option, "--") || equalASCII(option, "-") {
+			k++
+			break
+		}
+		if equalASCII(option, "--version") || equalASCII(option, "--help") {
+			return nil
+		}
+		if len(option) == 2 && (option[1] == 'o' || option[1] == 'O') {
+			k++
+		} else if !hasASCIIPrefix(option, "--") {
+			str = str || slices.Contains(option, 'c')
+			stdin = stdin || slices.Contains(option, 's')
+		}
+	}
+	if str {
+		if k >= len(rest) {
+			return nil
+		}
+		return [][]uint16{text(rest[k])}
+	}
+	// The shell reads commands from stdin or <(…) instead of a script file. The units of a heredoc or <<< are read
+	// again; what comes through a pipe is unknown. shortcut: a script file's contents are not read.
+	if !head || !(stdin || k >= len(rest) || generated(k)) {
+		return nil
+	}
+	first := i
+	for first > 0 && words[first-1] != nil {
+		first--
+	}
+	if !generated(k) && words[first].stdin != nil {
+		return words[first].stdin
+	}
+	return [][]uint16{nil}
+}
+
+// reservedPrefix matches a word after which the next word is still in command position.
+func reservedPrefix(text []uint16) bool {
+	for _, word := range []string{"do", "then", "else", "elif", "if", "while", "until", "time", "!", "{", "exec", "command", "builtin", "env", "sudo", "nohup", "nice"} {
+		if equalASCII(text, word) {
+			return true
+		}
+	}
+	return false
+}
+
+// assignment matches the literal start of NAME=….
+func assignment(text []uint16) bool {
+	k := 0
+	for k < len(text) && (text[k] == '_' || text[k] >= 'A' && text[k] <= 'Z' || text[k] >= 'a' && text[k] <= 'z' || k > 0 && text[k] >= '0' && text[k] <= '9') {
+		k++
+	}
+	return k > 0 && k < len(text) && text[k] == '='
+}
+
+// configEnv matches the GIT_CONFIG_* assignments git reads like -c, which can set core.hooksPath.
+func configEnv(text []uint16) bool {
+	if !hasASCIIPrefix(text, "GIT_CONFIG_") {
+		return false
+	}
+	rest := text[len("GIT_CONFIG_"):]
+	if hasASCIIPrefix(rest, "PARAMETERS=") || hasASCIIPrefix(rest, "COUNT=") {
+		return true
+	}
+	if !hasASCIIPrefix(rest, "KEY_") {
+		return false
+	}
+	k := len("KEY_")
+	for k < len(rest) && rest[k] >= '0' && rest[k] <= '9' {
+		k++
+	}
+	return k > len("KEY_") && k < len(rest) && rest[k] == '='
+}
+
+func configKey(setting []uint16) []uint16 {
+	if k := slices.Index(setting, '='); k >= 0 {
+		return setting[:k]
+	}
+	return setting
+}
+
+func commandEnd(words []*shellWord, from int) int {
+	if k := slices.Index(words[from:], nil); k >= 0 {
+		return from + k
+	}
+	return len(words)
 }
 
 // commitBypass blocks an expansion that could become the flag: skipping it would let git commit $(echo -n) defeat the
@@ -116,18 +365,30 @@ func commitBypass(words []*shellWord, j int) string {
 
 // shellWords splits a command as bash does; nil ends a command. Commands inside substitutions follow the rest.
 // failed reports that splitting stopped where bash would fail to parse.
-func shellWords(command []uint16) ([]*shellWord, bool) {
+func shellWords(command []uint16, nesting *int) ([]*shellWord, bool) {
 	var inner []*shellWord
-	top := &wordScan{s: command, inner: &inner}
-	failed := top.scan(0, false, false) < 0
-	return append(append(top.words, nil), inner...), failed
+	top := &wordScan{s: command, inner: &inner, nesting: nesting}
+	failed := top.scan(0, false, wordMode) < 0
+	return append(append(append(top.words, nil), inner...), nil), failed
 }
 
 type heredoc struct {
 	delimiter []uint16
 	stripTabs bool
 	expands   bool
+	unknown   bool
+	owner     *shellWord
 }
+
+// scanMode says what scan reads: words, the body of an unquoted heredoc, or the inside of arithmetic ((…)) or $[…].
+type scanMode byte
+
+const (
+	wordMode    scanMode = 0
+	bodyMode    scanMode = 'b'
+	parenMath   scanMode = ')'
+	bracketMath scanMode = ']'
+)
 
 type wordScan struct {
 	s        []uint16
@@ -137,6 +398,7 @@ type wordScan struct {
 	target   string
 	heredocs []heredoc
 	cases    int
+	nesting  *int
 }
 
 func (w *wordScan) piece() {
@@ -147,6 +409,7 @@ func (w *wordScan) piece() {
 
 func (w *wordScan) literal(units ...uint16) {
 	w.piece()
+	w.word.template = append(w.word.template, units...)
 	if !w.word.dynamic {
 		w.word.text = append(w.word.text, units...)
 	}
@@ -162,11 +425,31 @@ func (w *wordScan) quote() {
 	w.word.quoted = true
 }
 
+// owner returns the first word of the current command, which reads the units of a heredoc or <<< on stdin.
+func (w *wordScan) owner() *shellWord {
+	k := len(w.words)
+	for k > 0 && w.words[k-1] != nil {
+		k--
+	}
+	if k < len(w.words) {
+		return w.words[k]
+	}
+	return nil
+}
+
 func (w *wordScan) finish() {
 	switch {
 	case w.word != nil && w.target != "":
-		if w.target == "<<" || w.target == "<<-" {
-			w.heredocs = append(w.heredocs, heredoc{w.word.text, w.target == "<<-", !w.word.quoted})
+		switch owner := w.owner(); {
+		case w.target == "<<" || w.target == "<<-":
+			// bash compares a delimiter with an expansion as written, but those units were not kept.
+			w.heredocs = append(w.heredocs, heredoc{w.word.text, w.target == "<<-", !w.word.quoted, w.word.dynamic, owner})
+		case w.target == "<<<" && owner != nil:
+			if w.word.multi || w.word.opaque {
+				owner.stdin = [][]uint16{nil}
+			} else {
+				owner.stdin = [][]uint16{slices.Clone(w.word.template)}
+			}
 		}
 		w.target = ""
 	case w.word != nil:
@@ -183,11 +466,16 @@ func (w *wordScan) finish() {
 	w.word = nil
 }
 
-// scan returns the index after a nested scan's closing ')', or -1 where bash would fail to parse. body scans the
-// body of an unquoted heredoc.
-func (w *wordScan) scan(i int, nested, body bool) int {
+// scan returns the index after a nested scan's closing ')', or -1 where bash would fail to parse. In parenMath it
+// returns -2 when ((…)) does not close with '))', so bash reads the two parentheses again as subshells.
+func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
+	if *w.nesting >= maxNesting {
+		return -1
+	}
+	*w.nesting++
+	defer func() { *w.nesting-- }()
 	s := w.s
-	if body {
+	if mode == bodyMode {
 		for i >= 0 && i < len(s) {
 			switch s[i] {
 			case '\\':
@@ -202,9 +490,52 @@ func (w *wordScan) scan(i int, nested, body bool) int {
 		}
 		return i
 	}
+	if mode == parenMath || mode == bracketMath {
+		open := uint16('(')
+		if mode == bracketMath {
+			open = '['
+		}
+		for depth := 0; i >= 0 && i < len(s); {
+			switch c := s[i]; {
+			case c == '\\':
+				i += 2
+			case c == '$':
+				i = w.dollar(i, true)
+			case c == '`':
+				i = w.backtick(i)
+			case c == '"':
+				i = w.dquote(i + 1)
+			case c == '\'':
+				if end := indexFrom(s, '\'', i+1); end >= 0 {
+					i = end + 1
+				} else {
+					i = -1
+				}
+			case c == open:
+				depth++
+				i++
+			case c != uint16(mode):
+				i++
+			case depth > 0:
+				depth--
+				i++
+			case mode == bracketMath:
+				return i + 1
+			case i+1 < len(s) && s[i+1] == ')':
+				return i + 2
+			default:
+				return -2
+			}
+		}
+		return -1
+	}
 	depth := 0
 	for i < len(s) {
 		c := s[i]
+		arithmetic := -2
+		if c == '(' && w.word == nil && i+1 < len(s) && s[i+1] == '(' {
+			arithmetic = w.math(i+2, parenMath)
+		}
 		switch {
 		case c == ' ' || c == '\t':
 			w.finish()
@@ -243,12 +574,18 @@ func (w *wordScan) scan(i int, nested, body bool) int {
 		case c == '`':
 			i = w.backtick(i)
 		case (c == '<' || c == '>') && i+1 < len(s) && s[i+1] == '(':
-			i = w.substitution(s, i+2, true, false)
+			start := i
+			i = w.substitution(s, i+2, true, wordMode)
 			w.expansion()
+			w.source(start, i)
+		case arithmetic != -2:
+			i = arithmetic
 		case c == '(' && w.word != nil:
-			// zsh glob qualifier f(N), array a=(…)
-			i = w.substitution(s, i+1, true, false)
+			// zsh glob qualifier f(N), array a=(…). The words inside are not commands; only their substitutions are kept.
+			start := i
+			i = (&wordScan{s: s, inner: w.inner, nesting: w.nesting}).scan(i+1, true, wordMode)
 			w.expansion()
+			w.source(start, i)
 		case c == '{':
 			// A brace with a comma or .. is bash's brace expansion into several words; without one it is literal (HEAD@{1}).
 			if end := indexFrom(s, '}', i); end >= 0 && (slices.Contains(s[i+1:end], ',') || indexDots(s[i+1:end])) {
@@ -291,9 +628,9 @@ func (w *wordScan) scan(i int, nested, body bool) int {
 	return i
 }
 
-func (w *wordScan) substitution(s []uint16, j int, nested, body bool) int {
-	sub := &wordScan{s: s, inner: w.inner}
-	end := sub.scan(j, nested, body)
+func (w *wordScan) substitution(s []uint16, j int, nested bool, mode scanMode) int {
+	sub := &wordScan{s: s, inner: w.inner, nesting: w.nesting}
+	end := sub.scan(j, nested, mode)
 	*w.inner = append(append(*w.inner, nil), sub.words...)
 	return end
 }
@@ -306,10 +643,11 @@ func (w *wordScan) backtick(j int) int {
 		}
 		end++
 	}
-	if end >= len(w.s) || w.substitution(w.s[j+1:end], 0, false, false) < 0 {
+	if end >= len(w.s) || w.substitution(w.s[j+1:end], 0, false, wordMode) < 0 {
 		return -1
 	}
 	w.expansion()
+	w.source(j, end+1)
 	return end + 1
 }
 
@@ -327,6 +665,7 @@ func (w *wordScan) ansiC(j int) int {
 			switch {
 			case code == 0:
 				w.expansion()
+				w.word.opaque = true
 			case code >= 0x80:
 				w.literal(0xfffd)
 			default:
@@ -406,7 +745,33 @@ func digitValue(unit uint16) int {
 	return -1
 }
 
+// dollar keeps an expansion as written in the template, in place of its value.
 func (w *wordScan) dollar(j int, quoted bool) int {
+	if *w.nesting >= maxNesting {
+		return -1
+	}
+	*w.nesting++
+	defer func() { *w.nesting-- }()
+	w.piece()
+	current, mark := w.word, len(w.word.template)
+	end := w.dollarParse(j, quoted)
+	if end >= 0 && j+1 < len(w.s) {
+		c := w.s[j+1]
+		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || asciiIn("_@*#?$!~=^+([{-", c) {
+			current.template = append(current.template[:mark:mark], w.s[j:end]...)
+		}
+	}
+	return end
+}
+
+// source appends the units of an expansion that ends at end, unless parsing failed.
+func (w *wordScan) source(start, end int) {
+	if end >= 0 {
+		w.word.template = append(w.word.template, w.s[start:end]...)
+	}
+}
+
+func (w *wordScan) dollarParse(j int, quoted bool) int {
 	s := w.s
 	var c uint16 // NUL matches no case below, like a missing unit.
 	if j+1 < len(s) {
@@ -419,7 +784,17 @@ func (w *wordScan) dollar(j int, quoted bool) int {
 		w.quote()
 		return w.dquote(j + 2)
 	case c == '(':
-		end := w.substitution(s, j+2, true, false)
+		if j+2 < len(s) && s[j+2] == '(' {
+			if end := w.math(j+3, parenMath); end != -2 {
+				w.expansion()
+				return end
+			}
+		}
+		end := w.substitution(s, j+2, true, wordMode)
+		w.expansion()
+		return end
+	case c == '[':
+		end := w.math(j+2, bracketMath)
 		w.expansion()
 		return end
 	case c == '{':
@@ -493,36 +868,75 @@ func (w *wordScan) dquote(j int) int {
 	return -1
 }
 
-// skipHeredocs treats an unterminated heredoc as a parse failure. Substitutions run in the body of an unquoted delimiter.
+// skipHeredocs treats an unterminated heredoc as a parse failure. In the body of an unquoted delimiter substitutions run
+// and a trailing \ joins the next line. With <<- bash strips the tabs of the joined line and zsh only those of the first
+// line, so a line the two shells end on differently is unreadable.
 func (w *wordScan) skipHeredocs(j int) int {
 	s := w.s
 	docs := w.heredocs
 	w.heredocs = nil
 	for _, doc := range docs {
+		if doc.unknown {
+			return -1
+		}
+		strip := func(line []uint16) []uint16 {
+			for doc.stripTabs && len(line) > 0 && line[0] == '\t' {
+				line = line[1:]
+			}
+			return line
+		}
 		start := j
 		for {
 			if j >= len(s) {
 				return -1
 			}
-			end := indexFrom(s, '\n', j)
-			if end < 0 {
-				end = len(s)
+			bodyEnd := j
+			var parts [][]uint16
+			for more := true; more; {
+				end := indexFrom(s, '\n', j)
+				found := end >= 0
+				if !found {
+					end = len(s)
+				}
+				part := s[j:end]
+				j = min(end+1, len(s))
+				more = doc.expands && found && trailingBackslashes(part)%2 == 1
+				if more {
+					part = part[:len(part)-1]
+				}
+				parts = append(parts, part)
 			}
-			line, bodyEnd := s[j:end], j
-			j = min(end+1, len(s))
-			for doc.stripTabs && len(line) > 0 && line[0] == '\t' {
-				line = line[1:]
+			bash := slices.Equal(strip(slices.Concat(parts...)), doc.delimiter)
+			zsh := slices.Equal(slices.Concat(append([][]uint16{strip(parts[0])}, parts[1:]...)...), doc.delimiter)
+			if bash != zsh {
+				return -1
 			}
-			if !slices.Equal(line, doc.delimiter) {
+			if !bash {
 				continue
 			}
-			if doc.expands && w.substitution(s[start:bodyEnd], 0, false, true) < 0 {
+			if doc.expands && w.substitution(s[start:bodyEnd], 0, false, bodyMode) < 0 {
 				return -1
+			}
+			if doc.owner != nil {
+				doc.owner.stdin = [][]uint16{slices.Clone(s[start:bodyEnd])}
 			}
 			break
 		}
 	}
 	return j
+}
+
+func (w *wordScan) math(j int, mode scanMode) int {
+	sub := &wordScan{s: w.s, inner: w.inner, nesting: w.nesting}
+	return sub.scan(j, false, mode)
+}
+
+func trailingBackslashes(units []uint16) int {
+	n := 0
+	for n < len(units) && units[len(units)-1-n] == '\\' {
+		n++
+	}
+	return n
 }
 
 func operatorAt(units []uint16, i int) string {
@@ -574,6 +988,26 @@ func equalFoldASCII(units []uint16, lower string) bool {
 		}
 	}
 	return true
+}
+
+func equalFoldUnits(a, b []uint16) bool {
+	return slices.EqualFunc(a, b, func(x, y uint16) bool { return foldASCII(x) == foldASCII(y) })
+}
+
+func foldASCII(unit uint16) uint16 {
+	if unit >= 'A' && unit <= 'Z' {
+		return unit + 'a' - 'A'
+	}
+	return unit
+}
+
+// unitsKey encodes units as a map key without losing lone surrogates.
+func unitsKey(units []uint16) string {
+	b := make([]byte, 0, 2*len(units))
+	for _, unit := range units {
+		b = append(b, byte(unit>>8), byte(unit))
+	}
+	return string(b)
 }
 
 func containsFoldASCII(units []uint16, lower string) bool {
