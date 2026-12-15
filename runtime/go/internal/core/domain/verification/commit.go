@@ -20,18 +20,20 @@ func CheckCommitCommand(command Text) Decision {
 	// The hook joins every message argument as a git paragraph and looks for flags outside them.
 	args := messageArgs(units)
 	var message, rest []uint16
-	last, unreadable := 0, false
+	last, unreadable, flagArg := 0, false, false
 	for i, arg := range args {
 		rest = append(append(rest, units[last:arg.start]...), ' ')
 		last = arg.end
 		unreadable = unreadable || arg.unreadable
+		// An argument that is exactly the flag may reach git as the flag: x-m "--no-verify", -m -m "--no-verify".
+		flagArg = flagArg || len(arg.text) == len("--no-verify") && hasASCIIPrefix(arg.text, "--no-verify")
 		if i > 0 {
 			message = append(message, '\n', '\n')
 		}
 		message = append(message, arg.text...)
 	}
 	rest = append(rest, units[last:]...)
-	if wordEnd(rest, "--no-verify", 0, false) >= 0 {
+	if flagArg || wordEnd(rest, "--no-verify", 0, false) >= 0 {
 		return reject(TextOf("--no-verify 금지 — 우회는 CI에서 잡힌다. 훅/검사를 고치든가 사유를 REQ에 남겨라"))
 	}
 	if len(args) == 0 || unreadable {

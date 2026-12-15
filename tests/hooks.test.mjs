@@ -74,6 +74,11 @@ test('commit-message: -m 여러 개는 git처럼 문단으로 이어 읽는다',
 test('commit-message: 메시지 안의 --no-verify 글자는 플래그가 아니다', () => {
   assert.equal(runHook('commit-message.mjs', commitCmd('docs: --no-verify 금지 이유\n\nREQ: demo'), tmp()).status, 0)
   assert.equal(runHook('commit-message.mjs', heredocCmd('docs: --no-verify 설명\n\nREQ: demo', '--no-verify'), tmp()).status, 2)
+  // 셸은 앞 단어에 붙은 -m과 다른 -m의 값인 -m 뒤 인자를 플래그로 넘긴다
+  for (const tail of [' y-m "--no-verify"', ' -m -m "--no-verify"']) {
+    const cmd = { tool_input: { command: `git commit -m "fix: x\n\nREQ: demo"${tail}` } }
+    assert.equal(runHook('commit-message.mjs', cmd, tmp()).status, 2, tail)
+  }
 })
 
 test('commit-message: 명령 치환으로 만든 메시지는 읽을 수 없으니 막지 않는다', () => {

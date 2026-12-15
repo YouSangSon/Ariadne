@@ -8,7 +8,7 @@
     },
     "profile": "text heuristic and syntax predicate; lossless UTF-16 hex; injected synchronous ports; no shell execution or REQ authorization",
     "source_sha256": {
-      "core/domain/commit.mjs": "302ee2b2ce0ee0a469fe44886fb9699617c2e0f5f334f1c0ef94c8756d7109af",
+      "core/domain/commit.mjs": "e8c5540337dbb28580ee456115693661b2822a77a9a5f1ddbe5809ab0c8dd83c",
       "core/domain/verification.mjs": "7012430f976295572430e0ade3a28be78d037c4d9deee0ff38fb34431cc8c883",
       "core/application/verification.mjs": "6f4df149946022649479e0049b08c2fdd5e41996795c1c51133c37bff3ff23a3",
       "hooks/commit-message.mjs": "6c480659d3abfe89e50c66ce259f2ae118cae40b8fd2d1e90c765b6c3c3d3f36",
@@ -16,7 +16,7 @@
       "scripts/product.mjs": "ad000ae8f629c9dd19fcea4feeae0a58825bc6b424989c05166e2af3f27aafbc",
       "core/application/product.mjs": "e5a43ab7dac1ab8cafaad6b5f796f1d708bd0ce4b65bedb33a0b968c5ea7d9be"
     },
-    "inputs_sha256": "bc412d2e9fa65cbcbb9e704faff9e81209c722ade56f2ec0f53c8827b8504677",
+    "inputs_sha256": "896ec105197348cbabf8589ab582a8b5a34bd75f03d90de22e95a8e23a051340",
     "oracle_sha256": "123eb671ff59aecf2d562391a4b5651b1d946f140d698db573c46cdb2a3fa3de"
   },
   "cases": [
@@ -304,6 +304,20 @@
       "id": "command-noverifyInMessage",
       "value": {
         "ok": true
+      }
+    },
+    {
+      "id": "command-noverifyGluedM",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-noverifyDoubleM",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
       }
     },
     {
