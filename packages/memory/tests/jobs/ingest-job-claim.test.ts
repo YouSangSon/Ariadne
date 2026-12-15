@@ -155,6 +155,27 @@ describe("claimPendingForRetry SQL shape", () => {
     expect(claimUntil.getTime()).toBe(now.getTime() + 5 * 60 * 1_000);
   });
 
+  it("counts no attempt at claim time; the sweeper starts each attempt per job", async () => {
+    const { pool, querySpy } = makeMockPool([]);
+    const repo = createIngestJobRepository(pool);
+
+    await repo.claimPendingForRetry({ limit: 10, now: new Date("2024-06-01T00:00:00.000Z") });
+
+    expect(querySpy.mock.calls[0]![0] as string).not.toMatch(/qdrant_attempts\s*=/i);
+  });
+
+  it("startQdrantAttempt counts one attempt only for a still-pending job", async () => {
+    const { pool, querySpy } = makeMockPool([]);
+    const repo = createIngestJobRepository(pool);
+
+    await expect(repo.startQdrantAttempt(7)).resolves.toBeNull();
+
+    const [sql, params] = querySpy.mock.calls[0]! as [string, unknown[]];
+    expect(sql).toMatch(/qdrant_attempts\s*=\s*qdrant_attempts\s*\+\s*1/i);
+    expect(sql).toMatch(/qdrant_status\s*=\s*'pending'/i);
+    expect(params).toEqual([7]);
+  });
+
   it("orders the sub-select by qdrant_next_retry_at ASC (oldest-due first)", async () => {
     const { pool, querySpy } = makeMockPool([]);
     const repo = createIngestJobRepository(pool);

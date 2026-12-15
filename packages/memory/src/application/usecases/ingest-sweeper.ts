@@ -79,15 +79,26 @@ export async function runIngestSweep(
           || current.organizationId !== job.organizationId.trim() || current.qdrantStatus !== "pending") {
           return "skipped";
         }
-        return sweepOne({ ...input, ...scope }, current, maxAttempts, getNow, scope);
+        const started = await scope.ingestJobs.startQdrantAttempt(current.id);
+        return started ? sweepOne({ ...input, ...scope }, started, maxAttempts, getNow, scope) : "skipped";
       })
-      : await sweepOne(input, job, maxAttempts, getNow);
+      : await startAndSweep(input, job, maxAttempts, getNow);
     if (outcome === "completed") completed += 1;
     else if (outcome === "retry") retried += 1;
     else if (outcome === "failed") failed += 1;
   }
 
   return { scanned: claimed.length, completed, retried, failed };
+}
+
+async function startAndSweep(
+  input: Readonly<RunIngestSweepInput>,
+  job: IngestJob,
+  maxAttempts: number,
+  getNow: () => Date,
+): Promise<SweepOutcome> {
+  const started = await input.ingestJobs.startQdrantAttempt(job.id);
+  return started ? sweepOne(input, started, maxAttempts, getNow) : "skipped";
 }
 
 async function sweepOne(
@@ -97,6 +108,10 @@ async function sweepOne(
   getNow: () => Date,
   scope?: MemoryWriteScope,
 ): Promise<SweepOutcome> {
+  // startQdrantAttempt counted this attempt. Past the limit, earlier attempts ended without an outcome (crash or timeout).
+  if (job.qdrantAttempts > maxAttempts) {
+    return giveUpExhausted(input, job, maxAttempts);
+  }
   try {
     if (scope) return await sweepCurrentRecord(scope, job);
     const organizationId = job.organizationId.trim();
@@ -175,15 +190,15 @@ async function sweepOne(
     return "completed";
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : String(err);
-    const nextAttempt = job.qdrantAttempts + 1;
-    const giveUp = nextAttempt >= maxAttempts;
+    const attempt = job.qdrantAttempts;
+    const giveUp = attempt >= maxAttempts;
 
     input.logger.warn(
       {
         event: giveUp ? "ingest.sweep_giveup" : "ingest.sweep_retry_failed",
         jobId: job.id,
         memoryRecordId: job.memoryRecordId,
-        attempt: nextAttempt,
+        attempt,
         err: errorMessage,
       },
       giveUp
@@ -195,15 +210,15 @@ async function sweepOne(
       if (giveUp) {
         await input.ingestJobs.markQdrantFailed({
           jobId: job.id,
-          attempts: nextAttempt,
+          attempts: attempt,
           error: err,
         });
       } else {
-        const delayMs = nextRetryDelayMs(nextAttempt);
+        const delayMs = nextRetryDelayMs(attempt);
         const nextRetryAt = new Date(nowFrom(getNow).getTime() + delayMs);
         await input.ingestJobs.markQdrantPending({
           jobId: job.id,
-          attempts: nextAttempt,
+          attempts: attempt,
           nextRetryAt,
           error: err,
         });
@@ -221,6 +236,27 @@ async function sweepOne(
 
     return giveUp ? "failed" : "retry";
   }
+}
+
+async function giveUpExhausted(
+  input: Readonly<RunIngestSweepInput>,
+  job: IngestJob,
+  maxAttempts: number,
+): Promise<SweepOutcome> {
+  const error = new Error(`ingest sweep spent ${maxAttempts} attempts without a recorded outcome (worker crash or claim timeout)`);
+  input.logger.warn(
+    { event: "ingest.sweep_giveup", jobId: job.id, memoryRecordId: job.memoryRecordId, attempt: maxAttempts, err: error.message },
+    "ingest sweep gave up after max attempts; needs ops review",
+  );
+  try {
+    await input.ingestJobs.markQdrantFailed({ jobId: job.id, attempts: maxAttempts, error });
+  } catch (markErr: unknown) {
+    input.logger.error(
+      { event: "ingest.sweep_mark_failed", jobId: job.id, err: markErr },
+      "failed to update qdrant_status during ingest sweep",
+    );
+  }
+  return "failed";
 }
 
 async function sweepCurrentRecord(scope: MemoryWriteScope, job: IngestJob): Promise<SweepOutcome> {
@@ -270,6 +306,7 @@ function assertRunIngestSweepInput(
     ingestJobs.markQdrantCompleted,
     "ingestJobs.markQdrantCompleted",
   );
+  assertFunction(ingestJobs.startQdrantAttempt, "ingestJobs.startQdrantAttempt");
   assertFunction(ingestJobs.markQdrantPending, "ingestJobs.markQdrantPending");
   assertFunction(ingestJobs.markQdrantFailed, "ingestJobs.markQdrantFailed");
   assertFunction(

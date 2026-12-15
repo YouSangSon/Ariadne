@@ -363,6 +363,32 @@ describe.skipIf(!process.env.POSTGRES_HOST)("createIngestJobRepository", () => {
     }
   });
 
+  it("startQdrantAttempt counts each started attempt so a crashing worker reaches the give-up limit", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+
+    try {
+      const jobs = createIngestJobRepository(pool);
+      const job = await createJob(pool);
+      const batchMate = await createJob(pool);
+      await jobs.markQdrantPending({ jobId: job.id, attempts: 1, nextRetryAt: new Date(Date.now() - 1_000) });
+      await jobs.markQdrantPending({ jobId: batchMate.id, attempts: 1, nextRetryAt: new Date(Date.now() - 1_000) });
+
+      const first = await jobs.claimPendingForRetry({ limit: 100, now: new Date() });
+      expect(first.find((row) => row.id === job.id)?.qdrantAttempts).toBe(1);
+      expect((await jobs.startQdrantAttempt(job.id))?.qdrantAttempts).toBe(2);
+
+      // The worker dies on this job; it and its unstarted batch-mate are claimable again after the window.
+      const second = await jobs.claimPendingForRetry({ limit: 100, now: new Date(Date.now() + 60 * 60 * 1_000) });
+      expect(second.find((row) => row.id === job.id)?.qdrantAttempts).toBe(2);
+      expect(second.find((row) => row.id === batchMate.id)?.qdrantAttempts).toBe(1);
+
+      await jobs.markQdrantCompleted(job.id);
+      await expect(jobs.startQdrantAttempt(job.id)).resolves.toBeNull();
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("listPendingForRetry returns due rows ordered by next_retry_at ASC, respecting limit", async () => {
     const pool = createPgPool({ connectionString: testConnectionString });
 

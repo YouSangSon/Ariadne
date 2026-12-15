@@ -155,14 +155,15 @@ export function createMemoryArchiveRepository(
               compaction_run_id, organization_id, source_record_id,
               archive_reason, scope_type, scope_id, project_key, kind, title,
               content, summary, durability, importance, decay_score,
-              kept_record_id, qdrant_point_ids, qdrant_next_retry_at, source_id,
+              kept_record_id, qdrant_point_ids, qdrant_next_retry_at, qdrant_attempt_count, source_id,
               original_created_at, original_updated_at, revalidation
             )
             SELECT
               $3, dwp.organization_id, dwp.id, $4,
               dwp.scope_type, dwp.scope_id, dwp.project_key, dwp.kind, dwp.title,
               dwp.content, dwp.summary, dwp.durability, dwp.importance, $5, $6,
-              dwp.qdrant_point_ids, NOW(),
+              -- The inline cleanup attempt that follows this insert is counted here.
+              dwp.qdrant_point_ids, NOW(), 1,
               dwp.source_id, dwp.created_at, dwp.updated_at, dwp.revalidation
             FROM deleted_with_points dwp
             ON CONFLICT (compaction_run_id, source_record_id) DO NOTHING
@@ -195,6 +196,8 @@ export function createMemoryArchiveRepository(
       };
     },
 
+    // Records an outcome only. Attempts are counted when they start (archive insert,
+    // startQdrantCleanupAttempt), so a worker that dies before recording one still spends it.
     async markQdrantStatus(archiveId, status, errorMessage) {
       assertPositiveSafeInteger(archiveId, "archiveId");
       assertQdrantStatus(status, "status");
@@ -207,7 +210,6 @@ export function createMemoryArchiveRepository(
             UPDATE memory_archive
             SET qdrant_status = 'deleted',
                 qdrant_cleaned_at = NOW(),
-                qdrant_attempt_count = qdrant_attempt_count + 1,
                 qdrant_next_retry_at = NULL
             WHERE id = $1
           `,
@@ -220,7 +222,6 @@ export function createMemoryArchiveRepository(
           `
             UPDATE memory_archive
             SET qdrant_status = 'failed',
-                qdrant_attempt_count = qdrant_attempt_count + 1,
                 qdrant_last_error = $2,
                 qdrant_next_retry_at = NULL
             WHERE id = $1
@@ -233,7 +234,6 @@ export function createMemoryArchiveRepository(
         `
           UPDATE memory_archive
           SET qdrant_status = 'pending',
-              qdrant_attempt_count = qdrant_attempt_count + 1,
               qdrant_last_error = $2,
               qdrant_next_retry_at = NOW() + INTERVAL '30 seconds'
           WHERE id = $1
@@ -295,6 +295,27 @@ export function createMemoryArchiveRepository(
         [limit],
       );
       return result.rows.map(mapPendingQdrantCleanupRow);
+    },
+
+    async startQdrantCleanupAttempt(archiveIds) {
+      assertPositiveSafeIntegerArray(archiveIds, "archiveIds");
+      if (archiveIds.length === 0) return [];
+
+      const result = await pool.query<{ id: number | string; qdrant_attempt_count: number | string }>(
+        `
+          UPDATE memory_archive
+          SET qdrant_attempt_count = qdrant_attempt_count + 1
+          WHERE id = ANY($1::bigint[])
+            AND qdrant_status = 'pending'
+          RETURNING id, qdrant_attempt_count
+        `,
+        [archiveIds],
+      );
+
+      return result.rows.map((row) => ({
+        archiveId: toPositiveSafeInteger(row.id, "memory archive id"),
+        attemptCount: toNonNegativeSafeInteger(row.qdrant_attempt_count, "memory archive qdrant_attempt_count"),
+      }));
     },
 
     async claimPendingQdrantCleanup(input) {

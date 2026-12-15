@@ -380,7 +380,10 @@ run a dedicated `npm run start:worker` process with this flag set.
 | `COMPACTION_SWEEP_INTERVAL_MS` | `30000` | Tick interval. Must be ≥ 1000. |
 
 When enabled, each tick processes up to 100 pending rows and gives up after 5
-attempts (rows then move to `qdrant_status='failed'` for ops review).
+attempts (rows then move to `qdrant_status='failed'` for ops review). An attempt
+is counted when it starts (the inline cleanup right after archiving, then each
+sweeper delete), so a row whose worker crashes mid-cleanup still reaches the limit.
+Rows claimed but never started are not charged.
 
 ## Ingest sweeper
 
@@ -398,7 +401,9 @@ set.
 | `INGEST_SWEEP_INTERVAL_MS` | `30000` | Tick interval in ms. Must be ≥ 1000. |
 
 When enabled, each tick claims up to 100 due rows and gives up after 5 attempts
-(rows then move to `qdrant_status='failed'` for ops review). Backoff is
+(rows then move to `qdrant_status='failed'` for ops review). An attempt is counted
+when the sweeper starts work on a row, so a row whose worker crashes mid-sweep still
+reaches the limit. Rows claimed but never started are not charged. Backoff is
 exponential: 1 s, 2 s, 4 s, 8 s, capped at 5 min.
 
 ## Backup

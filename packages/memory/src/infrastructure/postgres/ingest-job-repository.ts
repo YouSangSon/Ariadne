@@ -12,10 +12,9 @@ import { requireSingleRow, toIsoString, toNumber } from "./db-utils.js";
 // falls back to <= now after this window and the next sweeper cycle re-claims
 // it automatically — no manual intervention needed.
 //
-// Known nuance: a crash-reclaim does NOT increment qdrant_attempts (the
-// failure path was bypassed). A persistently-crashing process is therefore
-// rate-limited by the visibility window rather than bounded by maxAttempts.
-// This is acceptable; it is far better than the row being stuck forever.
+// The claim itself counts nothing: the sweeper calls startQdrantAttempt right
+// before it works on a row, so a crash spends only that row's attempt and the
+// rest of the claimed batch is merely delayed by the window.
 const CLAIM_VISIBILITY_TIMEOUT_MS = 5 * 60 * 1_000; // 5 minutes
 
 type IngestJobRow = {
@@ -206,6 +205,25 @@ export function createIngestJobRepository(pool: PgPool): IngestJobRepository {
       );
 
       return result.rows.map(mapJob);
+    },
+
+    async startQdrantAttempt(jobId) {
+      assertPositiveSafeInteger(jobId, "jobId");
+
+      const result = await pool.query<IngestJobRow>(
+        `
+          UPDATE ingest_jobs
+          SET qdrant_attempts = qdrant_attempts + 1,
+              updated_at = NOW()
+          WHERE id = $1
+            AND qdrant_status = 'pending'
+          RETURNING ${RETURNING_COLUMNS}
+        `,
+        [jobId],
+      );
+
+      const row = result.rows[0];
+      return row === undefined ? null : mapJob(row);
     },
 
     async claimPendingForRetry(input) {
