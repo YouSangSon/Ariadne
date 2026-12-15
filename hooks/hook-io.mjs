@@ -27,6 +27,16 @@ export function audit(root, hook, decision, detail = '') {
   }
 }
 
+// 모델용 안내: SessionStart 훅의 stdout은 호스트가 모델 문맥에 넣는다. stderr는 버려진다
+export function adviseModel(message) {
+  process.stdout.write(message + '\n')
+}
+
+// 사용자용 안내: Claude Stop 훅은 JSON systemMessage만 화면에 띄운다
+export function adviseUser(message) {
+  process.stdout.write(JSON.stringify({ systemMessage: message }) + '\n')
+}
+
 // Claude PreToolUse 어댑터: exit 2 = 차단(+stderr 사유), exit 0 = 통과
 export function claudeExit(root, hook, verdict) {
   audit(root, hook, verdict.ok ? 'pass' : 'block', verdict.reason ?? '')

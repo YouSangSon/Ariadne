@@ -1,7 +1,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { rmSync, mkdtempSync, existsSync, readFileSync } from 'node:fs'
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,10 +11,11 @@ after(() => { for (const directory of temporaryDirectories) rmSync(directory, { 
 
 const HOOKS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks')
 
-function runHook(script, stdinObj, root) {
+function runHook(script, stdinObj, root, env = {}) {
   return spawnSync(process.execPath, [join(HOOKS, script), '--root', root], {
     input: JSON.stringify(stdinObj),
     encoding: 'utf8',
+    env: { ...process.env, ...env },
   })
 }
 
@@ -107,9 +108,25 @@ test('handoff-check: advisory 전용 — handoff 없어도 exit 0 (fail-open 명
   assert.equal(r.status, 0)
 })
 
-test('session-start: 항상 exit 0 (advisory 전용), stale이면 안내 문구', () => {
-  const r = runHook('session-start.mjs', {}, tmp())
+test('handoff-check: 안내는 사용자 화면에 뜨는 systemMessage JSON으로 낸다', () => {
+  const r = runHook('handoff-check.mjs', { stop_hook_active: false }, tmp())
   assert.equal(r.status, 0)
+  assert.match(JSON.parse(r.stdout).systemMessage, /handoff/)
+})
+
+test('session-start: 항상 exit 0 (advisory 전용), stale이면 안내 문구', () => {
+  const r = runHook('session-start.mjs', {}, tmp(), { HOME: tmp() })
+  assert.equal(r.status, 0)
+  assert.equal(r.stdout, '')
+})
+
+test('session-start: 버전이 다르면 안내를 stdout으로 내 호스트가 모델 문맥에 넣게 한다', () => {
+  const home = tmp()
+  mkdirSync(join(home, '.harness'))
+  writeFileSync(join(home, '.harness', 'manifest.json'), JSON.stringify({ version: '0.0.0-old' }))
+  const r = runHook('session-start.mjs', {}, tmp(), { HOME: home })
+  assert.equal(r.status, 0)
+  assert.match(r.stdout, /0\.0\.0-old/)
 })
 
 test('훅 입력이 깨진 JSON이어도 죽지 않는다 (fail-open, 감사에 기록)', () => {

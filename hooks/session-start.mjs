@@ -2,7 +2,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { rootFromArgs, audit } from './hook-io.mjs'
+import { rootFromArgs, audit, adviseModel } from './hook-io.mjs'
 import { VERSION } from '../modules/integration/domain.mjs'
 
 const root = rootFromArgs(process.argv)
@@ -14,7 +14,7 @@ if (existsSync(manifest)) {
     const installed = JSON.parse(readFileSync(manifest, 'utf8')).version
     if (installed !== VERSION) {
       decision = 'advisory'
-      console.error(`session-start(advisory): 설치본 ${installed} ≠ 리포 ${VERSION} — harness install 재실행 권장`)
+      adviseModel(`session-start(advisory): 설치본 ${installed} ≠ 리포 ${VERSION} — harness install 재실행 권장`)
     }
   } catch {
     decision = 'advisory'
