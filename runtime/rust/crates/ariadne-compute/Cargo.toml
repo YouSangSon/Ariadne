@@ -6,6 +6,6 @@ rust-version = "1.93"
 publish = false
 
 [dependencies]
-serde = "=1.0.228"
+serde = "=1.0.230"
 serde_json = { version = "=1.0.157", features = ["raw_value"] }
 sha2 = "=0.11.3"
