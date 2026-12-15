@@ -127,7 +127,7 @@ node /path/to/Ariadne/scripts/adapt-apply.mjs --target /path/to/project --verify
 
 | 훅 | 동작 |
 | --- | --- |
-| `hooks/commit-message.mjs` | Bash 도구 실행 전에 REQ 줄이 없는 커밋 명령을 막는다(exit 2) |
+| `hooks/commit-message.mjs` | Bash 도구 실행 전에 REQ 줄이 없는 커밋 명령을 막는다. git hook을 끄는 `-n`·`--no-verify`도 막는다. 따옴표로 이어 붙이거나 줄여 쓴 형태, 그 플래그가 될 수 있는 셸 확장, 구문을 끝까지 읽지 못한 git commit 명령도 포함한다. 공백으로 나뉘는 변수 값과 `-c core.hooksPath` 같은 다른 경로는 보지 않는다(exit 2) |
 | `hooks/handoff-check.mjs` | 세션 종료 때 인수인계 기록 상태를 stdout의 JSON `systemMessage`로 사용자에게 알린다. 항상 exit 0 |
 | `hooks/session-start.mjs` | `~/.harness/manifest.json`의 설치 버전과 저장소의 `VERSION`(`modules/integration/domain.mjs`)을 비교한다. 다르면 규칙 재설치를 권하는 안내를 stdout으로 출력해 모델 문맥에 넣는다. 호스트는 이 훅의 stderr를 버린다. 항상 exit 0 |
 

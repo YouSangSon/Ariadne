@@ -2,7 +2,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { rmSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, devNull } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -78,6 +78,63 @@ test('commit-message: 메시지 안의 --no-verify 글자는 플래그가 아니
   for (const tail of [' y-m "--no-verify"', ' -m -m "--no-verify"']) {
     const cmd = { tool_input: { command: `git commit -m "fix: x\n\nREQ: demo"${tail}` } }
     assert.equal(runHook('commit-message.mjs', cmd, tmp()).status, 2, tail)
+  }
+})
+
+// 실패하는 pre-commit hook을 둔 저장소에서 bash로 실제 실행해 커밋이 생기면 git이 hook을 건너뛴 것이다
+function gitSkipsHooks(command) {
+  const repo = tmp()
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
+  const git = (...args) => spawnSync('git', args, { cwd: repo, env, encoding: 'utf8' })
+  git('init', '-q')
+  writeFileSync(join(repo, 'f'), 'x')
+  git('add', 'f')
+  writeFileSync(join(repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  spawnSync('bash', ['-c', command], { cwd: repo, env })
+  return git('rev-parse', '-q', '--verify', 'HEAD').status === 0
+}
+
+const M = '-m "fix: x\\n\\nREQ: demo"'
+
+test('commit-message: 셸이 git에 -n/--no-verify로 넘기는 형태를 모두 막는다', () => {
+  for (const command of [
+    `git commit -n ${M}`, `git commit -an ${M}`, `git commit --no-veri ${M}`, `git commit --no-verif ${M}`,
+    `git commit --no-"verify" ${M}`, `git commit "--no-"verify ${M}`, `git commit -"n" ${M}`, `git commit \\-n ${M}`,
+    `git commit $'-n' ${M}`, `git commit $'\\x2dn' ${M}`, `git commit -a$'\\156' ${M}`, `git commit $"-n" ${M}`,
+    `git commit ${M} -m -m -n`, `git commit ${M} 2>&1 -n`, `git -C . -c a.b=c commit -n ${M}`, `g"it" c"ommit" -n ${M}`,
+    `git commit ${M} --mess -m -n`, `git commit -m x\${X:+'}'} -n ${M}`, `cat <<EOF\n$(git commit -n ${M})\nEOF`,
+  ]) {
+    assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
+    const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
+    assert.equal(r.status, 2, command)
+    assert.match(r.stderr, /no-verify 금지/, command)
+  }
+})
+
+test('commit-message: 값 자리의 -n, git이 거부하는 접두사, -- 뒤 경로는 막지 않는다', () => {
+  for (const command of [
+    `git commit -mn ${M}`, `git commit -Sn ${M}`, `git commit -un ${M}`, `git commit -m -n ${M}`, `git commit --message -n ${M}`,
+    `git commit --no-ver ${M}`, `git commit ${M} -- -n`, `git commit ${M} --end-of-options -n`, `git commit ${M} # -n`,
+    'git commit -m "fix: ${X}y\\n\\nREQ: demo"',
+    'git commit -m "$(printf "fix: a -n\\n\\nREQ: demo")"', heredocCmd('fix: -n 설명\n\nREQ: demo').tool_input.command,
+    'W=.; git commit -q -F $W/f',
+  ]) {
+    assert.equal(gitSkipsHooks(command), false, `git이 hook을 실행해야 함: ${command}`)
+    const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
+    assert.equal(r.status, 0, `${command}\n${r.stderr}`)
+  }
+})
+
+test('commit-message: 플래그가 될 수 있는 셸 확장은 읽을 수 없으니 막는다', () => {
+  for (const command of [
+    `git commit {-n,} ${M}`, `git commit ${M} $(printf -- -n)`, `git commit ${M} \`printf -- -n\``, `N=-n; git commit "$N" ${M}`,
+    `A=(-n); git commit "\${A[@]}" ${M}`, `V=verify; git commit --no-$V ${M}`, `Z=; git $Z commit -n ${M}`,
+    `git commit$Z -n ${M}`, `((x=1<<2))\ngit commit -n ${M}`,
+  ]) {
+    assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
+    const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
+    assert.equal(r.status, 2, command)
+    assert.match(r.stderr, /셸 확장/, command)
   }
 })
 

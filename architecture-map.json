@@ -1718,6 +1718,10 @@
       "layer": "domain",
       "context": "core"
     },
+    "runtime/go/internal/core/domain/verification/commit_bypass.go": {
+      "layer": "domain",
+      "context": "core"
+    },
     "runtime/go/internal/core/domain/verification/sources.go": {
       "layer": "domain",
       "context": "core"

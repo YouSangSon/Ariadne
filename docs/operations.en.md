@@ -127,7 +127,7 @@ Every commit message needs a `REQ: <slug>` or `REQ: none (<reason>)` line. The `
 
 | Hook | Behavior |
 | --- | --- |
-| `hooks/commit-message.mjs` | Blocks a commit command without a REQ line before the Bash tool runs (exit 2) |
+| `hooks/commit-message.mjs` | Blocks a commit command without a REQ line before the Bash tool runs. It also blocks `-n` and `--no-verify`, which turn off git hooks, including quote-joined and abbreviated forms, shell expansions that could produce them, and git commit commands whose syntax it cannot read to the end. It does not follow variable values that split on blanks or other routes such as `-c core.hooksPath` (exit 2) |
 | `hooks/handoff-check.mjs` | Reports the handoff record state to the user when a session stops, as a JSON `systemMessage` on stdout. Always exits 0 |
 | `hooks/session-start.mjs` | Compares the installed version in `~/.harness/manifest.json` with the repository `VERSION` (`modules/integration/domain.mjs`). On mismatch it prints an advisory to reinstall the rules on stdout, which the host adds to the model context. The host discards this hook's stderr. Always exits 0 |
 
