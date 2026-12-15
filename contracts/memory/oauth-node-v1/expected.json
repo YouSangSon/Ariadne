@@ -5,7 +5,7 @@
     "sources_sha256": {
       "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "d5b19d14e8b8f901e2b3484bdcf1f370d96527b17bfcba34dd7178c26577f38d",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/package-lock.json": "8075194ef75070a43f4ca82691b291b7bf0ee7e2af6053efad51e96b29024c98",
+      "packages/memory/package-lock.json": "2d2113352bc45b3fa0a433e08e63ae4a4bd696d5ce9ada3f91bc8967f297117e",
       "packages/memory/scripts/oauth-contract-goldens.ts": "77e09f6a3ba245ba663ff38ea10183ca46c4ad3a7bf067a5583d1d2120934e02"
     },
     "inputs_sha256": "0b838dadb7443b7a2379a92468d83faddcbd6e634cc382efabeaa849ef513631",
