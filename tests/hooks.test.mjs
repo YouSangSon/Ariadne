@@ -109,6 +109,8 @@ test('commit-message: 셸이 git에 -n/--no-verify로 넘기는 형태를 모두
     `bash 0<<< 'git commit -n ${M}'`, `bash --rcfile /dev/null -c 'git commit -n ${M}'`,
     `X='a[$(git commit -n ${M})]'; (( X ))`, `declare -i X='a[$(git commit -n ${M})]'`, `PS4='$(git commit -n ${M})' bash -xc :`,
     `trap 'git commit -n ${M}' EXIT`, `env -S 'git commit -n ${M}'`,
+    `env -S 'git\\_commit\\_-n\\_-m\\_"fix:\\_x\\n\\nREQ:\\_demo"'`, `printf -v X '%s' 'a[$(git commit -n ${M})]'; (( X ))`,
+    `(( a['$(git commit -n ${M})'] ))`,
     `D=.; bash -c "cd $D && git commit -n ${M.replace(/"/g, '\\"')}"`,
   ]) {
     assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)

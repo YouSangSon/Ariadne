@@ -22,7 +22,9 @@ var (
 	valueLong    = []string{"author", "cleanup", "date", "file", "fixup", "inter-hunk-context", "message", "pathspec-from-file", "reedit-message", "reuse-message", "squash", "template", "trailer", "unified"}
 	gitValue     = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--shallow-file", "--attr-source"}
 	shells       = []string{"bash", "sh", "zsh", "dash", "ksh", "mksh", "ash"}
-	operators    = []string{";;&", "&>>", "<<<", "<<-", ">&|", ">&!", "&>|", "&>!", ">>|", ">>!", "&&", "||", ";;", ";&", "|&", "&>", "<<", "<>", "<&", ">>", ">&", ">|", ">!", "&", "|", ";", "(", ")", "<", ">"}
+	// envLong lists GNU env's long options, which take abbreviations as git's do; the first four take the next word.
+	envLong   = []string{"argv0", "chdir", "split-string", "unset", "block-signal", "debug", "default-signal", "help", "ignore-environment", "ignore-signal", "list-signal-handling", "null", "version"}
+	operators = []string{";;&", "&>>", "<<<", "<<-", ">&|", ">&!", "&>|", "&>!", ">>|", ">>!", "&&", "||", ";;", ";&", "|&", "&>", "<<", "<>", "<&", ">>", ">&", ">|", ">!", "&", "|", ";", "(", ")", "<", ">"}
 )
 
 // shellWord is a word as bash splits it: text holds the literal units before the first expansion, and multi marks a
@@ -98,6 +100,16 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 			} else {
 				texts = append(texts, word.template)
 			}
+		} else if word.code && slices.Contains(word.template, '[') && !word.multi && !word.opaque && *nesting < maxNesting {
+			// Arithmetic runs the subscript of a value printf -v put in too. A literal that is no assignment is often a
+			// regular expression, so it blocks only when reading it finds a sure bypass.
+			// shortcut: values put in by read and heredoc are not read.
+			*nesting++
+			reason := hookBypass(word.template, memo, nesting).reason
+			*nesting--
+			if reason != "" && reason != unreadableReason {
+				return reason
+			}
 		}
 		for _, text := range texts {
 			nested := &commandRead{opaque: true}
@@ -121,7 +133,8 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 		}
 		j, unknownKey := i+1, false
 		var keys [][]uint16
-		for j < len(words) && words[j] != nil && !words[j].dynamic && hasASCIIPrefix(words[j].text, "-") {
+		// A long option whose value alone is an expansion (--git-dir="$X") has a known name and is skipped.
+		for j < len(words) && words[j] != nil && (!words[j].dynamic || longWithValue(words[j].text)) && hasASCIIPrefix(words[j].text, "-") {
 			option := words[j].text
 			var value *shellWord
 			if j+1 < len(words) {
@@ -129,6 +142,9 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 			}
 			switch {
 			case hasASCIIPrefix(option, "--config-env="):
+				if words[j].dynamic && !slices.Contains(option[len("--config-env="):], '=') {
+					unknownKey = true
+				}
 				keys = append(keys, configKey(option[len("--config-env="):]))
 			case (equalASCII(option, "-c") || equalASCII(option, "--config-env")) && value != nil:
 				if value.dynamic && !slices.Contains(value.text, '=') || value.multi {
@@ -196,7 +212,7 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 // Treating it as unknown blocked 2 of 1,237 real commands. Widen once assignments in the same command are followed.
 func nestedCommands(words []*shellWord, i int, name []uint16, head bool) [][]uint16 {
 	command := words[i].text
-	reread := head && oneOf([]string{"eval", "alias", "source", ".", "trap", "env"}, command)
+	reread := head && (oneOf([]string{"eval", "alias", "source", ".", "trap"}, command) || equalASCII(name, "env"))
 	if !reread && !oneOf(shells, name) {
 		return nil
 	}
@@ -235,30 +251,79 @@ func nestedCommands(words []*shellWord, i int, name []uint16, head bool) [][]uin
 			return nil
 		}
 		return [][]uint16{text(rest[k])}
-	case equalASCII(command, "env"):
-		// env -S splits its string like a shell and runs it.
-		for k := 0; k < len(rest) && !rest[k].dynamic && hasASCIIPrefix(rest[k].text, "-") && !equalASCII(rest[k].text, "--"); k++ {
-			option := rest[k].text
-			if equalASCII(option, "-S") || equalASCII(option, "--split-string") {
-				if k+1 < len(rest) {
-					return [][]uint16{text(rest[k+1])}
-				}
+	case equalASCII(name, "env"):
+		// env -S splits its string and runs it. Unlike a shell it splits at \_, which is turned into a blank before the
+		// string is read; no other escape makes a flag. An unknown option may be -S, so its string is unknown.
+		split := func(t []uint16) []uint16 {
+			if t == nil {
 				return nil
 			}
-			cut := 0
-			if hasASCIIPrefix(option, "--split-string=") {
-				cut = 15
-			} else if s := slices.Index(option, 'S'); s > 0 && option[1] != '-' && !slices.ContainsFunc(option[1:s], func(u uint16) bool { return asciiIn("-uCP", u) }) {
-				cut = s + 1
-			}
-			if cut > 0 {
-				if t := text(rest[k]); t != nil {
-					return [][]uint16{t[cut:]}
+			out := make([]uint16, 0, len(t))
+			for k := 0; k < len(t); k++ {
+				if t[k] == '\\' && k+1 < len(t) && t[k+1] == '_' {
+					out = append(out, ' ')
+					k++
+				} else {
+					out = append(out, t[k])
 				}
-				return [][]uint16{nil}
 			}
-			if len(option) > 1 && option[1] != '-' && asciiIn("uCP", option[len(option)-1]) && !slices.Contains(option[1:], '-') || oneOf([]string{"--unset", "--chdir"}, option) {
-				k++
+			return out
+		}
+		for k := 0; k < len(rest) && !rest[k].dynamic && hasASCIIPrefix(rest[k].text, "-") && !equalASCII(rest[k].text, "--"); k++ {
+			option, next := rest[k].text, []uint16{}
+			if k+1 < len(rest) {
+				next = text(rest[k+1])
+			}
+			if hasASCIIPrefix(option, "--") {
+				long, joined := option[2:], false
+				if e := slices.Index(long, '='); e >= 0 {
+					long, joined = long[:e], true
+				}
+				var names []string
+				for _, n := range envLong {
+					if len(long) <= len(n) && equalASCII(long, n[:len(long)]) {
+						names = append(names, n)
+					}
+				}
+				if len(long) == 0 || len(names) == 0 {
+					return [][]uint16{nil}
+				}
+				if len(long) <= len("split-string") && equalASCII(long, "split-string"[:len(long)]) {
+					if !joined {
+						return [][]uint16{split(next)}
+					}
+					t := text(rest[k])
+					if t == nil {
+						return [][]uint16{nil}
+					}
+					return [][]uint16{split(t[slices.Index(t, '=')+1:])}
+				}
+				if !joined && !slices.ContainsFunc(names, func(n string) bool { return slices.Index(envLong, n) >= 4 }) {
+					k++
+				}
+				continue
+			}
+			for c := 1; c < len(option); c++ {
+				if asciiIn("i0v", option[c]) {
+					continue
+				}
+				if option[c] == 'S' {
+					if c+1 >= len(option) {
+						return [][]uint16{split(next)}
+					}
+					t := text(rest[k])
+					if t == nil {
+						return [][]uint16{nil}
+					}
+					return [][]uint16{split(t[c+1:])}
+				}
+				if !asciiIn("uCPaLU", option[c]) {
+					return [][]uint16{nil}
+				}
+				if c == len(option)-1 {
+					k++
+				}
+				break
 			}
 		}
 		return nil
@@ -341,6 +406,11 @@ func assignment(text []uint16) bool {
 		k++
 	}
 	return k > 0 && k < len(text) && text[k] == '='
+}
+
+// longWithValue reports a long option written with its value, --name=…, whose name is literal.
+func longWithValue(text []uint16) bool {
+	return hasASCIIPrefix(text, "--") && slices.Index(text[2:], '=') > 0
 }
 
 // assigns reports an assignment word: a name, an optional [subscript] and an optional +, then =.
@@ -594,10 +664,27 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 			case c == '"':
 				i = w.dquote(i + 1)
 			case c == '\'':
-				if end := indexFrom(s, '\'', i+1); end >= 0 {
-					i = end + 1
-				} else {
+				// A single quote in arithmetic is no quote: bash runs the $(…) inside it too. Its end is still the quote's pair.
+				end, j := indexFrom(s, '\'', i+1), i+1
+				for end >= 0 && j >= 0 && j < end {
+					switch s[j] {
+					case '\\':
+						j += 2
+					case '$':
+						j = w.dollar(j, true)
+					case '`':
+						j = w.backtick(j)
+					default:
+						j++
+					}
+				}
+				switch {
+				case end < 0 || j < 0:
 					i = -1
+				case j > end+1:
+					i = j
+				default:
+					i = end + 1
 				}
 			case c == open:
 				depth++
@@ -668,6 +755,10 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 			w.source(start, i)
 		case arithmetic != -2:
 			i = arithmetic
+		case c == '(' && w.word != nil && i+1 < len(s) && s[i+1] == ')':
+			// name() defines a function; it is no expansion.
+			w.literal('(', ')')
+			i += 2
 		case c == '(' && w.word != nil:
 			// zsh glob qualifier f(N), array a=(…). The words inside are not commands; only their substitutions are kept.
 			start := i

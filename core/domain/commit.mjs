@@ -10,6 +10,8 @@ const VALUE_LONG = ['author', 'cleanup', 'date', 'file', 'fixup', 'inter-hunk-co
 const VALUE_SHORT = 'mFcCtU', OPTIONAL_SHORT = 'Su'
 const GIT_VALUE = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--shallow-file', '--attr-source']
 const SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'mksh', 'ash']
+// GNU env의 긴 옵션. git처럼 줄여 쓸 수 있고, 앞의 넷은 다음 단어를 값으로 받는다
+const ENV_LONG = ['argv0', 'chdir', 'split-string', 'unset', 'block-signal', 'debug', 'default-signal', 'help', 'ignore-environment', 'ignore-signal', 'list-signal-handling', 'null', 'version']
 // git은 이 환경변수의 설정을 -c처럼 읽어, core.hooksPath를 넣을 수 있다
 const CONFIG_ENV = /^GIT_CONFIG_(?:PARAMETERS|COUNT|KEY_\d+)=/
 // 셸 구문과 다시 읽는 문자열이 이보다 깊으면 읽지 못한 것으로 본다. 스택이 넘치면 훅이 exit 1로 끝나 커밋이 통과한다
@@ -75,8 +77,13 @@ function readCommands(command, memo, result) {
     // bash -c, eval, alias가 다시 읽는 문자열도 명령으로 읽는다. 그 명령 자리가 확장이면 실행할 코드를 모른다
     const texts = word.dynamic ? [] : nestedCommands(words, i, name, head)
     // 대입한 글자 속 $(…)와 `…`는 산술식(a[$(…)])과 PS4가 다시 읽어 실행한다
-    // shortcut: read, printf -v처럼 대입 단어 밖에서 넣은 값은 보지 않는다
     if (word.code && /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(word.text)) texts.push(word.multi || word.opaque ? null : word.template)
+    // printf -v로 넣은 값의 첨자도 산술식이 실행한다. 대입이 아닌 글자는 정규식일 때가 많아, 다시 읽어 우회가 확실할 때만 막는다.
+    // shortcut: read와 heredoc으로 넣은 값은 보지 않는다
+    else if (word.code && word.template.includes('[') && !word.multi && !word.opaque) {
+      const reason = nest({}, () => hookBypass(word.template, memo)).reason
+      if (reason && reason !== UNREADABLE) return reason
+    }
     for (const text of texts) {
       const nested = text === null ? { opaque: true } : nest({ opaque: true }, () => hookBypass(text, memo))
       if (nested.reason) return nested.reason
@@ -90,9 +97,13 @@ function readCommands(command, memo, result) {
     if (!git && !word.dynamic) continue
     let j = i + 1, unknownKey = false
     const keys = []
-    while (words[j] && !words[j].dynamic && words[j].text.startsWith('-')) {
+    // --git-dir="$X"처럼 값만 확장인 긴 옵션은 이름을 알아 건너뛴다
+    while (words[j] && (!words[j].dynamic || /^--[^=]+=/.test(words[j].text)) && words[j].text.startsWith('-')) {
       const option = words[j].text, value = words[j + 1]
-      if (option.startsWith('--config-env=')) keys.push(asciiLower(option.slice(13).split('=')[0]))
+      if (option.startsWith('--config-env=')) {
+        if (words[j].dynamic && !option.slice(13).includes('=')) unknownKey = true
+        keys.push(asciiLower(option.slice(13).split('=')[0]))
+      }
       else if ((option === '-c' || option === '--config-env') && value) {
         if ((value.dynamic && !value.text.includes('=')) || value.multi) unknownKey = true
         keys.push(asciiLower(value.text.split('=')[0]))
@@ -127,7 +138,7 @@ const asciiLower = text => text.replace(/[A-Z]/g, c => String.fromCharCode(c.cha
 // words[i]가 bash -c, eval, alias, source, trap, env -S면 셸이 다시 명령으로 읽을 문자열들을 돌려준다. null은 값을 모르는 문자열이다
 function nestedCommands(words, i, name, head) {
   const command = words[i].text
-  if (!(head && ['eval', 'alias', 'source', '.', 'trap', 'env'].includes(command)) && !SHELLS.includes(name)) return []
+  if (!(head && (['eval', 'alias', 'source', '.', 'trap'].includes(command) || name === 'env')) && !SHELLS.includes(name)) return []
   const rest = words.slice(i + 1, words.indexOf(null, i))
   // 셸이 다시 읽는 글자는 template다. 확장은 원문으로 남아 다시 읽을 때도 확장으로 읽힌다.
   // shortcut: 인자 자리 확장의 값에 ;나 &&가 있으면 셸은 명령으로 다시 읽지만 여기서는 단어 하나로 본다(eval "cargo $c").
@@ -139,14 +150,27 @@ function nestedCommands(words, i, name, head) {
     const k = rest[0]?.text === '--' && !rest[0].dynamic ? 1 : 0
     return rest[k] && !(!rest[k].dynamic && /^-[lp]$/.test(rest[k].text)) ? [text(rest[k])] : []
   }
-  // env -S는 문자열을 셸처럼 나눠 실행한다
-  if (command === 'env') {
+  // env -S는 문자열을 나눠 실행한다. 셸과 달리 \_를 공백으로 나누니 바꿔서 읽는다. 다른 escape는 플래그를 만들지 못한다.
+  // 모르는 옵션은 -S일 수 있어 값을 모른다고 본다
+  if (name === 'env') {
+    const split = t => t?.replaceAll('\\_', ' ') ?? null
     for (let k = 0; rest[k] && !rest[k].dynamic && rest[k].text.startsWith('-') && rest[k].text !== '--'; k++) {
       const option = rest[k].text
-      if (option === '-S' || option === '--split-string') return rest[k + 1] ? [text(rest[k + 1])] : []
-      if (option.startsWith('--split-string=')) return [text(rest[k])?.slice(15) ?? null]
-      if (/^-[^-uCP]*S/.test(option)) return [text(rest[k])?.slice(option.indexOf('S') + 1) ?? null]
-      if (/^-[^-]*[uCP]$/.test(option) || option === '--unset' || option === '--chdir') k++
+      if (option.startsWith('--')) {
+        const long = option.slice(2).split('=')[0], joined = option.includes('=')
+        const names = ENV_LONG.filter(n => n.startsWith(long))
+        if (!long || names.length === 0) return [null]
+        if ('split-string'.startsWith(long)) return [split(joined ? text(rest[k])?.slice(text(rest[k]).indexOf('=') + 1) : rest[k + 1] ? text(rest[k + 1]) : '')]
+        if (!joined && names.every(n => ENV_LONG.indexOf(n) < 4)) k++
+        continue
+      }
+      for (let c = 1; c < option.length; c++) {
+        if ('i0v'.includes(option[c])) continue
+        if (option[c] === 'S') return [split(c + 1 < option.length ? text(rest[k])?.slice(c + 1) : rest[k + 1] ? text(rest[k + 1]) : '')]
+        if (!'uCPaLU'.includes(option[c])) return [null]
+        if (c === option.length - 1) k++
+        break
+      }
     }
     return []
   }
@@ -359,8 +383,13 @@ function scanWords(s, i, words, inner, nested, mode) {
       else if (c === '$') i = dollar(i, true)
       else if (c === '`') i = backtick(i)
       else if (c === '"') i = dquote(i + 1)
-      else if (c === "'") { const end = s.indexOf("'", i + 1); i = end < 0 ? -1 : end + 1 }
-      else if (c === (mode === ')' ? '(' : '[')) { depth++; i++ }
+      else if (c === "'") {
+        // 산술식 안 작은따옴표는 따옴표가 아니어서 bash는 그 안의 $(…)도 실행한다. 끝은 따옴표 짝으로 찾는다
+        const end = s.indexOf("'", i + 1)
+        let j = i + 1
+        while (end >= 0 && j >= 0 && j < end) j = s[j] === '\\' ? j + 2 : s[j] === '$' ? dollar(j, true) : s[j] === '`' ? backtick(j) : j + 1
+        i = end < 0 || j < 0 ? -1 : Math.max(j, end + 1)
+      } else if (c === (mode === ')' ? '(' : '[')) { depth++; i++ }
       else if (c !== mode) i++
       else if (depth > 0) { depth--; i++ }
       else return mode === ']' ? i + 1 : s[i + 1] === ')' ? i + 2 : -2
@@ -381,6 +410,7 @@ function scanWords(s, i, words, inner, nested, mode) {
     else if ((c === '<' || c === '>') && s[i + 1] === '(') { const start = i; i = substitution(s, i + 2, true, false); expansion(); if (i >= 0) word.template += s.slice(start, i) }
     else if (c === '(' && !word && s[i + 1] === '(' && (arithmetic = scan(s, i + 2, [], inner, false, ')')) !== -2) i = arithmetic
     // zsh 글롭 한정자 f(N), 배열 a=(…). 괄호 안 단어는 명령이 아니니 그 안의 명령 치환만 남긴다
+    else if (c === '(' && word && s[i + 1] === ')') { literal('()'); i += 2 } // name()은 함수 정의다
     else if (c === '(' && word) { const start = i; i = scan(s, i + 1, [], inner, true, false); expansion(); if (i >= 0) word.template += s.slice(start, i) }
     else if (c === '{') {
       // 쉼표나 ..이 든 중괄호는 bash가 펼쳐 단어를 여러 개 만들고, 없으면 글자 그대로다(HEAD@{1})
