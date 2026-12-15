@@ -2,6 +2,7 @@
 // 모든 훅은 fail-open이 기본 — 훅은 조기경보지 강제선이 아니다
 import { readFileSync, mkdirSync, appendFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { scrub } from '../lib/scrub.mjs'
 
 export function readStdinJson() {
   try {
@@ -21,7 +22,7 @@ export function audit(root, hook, decision, detail = '') {
   try {
     const p = join(root, '.harness', 'audit.jsonl')
     mkdirSync(dirname(p), { recursive: true })
-    appendFileSync(p, JSON.stringify({ ts: new Date().toISOString(), hook, decision, detail }) + '\n')
+    appendFileSync(p, JSON.stringify({ ts: new Date().toISOString(), hook, decision, detail: scrub(detail).text }) + '\n')
   } catch {
     // 감사 실패가 훅을 죽이면 안 된다
   }

@@ -131,7 +131,7 @@ Every commit message needs a `REQ: <slug>` or `REQ: none (<reason>)` line. The `
 | `hooks/handoff-check.mjs` | Reports the handoff record state to the user when a session stops, as a JSON `systemMessage` on stdout. Always exits 0 |
 | `hooks/session-start.mjs` | Compares the installed version in `~/.harness/manifest.json` with the repository `VERSION` (`modules/integration/domain.mjs`). On mismatch it prints an advisory to reinstall the rules on stdout, which the host adds to the model context. The host discards this hook's stderr. Always exits 0 |
 
-Hooks are early warnings. They pass on malformed input and log every decision to `.harness/audit.jsonl`. The final enforcement points are `node scripts/verify.mjs` and CI.
+Hooks are early warnings. They pass on malformed input and log every decision to `.harness/audit.jsonl`. Git ignores that file, and secrets are masked before each entry is written. The final enforcement points are `node scripts/verify.mjs` and CI.
 
 ## Update
 

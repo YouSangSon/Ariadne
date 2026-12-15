@@ -1,5 +1,6 @@
 .harness/handoff/
 .harness/runtime/
+.harness/audit.jsonl
 node_modules/
 *.log
 .ariadne/private/

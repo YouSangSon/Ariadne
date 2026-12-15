@@ -98,6 +98,13 @@ test('감사: 훅 발화가 .harness/audit.jsonl에 append된다', () => {
   assert.deepEqual([lines[0].decision, lines[1].decision], ['pass', 'block'])
 })
 
+test('감사: detail의 비밀값은 가려서 기록한다', () => {
+  const root = tmp()
+  runHook('commit-message.mjs', commitCmd(`bad ghp_${'a'.repeat(36)}`), root)
+  const text = readFileSync(join(root, '.harness', 'audit.jsonl'), 'utf8')
+  assert.doesNotMatch(text, /ghp_a{36}/)
+})
+
 test('handoff-check: stop_hook_active면 즉시 통과 — 무한루프 방지', () => {
   const r = runHook('handoff-check.mjs', { stop_hook_active: true }, tmp())
   assert.equal(r.status, 0)
