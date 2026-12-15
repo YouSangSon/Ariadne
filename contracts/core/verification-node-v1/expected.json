@@ -8,7 +8,7 @@
     },
     "profile": "text heuristic and syntax predicate; lossless UTF-16 hex; injected synchronous ports; no shell execution or REQ authorization",
     "source_sha256": {
-      "core/domain/commit.mjs": "2b0a5de10709049661c549b49684ae92ee8884ee0460936356acf4f4ee2819e2",
+      "core/domain/commit.mjs": "302ee2b2ce0ee0a469fe44886fb9699617c2e0f5f334f1c0ef94c8756d7109af",
       "core/domain/verification.mjs": "7012430f976295572430e0ade3a28be78d037c4d9deee0ff38fb34431cc8c883",
       "core/application/verification.mjs": "6f4df149946022649479e0049b08c2fdd5e41996795c1c51133c37bff3ff23a3",
       "hooks/commit-message.mjs": "6c480659d3abfe89e50c66ce259f2ae118cae40b8fd2d1e90c765b6c3c3d3f36",
@@ -16,7 +16,7 @@
       "scripts/product.mjs": "ad000ae8f629c9dd19fcea4feeae0a58825bc6b424989c05166e2af3f27aafbc",
       "core/application/product.mjs": "e5a43ab7dac1ab8cafaad6b5f796f1d708bd0ce4b65bedb33a0b968c5ea7d9be"
     },
-    "inputs_sha256": "bffdd0f52cd95a05f74d93986534710c276dac31039073da0fd03cacdb2eb57c",
+    "inputs_sha256": "bc412d2e9fa65cbcbb9e704faff9e81209c722ade56f2ec0f53c8827b8504677",
     "oracle_sha256": "123eb671ff59aecf2d562391a4b5651b1d946f140d698db573c46cdb2a3fa3de"
   },
   "cases": [
@@ -241,6 +241,76 @@
       "value": {
         "ok": false,
         "reason": "cee4bc0b0020bd88bcc0c2dd003a00200022005200450051003a0020003c0073006c00750067003e00220020b610b29400200022005200450051003a0020006e006f006e006500200028003cc0acc720003e002900220020c904c7740020d544c694"
+      }
+    },
+    {
+      "id": "command-heredoc",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-heredocMissingReq",
+      "value": {
+        "ok": false,
+        "reason": "cee4bc0b0020bd88bcc0c2dd003a00200022005200450051003a0020003c0073006c00750067003e00220020b610b29400200022005200450051003a0020006e006f006e006500200028003cc0acc720003e002900220020c904c7740020d544c694"
+      }
+    },
+    {
+      "id": "command-heredocNoverify",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-heredocUnquotedTag",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-heredocIndentedEnd",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-heredocDashTabs",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-heredocUnterminated",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-heredocThenPlain",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-paragraphs",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-noverifyInMessage",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-substitution",
+      "value": {
+        "ok": true,
+        "skip": true
       }
     },
     {
