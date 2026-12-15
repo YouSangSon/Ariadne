@@ -128,8 +128,8 @@ node /path/to/Ariadne/scripts/adapt-apply.mjs --target /path/to/project --verify
 | 훅 | 동작 |
 | --- | --- |
 | `hooks/commit-message.mjs` | Bash 도구 실행 전에 REQ 줄이 없는 커밋 명령을 막는다(exit 2) |
-| `hooks/handoff-check.mjs` | 세션 종료 때 인수인계 기록 상태를 알린다. 항상 exit 0 |
-| `hooks/session-start.mjs` | `~/.harness/manifest.json`의 설치 버전과 저장소의 `VERSION`(`modules/integration/domain.mjs`)을 비교한다. 다르면 규칙 재설치를 권하는 안내를 stderr로 출력한다. 항상 exit 0 |
+| `hooks/handoff-check.mjs` | 세션 종료 때 인수인계 기록 상태를 stdout의 JSON `systemMessage`로 사용자에게 알린다. 항상 exit 0 |
+| `hooks/session-start.mjs` | `~/.harness/manifest.json`의 설치 버전과 저장소의 `VERSION`(`modules/integration/domain.mjs`)을 비교한다. 다르면 규칙 재설치를 권하는 안내를 stdout으로 출력해 모델 문맥에 넣는다. 호스트는 이 훅의 stderr를 버린다. 항상 exit 0 |
 
 훅은 조기 경보다. 입력이 깨지면 통과시키며, 결정은 모두 `.harness/audit.jsonl`에 남긴다. 최종 강제 지점은 `node scripts/verify.mjs`와 CI다.
 
