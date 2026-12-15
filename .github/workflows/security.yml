@@ -44,7 +44,9 @@ jobs:
         with:
           node-version-file: ${{ github.workspace }}/.tool-versions
           cache: npm
-          cache-dependency-path: packages/code/package-lock.json
+          cache-dependency-path: |
+            packages/code/package-lock.json
+            packages/memory/package-lock.json
 
       - name: Install dependencies
         # Audit needs package metadata; Release gate validates runtime installation.
@@ -54,3 +56,14 @@ jobs:
       - name: Audit (high severity gate)
         run: npm run audit:dependencies
         working-directory: packages/code
+
+      # Run even after a Code failure so one package's finding never hides the other's.
+      - name: Install Memory dependencies
+        if: ${{ !cancelled() }}
+        run: npm ci --ignore-scripts
+        working-directory: packages/memory
+
+      - name: Audit Memory (moderate severity gate)
+        if: ${{ !cancelled() }}
+        run: npm run audit:dependencies
+        working-directory: packages/memory
