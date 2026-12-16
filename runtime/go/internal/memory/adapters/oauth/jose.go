@@ -19,7 +19,7 @@ import (
 	"unicode/utf8"
 )
 
-// This file follows jose 6.2.13 as Node 24 runs it (lib/jws_verify.js, lib/validate.js, jwks/local.js, lib/key.js).
+// This file follows jose 6.3.1 as Node 24 runs it (lib/jws_verify.js, lib/validate.js, jwks/local.js, lib/key.js).
 
 type signatureScheme uint8
 
