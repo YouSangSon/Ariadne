@@ -13,6 +13,9 @@ type Decision struct {
 func CheckCommitCommand(command Text) Decision {
 	const subjectMax = 70
 	units := command.units
+	if reason := hookBypassInBothShells(units); reason != "" {
+		return reject(TextOf(reason))
+	}
 	gitEnd := wordEnd(units, "git", 0, true)
 	if gitEnd < 0 || wordEnd(units, "commit", gitEnd, true) < 0 {
 		return Decision{OK: true, Skip: true}
@@ -33,8 +36,9 @@ func CheckCommitCommand(command Text) Decision {
 		message = append(message, arg.text...)
 	}
 	rest = append(rest, units[last:]...)
+	// Flag text the shell words do not reach, as inside bash -c '…', is blocked too; message arguments are not flags.
 	if flagArg || wordEnd(rest, "--no-verify", 0, false) >= 0 {
-		return reject(TextOf("--no-verify 금지 — 우회는 CI에서 잡힌다. 훅/검사를 고치든가 사유를 REQ에 남겨라"))
+		return reject(TextOf(noVerifyReason))
 	}
 	if len(args) == 0 || unreadable {
 		return Decision{OK: true, Skip: true}
