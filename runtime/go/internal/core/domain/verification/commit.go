@@ -22,11 +22,9 @@ func CheckCommitCommand(command Text) Decision {
 	}
 	// The hook joins every message argument as a git paragraph and looks for flags outside them.
 	args := messageArgs(units)
-	var message, rest []uint16
-	last, unreadable, flagArg := 0, false, false
+	var message []uint16
+	unreadable, flagArg := false, false
 	for i, arg := range args {
-		rest = append(append(rest, units[last:arg.start]...), ' ')
-		last = arg.end
 		unreadable = unreadable || arg.unreadable
 		// An argument that is exactly the flag may reach git as the flag: x-m "--no-verify", -m -m "--no-verify".
 		flagArg = flagArg || len(arg.text) == len("--no-verify") && hasASCIIPrefix(arg.text, "--no-verify")
@@ -35,9 +33,13 @@ func CheckCommitCommand(command Text) Decision {
 		}
 		message = append(message, arg.text...)
 	}
-	rest = append(rest, units[last:]...)
-	// Flag text the shell words do not reach, as inside bash -c '…', is blocked too; message arguments are not flags.
-	if flagArg || wordEnd(rest, "--no-verify", 0, false) >= 0 {
+	// Flag text the shell words do not reach, as inside python -c '…', is blocked too; data words and message arguments
+	// are not flags.
+	masked := slices.Clone(units)
+	for _, word := range dataWords(units) {
+		clear(masked[word.start:word.end])
+	}
+	if flagArg || wordEnd(withoutMessages(masked), "--no-verify", 0, false) >= 0 {
 		return reject(TextOf(noVerifyReason))
 	}
 	if len(args) == 0 || unreadable {
@@ -63,6 +65,17 @@ func CheckCommitCommand(command Text) Decision {
 }
 
 func reject(reason Text) Decision { return Decision{Reason: &reason} }
+
+// withoutMessages mirrors the hook's command.replace(MESSAGE_ARG, ' ').
+func withoutMessages(units []uint16) []uint16 {
+	var rest []uint16
+	last := 0
+	for _, arg := range messageArgs(units) {
+		rest = append(append(rest, units[last:arg.start]...), ' ')
+		last = arg.end
+	}
+	return append(rest, units[last:]...)
+}
 
 func wordEnd(units []uint16, word string, start int, requireStart bool) int {
 	for i := start; i+len(word) <= len(units); i++ {

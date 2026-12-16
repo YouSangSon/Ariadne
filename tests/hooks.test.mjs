@@ -195,6 +195,34 @@ test('commit-message: core.hooksPath로 git hook을 끄는 커밋을 막는다',
   }
 })
 
+test('commit-message: cd·echo·grep·git만 실행하면 echo·grep 인자와 커밋 메시지 속 --no-verify 글자는 막지 않는다', () => {
+  for (const command of [
+    `grep -rn "git commit --no-verify" . 2>/dev/null; git commit ${M}`, `echo "--no-verify는 금지" && git commit ${M}`,
+    `git commit -m $'docs: --no-verify 설명\\n\\nREQ: demo'`, `git commit -am "docs: --no-verify 설명\\n\\nREQ: demo"`,
+    `git commit --message "docs: --no-verify 설명\\n\\nREQ: demo"`, `cd . && git commit -m"docs: --no-verify 설명\\n\\nREQ: demo" 2>&1`,
+  ]) {
+    assert.equal(gitSkipsHooks(command), false, `git이 hook을 실행해야 함: ${command}`)
+    const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
+    assert.equal(r.status, 0, `${command}\n${r.stderr}`)
+  }
+})
+
+test('commit-message: 셸이 읽지 않는 코드 속 --no-verify 글자는 계속 막는다', () => {
+  const code = 'import os; os.system("git commit --no-verify -m x")'
+  for (const command of [
+    `python3 -c "import subprocess; subprocess.run(['git', 'commit', '--no-verify', '-m', 'x'])"`,
+    `node -e "require('child_process').execSync('git commit --no-verify -m x')"`, `perl -e 'system("git commit --no-verify -m x")'`,
+    `awk 'BEGIN { system("git commit --no-verify -m x") }'`, `python3 - <<'PY'\n${code}\nPY`,
+    `echo 'git commit --no-verify -m x' > a.sh; bash a.sh`, `echo '${code}' | python3`, `{ echo '${code}'; } | python3`,
+    `grep() { python3 -c "$1"; }; grep '${code}'`,
+  ]) {
+    assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
+    const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
+    assert.equal(r.status, 2, command)
+    assert.match(r.stderr, /no-verify 금지/, command)
+  }
+})
+
 test('commit-message: 명령 치환으로 만든 메시지는 읽을 수 없으니 막지 않는다', () => {
   const r = runHook('commit-message.mjs', { tool_input: { command: `git commit -m "$(printf 'fix: x')"` } }, tmp())
   assert.equal(r.status, 0, r.stderr)

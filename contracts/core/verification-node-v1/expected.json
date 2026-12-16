@@ -8,7 +8,7 @@
     },
     "profile": "text heuristic and syntax predicate; lossless UTF-16 hex; injected synchronous ports; no shell execution or REQ authorization",
     "source_sha256": {
-      "core/domain/commit.mjs": "826fd316f63a92eb63421c063ba086fbcceba350a2c55fd9e062e11c1e56fcdd",
+      "core/domain/commit.mjs": "a7ece351c72572358850b64720d21190d8ab9987a0049b9dd7b0714033775d27",
       "core/domain/verification.mjs": "7012430f976295572430e0ade3a28be78d037c4d9deee0ff38fb34431cc8c883",
       "core/application/verification.mjs": "6f4df149946022649479e0049b08c2fdd5e41996795c1c51133c37bff3ff23a3",
       "hooks/commit-message.mjs": "6c480659d3abfe89e50c66ce259f2ae118cae40b8fd2d1e90c765b6c3c3d3f36",
@@ -16,7 +16,7 @@
       "scripts/product.mjs": "ad000ae8f629c9dd19fcea4feeae0a58825bc6b424989c05166e2af3f27aafbc",
       "core/application/product.mjs": "e5a43ab7dac1ab8cafaad6b5f796f1d708bd0ce4b65bedb33a0b968c5ea7d9be"
     },
-    "inputs_sha256": "052b3c8471b124c397bc5a5ea900e6e76abd5f2a3a66e6f449c40076dfa9c409",
+    "inputs_sha256": "0a0aed7eaae25d885216430f3dcb3d492f88c73c3932947ff65736fabc8211d0",
     "oracle_sha256": "123eb671ff59aecf2d562391a4b5651b1d946f140d698db573c46cdb2a3fa3de"
   },
   "cases": [
@@ -3260,6 +3260,265 @@
       "id": "command-bypass-zshClobberJoinedSafe",
       "value": {
         "ok": true
+      }
+    },
+    {
+      "id": "command-data-grep",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-grepStderr",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-data-echo",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-data-echoStderr",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-data-ansiMessage",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-clusterMessage",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-longMessage",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-longMessageAbbrev",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-gluedMessage",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-flagAsMessage",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-cdGlobalOption",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-innerGit",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-data-innerBacktick",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-data-surrogate",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-data-afterHeredoc",
+      "value": {
+        "ok": true,
+        "skip": true
+      }
+    },
+    {
+      "id": "command-data-trailingBackslash",
+      "value": {
+        "ok": true
+      }
+    },
+    {
+      "id": "command-data-pythonCode",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-pythonHeredoc",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-echoPipe",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-pipeBetweenData",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-stdoutFile",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-subshellFile",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-stdoutToStderr",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-stderrThenStdout",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-otherFd",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-grepRedefined",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-assignmentPrefix",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-gitConfigFlag",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-gitConfigEnv",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-gitConfig",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-dynamicSub",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-dynamicArg",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-surrogateDynamic",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-keyword",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-innerProgram",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-pathspec",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-stdinMessage",
+      "value": {
+        "ok": false,
+        "reason": "002d002d006e006f002d0076006500720069006600790020ae08c9c0002020140020c6b0d68cb294002000430049c5d0c11c0020c7a1d78cb2e4002e0020d6c5002fac80c0acb97c0020ace0ce58b4e0ac000020c0acc720b97c0020005200450051c5d00020b0a8aca8b77c"
+      }
+    },
+    {
+      "id": "command-data-unclosed",
+      "value": {
+        "ok": false,
+        "reason": "c1780020d655c7a5c774b0980020c77dc9c00020babbd55c0020ad6cbb380020b54cbb38c5d0002000670069007400200063006f006d006d006900740020c778c790ac000020002d002d006e006f002d007600650072006900660079c778c9c00020d655c778d5600020c2180020c5c6b2e4002020140020d50cb798adf8b2940020adf8b300b85c0020c4f0ace0002c0020acbdb85c0020d655c7a5c7400020002d002d0020b4a4c5d0002c0020ac120020d655c7a5c7400020b530c634d45c0020c548c5d00020b118aca8b77c"
       }
     }
   ]
