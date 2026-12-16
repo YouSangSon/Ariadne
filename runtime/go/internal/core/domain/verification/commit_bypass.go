@@ -24,7 +24,7 @@ var (
 	shells       = []string{"bash", "sh", "zsh", "dash", "ksh", "mksh", "ash"}
 	// envLong lists GNU env's long options, which take abbreviations as git's do; the first four take the next word.
 	envLong   = []string{"argv0", "chdir", "split-string", "unset", "block-signal", "debug", "default-signal", "help", "ignore-environment", "ignore-signal", "list-signal-handling", "null", "version"}
-	operators = []string{";;&", "&>>", "<<<", "<<-", ">&|", ">&!", "&>|", "&>!", ">>|", ">>!", "&&", "||", ";;", ";&", "|&", "&>", "<<", "<>", "<&", ">>", ">&", ">|", ">!", "&", "|", ";", "(", ")", "<", ">"}
+	operators = []string{"&>>!", "&>>|", ">>&!", ">>&|", ";;&", "&>>", ">>&", "<<<", "<<-", ">&|", ">&!", "&>|", "&>!", ">>|", ">>!", "&&", "||", ";;", ";&", "|&", "&>", "<<", "<>", "<&", ">>", ">&", ">|", ">!", "&", "|", ";", "(", ")", "<", ">"}
 )
 
 // shellWord is a word as bash splits it: text holds the literal units before the first expansion, and multi marks a
@@ -51,21 +51,36 @@ type commandRead struct {
 	commits bool
 }
 
+// hookBypassInBothShells reads the command as zsh and as bash, which read >! differently: zsh takes the next word as
+// the file name, bash takes > with the file name !. A sure bypass in either shell wins, then an unreadable read.
+func hookBypassInBothShells(command []uint16) string {
+	zsh := hookBypass(command, map[string]*commandRead{}, new(int), false).reason
+	if zsh != "" && zsh != unreadableReason {
+		return zsh
+	}
+	bash := hookBypass(command, map[string]*commandRead{}, new(int), true).reason
+	if bash != "" && bash != unreadableReason || zsh == "" {
+		return bash
+	}
+	return zsh
+}
+
 // hookBypass reads the arguments of every git commit the way git's option parser does. memo reads each nested command
-// string once, so eval eval … does not take exponential time; nesting counts the constructs being read.
-func hookBypass(command []uint16, memo map[string]*commandRead, nesting *int) *commandRead {
+// string once, so eval eval … does not take exponential time; nesting counts the constructs being read. bash reads
+// redirections ending in ! as bash does.
+func hookBypass(command []uint16, memo map[string]*commandRead, nesting *int, bash bool) *commandRead {
 	key := unitsKey(command)
 	if result, ok := memo[key]; ok {
 		return result
 	}
 	result := &commandRead{}
 	memo[key] = result
-	result.reason = readCommands(command, memo, nesting, result)
+	result.reason = readCommands(command, memo, nesting, bash, result)
 	return result
 }
 
-func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, result *commandRead) string {
-	words, unknown := shellWords(command, nesting)
+func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, bash bool, result *commandRead) string {
+	words, unknown := shellWords(command, nesting, bash)
 	commits, hooks, xargs := false, false, false
 	for i, word := range words {
 		if word == nil {
@@ -105,7 +120,7 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 			// regular expression, so it blocks only when reading it finds a sure bypass.
 			// shortcut: values put in by read and heredoc are not read.
 			*nesting++
-			reason := hookBypass(word.template, memo, nesting).reason
+			reason := hookBypass(word.template, memo, nesting, bash).reason
 			*nesting--
 			if reason != "" && reason != unreadableReason {
 				return reason
@@ -115,7 +130,7 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 			nested := &commandRead{opaque: true}
 			if text != nil && *nesting < maxNesting {
 				*nesting++
-				nested = hookBypass(text, memo, nesting)
+				nested = hookBypass(text, memo, nesting, bash)
 				*nesting--
 			}
 			if nested.reason != "" {
@@ -519,9 +534,9 @@ func commitBypass(words []*shellWord, j int) string {
 
 // shellWords splits a command as bash does; nil ends a command. Commands inside substitutions follow the rest.
 // failed reports that splitting stopped where bash would fail to parse.
-func shellWords(command []uint16, nesting *int) ([]*shellWord, bool) {
+func shellWords(command []uint16, nesting *int, bash bool) ([]*shellWord, bool) {
 	var inner []*shellWord
-	top := &wordScan{s: command, inner: &inner, nesting: nesting}
+	top := &wordScan{s: command, inner: &inner, nesting: nesting, bash: bash}
 	failed := top.scan(0, false, wordMode) < 0
 	return append(append(append(top.words, nil), inner...), nil), failed
 }
@@ -557,6 +572,7 @@ type wordScan struct {
 	conds    int
 	anyCases int
 	nesting  *int
+	bash     bool
 }
 
 func (w *wordScan) piece() {
@@ -780,7 +796,7 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 		case c == '(' && w.word != nil:
 			// zsh glob qualifier f(N), array a=(…). The words inside are not commands; only their substitutions are kept.
 			start := i
-			i = (&wordScan{s: s, inner: w.inner, nesting: w.nesting}).scan(i+1, true, wordMode)
+			i = (&wordScan{s: s, inner: w.inner, nesting: w.nesting, bash: w.bash}).scan(i+1, true, wordMode)
 			w.expansion()
 			w.source(start, i)
 		case mode == funsubMode && c == '}' && w.word == nil && w.target == "" && (len(w.words) == 0 || w.words[len(w.words)-1] == nil) &&
@@ -818,6 +834,10 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 				i++
 				break
 			}
+			// bash has no redirection ending in !, so its file name starts at the !. >>&! is a syntax error in bash and reads as zsh.
+			if w.bash && strings.HasSuffix(op, "!") && op != ">>&!" {
+				op = op[:len(op)-1]
+			}
 			// A number joined to a redirection (2>, 0<<<) is a file descriptor, not a word.
 			if w.word != nil && strings.ContainsAny(op, "<>") && !w.word.dynamic && !w.word.quoted && len(w.word.text) > 0 &&
 				!slices.ContainsFunc(w.word.text, func(u uint16) bool { return u < '0' || u > '9' }) {
@@ -851,7 +871,7 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 }
 
 func (w *wordScan) substitution(s []uint16, j int, nested bool, mode scanMode) int {
-	sub := &wordScan{s: s, inner: w.inner, nesting: w.nesting}
+	sub := &wordScan{s: s, inner: w.inner, nesting: w.nesting, bash: w.bash}
 	end := sub.scan(j, nested, mode)
 	*w.inner = append(append(*w.inner, nil), sub.words...)
 	return end
@@ -1154,7 +1174,7 @@ func (w *wordScan) skipHeredocs(j int) int {
 }
 
 func (w *wordScan) math(j int, mode scanMode) int {
-	sub := &wordScan{s: w.s, inner: w.inner, nesting: w.nesting}
+	sub := &wordScan{s: w.s, inner: w.inner, nesting: w.nesting, bash: w.bash}
 	return sub.scan(j, false, mode)
 }
 

@@ -22,12 +22,14 @@ const nest = (fail, read) => {
   nesting++
   try { return read() } finally { nesting-- }
 }
-const OPERATORS = [';;&', '&>>', '<<<', '<<-', '>&|', '>&!', '&>|', '&>!', '>>|', '>>!', '&&', '||', ';;', ';&', '|&', '&>', '<<', '<>', '<&', '>>', '>&', '>|', '>!', '&', '|', ';', '(', ')', '<', '>']
+// zsh는 >!를 다음 단어가 파일 이름인 리다이렉션으로, bash는 >와 파일 이름 !로 읽는다. 어느 셸인지 모르니 둘 다 읽는다
+let bashReading = false
+const OPERATORS = ['&>>!', '&>>|', '>>&!', '>>&|', ';;&', '&>>', '>>&', '<<<', '<<-', '>&|', '>&!', '&>|', '&>!', '>>|', '>>!', '&&', '||', ';;', ';&', '|&', '&>', '<<', '<>', '<&', '>>', '>&', '>|', '>!', '&', '|', ';', '(', ')', '<', '>']
 // heredoc 인자를 먼저 시도한다 — 본문의 따옴표가 바깥 문자열을 끝내지 않는다
 const MESSAGE_ARG = /-m\s+(?:"\$\(cat\s+<<(-?)\s*(['"]?)([A-Za-z_]\w*)\2\n([\s\S]*?)\n[ \t]*\3[ \t]*\n\s*\)"|("(?:[^"\\]|\\.)*"|'[^']*'))/g
 
 export function checkCommitCommand(command) {
-  const bypass = hookBypass(command).reason
+  const bypass = hookBypassInBothShells(command)
   if (bypass) return { ok: false, reason: bypass }
   if (!/\bgit\b[\s\S]*\bcommit\b/.test(command)) return { ok: true, skip: true }
   const paragraphs = []
@@ -47,6 +49,17 @@ export function checkCommitCommand(command) {
   if (subject.length > SUBJECT_MAX) return { ok: false, reason: `제목 ${subject.length}자 — ${SUBJECT_MAX}자 초과` }
   if (!REQ_LINE.test(msg)) return { ok: false, reason: '커밋 불변식: "REQ: <slug>" 또는 "REQ: none (<사유>)" 줄이 필요' }
   return { ok: true }
+}
+
+// 한 셸에서라도 확실한 우회면 막고, 아니면 한 셸에서라도 읽지 못한 것을 돌려준다
+function hookBypassInBothShells(command) {
+  const zsh = hookBypass(command).reason
+  if (zsh && zsh !== UNREADABLE) return zsh
+  bashReading = true
+  try {
+    const bash = hookBypass(command).reason
+    return bash && bash !== UNREADABLE ? bash : zsh ?? bash
+  } finally { bashReading = false }
 }
 
 // git 명령마다 commit 인자를 git의 옵션 파서처럼 읽는다
@@ -433,6 +446,8 @@ function scanWords(s, i, words, inner, nested, mode) {
       literal(c)
       i++
     } else if ((operator = OPERATORS.find(op => s.startsWith(op, i)))) {
+      // bash에는 !로 끝나는 리다이렉션이 없어 !부터 파일 이름이다. >>&!는 bash에서 문법 오류라 zsh로만 읽는다
+      if (bashReading && operator.endsWith('!') && operator !== '>>&!') operator = operator.slice(0, -1)
       // 2>, 0<<<처럼 리다이렉션에 붙은 숫자는 fd 번호이지 단어가 아니다
       if (word && /[<>]/.test(operator) && /^\d+$/.test(word.text) && !word.dynamic && !word.quoted) word = null
       finish()
