@@ -534,7 +534,7 @@ type heredoc struct {
 	owner     *shellWord
 }
 
-// scanMode says what scan reads: words, the body of an unquoted heredoc, or the inside of arithmetic ((…)) or $[…].
+// scanMode says what scan reads: words, the body of an unquoted heredoc, the inside of arithmetic ((…)) or $[…], or the body of ${ …; }.
 type scanMode byte
 
 const (
@@ -542,6 +542,8 @@ const (
 	bodyMode    scanMode = 'b'
 	parenMath   scanMode = ')'
 	bracketMath scanMode = ']'
+	// funsubMode reads the body of ${ …; }, which closes at a } in command position.
+	funsubMode scanMode = '}'
 )
 
 type wordScan struct {
@@ -552,6 +554,8 @@ type wordScan struct {
 	target   string
 	heredocs []heredoc
 	cases    int
+	conds    int
+	anyCases int
 	nesting  *int
 }
 
@@ -617,6 +621,20 @@ func (w *wordScan) finish() {
 				w.cases++
 			} else if equalASCII(w.word.text, "esac") {
 				w.cases--
+			}
+		}
+		// A } after && or || inside [[ … ]] is an operand. Count [[ in any position so ${ …; } does not close early.
+		// case also starts after then, ! or time, so count it in any position and end it at an esac in command position.
+		if !w.word.dynamic && !w.word.quoted {
+			if equalASCII(w.word.text, "[[") {
+				w.conds++
+			} else if equalASCII(w.word.text, "]]") && w.conds > 0 {
+				w.conds--
+			}
+			if equalASCII(w.word.text, "case") {
+				w.anyCases++
+			} else if equalASCII(w.word.text, "esac") && w.anyCases > 0 && (len(w.words) == 0 || w.words[len(w.words)-1] == nil) {
+				w.anyCases--
 			}
 		}
 		w.words = append(w.words, w.word)
@@ -704,7 +722,7 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 		}
 		return -1
 	}
-	depth := 0
+	depth, braces := 0, 0
 	for i < len(s) {
 		c := s[i]
 		arithmetic := -2
@@ -765,6 +783,26 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 			i = (&wordScan{s: s, inner: w.inner, nesting: w.nesting}).scan(i+1, true, wordMode)
 			w.expansion()
 			w.source(start, i)
+		case mode == funsubMode && c == '}' && w.word == nil && w.target == "" && (len(w.words) == 0 || w.words[len(w.words)-1] == nil) &&
+			w.anyCases == 0 && depth == 0 && w.conds == 0:
+			// A } in command position closes ${ …; } unless it closes an inner { …; } group, after which a command may start.
+			// A } after a redirection, or inside parentheses, [[ … ]] or case, does not close it.
+			if braces == 0 {
+				return i + 1
+			}
+			braces--
+			w.literal(c)
+			i++
+			w.finish()
+			w.words = append(w.words, nil)
+		case mode == funsubMode && c == '{' && (w.word == nil || slices.Equal(w.word.template[max(len(w.word.template)-2, 0):], []uint16{'(', ')'})) &&
+			i+1 < len(s) && slices.Contains([]uint16{' ', '\t', '\n', '(', ')', '<', '>', ';', '&', '|'}, s[i+1]):
+			// Closing early would miss the commands after it, so count every lone { before a blank or metacharacter, in any
+			// position ({(, f() {, then {).
+			// Counting too many only leaves the body unclosed, which reads as unreadable.
+			braces++
+			w.literal(c)
+			i++
 		case c == '{':
 			// A brace with a comma or .. is bash's brace expansion into several words; without one it is literal (HEAD@{1}).
 			if end := indexFrom(s, '}', i); end >= 0 && (slices.Contains(s[i+1:end], ',') || indexDots(s[i+1:end])) {
@@ -806,7 +844,7 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 		}
 	}
 	w.finish()
-	if nested {
+	if nested || mode == funsubMode {
 		return -1
 	}
 	return i
@@ -979,6 +1017,11 @@ func (w *wordScan) dollarParse(j int, quoted bool) int {
 		return end
 	case c == '[':
 		end := w.math(j+2, bracketMath)
+		w.expansion()
+		return end
+	case c == '{' && j+2 < len(s) && (s[j+2] == ' ' || s[j+2] == '\t' || s[j+2] == '\n' || s[j+2] == '|'):
+		// Bash 5.3 runs ${ command; } and ${|command;} in the current shell. Read the body like $(…).
+		end := w.substitution(s, j+3, false, funsubMode)
 		w.expansion()
 		return end
 	case c == '{':

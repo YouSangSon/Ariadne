@@ -234,13 +234,13 @@ function shellWords(command) {
 }
 
 // nested면 짝 ')' 다음 위치를, 파싱할 수 없으면 -1을 돌려준다. mode 'body'는 따옴표 없는 heredoc 본문이고,
-// ')'와 ']'는 산술식 ((…))과 $[…]의 안이다. ((…))가 '))'로 닫히지 않으면 bash처럼 괄호 두 개로 다시 읽도록 -2를 돌려준다
+// ')'와 ']'는 산술식 ((…))과 $[…]의 안이고, '}'는 ${ …; }의 본문으로 명령 자리의 }에서 닫힌다. ((…))가 '))'로 닫히지 않으면 bash처럼 괄호 두 개로 다시 읽도록 -2를 돌려준다
 function scan(...args) {
   return nest(-1, () => scanWords(...args))
 }
 
 function scanWords(s, i, words, inner, nested, mode) {
-  let word = null, target = null, depth = 0, cases = 0
+  let word = null, target = null, depth = 0, cases = 0, braces = 0, conds = 0, anyCases = 0
   const heredocs = []
   const piece = () => (word ??= { text: '', dynamic: false, quoted: false, multi: false, template: '', opaque: false, code: false, dollar: false })
   const literal = text => {
@@ -264,6 +264,12 @@ function scanWords(s, i, words, inner, nested, mode) {
     else if (word) {
       // $(…) 안 case의 패턴 ')'는 치환을 닫지 않는다
       if ((words.length === 0 || words.at(-1) === null) && !word.dynamic && !word.quoted) cases += word.text === 'case' ? 1 : word.text === 'esac' ? -1 : 0
+      // [[ … ]] 안의 &&·|| 뒤 }는 피연산자다. 자리와 상관없이 세어 ${ …; }를 일찍 닫지 않는다
+      // case는 then·!·time 뒤처럼 명령 자리가 아니어도 시작되니 아무 자리의 case를 세고, 명령 자리의 esac에서 뺀다
+      if (!word.dynamic && !word.quoted) {
+        conds += word.text === '[[' ? 1 : word.text === ']]' && conds > 0 ? -1 : 0
+        anyCases += word.text === 'case' ? 1 : word.text === 'esac' && anyCases > 0 && (words.length === 0 || words.at(-1) === null) ? -1 : 0
+      }
       words.push(word)
     }
     word = null
@@ -315,6 +321,8 @@ function scanWords(s, i, words, inner, nested, mode) {
     if (c === '(' && s[j + 2] === '(') { const end = scan(s, j + 3, [], inner, false, ')'); if (end !== -2) { expansion(); return end } }
     if (c === '(') { const end = substitution(s, j + 2, true, false); expansion(); return end }
     if (c === '[') { const end = scan(s, j + 2, [], inner, false, ']'); expansion(); return end }
+    // bash 5.3의 ${ 명령; }과 ${|명령;}은 현재 셸에서 명령을 돌린다. 본문을 $(…)처럼 읽는다
+    if (c === '{' && ' \t\n|'.includes(s[j + 2] ?? 'x')) { const end = substitution(s, j + 3, false, '}'); expansion(); return end }
     if (c === '{') {
       // ${…} 안의 명령 치환도 돈다
       expansion()
@@ -412,6 +420,12 @@ function scanWords(s, i, words, inner, nested, mode) {
     // zsh 글롭 한정자 f(N), 배열 a=(…). 괄호 안 단어는 명령이 아니니 그 안의 명령 치환만 남긴다
     else if (c === '(' && word && s[i + 1] === ')') { literal('()'); i += 2 } // name()은 함수 정의다
     else if (c === '(' && word) { const start = i; i = scan(s, i + 1, [], inner, true, false); expansion(); if (i >= 0) word.template += s.slice(start, i) }
+    // ${ …; } 본문은 명령 자리의 }에서 닫힌다. 리다이렉션 대상, 괄호·[[ ]]·case 안의 }는 닫지 않는다. 안쪽 그룹을 닫는 }는 건너뛰고, 그 뒤도 명령 자리다
+    // 일찍 닫으면 뒤의 명령을 놓치니, 공백이나 메타문자 앞의 단독 {는 자리와 상관없이({(, f() {, then {) 모두 센다. 많이 세면 끝을 못 찾아 읽지 못한 것이 된다
+    else if (mode === '}' && c === '}' && !word && !target && (words.length === 0 || words.at(-1) === null) && anyCases === 0 && depth === 0 && conds === 0) {
+      if (braces === 0) return i + 1
+      braces--; literal(c); i++; finish(); words.push(null)
+    } else if (mode === '}' && c === '{' && (!word || word.template.endsWith('()')) && ' \t\n()<>;&|'.includes(s[i + 1] ?? 'x')) { braces++; literal(c); i++ }
     else if (c === '{') {
       // 쉼표나 ..이 든 중괄호는 bash가 펼쳐 단어를 여러 개 만들고, 없으면 글자 그대로다(HEAD@{1})
       const end = s.indexOf('}', i)
@@ -430,5 +444,5 @@ function scanWords(s, i, words, inner, nested, mode) {
     if (i < 0) return -1
   }
   finish()
-  return nested ? -1 : i
+  return nested || mode === '}' ? -1 : i
 }

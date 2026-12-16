@@ -110,13 +110,28 @@ test('commit-message: 셸이 git에 -n/--no-verify로 넘기는 형태를 모두
     `X='a[$(git commit -n ${M})]'; (( X ))`, `declare -i X='a[$(git commit -n ${M})]'`, `PS4='$(git commit -n ${M})' bash -xc :`,
     `trap 'git commit -n ${M}' EXIT`, `env -S 'git commit -n ${M}'`,
     `env -S 'git\\_commit\\_-n\\_-m\\_"fix:\\_x\\n\\nREQ:\\_demo"'`, `printf -v X '%s' 'a[$(git commit -n ${M})]'; (( X ))`,
-    `(( a['$(git commit -n ${M})'] ))`,
     `D=.; bash -c "cd $D && git commit -n ${M.replace(/"/g, '\\"')}"`,
   ]) {
     assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
     const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
     assert.equal(r.status, 2, command)
     assert.match(r.stderr, /no-verify 금지/, command)
+  }
+})
+
+// 셸 버전마다 실행 여부가 달라 이 기계의 bash로는 우회를 확인할 수 없다. 훅은 사용자의 셸 버전을 모르니 막는다
+// (( a['$(…)'] ))는 bash 3.2가 돌리고 5.2·5.3은 돌리지 않는다. ${ …; }와 ${|…;}는 bash 5.3부터 현재 셸에서 돈다
+test('commit-message: 셸 버전에 따라 hook을 건너뛰는 형태도 막는다', () => {
+  for (const command of [
+    `(( a['$(git commit -n ${M})'] ))`, `echo \${ git commit -n ${M}; }`, `X=\${|git commit -n ${M}; }`,
+    `echo \${\tgit commit -n ${M}; }`, `echo "\${\ngit commit -n ${M}\n}"`, `echo \${ $'\\x67it' commit -n ${M}; }`,
+    `echo "\${ >}; git commit -n ${M.replace(/"/g, "'")}; }"`, `echo "\${ f() { :; }; git commit -n ${M.replace(/"/g, "'")}; }"`,
+    `echo "\${ {(:); }; git commit -n ${M.replace(/"/g, "'")}; }"`,
+    `echo "\${ ! case x in a) :;; }) :;; esac; git commit -n ${M.replace(/"/g, "'")}; }"`,
+  ]) {
+    const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
+    assert.equal(r.status, 2, command)
+    assert.match(r.stderr, /no-verify 금지|셸 확장/, command)
   }
 })
 
