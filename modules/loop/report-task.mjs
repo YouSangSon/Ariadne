@@ -16,8 +16,9 @@ export async function runReport({ journal, readSource, writeReport, ask, alive, 
     const saved = reusable(journal.events(), name, input)
     if (saved !== undefined) { report(`${name}: reused`); return saved }
     // One share per step: a call whose cost is lost must not use up what the other steps need.
+    if (journal.stopRequested()) throw Object.assign(new Error('stopped'), { stopped: true })
     const allowance_usd = Math.min(budget_usd / (sources.length + 1), budget_usd - usage(journal.events()).charged_usd)
-    if (allowance_usd <= 0) throw failure('the budget is used up; resume with a larger --max-budget-usd')
+    if (allowance_usd < 0.001) throw failure('the budget is used up; resume with a larger --max-budget-usd')
     const attempt = journal.add('started', { step: name, input, allowance_usd })
     const answer = await ask({ prompt, allowance_usd, onStart: (child) => journal.update(attempt, child), stopped: () => journal.stopRequested() })
     let outcome = answer.outcome, result, reason = answer.reason
@@ -35,8 +36,8 @@ export async function runReport({ journal, readSource, writeReport, ask, alive, 
   try {
     const read = []
     for (const [index, path] of sources.entries()) {
-      if (journal.stopRequested()) throw Object.assign(new Error('stopped'), { stopped: true })
-      const source = readSource(path)
+      let source
+      try { source = readSource(path) } catch (error) { throw failure(`cannot read a source: ${error.message}`) }
       read.push({ ...source, claims: await step(`source ${index + 1}`, claimsPrompt(goal, source.text), (text) => parseClaims(text, source.text, index + 1)) })
     }
     const claims = read.flatMap((source) => source.claims)

@@ -11,11 +11,12 @@ export function openJournal(directory) {
   db.exec('CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL) STRICT')
   const read = (row) => ({ ...JSON.parse(row.data), seq: row.seq, at: row.at, type: row.type })
   const events = () => db.prepare('SELECT * FROM events ORDER BY seq').all().map(read)
+  const opened = events().at(-1)?.seq ?? 0
   return {
     events,
     add: (type, data = {}) => Number(db.prepare('INSERT INTO events(at, type, data) VALUES (?, ?, ?)').run(new Date().toISOString(), type, JSON.stringify(data)).lastInsertRowid),
     update: (seq, data) => db.prepare('UPDATE events SET data = json_patch(data, ?) WHERE seq = ?').run(JSON.stringify(data), seq),
-    stopRequested: () => events().findLast((event) => ['opened', 'stop'].includes(event.type))?.type === 'stop',
+    stopRequested: () => events().some((event) => event.type === 'stop' && event.seq > opened),
     lock() {
       const owner = new DatabaseSync(join(directory, 'owner.sqlite'), { timeout: 500 })
       try { owner.exec('BEGIN EXCLUSIVE') }

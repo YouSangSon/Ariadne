@@ -57,18 +57,18 @@ node /path/to/Ariadne/bin/Ariadne.mjs task stop --workspace ./report
 node /path/to/Ariadne/bin/Ariadne.mjs task resume --workspace ./report
 ```
 
-There is one call per source to extract facts and one call to write the report. The model gets no tools. The task does not complete if a quote is missing from its source or a paragraph has no citation. That check only confirms that a sentence points at evidence; whether the sentence follows from it needs a person.
+There is one call per source to extract facts and one call to write the report. The model gets no tools. The task does not complete if a quote is missing from its source or a paragraph has no citation. That check only confirms that a sentence points at evidence; whether the sentence follows from it, whether words quoted in the body match the source, and whether headings are right need a person. A report with a table, code block, HTML, image or a link that no source contains does not complete either.
 
 | State | Meaning |
 | --- | --- |
 | `running` | Another process is running the task |
 | `completed` | The report and sources are the same as at completion |
 | `stale` | A source or the report changed after completion. `resume` redoes only the changed sources and the report they affect, and overwrites manual edits to the report |
-| `stopped`, `blocked` | You stopped it, or a check, the budget or a model error did. `resume` continues |
+| `stopped`, `blocked` | You stopped it, or a check, the budget or a model error did. `resume` continues. A `report.md` from an earlier completion is kept, so it may not match the current sources |
 | `unknown` | A call ended without leaving a result. `resume` refuses while that model process is alive |
 | `interrupted` | It ended between calls. `resume` continues |
 
-`--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
+`--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
 
 ## Memory service
 

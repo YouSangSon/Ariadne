@@ -1,11 +1,11 @@
-import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { scrub } from '../../lib/scrub.mjs'
 import { alive, claudeText } from './adapters/claude-text.mjs'
 import { runReport } from './report-task.mjs'
-import { taskState, usage } from './report.mjs'
+import { openAttempts, taskState, usage } from './report.mjs'
 import { openJournal } from './task-journal.mjs'
 
 const USAGE = `Usage:
@@ -19,9 +19,13 @@ const MAX_SOURCE = 256 * 1024
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 
 function readSource(path) {
-  const stat = statSync(path)
-  if (!stat.isFile() || stat.size > MAX_SOURCE) throw new Error(`${path} must be a file of at most 256 KiB`)
-  const raw = readFileSync(path)
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)
+  let raw
+  try {
+    const stat = fstatSync(fd)
+    if (stat.isFile() && stat.size <= MAX_SOURCE) raw = readFileSync(fd)
+  } finally { closeSync(fd) }
+  if (!raw || raw.length > MAX_SOURCE) throw new Error(`${path} must be a file of at most 256 KiB`)
   return { name: basename(path), sha256: hash(raw), text: scrub(new TextDecoder('utf-8', { fatal: true }).decode(raw)).text }
 }
 
@@ -51,6 +55,8 @@ async function main() {
   } else if (!existsSync(join(state, 'task.sqlite'))) throw new Error(`no task in ${workspace}`)
 
   const journal = openJournal(state)
+  // A copied or received folder is a new folder, so the source paths recorded in it are never sent on its word.
+  const folder = () => { const { ino, birthtimeNs } = statSync(state, { bigint: true }); return `${ino}:${birthtimeNs}` }
   const current = () => {
     const done = journal.events().findLast((event) => event.type === 'completed'), config = journal.events().findLast((event) => event.type === 'configured')
     try { return hash(readFileSync(output)) === done.report_sha256 && config.sources.every((path, index) => readSource(path).sha256 === done.sources[index]) } catch { return false }
@@ -61,7 +67,8 @@ async function main() {
       journal.add('stop')
       const idle = journal.lock()
       if (idle) { try { if (taskState(journal.events(), { running: false, current: true }) !== 'completed') journal.add('stopped', { reason: 'stop requested' }) } finally { idle.release() } }
-      console.log(idle ? 'no run is active; nothing was interrupted' : 'stop requested')
+      const orphan = idle && openAttempts(journal.events()).find((attempt) => attempt.pid && alive(attempt))
+      console.log(orphan ? `no run is active, but its model process is still alive (pid ${orphan.pid})` : idle ? 'no run is active; nothing was interrupted' : 'stop requested')
       return 0
     }
     if (action === 'status') {
@@ -74,14 +81,19 @@ async function main() {
     const previous = journal.events().findLast((event) => event.type === 'configured')
     if (action === 'run' && previous) throw new Error('this workspace already holds a task; use resume')
     if (action === 'resume' && !previous) throw new Error('the task was never configured; use run')
-    if (configured || budget !== undefined) journal.add('configured', configured ?? { ...previous, budget_usd: budget })
+    if (action === 'resume' && previous.folder !== folder()) throw new Error('this task was created in another folder; start a new one with run')
+    if (configured || budget !== undefined) journal.add('configured', configured ? { ...configured, folder: folder() } : { ...previous, budget_usd: budget })
     const { model, effort } = configured ?? previous
     journal.add('opened')
-    const result = await runReport({
+    const finished = await runReport({
       journal, readSource, alive, hash, report: (line) => console.error(scrub(line).text), ask: claudeText({ command: values.claude, model, effort, timeout }),
-      writeReport: (text) => { writeFileSync(`${output}.tmp`, text); renameSync(`${output}.tmp`, output) },
+      writeReport: (text) => {
+        const temporary = join(state, `report-${randomUUID()}.tmp`)
+        try { writeFileSync(temporary, text, { flag: 'wx' }); renameSync(temporary, output) } finally { rmSync(temporary, { force: true }) }
+      },
     })
-    console.log(JSON.stringify({ state: result, report: result === 'completed' ? output : undefined, ...usage(journal.events()) }, null, 2))
+    const result = finished === 'completed' && !current() ? 'stale' : finished
+    console.log(JSON.stringify({ state: result, report: finished === 'completed' ? output : undefined, ...usage(journal.events()) }, null, 2))
     return result === 'completed' ? 0 : 1
   } finally { lock?.release(); journal.close() }
 }
