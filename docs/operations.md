@@ -180,7 +180,7 @@ node scripts/install.mjs
 
 - **모든 갱신 PR:** Verify의 `commit-req-invariant`는 `Signed-off-by: dependabot[bot] <support@github.com>` 줄이 있는 커밋을 `REQ:` 줄 없이 통과시킨다. 봇 커밋은 고치지 않는다. 같은 PR에 사람이 더하는 커밋에는 `REQ:` 줄을 둔다. Verify는 main의 최근 커밋 20개도 읽으므로 squash merge 메시지에 서명 줄을 남기거나 `REQ: none (dependency update)`를 넣는다. GitHub의 Update branch 버튼은 REQ 줄 없는 merge 커밋을 만들어 Verify를 실패시키므로 쓰지 않는다. 봇 커밋만 있는 PR은 `@dependabot rebase` 댓글로, 사람 커밋을 더한 PR은 직접 rebase해 `--force-with-lease`로 push한다.
 - **Memory npm:** `packages/memory/package-lock.json`의 SHA-256이 Memory 골든 `http`·`mcp`·`oauth`의 출처 정보에 들어 있어 Verify가 실패한다. 세 생성기를 `--check`로 실행해 차이가 해시 한 줄뿐이면 `--write`로 갱신한다. 다른 줄도 바뀌었다면 Node 동작이 바뀐 것이므로 Go 구현과 해당 README를 함께 검토한다. 명령은 `contracts/memory/*-node-v1/README.md`에 있다.
-- **Go:** `golang.org/x/text`가 바뀌면 `contracts/ontology/unicode-17/license-provenance.json`의 버전 URL도 함께 고친다.
+- **Go:** `golang.org/x/text`가 바뀌면 `contracts/ontology/unicode-17/license-provenance.json`의 버전 URL도 함께 고친다. 새 버전의 라이선스 본문이 기록한 해시와 같은지 먼저 확인한다. URL이 맞지 않으면 Go 테스트가 실패한다.
 - **보안 갱신:** 취약점 alert와 보안 갱신 PR은 저장소 설정에서 Dependabot alerts와 security updates를 켜야 열린다. 이 파일은 정기 버전 갱신만 정한다.
 
 ## 여러 세션을 함께 쓸 때
