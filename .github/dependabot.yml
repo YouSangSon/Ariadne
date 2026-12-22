@@ -14,6 +14,9 @@ updates:
       # Types follow the oldest supported Node major: 22 for memory, 24 for code.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # TypeScript 7 dropped the compiler API that the extractors and boundary checks call; moving needs a migration.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
       # The client must stay within one minor of the pinned Qdrant server; raise both together.
       - dependency-name: "@qdrant/js-client-rest"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
