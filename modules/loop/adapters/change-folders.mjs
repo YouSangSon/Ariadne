@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { absolutePath, endInside } from './process.mjs'
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const remove = (path) => rmSync(path, { recursive: true, force: true })
@@ -12,9 +13,9 @@ const copy = (from, to) => { mkdirSync(dirname(to), { recursive: true }); cpSync
 const QUIET = ['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'core.excludesFile=/dev/null', 'core.attributesFile=/dev/null', 'gc.auto=0', 'maintenance.auto=false', 'protocol.file.allow=always'].flatMap((setting) => ['-c', setting])
 function git(args, { cwd, env = {}, input } = {}) {
   const { status, error, stdout, stderr } = spawnSync('git', [...QUIET, ...args], {
-    cwd, input, maxBuffer: 256 * 1024 * 1024, env: { PATH: process.env.PATH, HOME: process.env.HOME, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env },
+    cwd, input, maxBuffer: 256 * 1024 * 1024, env: { PATH: absolutePath(), HOME: process.env.HOME, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env },
   })
-  if (error || status !== 0) throw new Error(`git ${args[0]}: ${error?.message ?? stderr.toString().trim()}`)
+  if (error || status !== 0) throw Object.assign(new Error(`git ${args[0]}: ${error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
   return stdout
 }
 const text = (...args) => git(...args).toString().trim()
@@ -26,13 +27,16 @@ export const uncommitted = (repo) => text(['--no-optional-locks', 'status', '--p
 export function changeFolders({ workspace, state, include, base }) {
   const store = join(state, 'base.git'), kept = join(state, 'include'), output = join(workspace, 'change.patch')
   const patchFile = (sha256) => join(state, `${sha256}.patch`)
-  const within = (tree) => ({ cwd: tree ?? state, env: { GIT_DIR: store, GIT_WORK_TREE: tree ?? state, GIT_INDEX_FILE: join(state, 'index') } })
+  // A new index each time: a git process that outlived its run still holds the lock of its own.
+  const within = (tree = state) => ({ cwd: tree, env: { GIT_DIR: store, GIT_WORK_TREE: tree, GIT_INDEX_FILE: join(state, 'index', randomUUID()) } })
+  const clearIndexes = () => { remove(join(state, 'index')); mkdirSync(join(state, 'index')) }
   // The model can lock its own folders; one that stays behind is never read again.
   const drop = (path) => { try { remove(path) } catch { /* see above */ } }
   const tmpNote = (name) => join(state, `${name}.tmpdir`)
   const discard = (name) => {
     if (existsSync(tmpNote(name))) drop(readFileSync(tmpNote(name), 'utf8'))
-    for (const path of [tmpNote(name), join(workspace, name)]) drop(path)
+    endInside(join(state, name))
+    for (const path of [tmpNote(name), join(state, name)]) drop(path)
   }
   const readPatch = ({ patch_sha256 }) => {
     const bytes = readFileSync(patchFile(patch_sha256))
@@ -44,6 +48,8 @@ export function changeFolders({ workspace, state, include, base }) {
     prepare(repo) {
       for (const path of [store, kept]) remove(path)
       git(['init', '-q', '--bare', store])
+      // Files keep the bytes of the commit. A conversion would show up as a change that nobody made.
+      writeFileSync(join(store, 'info/attributes'), '* -text -ident -filter !working-tree-encoding\n')
       const at = within()
       git(['fetch', '-q', '--depth=1', '--no-tags', pathToFileURL(repo).href, 'HEAD'], at)
       const commit = text(['rev-parse', 'FETCH_HEAD^{commit}'], at)
@@ -57,8 +63,9 @@ export function changeFolders({ workspace, state, include, base }) {
       return commit
     },
     build(name, saved) {
-      const folder = join(workspace, name), partial = `${folder}.partial`
+      const folder = join(state, name), partial = `${folder}.partial`
       discard(name)
+      clearIndexes()
       for (const path of [folder, partial]) remove(path)
       mkdirSync(partial)
       // Both sandboxes open sockets here, and a socket path has a limit of about 100 characters, so it cannot be below the workspace.
@@ -77,20 +84,33 @@ export function changeFolders({ workspace, state, include, base }) {
     },
     /** Saves the change as a patch. Refused paths go back to the commit, so the next attempt does not start with them. */
     save(name, refuse) {
-      const folder = join(workspace, name), at = within(folder)
-      if (!existsSync(folder)) throw new Error(`${folder} is gone`)
+      const folder = join(state, name)
+      if (!existsSync(folder)) return undefined
+      if (!lstatSync(folder).isDirectory()) throw new Error(`${folder} is not a folder`)
+      endInside(folder)
+      clearIndexes()
+      const at = within(folder)
       const changes = () => {
         const fields = git(['diff', '--cached', '--raw', '--abbrev=40', '--no-renames', '--no-ext-diff', '--no-textconv', '-z', base], at).toString().split('\0')
         return Array.from({ length: (fields.length - 1) / 2 }, (_, index) => { const [old, mode] = fields[index * 2].slice(1).split(' '); return { old, mode, path: fields[index * 2 + 1] } })
       }
       git(['read-tree', base], at)
-      git(['add', '-A', '--', '.'], at)
+      const nested = []
+      try { git(['add', '-A', '--ignore-errors', '--', '.'], at) } catch (error) {
+        // A nested repository without a commit cannot be added; everything else was. Any other error stops here.
+        for (const line of (error.stderr ?? error.message).split('\n').filter((line) => /^(error|fatal):/.test(line))) {
+          const path = /^error: '(.*?)\/?' does not have a commit checked out$/.exec(line)?.[1]
+          if (path) nested.push({ path, why: 'a nested repository' })
+          else if (!nested.some(({ path }) => line === `error: unable to index file '${path}/'`)) throw error
+        }
+        if (!nested.length) throw error
+      }
       if (include.length) git(['--literal-pathspecs', 'rm', '-rq', '--cached', '--ignore-unmatch', '--', ...include], at)
       const refused = refuse(changes())
       if (refused.length) git(['--literal-pathspecs', 'restore', '--staged', `--source=${base}`, '--pathspec-from-file=-', '--pathspec-file-nul'], { ...at, input: refused.map(({ path }) => path).join('\0') })
       const patch = git(['diff', '--cached', '--binary', '--full-index', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', base], at), patch_sha256 = hash(patch)
       writeFileSync(`${patchFile(patch_sha256)}.tmp`, patch); renameSync(`${patchFile(patch_sha256)}.tmp`, patchFile(patch_sha256))
-      return { patch_sha256, tree: text(['write-tree'], at), files: changes().map(({ path }) => path), refused }
+      return { patch_sha256, tree: text(['write-tree'], at), files: changes().map(({ path }) => path), refused: [...refused, ...nested] }
     },
     patch: (saved) => saved?.patch_sha256 ? readPatch(saved).toString() : '',
     log: (name) => { try { return readFileSync(join(state, `${name}.log`), 'utf8') } catch { return '' } },

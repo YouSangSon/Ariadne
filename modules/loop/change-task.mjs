@@ -3,15 +3,16 @@ import { failure, recordEnd, stopped } from './report-task.mjs'
 import { attempts, openAttempts, usage } from './report.mjs'
 
 /** Lets the model edit a copy, checks its patch in another copy, and hands over the patch that passed. The caller holds the task lock. */
-export async function runChange({ journal, folders, ask, check, alive, endGroup, report }) {
+export async function runChange({ journal, folders, ask, check, endRecorded, report }) {
   for (const attempt of openAttempts(journal.events())) {
-    // Ending it saves money. The result does not depend on it: whatever survives can write only to its own old folder.
-    if (attempt.pid && alive(attempt)) endGroup(attempt)
+    endRecorded(attempt)
     journal.add('finished', { attempt: attempt.seq, outcome: 'unknown' })
     report(`${attempt.step}: an earlier run ended without a result; its cost is unknown`)
   }
+  const lastCheck = journal.events().findLast((event) => event.type === 'checking')
+  if (lastCheck) { endRecorded(lastCheck); folders.remove(`check-${lastCheck.seq}`) }
   const config = journal.events().findLast((event) => event.type === 'configured')
-  const { goal, budget_usd, include, protect, allow } = config
+  const { goal, budget_usd, include } = config
   const stopRequested = () => journal.stopRequested()
   let called = false
 
@@ -20,15 +21,17 @@ export async function runChange({ journal, folders, ask, check, alive, endGroup,
       const number = attempts(events).length
       const carried = events.findLast((event) => event.type === 'saved')
       let saved
-      try { saved = folders.save(`attempt-${number}`, (changes) => refusals(changes, { protect, allow })) }
-      catch (error) { saved = { patch_sha256: carried?.patch_sha256, tree: carried?.tree, files: carried?.files ?? [], refused: [], failed: error.message } }
+      // The folder holds paid work, so it stays until its patch is recorded; the next run tries again without a call.
+      try { saved = folders.save(`attempt-${number}`, (changes) => refusals(changes, config)) } catch (error) { throw failure(`attempt ${number}: its files could not be saved: ${error.message}`) }
+      saved ??= { patch_sha256: carried?.patch_sha256, tree: carried?.tree, files: carried?.files ?? [], refused: [], failed: 'its folder is gone' }
       journal.add('saved', { attempt, ...saved })
       folders.remove(`attempt-${number}`)
     },
     async check({ attempt, saved }, events) {
-      const name = `check-${attempt ? attempts(events).length : 0}`
+      // A new name for every run: a check that outlived its run can still write to its own folder.
+      const checking = journal.add('checking', { attempt }), name = `check-${checking}`
       report(attempt ? 'checking the change in a new copy' : 'checking the unchanged code')
-      const { ended, error, code, output } = await check({ ...folders.build(name, saved), command: config.check, stopped: stopRequested })
+      const { ended, error, code, output } = await check({ ...folders.build(name, saved), command: config.check, onStart: (child) => journal.update(checking, child), stopped: stopRequested })
       folders.remove(name)
       if (ended?.outcome === 'stopped') throw stopped()
       const problem = ended?.reason ?? error?.message

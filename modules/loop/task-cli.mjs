@@ -6,7 +6,7 @@ import { scrub } from '../../lib/scrub.mjs'
 import { changeFolders, repositoryRoot, uncommitted } from './adapters/change-folders.mjs'
 import { claudeEdit, sandboxedCheck, SHARED } from './adapters/change-sandbox.mjs'
 import { claudeText } from './adapters/claude-text.mjs'
-import { alive, endGroup } from './adapters/process.mjs'
+import { alive, endRecorded } from './adapters/process.mjs'
 import { changeResult, nextChangeCalls, SRT_VERSION } from './change.mjs'
 import { runChange } from './change-task.mjs'
 import { runReport } from './report-task.mjs'
@@ -45,6 +45,8 @@ const inside = (path) => {
   if (isAbsolute(path) || !path.trim() || /^\.{1,2}(\/|$)|(^|\/)\.git(\/|$)/i.test(clean)) throw new Error(`${path} must be a path inside the repository`)
   return clean
 }
+// The programs start in a folder that the model wrote, so a relative path must not be looked up there.
+const program = (command) => command.includes('/') ? resolve(command) : command
 const contains = (folder, path) => { const rest = relative(folder, path); return !rest || !(rest.startsWith('..') || isAbsolute(rest)) }
 
 async function main() {
@@ -133,8 +135,8 @@ async function main() {
       const real = realpathSync(workspace), place = { workspace: real, state: join(real, '.ariadne-task'), include: (configured ?? previous).include }
       if (SHARED.some((path) => contains(path, real))) throw new Error(`the sandboxes close ${real}; choose a --workspace outside the shared temporary folders`)
       if (contains(repo, real)) throw new Error('--workspace must be outside the repository')
-      const ask = claudeEdit({ command: values.claude, model, effort, timeout, workspace: real, repo })
-      const check = sandboxedCheck({ command: values.srt, version: SRT_VERSION, timeout, workspace: real, repo, scrub: (text) => scrub(text).text })
+      const ask = claudeEdit({ command: program(values.claude), model, effort, timeout, workspace: real, repo })
+      const check = sandboxedCheck({ command: program(values.srt), version: SRT_VERSION, timeout, workspace: real, repo, scrub: (text) => scrub(text).text })
       if (configured) {
         configured.base = changeFolders(place).prepare(repo)
         const count = uncommitted(repo)
@@ -142,7 +144,7 @@ async function main() {
       }
       report('the model\'s commands and the check have no outside network, but they can reach local services on this computer, such as a database without a password')
       start()
-      finished = await runChange({ journal, folders: changeFolders({ ...place, base: (configured ?? previous).base }), ask, check, alive, endGroup, report })
+      finished = await runChange({ journal, folders: changeFolders({ ...place, base: (configured ?? previous).base }), ask, check, endRecorded, report })
     } else {
       start()
       finished = await runReport({

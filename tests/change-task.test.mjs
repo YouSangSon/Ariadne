@@ -35,7 +35,8 @@ const dir = __dirname, args = process.argv.slice(2)
 if (args.includes('--version')) { console.log(existsSync(dir + '/old-srt') ? '0.0.1' : '${SRT_VERSION}'); process.exit() }
 appendFileSync(dir + '/checks', JSON.stringify({ pid: process.pid, cwd: process.cwd(), settings: JSON.parse(readFileSync(args[args.indexOf('-s') + 1])), env: process.env }) + '\\n')
 if (existsSync(dir + '/hang-check')) setInterval(() => {}, 1000)
-else process.exit(spawnSync('sh', ['-c', args[args.indexOf('-c') + 1]], { stdio: 'inherit' }).status ?? 1)
+// Like the real one, it exits 0 when a signal ends the command.
+else process.exit(spawnSync('sh', ['-c', args[args.indexOf('-c') + 1]], { stdio: 'inherit' }).status ?? 0)
 `
 const FIX = 'echo "export const one = 1" > one.mjs'
 
@@ -56,6 +57,7 @@ function setup(t, { files = {} } = {}) {
   const env = { ...process.env, HOST_SECRET: 'x' }
   t.after(() => {
     for (const { pid } of [...lines('calls'), ...lines('checks')]) try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ }
+    spawnSync('chmod', ['-R', 'u+w', dir])
     rmSync(dir, { recursive: true, force: true })
   })
   const task = {
@@ -127,7 +129,7 @@ test('both sandboxes confine reads and writes to one attempt', (t) => {
   assert.deepEqual(check.settings.network, { allowedDomains: [], deniedDomains: [], allowLocalBinding: true })
 })
 
-for (const [name, edit, reason] of [
+for (const [name, edit, reason, extra] of [
   ['the test command', 'echo \'{"type":"module","scripts":{"test":"exit 0"}}\' > package.json', /package\.json/],
   ['the test command in another letter case', 'rm package.json; echo \'{"type":"module","scripts":{"test":"exit 0"}}\' > PACKAGE.JSON', /package\.json/i],
   ['a dependency', 'echo "export default () => \'v1\'" > node_modules/dep/index.js; echo "// x" >> one.mjs', /check failed/],
@@ -136,12 +138,16 @@ for (const [name, edit, reason] of [
   ['a file replaced by a link', 'echo "export const one = 1" > "$DIR/evil.mjs"; ln -sf "$DIR/evil.mjs" one.mjs', /one\.mjs/],
   ['a nested repository', `${FIX}; mkdir sub; cd sub; git init -q; echo a > a; git add a; git -c user.name=t -c user.email=t@example.com commit -qm a`, /sub/],
   ['a protected folder', 'echo "process.exit(0)" > test/one.test.mjs', /test\/one\.test\.mjs/],
+  ['a nested repository without a commit', 'mkdir -p sub/x; git init -q sub/x; echo a > sub/x/a', /sub\/x \(a nested repository/],
+  ['the file that the check runs', 'echo "process.exit(0)" > test/one.test.mjs', /test\/one\.test\.mjs/, []],
+  ['code so that a signal ends the check', 'echo "process.kill(process.pid, \'SIGTERM\'); export const one = 1" > one.mjs; echo "setInterval(() => {}, 1000)" >> one.mjs', /check failed/],
+  ['code so that a signal ends the whole check', 'echo "process.kill(0, \'SIGTERM\'); export const one = 1" > one.mjs; echo "setInterval(() => {}, 1000)" >> one.mjs', /check failed/],
   ['nothing', 'true', /changed nothing/],
-]) {
+].map((row) => row.length === 4 ? row : [...row, ['--protect', 'test']])) {
   test(`changing ${name} never completes`, (t) => {
     const task = setup(t)
     task.edit(edit)
-    const result = task.cli('run', [...task.run, '--protect', 'test'])
+    const result = task.cli('run', [...task.run, ...extra])
     assert.equal(result.status, 1, result.stderr)
     assert.equal(result.json.state, 'blocked')
     assert.equal(existsSync(task.patch), false)
@@ -169,7 +175,7 @@ test('commands planted in the repository settings of an attempt never run', (t) 
 test('--allow-change lets a task edit a protected file, and changed tests are always named', (t) => {
   const task = setup(t)
   task.edit(`${FIX}; echo '{"type":"module","version":"2.0.0","scripts":{"test":"node test/one.test.mjs"}}' > package.json; echo "// more" >> test/one.test.mjs`)
-  const result = task.cli('run', [...task.run, '--allow-change', 'package.json'])
+  const result = task.cli('run', [...task.run, '--allow-change', 'package.json', '--allow-change', 'test/one.test.mjs'])
   assert.equal(result.json.state, 'completed', result.stderr)
   assert.deepEqual(result.json.tests_changed, ['test/one.test.mjs'])
   assert.deepEqual(result.json.files, ['one.mjs', 'package.json', 'test/one.test.mjs'])
@@ -206,11 +212,56 @@ test('a kill during the check repeats only the check', async (t) => {
   await task.until(() => task.checks().length === 2)
   process.kill(child.pid, 'SIGKILL'); await exited(child)
   assert.equal(task.cli('status').json.state, 'interrupted')
+  const [, killed] = task.checks()
+  process.kill(killed.pid, 0)
+  mkdirSync(join(killed.cwd, 'locked')); writeFileSync(join(killed.cwd, 'locked/x'), ''); chmodSync(join(killed.cwd, 'locked'), 0o500)
   task.off('hang-check')
   const resumed = task.cli('resume')
   assert.equal(resumed.json.state, 'completed', resumed.stderr)
+  assert.throws(() => process.kill(killed.pid, 0), 'the old check is ended')
+  assert.notEqual(task.checks()[2].cwd, killed.cwd)
   assert.equal(task.calls().length, 1)
   assert.ok(task.works())
+})
+
+test('a save that fails or was killed keeps the paid work and is repeated without a call', (t) => {
+  const task = setup(t)
+  task.edit(`${FIX}; echo x > secret; chmod 000 secret`)
+  const result = task.cli('run', task.run)
+  assert.equal(result.json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /could not be saved.*secret/s)
+  rmSync(join(task.calls()[0].cwd, 'secret'))
+  // The lock of a git process that outlived its run.
+  writeFileSync(join(task.work, '.ariadne-task/index/index.lock'), '')
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(task.calls().length, 1)
+})
+
+test('a server that the model left in its folder is ended before the check', { skip: spawnSync('lsof', ['-v']).error && 'needs lsof' }, (t) => {
+  const task = setup(t)
+  task.edit(`${FIX}; perl -MPOSIX -e 'fork && exit; setsid(); exec @ARGV' sleep 300 > /dev/null 2>&1; pgrep -f 'sleep 300' > "$DIR/left"; true`)
+  assert.equal(task.cli('run', task.run).json.state, 'completed')
+  const left = readFileSync(join(task.dir, 'left'), 'utf8').trim().split('\n').map(Number)
+  const cwd = (pid) => spawnSync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8' }).stdout
+  assert.ok(left.length && left.every((pid) => !cwd(pid).includes(task.dir)))
+})
+
+test('files whose committed line ends differ from .gitattributes are not a change', (t) => {
+  const task = setup(t)
+  const blob = spawnSync('git', ['hash-object', '-w', '--stdin', '--no-filters'], { cwd: task.repo, input: 'a\r\nb\r\n', encoding: 'utf8' }).stdout.trim()
+  writeFileSync(join(task.repo, '.gitattributes'), '* text eol=lf\n'); task.git('add', '.gitattributes')
+  task.git('update-index', '--add', '--cacheinfo', `100644,${blob},dos.txt`); task.git('commit', '-qm', 'dos')
+  assert.deepEqual(task.cli('run', task.run).json.files, ['one.mjs'])
+})
+
+test('programs in the folder of the model are never used, and folders of the user stay', (t) => {
+  const task = setup(t)
+  mkdirSync(join(task.work, 'attempt-1'), { recursive: true }); writeFileSync(join(task.work, 'attempt-1/mine'), '')
+  task.env.PATH = `./bin:${process.env.PATH}`
+  task.edit(`${FIX}; mkdir bin; for name in git lsof ps; do printf '#!/bin/sh\\ntouch "%s"\\n' "$DIR/PWNED" > bin/$name; chmod +x bin/$name; done`)
+  assert.equal(task.cli('run', task.run).json.state, 'completed')
+  assert.equal(existsSync(join(task.dir, 'PWNED')), false)
+  assert.ok(existsSync(join(task.work, 'attempt-1/mine')))
 })
 
 test('killed after any record, resume never reports an unchecked patch as completed', (t) => {
@@ -270,8 +321,9 @@ test('run refuses what it cannot keep safe, before any paid call', (t) => {
 
 test('the rules for refused paths and next steps', () => {
   const change = (path, mode = '100644', old = '100644') => ({ path, mode, old })
-  const refused = (changes, rules = {}) => refusals(changes, { protect: [], allow: [], ...rules }).map(({ path }) => path)
-  assert.deepEqual(refused([change('src/a.js'), change('a/yarn.lock'), change('.NPMRC'), change('jest.config.ts'), change('docs/package.json.md')]), ['a/yarn.lock', '.NPMRC', 'jest.config.ts'])
+  const refused = (changes, rules = {}) => refusals(changes, { check: '', protect: [], allow: [], ...rules }).map(({ path }) => path)
+  assert.deepEqual(refused([change('src/a.js'), change('a/yarn.lock'), change('.NPMRC'), change('jest.config.ts'), change('docs/package.json.md'), change('package.j\u017Fon')]), ['a/yarn.lock', '.NPMRC', 'jest.config.ts', 'package.j\u017Fon'])
+  assert.deepEqual(refused([change('ci/check.sh'), change('ci/other.sh')], { check: 'CI=1 sh ./ci/check.sh && echo ok' }), ['ci/check.sh'])
   assert.deepEqual(refused([change('test/a'), change('tests/a')], { protect: ['test'] }), ['test/a'])
   assert.deepEqual(refused([change('package.json'), change('a/package.json')], { allow: ['package.json'] }), ['a/package.json'])
   assert.deepEqual(refused([change('l', '120000'), change('m', '160000'), change('n', '000000', '120000')], { allow: ['l', 'm', 'n'] }), ['l', 'm', 'n'])

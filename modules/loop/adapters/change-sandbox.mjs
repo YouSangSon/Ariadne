@@ -1,22 +1,23 @@
 import { spawnSync } from 'node:child_process'
-import { closeSync, fstatSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { claudeAnswer } from './claude-text.mjs'
-import { cleanEnv, runProcess, startedAt } from './process.mjs'
+import { absolutePath, cleanEnv, runProcess, startedAt } from './process.mjs'
 
 const MAX_OUTPUT = 8000
 const NODE = dirname(process.execPath)
-const holds = (folder, path) => `${path}/`.startsWith(`${folder}/`)
 // Both sandboxes leave these shared folders open by default, so one attempt could reach another through them.
 export const SHARED = ['/tmp', '/private/tmp'].flatMap((tmp) => [`${tmp}/claude`, `${tmp}/claude-${process.getuid?.()}`])
 
 /** One attempt sees its own folder, its own temporary folder and Node. Home, the repository and the other attempts are closed. */
 function limits({ workspace, repo, folder, tmp }) {
-  const runtime = [homedir(), workspace].some((path) => holds(dirname(NODE), path)) ? NODE : dirname(NODE)
-  return { denyRead: [homedir(), workspace, repo], allowRead: [folder, tmp, runtime], allowWrite: [folder, tmp], denyWrite: SHARED }
+  // Not the whole prefix: for a Node in ~/.local that would open everything else in ~/.local.
+  const runtime = [NODE, join(dirname(NODE), 'lib/node_modules')].filter(existsSync)
+  return { denyRead: [homedir(), workspace, repo], allowRead: [folder, tmp, ...runtime], allowWrite: [folder, tmp], denyWrite: SHARED }
 }
-const env = (tmp) => ({ ...cleanEnv(), PATH: `${NODE}:${process.env.PATH}`, TMPDIR: tmp })
+const env = (tmp) => ({ ...cleanEnv(), PATH: `${NODE}:${absolutePath()}`, TMPDIR: tmp })
 
 export function claudeEdit({ command, model, effort, timeout, workspace, repo }) {
   startedAt(process.pid)
@@ -48,14 +49,17 @@ function tail(fd) {
 export function sandboxedCheck({ command, version, timeout, workspace, repo, scrub }) {
   const found = spawnSync(command, ['--version'], { encoding: 'utf8' }).stdout?.trim()
   if (found !== version) throw new Error(`the check needs srt ${version}, found ${found || 'none'}; run: npm install -g @anthropic-ai/sandbox-runtime@${version}`)
-  return async ({ folder, tmp, log, command: check, stopped }) => {
+  return async ({ folder, tmp, log, command: check, onStart, stopped }) => {
     const settings = `${log}.json`
     writeFileSync(settings, JSON.stringify({ network: { allowedDomains: [], deniedDomains: [], allowLocalBinding: true }, filesystem: limits({ workspace, repo, folder, tmp }) }))
     const out = openSync(log, 'w+')
     try {
-      // srt replaces TMPDIR with a shared folder, so the command sets it again.
-      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR='${tmp.replaceAll("'", "'\\''")}'\n${check}`], { cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, stopped })
-      return { ...run, output: scrub(tail(out)) }
+      // srt replaces TMPDIR with a shared folder, so the command sets it again. srt also exits 0 when its command is ended by a signal,
+      // so only an exit code printed after the check, behind a mark that nothing else prints, counts.
+      const mark = `ariadne-${randomUUID()}`
+      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR='${tmp.replaceAll("'", "'\\''")}'\n(\n${check}\n)\nprintf '\\n%s %s\\n' ${mark} "$?"`], { cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, stopped, onStart })
+      const [output, code] = tail(out).split(`\n${mark} `)
+      return { ...run, code: code === undefined ? undefined : parseInt(code, 10), output: scrub(output) }
     } finally { closeSync(out) }
   }
 }

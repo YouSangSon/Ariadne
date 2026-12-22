@@ -2,20 +2,22 @@ import { attempts } from './report.mjs'
 
 export const SRT_VERSION = '0.0.84'
 
-// Files that decide what the check runs. Names are compared without case because macOS opens PACKAGE.JSON as package.json.
+// Files that decide what the check runs. macOS opens PACKAGE.JSON and package.j\u017Fon as package.json, so names are folded first.
 const PROTECTED = new RegExp(`(^|/)(${[
   'package\\.json', 'package-lock\\.json', 'npm-shrinkwrap\\.json', 'yarn\\.lock', 'pnpm-lock\\.yaml', 'pnpm-workspace\\.yaml', 'bun\\.lockb?', 'bunfig\\.toml', '\\.npmrc', '\\.yarnrc(\\.yml)?', '\\.pnpmfile\\.c?js',
-  '(jest|vitest|vite|playwright|ava|babel|karma|cypress)\\.(config|workspace|conf)\\.\\w+', '\\.mocharc\\.\\w+', '\\.babelrc(\\.\\w+)?', '[jt]sconfig[^/]*\\.json', '(gnu)?makefile', 'justfile',
+  '(jest|vitest|vite|eslint|playwright|ava|babel|karma|cypress)\\.(config|workspace|conf)\\.\\w+', '\\.mocharc\\.\\w+', '\\.babelrc(\\.\\w+)?', '[jt]sconfig[^/]*\\.json', '\\.eslintrc(\\.\\w+)?', 'biome\\.jsonc?', '(poetry|uv)\\.lock', 'gemfile(\\.lock)?', '(gnu)?makefile', 'justfile',
   'pytest\\.ini', 'conftest\\.py', 'setup\\.(cfg|py)', 'tox\\.ini', 'pyproject\\.toml', 'go\\.(mod|sum|work)', 'cargo\\.(toml|lock)', '\\.env[^/]*', 'node_modules/.*',
-].join('|')})$`, 'i')
+].join('|')})$`, 's')
+const fold = (path) => path.normalize('NFKC').toLowerCase()
 const TEST = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]*$/i
 const REGULAR = ['000000', '100644', '100755']
-const under = (path, entries) => entries.some((entry) => `${path}/`.toLowerCase().startsWith(`${entry}/`.toLowerCase()))
+const under = (path, entries) => entries.some((entry) => fold(`${path}/`).startsWith(fold(`${entry}/`)))
 
-/** What a patch must not hold: links and nested repositories always, files behind the check unless the user allowed them. */
-export const refusals = (changes, { protect, allow }) => changes.flatMap(({ path, mode, old }) => {
+/** What a patch must not hold: links and nested repositories always, files behind the check, or named in it, unless the user allowed them. */
+export const refusals = (changes, { check, protect, allow }) => changes.flatMap(({ path, mode, old }) => {
+  const named = check.split(/[\s'"=;&|()<>]+/).map((word) => fold(word.replace(/^(\.\/)+/, '')))
   if (!REGULAR.includes(mode) || !REGULAR.includes(old)) return { path, why: 'a link or a nested repository' }
-  return !under(path, allow) && (PROTECTED.test(path) || under(path, protect)) ? { path, why: 'protected' } : []
+  return !under(path, allow) && (PROTECTED.test(fold(path)) || under(path, protect) || named.includes(fold(path))) ? { path, why: 'protected' } : []
 })
 
 const ending = ({ end }) => end?.outcome === 'failed' ? `its last call failed: ${end.reason}` : end?.outcome === 'stopped' ? 'its last call was stopped' : 'its last call ended without a result'

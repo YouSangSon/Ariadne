@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { delimiter, isAbsolute } from 'node:path'
 
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
 
@@ -11,7 +12,20 @@ export function startedAt(pid) {
 const signalGroup = (pid, signal) => { try { return process.kill(-pid, signal) } catch (error) { return error.code === 'EPERM' } }
 /** The model leads its own process group, so a child left behind by a wrapper still counts as alive. */
 export const alive = ({ pid, process_started }) => signalGroup(pid, 0) && ['', process_started].includes(startedAt(pid))
-export const endGroup = ({ pid }) => signalGroup(pid, 'SIGKILL')
+const endGroup = ({ pid }) => signalGroup(pid, 'SIGKILL')
+/** Ends the group of a recorded process, but only while its leader is the same process: a number can be used again. */
+export const endRecorded = ({ pid, process_started }) => { if (pid && startedAt(pid) === process_started) endGroup({ pid }) }
+/** Ends what a model or a check left running in its folder, such as a server that would answer the next check. One that moved to another folder is not found. */
+export function endInside(folder) {
+  const { stdout } = spawnSync('lsof', ['-nP', '-a', '-u', String(process.getuid()), '-d', 'cwd', '-Fpn'], { encoding: 'utf8', env: { PATH: absolutePath() } })
+  let pid
+  for (const line of (stdout ?? '').split('\n')) {
+    if (line[0] === 'p') pid = Number(line.slice(1))
+    else if (line[0] === 'n' && `${line.slice(1)}/`.startsWith(`${folder}/`)) try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
+  }
+}
+/** A relative entry would find programs in the folder that the model wrote. */
+export const absolutePath = () => (process.env.PATH ?? '').split(delimiter).filter(isAbsolute).join(delimiter)
 
 export const cleanEnv = () => Object.fromEntries(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'].filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
 
