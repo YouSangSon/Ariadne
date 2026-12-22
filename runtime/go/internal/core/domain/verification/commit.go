@@ -39,6 +39,11 @@ func CheckCommitCommand(command Text) Decision {
 	for _, word := range dataWords(units) {
 		clear(masked[word.start:word.end])
 	}
+	// An expansion ($_, $1, a vanishing $X), a function definition or arithmetic can read a masked word again or move it
+	// into flag position, so nothing is masked.
+	if slices.ContainsFunc(masked, func(unit uint16) bool { return asciiIn("$`(", unit) }) {
+		copy(masked, units)
+	}
 	if flagArg || wordEnd(withoutMessages(masked), "--no-verify", 0, false) >= 0 {
 		return reject(TextOf(noVerifyReason))
 	}

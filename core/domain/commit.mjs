@@ -46,6 +46,8 @@ export function checkCommitCommand(command) {
   // 아니지만, 메시지 인자 전체가 --no-verify면 셸이 플래그로 넘겼을 수 있다
   let text = command
   for (const { start, end } of dataWords(command)) text = text.slice(0, start) + '\0'.repeat(end - start) + text.slice(end)
+  // 확장($_, $1, 사라지는 $X)과 함수 정의·산술식은 가린 단어를 다시 읽거나 플래그 자리로 옮길 수 있으니 가리지 않는다
+  if (/[$`(]/.test(text)) text = command
   if (/--no-verify\b/.test(text.replace(MESSAGE_ARG, ' ')) || paragraphs.includes('--no-verify')) return { ok: false, reason: NO_VERIFY }
   if (paragraphs.length === 0 || unreadable) return { ok: true, skip: true } // -F/에디터/명령 치환 커밋은 verify가 검사
   const msg = paragraphs.join('\n\n')
@@ -356,7 +358,7 @@ function scanWords(s, i, words, inner, nested, mode, out) {
         if (code === 0) { expansion(); word.opaque = true }
         else literal(String.fromCharCode(code < 0x80 ? code : 0xfffd))
         j += 1 + number[0].length
-      } else if (c === 'c') { literal('\ufffd'); j += s[j + 2] === "'" ? 2 : 3 }
+      } else if (c === 'c') { literal('\ufffd'); j += s[j + 2] === "'" ? 2 : s[j + 2] === '\\' ? 4 : 3 } // \c\'의 '는 문자열을 끝내지 않는다
       else if ('abeEfnrtv'.includes(c) && c) { literal('\ufffd'); j += 2 }
       else { literal(c); j += 2 } // \\ \' \" \?는 그 글자다. 모르는 escape의 \를 bash는 남기고 zsh는 지운다. 지운 쪽만 플래그가 될 수 있다
     }

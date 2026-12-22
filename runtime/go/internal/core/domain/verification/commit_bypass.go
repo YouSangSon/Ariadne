@@ -1018,9 +1018,12 @@ func (w *wordScan) ansiC(j int) int {
 			j += 2
 		case s[j+1] == 'c':
 			w.literal(0xfffd)
-			if j+2 < len(s) && s[j+2] == '\'' {
+			switch {
+			case j+2 < len(s) && s[j+2] == '\'':
 				j += 2
-			} else {
+			case j+2 < len(s) && s[j+2] == '\\': // the quote in \c\' does not end the string
+				j += 4
+			default:
 				j += 3
 			}
 		case asciiIn("abeEfnrtv", s[j+1]):

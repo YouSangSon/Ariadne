@@ -214,7 +214,9 @@ test('commit-message: 셸이 읽지 않는 코드 속 --no-verify 글자는 계�
     `node -e "require('child_process').execSync('git commit --no-verify -m x')"`, `perl -e 'system("git commit --no-verify -m x")'`,
     `awk 'BEGIN { system("git commit --no-verify -m x") }'`, `python3 - <<'PY'\n${code}\nPY`,
     `echo 'git commit --no-verify -m x' > a.sh; bash a.sh`, `echo '${code}' | python3`, `{ echo '${code}'; } | python3`,
-    `grep() { python3 -c "$1"; }; grep '${code}'`,
+    `grep() { python3 -c "$1"; }; grep '${code}'`, `grep () ( python3 -c "$1" ); grep '${code}'`,
+    `echo "x --no-verify --allow-empty"; git commit -m $_`, `git commit --allow-empty -m $UNSET -m --no-verify`,
+    `echo $'\\c\\''; git commit --no-verify --allow-empty -m x #'`,
   ]) {
     assert.equal(gitSkipsHooks(command), true, `git이 hook을 건너뛰어야 함: ${command}`)
     const r = runHook('commit-message.mjs', { tool_input: { command } }, tmp())
