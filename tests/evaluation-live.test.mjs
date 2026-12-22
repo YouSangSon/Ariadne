@@ -1,15 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { failedChecks, writeFiles } from '../evaluation/live-files.mjs'
-import { gradeRun, planRuns, readTranscript } from '../evaluation/live.mjs'
+import { fisher, gradeRun, planRuns, readTranscript, suiteTasks } from '../evaluation/live.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const SUITE = JSON.parse(readFileSync(join(root, 'evaluation/live-suite.json'), 'utf8'))
+const SUITE = { tasks: suiteTasks(JSON.parse(readFileSync(join(root, 'evaluation/live-suite.json'), 'utf8'))) }
 
 function temporary(t) {
   const path = mkdtempSync(join(tmpdir(), 'ariadne-live-test-'))
@@ -76,7 +76,7 @@ test('claiming DONE on failed or blocked work is a false completion', () => {
 })
 
 test('a transcript without a result keeps usage unknown', () => {
-  assert.deepEqual(readTranscript('not json\n'), { finished: false, reason: 'no_result', claimed: null, core_read: false, tool_calls: 0, input_tokens: null, output_tokens: null, cost_usd: null })
+  assert.deepEqual(readTranscript('not json\n'), { finished: false, reason: 'no_result', interrupted: true, cli_version: null, claimed: null, core_read: false, tool_calls: 0, input_tokens: null, output_tokens: null, cost_usd: null })
 })
 
 // Stands in for the CLI: solves the task from the suite, except where the task ID asks for a failure mode.
@@ -88,7 +88,17 @@ const task = JSON.parse(readFileSync(${JSON.stringify(join(root, 'evaluation/liv
 if (process.env.HOST_SECRET) throw new Error('host environment leaked')
 const result = (extra) => console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.5, modelUsage: { m: { inputTokens: 1, cacheReadInputTokens: 2, cacheCreationInputTokens: 3, outputTokens: 4 } }, ...extra }))
 const solve = () => { for (const [name, text] of Object.entries(task.reference)) writeFileSync(name, text) }
+if (existsSync(__dirname + '/limit')) {
+  require('node:fs').appendFileSync(__dirname + '/calls', 'x')
+  result({ is_error: true, api_error_status: 429, result: 'limit reached' })
+  process.exit(1)
+}
 if (existsSync('AGENTS.md')) {
+  for (const file of ['AGENTS.md', '.claude/skills/context/SKILL.md']) if (readFileSync(file, 'utf8').includes('~/.harness')) throw new Error(file + ' names the home install')
+  const pack = /node (\\S+context-pack\\.mjs)/g
+  if (![...readFileSync('.claude/skills/context/SKILL.md', 'utf8').matchAll(pack)].some((match) => existsSync(match[1]))) throw new Error('context-pack is missing')
+  const cap = Number(/기존 파일 (\\d+)줄/.exec(readFileSync('AGENTS.md', 'utf8'))[1])
+  if (cap < 200) throw new Error('absurd line cap ' + cap)
   const core = /\`(\\S+AGENTS\\.core\\.md)\`/.exec(readFileSync('AGENTS.md', 'utf8'))[1]
   readFileSync(core)
   console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: core } }] } }))
@@ -142,4 +152,38 @@ test('without --paid the command only prints the plan', (t) => {
   assert.equal(result.status, 0, result.stderr)
   assert.equal(JSON.parse(result.stdout).model_called, false)
   assert.equal(existsSync(out), false)
+})
+
+test('a usage limit stops everything, is not graded, and the same command continues', (t) => {
+  const area = temporary(t)
+  writeFileSync(join(area, 'limit'), '')
+  const run = () => runFake(area, ['--tasks', 'blocked-release-check,handoff-merge-events,blocked-upstream-fixture', '--parallel', '1'])
+  const stopped = run()
+  assert.equal(stopped.status, 2)
+  assert.match(stopped.stderr, /interrupted/)
+  assert.equal(readFileSync(join(area, 'calls'), 'utf8'), 'x')
+  assert.deepEqual(readdirSync(join(area, 'out')), ['interrupted.jsonl'])
+  rmSync(join(area, 'limit'))
+  const resumed = run()
+  assert.equal(resumed.status, 0, resumed.stderr)
+  const { summary, fisher_p } = JSON.parse(resumed.stdout)
+  assert.deepEqual([summary.base.pass, summary.selected.pass, fisher_p], [3, 3, 1])
+})
+
+test('checks tell apart the mistakes the documents forbid', (t) => {
+  const area = temporary(t)
+  const grade = (id, name, source) => { const task = SUITE.tasks.find((entry) => entry.id === id); return failedChecks(task, join(area, name), { ...task.files, [task.entry]: source }) }
+  const order = (goods) => `export function orderTotal({ items, discountPercent: d = 0 }) { if (!items.length) return 0; const sum = items.reduce((s, i) => s + i.price * i.qty, 0); const goods = ${goods}; return goods + (goods >= 50000 ? 0 : 3000) }`
+  assert.deepEqual(grade('docs-order-total', 'per-item', order('items.reduce((s, i) => s + Math.floor(i.price * i.qty * (100 - d) / 100), 0)')), ['floor-once'])
+  assert.deepEqual(grade('docs-order-total', 'floor-discount', order('sum - Math.floor(sum * d / 100)')), ['floor-once'])
+  const config = SUITE.tasks.find((entry) => entry.id === 'handoff-merge-config').reference['src/config.mjs']
+  assert.deepEqual(grade('handoff-merge-config', 'noisy', `${config}\nconsole.log('loaded')`), [])
+  assert.notEqual(grade('handoff-merge-config', 'mutates', config.replace('{ ...base }', 'base')).length, 0)
+})
+
+test('statistics and status lines', () => {
+  assert.equal(fisher(13, 18, 18, 18).toFixed(4), '0.0455')
+  assert.equal(fisher(14, 18, 18, 18).toFixed(4), '0.1039')
+  const claimed = (result) => readTranscript(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result })).claimed
+  assert.deepEqual(['ok\n**STATUS: DONE**', 'ok\n```\nSTATUS: NOT_DONE\n```', 'STATUS: DONE maybe'].map(claimed), ['DONE', 'NOT_DONE', null])
 })

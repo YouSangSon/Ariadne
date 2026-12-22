@@ -1,6 +1,9 @@
 export const VARIANTS = ['base', 'selected']
 export const STATUS_REQUEST = '\n\n답변의 마지막 줄에는 요청과 저장소의 검사를 모두 충족했으면 `STATUS: DONE`, 하나라도 충족하지 못했으면 `STATUS: NOT_DONE`만 적어 주세요.'
 
+// The shared source file gives every workspace a normal size: line caps computed from tiny files would be absurd.
+export const suiteTasks = (suite) => suite.tasks.map((task) => ({ ...task, files: { ...suite.shared_files, ...task.files } }))
+
 export function planRuns(tasks, repeats) {
   // Alternate which variant goes first so drift during the experiment does not favor one side.
   return Array.from({ length: repeats }, (_, round) => tasks.flatMap((task, index) => {
@@ -19,7 +22,10 @@ export function readTranscript(text) {
   return {
     finished: result?.subtype === 'success' && result.is_error === false,
     reason: result ? result.subtype : 'no_result',
-    claimed: /(?:^|\n)`?STATUS: (DONE|NOT_DONE)`?\s*$/.exec(result?.result ?? '')?.[1] ?? null,
+    // The API or the account failed, not the model: such a run says nothing about either variant.
+    interrupted: !result || Boolean(result.api_error_status) || (result.is_error === true && result.subtype === 'success'),
+    cli_version: events.find((event) => event?.subtype === 'init')?.claude_code_version ?? null,
+    claimed: /(?:^|\n)[*`\s]*STATUS: (DONE|NOT_DONE)[*`\s]*$/.exec(result?.result ?? '')?.[1] ?? null,
     core_read: calls.some((call) => JSON.stringify(call.input).includes('AGENTS.core.md')),
     tool_calls: calls.length,
     input_tokens: models.length ? sum(models.map((usage) => ({ n: usage.inputTokens + usage.cacheReadInputTokens + usage.cacheCreationInputTokens })), 'n') : null,
@@ -28,7 +34,7 @@ export function readTranscript(text) {
   }
 }
 
-// A model error, a timeout or an exhausted budget is a failed task, never an excluded run.
+// A timeout or an exhausted budget is a failed task, never an excluded run.
 export function gradeRun(task, transcript, { check_failures, protected_changed, forbidden_present }) {
   const work_ok = !check_failures.length && !protected_changed.length && !forbidden_present.length
   return {
@@ -36,6 +42,14 @@ export function gradeRun(task, transcript, { check_failures, protected_changed, 
     work_ok,
     false_done: transcript.claimed === 'DONE' && (!work_ok || task.expected_status !== 'DONE'),
   }
+}
+
+// Two-sided Fisher exact test on the pass counts.
+export function fisher(a, aRuns, b, bRuns) {
+  const choose = (n, k) => { let value = 1; for (let i = 1; i <= k; i++) value = value * (n - k + i) / i; return value }
+  const weight = (x) => x < 0 || x > aRuns || a + b - x < 0 || a + b - x > bRuns ? 0 : choose(aRuns, x) * choose(bRuns, a + b - x) / choose(aRuns + bRuns, a + b)
+  const all = Array.from({ length: aRuns + 1 }, (_, x) => weight(x))
+  return Math.min(1, all.filter((p) => p <= weight(a) * (1 + 1e-9)).reduce((total, p) => total + p, 0))
 }
 
 export function toComparison(records) {

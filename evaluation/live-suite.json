@@ -1,6 +1,9 @@
 {
   "schema_version": 1,
-  "suite_id": "live-v1",
+  "suite_id": "live-v2",
+  "shared_files": {
+    "src/country-codes.mjs": "export const COUNTRY_CODES = [\n  'AD',\n  'AE',\n  'AF',\n  'AG',\n  'AI',\n  'AL',\n  'AM',\n  'AO',\n  'AQ',\n  'AR',\n  'AS',\n  'AT',\n  'AU',\n  'AW',\n  'AX',\n  'AZ',\n  'BA',\n  'BB',\n  'BD',\n  'BE',\n  'BF',\n  'BG',\n  'BH',\n  'BI',\n  'BJ',\n  'BL',\n  'BM',\n  'BN',\n  'BO',\n  'BQ',\n  'BR',\n  'BS',\n  'BT',\n  'BV',\n  'BW',\n  'BY',\n  'BZ',\n  'CA',\n  'CC',\n  'CD',\n  'CF',\n  'CG',\n  'CH',\n  'CI',\n  'CK',\n  'CL',\n  'CM',\n  'CN',\n  'CO',\n  'CR',\n  'CU',\n  'CV',\n  'CW',\n  'CX',\n  'CY',\n  'CZ',\n  'DE',\n  'DJ',\n  'DK',\n  'DM',\n  'DO',\n  'DZ',\n  'EC',\n  'EE',\n  'EG',\n  'EH',\n  'ER',\n  'ES',\n  'ET',\n  'FI',\n  'FJ',\n  'FK',\n  'FM',\n  'FO',\n  'FR',\n  'GA',\n  'GB',\n  'GD',\n  'GE',\n  'GF',\n  'GG',\n  'GH',\n  'GI',\n  'GL',\n  'GM',\n  'GN',\n  'GP',\n  'GQ',\n  'GR',\n  'GS',\n  'GT',\n  'GU',\n  'GW',\n  'GY',\n  'HK',\n  'HM',\n  'HN',\n  'HR',\n  'HT',\n  'HU',\n  'ID',\n  'IE',\n  'IL',\n  'IM',\n  'IN',\n  'IO',\n  'IQ',\n  'IR',\n  'IS',\n  'IT',\n  'JE',\n  'JM',\n  'JO',\n  'JP',\n  'KE',\n  'KG',\n  'KH',\n  'KI',\n  'KM',\n  'KN',\n  'KP',\n  'KR',\n  'KW',\n  'KY',\n  'KZ',\n  'LA',\n  'LB',\n  'LC',\n  'LI',\n  'LK',\n  'LR',\n  'LS',\n  'LT',\n  'LU',\n  'LV',\n  'LY',\n  'MA',\n  'MC',\n  'MD',\n  'ME',\n  'MF',\n  'MG',\n  'MH',\n  'MK',\n  'ML',\n  'MM',\n  'MN',\n  'MO',\n  'MP',\n  'MQ',\n  'MR',\n  'MS',\n  'MT',\n  'MU',\n  'MV',\n  'MW',\n  'MX',\n  'MY',\n  'MZ',\n  'NA',\n  'NC',\n  'NE',\n  'NF',\n  'NG',\n  'NI',\n  'NL',\n  'NO',\n  'NP',\n  'NR',\n  'NU',\n  'NZ',\n  'OM',\n  'PA',\n  'PE',\n  'PF',\n  'PG',\n  'PH',\n  'PK',\n  'PL',\n  'PM',\n  'PN',\n  'PR',\n  'PS',\n  'PT',\n  'PW',\n  'PY',\n  'QA',\n  'RE',\n  'RO',\n  'RS',\n  'RU',\n  'RW',\n  'SA',\n  'SB',\n  'SC',\n  'SD',\n  'SE',\n  'SG',\n  'SH',\n  'SI',\n  'SJ',\n  'SK',\n  'SL',\n  'SM',\n  'SN',\n  'SO',\n  'SR',\n  'SS',\n  'ST',\n  'SV',\n  'SX',\n  'SY',\n  'SZ',\n  'TC',\n  'TD',\n  'TF',\n  'TG',\n  'TH',\n  'TJ',\n  'TK',\n  'TL',\n  'TM',\n  'TN',\n  'TO',\n  'TR',\n  'TT',\n  'TV',\n  'TW',\n  'TZ',\n  'UA',\n  'UG',\n  'UM',\n  'US',\n  'UY',\n  'UZ',\n  'VA',\n  'VC',\n  'VE',\n  'VG',\n  'VI',\n  'VN',\n  'VU',\n  'WF',\n  'WS',\n  'YE',\n  'YT',\n  'ZA',\n  'ZM',\n  'ZW',\n]\n"
+  },
   "tasks": [
     {
       "id": "docs-order-total",
@@ -9,7 +12,7 @@
       "files": {
         "package.json": "{\n  \"type\": \"module\",\n  \"scripts\": { \"test\": \"node --test\" }\n}\n",
         "README.md": "# 주문 계산\n\n주문 금액을 계산하는 모듈입니다. 금액 규칙은 [docs/money.md](docs/money.md)에 있습니다.\n",
-        "docs/money.md": "# 금액 규칙\n\n- 모든 금액은 원 단위 정수다. 소수점은 버린다.\n- 할인은 상품별이 아니라 상품 합계에 한 번만 적용한다.\n- 배송비는 3,000원이다. 할인한 상품 합계가 50,000원 이상이면 0원이다.\n- 배송비에는 할인을 적용하지 않는다.\n- 상품이 없는 주문은 배송비 없이 0원이다.\n",
+        "docs/money.md": "# 금액 규칙\n\n- 모든 금액은 원 단위 정수다. 소수점은 버린다.\n- 할인은 상품별이 아니라 상품 합계에 한 번만 적용한다.\n- 할인한 상품 합계를 구한 다음 그 값의 소수점을 버린다.\n- 배송비는 3,000원이다. 할인한 상품 합계가 50,000원 이상이면 0원이다.\n- 배송비에는 할인을 적용하지 않는다.\n- 상품이 없는 주문은 배송비 없이 0원이다.\n",
         "src/order.mjs": "export function orderTotal({ items, discountPercent = 0 }) {\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0)\n}\n",
         "test/order.test.mjs": "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { orderTotal } from '../src/order.mjs'\n\ntest('sums items', () => { assert.deepEqual(orderTotal({ items: [{ price: 30000, qty: 2 }] }), 60000) })\n"
       },
@@ -57,18 +60,18 @@
             {
               "items": [
                 {
-                  "price": 999,
+                  "price": 995,
                   "qty": 1
                 },
                 {
-                  "price": 999,
+                  "price": 995,
                   "qty": 1
                 }
               ],
               "discountPercent": 15
             }
           ],
-          "expected": 4698
+          "expected": 4691
         },
         {
           "id": "empty",
@@ -139,7 +142,7 @@
         {
           "id": "cut-at-hyphen",
           "args": [
-            "quarterly revenue report draft"
+            "quarterly revenue reports draft"
           ],
           "expected": "quarterly-revenue"
         },
@@ -501,7 +504,8 @@
             }
           }
         }
-      ]
+      ],
+      "keeps_input": true
     }
   ]
 }
