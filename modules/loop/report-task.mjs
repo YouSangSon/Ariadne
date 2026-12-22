@@ -21,12 +21,12 @@ export async function runReport({ journal, readSource, writeReport, ask, alive, 
     if (allowance_usd < 0.001) throw failure('the budget is used up; resume with a larger --max-budget-usd')
     const attempt = journal.add('started', { step: name, input, allowance_usd })
     const answer = await ask({ prompt, allowance_usd, onStart: (child) => journal.update(attempt, child), stopped: () => journal.stopRequested() })
-    let outcome = answer.outcome, result, reason = answer.reason
+    let outcome = answer.outcome, result, rejected, reason = answer.reason
     if (outcome === 'answered') {
-      try { result = accept(answer.text); outcome = 'passed' } catch (error) { outcome = 'rejected'; reason = error.message }
+      try { result = accept(answer.text); outcome = 'passed' } catch (error) { outcome = 'rejected'; reason = error.message; rejected = answer.text }
     }
     const { cost_usd, input_tokens, output_tokens } = answer
-    journal.add('finished', { attempt, outcome, reason, result, cost_usd, input_tokens, output_tokens })
+    journal.add('finished', { attempt, outcome, reason, result, rejected, cost_usd, input_tokens, output_tokens })
     if (outcome === 'stopped') throw Object.assign(new Error('stopped'), { stopped: true })
     if (outcome !== 'passed') throw failure(`${name}: ${reason}`)
     report(`${name}: done`)

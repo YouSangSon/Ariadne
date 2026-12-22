@@ -120,6 +120,9 @@ test('an uncited report or an invented quote is never completed', (t) => {
     assert.equal(result.json.state, 'blocked')
     assert.equal(existsSync(task.report), false)
     assert.equal(task.cli('status').json.state, 'blocked')
+    const journal = openJournal(join(task.dir, 'w/.ariadne-task'))
+    assert.match(journal.events().findLast((event) => event.type === 'finished').rejected, mode === 'uncited' ? /No source here/ : /not there/)
+    journal.close()
   }
 })
 
