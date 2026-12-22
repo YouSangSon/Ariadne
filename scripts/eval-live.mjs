@@ -16,6 +16,8 @@ const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 const usage = 'usage: eval-live.mjs --out <dir> --model <id> --effort <level> [--repeats 3] [--tasks id,id] [--limit n] [--parallel 3] [--timeout-seconds 600] [--claude <path>] [--paid --max-budget-usd <per run>]'
 // Reads inside the working directories need no rule. The suite with the answers lives outside them, so reads must stay blocked.
 const TOOLS = ['Edit(./**)', 'Write(./**)', 'Skill', 'Bash(node *)', 'Bash(npm test*)', 'Bash(npm run *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)']
+// Tools that reach other sessions, the account or the web have no place in a measured run.
+const OUTSIDE = ['PushNotification', 'RemoteTrigger', 'SendMessage', 'CronCreate', 'CronDelete', 'SavePlugin', 'ScheduleWakeup', 'WebSearch', 'WebFetch', 'Workflow']
 const NODE = dirname(process.execPath)
 const SETTINGS = JSON.stringify({
   permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true },
@@ -130,7 +132,7 @@ async function main() {
   const budget = Number(values['max-budget-usd'])
   if (!(budget > 0)) throw new Error(`--paid needs --max-budget-usd\n${usage}`)
   const args = ['-p', '--model', values.model, '--effort', values.effort, '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
-    '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--max-budget-usd', String(budget), '--settings', SETTINGS, '--allowedTools', TOOLS.join(',')]
+    '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--max-budget-usd', String(budget), '--settings', SETTINGS, '--allowedTools', TOOLS.join(','), '--disallowedTools', OUTSIDE.join(',')]
   mkdirSync(values.out, { recursive: true })
   const options = {
     ...values, args, timeout,
