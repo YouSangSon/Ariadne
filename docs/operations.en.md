@@ -45,6 +45,31 @@ node /path/to/Ariadne/bin/Ariadne.mjs context --root . --req my-task
 
 Code commands keep data and configuration in the target repository's `.parallax/`. The full command list is in `node /path/to/Ariadne/bin/Ariadne.mjs code --help` and the [code CLI reference](../packages/code/docs/cli-reference.md).
 
+## Write a report from sources
+
+`task` reads source files and writes `report.md` with numbered citations. The source text goes to the model provider and the calls are paid. It needs a signed-in Claude Code CLI.
+
+```bash
+node /path/to/Ariadne/bin/Ariadne.mjs task run --workspace ./report --goal "Compare the cost of three plans" \
+  --source a.md --source b.md --source c.md --model claude-opus-5-6 --max-budget-usd 2
+node /path/to/Ariadne/bin/Ariadne.mjs task status --workspace ./report
+node /path/to/Ariadne/bin/Ariadne.mjs task stop --workspace ./report
+node /path/to/Ariadne/bin/Ariadne.mjs task resume --workspace ./report
+```
+
+There is one call per source to extract facts and one call to write the report. The model gets no tools. The task does not complete if a quote is missing from its source or a paragraph has no citation. That check only confirms that a sentence points at evidence; whether the sentence follows from it, whether words quoted in the body match the source, and whether headings are right need a person. A report with a table, code block, HTML, image or a link that no source contains does not complete either.
+
+| State | Meaning |
+| --- | --- |
+| `running` | Another process is running the task |
+| `completed` | The report and sources are the same as at completion |
+| `stale` | A source or the report changed after completion. `resume` redoes only the changed sources and the report they affect, and overwrites manual edits to the report |
+| `stopped`, `blocked` | You stopped it, or a check, the budget or a model error did. `resume` continues. A `report.md` from an earlier completion is kept, so it may not match the current sources |
+| `unknown` | A call ended without leaving a result. `resume` refuses while that model process is alive |
+| `interrupted` | It ended between calls. `resume` continues |
+
+`--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. A folder restored from a backup may be refused too; start again with `run`. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
+
 ## Memory service
 
 1. Copy `packages/memory/.env.example` to `.env` at the Ariadne root and fill in the database, vector and token values. `.env` is excluded from Git.

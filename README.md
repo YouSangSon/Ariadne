@@ -113,6 +113,7 @@ node bin/Ariadne.mjs --help
 | `setup [--modules list]` / `verify [--modules list]` | 선택한 모듈을 설치·빌드하거나 검증합니다(기본값: 전체) |
 | `context [--root path] [--req slug] [--budget brief\|standard\|deep] [--skill slug@sha256 ...]` | 예산 안의 작업 문맥을 만듭니다 |
 | `skills [--root path]` | 로컬 스킬 메타데이터와 선택값을 보여 줍니다 |
+| `task run\|status\|stop\|resume --workspace dir` | 자료 파일로 출처가 있는 보고서를 만듭니다. 유료 모델을 호출합니다 |
 | `eval compare --file path` / `eval memory-ablation --file path` | 기록된 실행을 오프라인으로 비교합니다 |
 | `code <command>` | 코드 영향 분석·로컬 사실·MCP·UI (`code --help`) |
 | `ontology inspect\|search` | 온톨로지 검토 상태 확인과 어휘 검색 |

@@ -1398,6 +1398,10 @@
       "layer": "infrastructure",
       "context": "execution"
     },
+    "modules/loop/adapters/claude-text.mjs": {
+      "layer": "infrastructure",
+      "context": "execution"
+    },
     "modules/loop/api.mjs": {
       "layer": "compatibility",
       "context": "execution"
@@ -1418,6 +1422,22 @@
     },
     "modules/loop/native.mjs": {
       "layer": "domain",
+      "context": "execution"
+    },
+    "modules/loop/report-task.mjs": {
+      "layer": "application",
+      "context": "execution"
+    },
+    "modules/loop/report.mjs": {
+      "layer": "domain",
+      "context": "execution"
+    },
+    "modules/loop/task-cli.mjs": {
+      "layer": "composition",
+      "context": "execution"
+    },
+    "modules/loop/task-journal.mjs": {
+      "layer": "infrastructure",
       "context": "execution"
     },
     "modules/ontology/application.mjs": {
@@ -2451,6 +2471,10 @@
     "tests/product-node-contracts.test.mjs": {
       "layer": "tooling",
       "context": "core"
+    },
+    "tests/report-task.test.mjs": {
+      "layer": "tooling",
+      "context": "execution"
     },
     "tests/requirement-reader.test.mjs": {
       "layer": "tooling",

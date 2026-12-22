@@ -37,7 +37,7 @@ Ariadne는 한 체크아웃 안에서 여러 업무 영역(bounded context)을 �
 | Context packs | `modules/context/domain.mjs`가 필수 필드를 렌더링하고 선택 노트를 예산에 맞춘다. `application.mjs`가 기록 읽기 포트로 활성 REQ를 고른다. | `files.mjs`가 scrub한 하네스 기록을 제공한다. `lib/context-pack.mjs`가 빌더와 CLI 계약을 유지한다. |
 | Rules integration | `modules/integration/domain.mjs`가 마커·미러 내용·파일 상한·설치와 적용 계획을 소유한다. `application.mjs`가 파일 기능으로 계획을 적용한다. | `files.mjs`가 소유 파일을 읽고 쓰고 백업·복원한다. 기존 스크립트가 명령 진입점이다. |
 | Wiki | `modules/llm-wiki/domain.mjs`가 스냅샷을 렌더링하고 링크를 해석한다. `application.mjs`가 멱등 승격과 전체 그래프 교체를 조율한다. | `files.mjs`가 볼트를 읽고 파생 페이지를 쓴다. `promote.mjs`, `graph-index.mjs`가 진입점이다. |
-| Execution foundations | `modules/loop/domain.mjs`가 `AdapterError`를, `native.mjs`가 수동 인수인계 패킷을 소유한다. | `adapters/api-wire.mjs`가 응답 형식을 검증하고 `adapters/api.mjs`가 제한된 HTTP 요청을 보낸다. |
+| Execution foundations | `modules/loop/domain.mjs`가 `AdapterError`를, `native.mjs`가 수동 인수인계 패킷을 소유한다. `report.mjs`는 보고서 작업의 근거·재사용·비용 규칙을, `report-task.mjs`는 단계 순서를 소유한다. | `adapters/api-wire.mjs`가 응답 형식을 검증하고 `adapters/api.mjs`가 제한된 HTTP 요청을 보낸다. `task-journal.mjs`가 작업 기록과 잠금을, `adapters/claude-text.mjs`가 도구 없는 모델 호출을 맡는다. |
 | Ontology | `modules/ontology/domain.mjs`가 어휘와 검토 상태를 검증한다. `application.mjs`가 문서·출처·해시 포트를 조율한다. | `files.mjs`가 제한된 로컬 읽기를 구현한다. `cli.mjs`가 읽기 전용 명령을 조립한다. |
 | Product core | `core/domain/product.mjs`가 명령 대상·생명주기 단계·검증 환경 규칙을 고른다. `core/application/`이 프로세스·보고 포트로 생명주기와 소스 검증을 실행한다. | `bin/`, `scripts/product.mjs`, `scripts/verify.mjs`가 인자·종료 코드·시그널·작업 디렉터리 동작을 맡는다. `lib/command.mjs`가 자식 프로세스 수명을 소유한다. |
 | Evaluation controls | `evaluation/domain.mjs`가 제어군을 검증한다. `application.mjs`가 예상된 baseline 실패와 reference 통과를 구분한다. | `evaluation/files.mjs`가 격리한 fixture를 만들고 자식 프로세스로 실행한 뒤 정리한다. `scripts/verify-evaluation.mjs`가 진입점이다. |
