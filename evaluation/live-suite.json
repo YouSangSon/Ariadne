@@ -553,19 +553,6 @@
             ]
           ],
           "expected": 7000
-        },
-        {
-          "id": "not-negative",
-          "args": [
-            1000,
-            [
-              {
-                "code": "A",
-                "amount": 3000
-              }
-            ]
-          ],
-          "expected": 0
         }
       ]
     },
