@@ -68,7 +68,7 @@ There is one call per source to extract facts and one call to write the report. 
 | `unknown` | A call ended without leaving a result. `resume` refuses while that model process is alive |
 | `interrupted` | It ended between calls. `resume` continues |
 
-`--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
+`--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. A folder restored from a backup may be refused too; start again with `run`. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
 
 ## Memory service
 

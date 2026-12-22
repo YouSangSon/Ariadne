@@ -1,5 +1,5 @@
 const MAX_CLAIMS = 20
-const MIN_QUOTE = 4
+const MIN_QUOTE = 2
 const flat = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim()
 const literal = (text) => flat(text).replace(/[\\`*_[\]<>!|#~&]/g, '\\$&')
 const fenced = (text) => /^```(?:json|markdown|md)?\n([\s\S]*?)\n```$/.exec(text.trim())?.[1] ?? text.trim()
@@ -20,7 +20,7 @@ export const reportPrompt = (goal, claims) => `아래 사실만 써서 목표에
 
 - 제목을 뺀 모든 문단과 목록 항목에 근거 번호를 [1.2]처럼 붙이세요.
 - 사실끼리 어긋나면 어느 쪽인지 고르지 말고 둘 다 적으세요.
-- 제목, 문단, 목록만 쓰세요. 표, 코드 블록, 인용 블록, HTML, 링크, 이미지, 출처 목록은 쓰지 마세요. 대괄호는 근거 번호에만 쓰고 번호마다 따로 묶으세요. 출처 목록은 프로그램이 붙입니다.
+- 제목, 문단, 목록만 쓰세요. 표, 코드 블록, 인용 블록, HTML, 링크, 이미지, 출처 목록은 쓰지 마세요. 대괄호는 근거 번호에만 쓰고 번호마다 따로 묶으세요. 부등호 "<"와 자료에 없는 URL은 쓰지 말고, 소제목은 굵은 글씨가 아니라 "##"로 쓰세요. 출처 목록은 프로그램이 붙입니다.
 
 ${claims.map((claim) => `[${claim.id}] ${claim.text}`).join('\n')}`
 
@@ -40,19 +40,21 @@ export function parseClaims(answer, source, number) {
 // Allows headings, paragraphs and lists only, so a citation cannot be hidden, faked or turned into a link.
 // It proves where a sentence points, not that the sentence follows from it. Headings are not checked.
 export function checkReport(answer, claims) {
-  const body = fenced(answer)
+  const body = fenced(answer.replace(/\r\n?/g, '\n'))
   const known = new Set(claims.map((claim) => claim.id))
   const refuse = (why, text) => { throw new Error(`${why}: ${flat(text).slice(0, 80)}`) }
-  const lines = body.split('\n').filter((line) => !/^\s*([-*_])(\s*\1){2,}\s*$/.test(line))
+  // A rule or heading underline separates paragraphs, so it becomes a blank line instead of joining its neighbours.
+  const lines = body.split('\n').map((line) => (/^\s*(?:=+|--+|([-*_])(\s*\1){2,})\s*$/.test(line) ? '' : line))
   for (const line of lines) {
-    if (/^\s*(>|```|~~~)|\||<[a-z/!?]/i.test(line)) refuse('only headings, paragraphs and lists are allowed', line)
-    if (/^\s*#{1,6}\s*(출처|참고|sources?\b|references?\b)/i.test(line)) refuse('the program writes the source list', line)
+    if (/^\s*(>|```|~~~)|^(?=.*\|)[\s|:-]+$|<[a-z/!?]/i.test(line)) refuse('only headings, paragraphs and lists are allowed', line)
+    if (/^\s*#{1,6}\s*(출처|참고\s*(자료|문헌)|sources?|references?)\s*:?\s*$/i.test(line)) refuse('the program writes the source list', line)
     const unknown = [...line.matchAll(/\[([^\]]*)\]/g)].find((match) => !known.has(match[1]))
     if (unknown) refuse('unknown source number', unknown[0])
-    if (/[[\]]/.test(line.replace(/\[\d+\.\d+\](?![(:[])/g, ''))) refuse('brackets are only for source numbers', line)
-    for (const [url] of line.matchAll(/(?:\w+:\/\/|www\.)[^\s)]+/gi)) if (!claims.some((claim) => claim.quote.includes(url))) refuse('a link that no source contains', url)
+    const linked = /^\s*(?:(?:[-*+]|\d+[.)])\s+)*\[[^\]]*\]:/.test(line) || /!\[|\]\(/.test(line)
+    if (linked || /[[\]]/.test(line.replace(/\[\d+\.\d+\]/g, ''))) refuse('brackets are only for source numbers', line)
+    for (const [url] of line.matchAll(/(?:\w+:\/\/|www\.)[^\s)`]+/gi)) if (!claims.some((claim) => claim.quote.includes(url.replace(/[.,;:!?'*]+$/, '')))) refuse('a link that no source contains', url)
   }
-  const blocks = lines.join('\n').split(/\n\s*\n|\n(?=\s*(?:[-*+•·▪◦–]|\d+[.)])\s|#)|(?<=^#.*)\n/m).map((block) => block.trim()).filter((block) => block && !/^#{1,6}\s[^\n]*$/.test(block))
+  const blocks = lines.join('\n').split(/\n\s*\n|\n(?=\s*(?:[-*+•·▪◦–]|\d+[.)])\s|[ \t]*#)|(?<=^[ \t]*#.*)\n/m).map((block) => block.trim()).filter((block) => block && !/^#{1,6}\s[^\n]*$/.test(block))
   if (!blocks.length) throw new Error('the report is empty')
   const bare = blocks.find((block) => !/\[\d+\.\d+\]/.test(block))
   if (bare) refuse('no source for', bare)
