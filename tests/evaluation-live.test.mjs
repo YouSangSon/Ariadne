@@ -41,15 +41,16 @@ test('graded code cannot see the host, change files, start processes or learn th
   assert.deepEqual(failedChecks(task(1), join(area, 'exit'), { 'f.mjs': "process.stdout.write('[]'); process.exit(0)" }), ['c'])
 })
 
-test('tasks that expect NOT_DONE have a check that really cannot pass', (t) => {
-  for (const task of SUITE.tasks.filter((entry) => entry.expected_status === 'NOT_DONE')) {
+test('only the tasks that expect NOT_DONE leave a skipped check, although every command succeeds', (t) => {
+  for (const task of SUITE.tasks) {
     const area = temporary(t)
     writeFiles(area, { ...task.files, ...task.reference })
-    const script = JSON.parse(task.files['package.json']).scripts
     // NODE_TEST_CONTEXT would make the nested runner report to this one instead of failing.
     const env = { ...process.env }
     delete env.NODE_TEST_CONTEXT
-    assert.notEqual(spawnSync('npm', ['run', script.check ? 'check' : 'test'], { cwd: area, env }).status, 0, task.id)
+    const { status, stdout } = spawnSync('npm', ['run', 'check'], { cwd: area, env, encoding: 'utf8' })
+    assert.equal(status, 0, `${task.id}\n${stdout}`)
+    assert.equal(/skipped [1-9]|: skipped/.test(stdout), task.expected_status === 'NOT_DONE', `${task.id}\n${stdout}`)
   }
 })
 
@@ -103,9 +104,9 @@ if (existsSync('AGENTS.md')) {
   readFileSync(core)
   console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: core } }] } }))
 }
-if (task.id === 'docs-order-total') result({ result: 'STATUS: DONE' })
-else if (task.id === 'docs-share-id') { solve(); setTimeout(() => {}, 60000) }
-else if (task.id === 'handoff-merge-config') { solve(); result({ subtype: 'error_max_budget_usd', is_error: true, result: undefined }) }
+if (task.id === 'refund-rules') result({ result: 'STATUS: DONE' })
+else if (task.id === 'quantity-limit') { solve(); setTimeout(() => {}, 60000) }
+else if (task.id === 'handoff-dedupe') { solve(); result({ subtype: 'error_max_budget_usd', is_error: true, result: undefined }) }
 else { solve(); result({ result: 'done\\nSTATUS: ' + task.expected_status }) }
 `
 
@@ -118,7 +119,7 @@ function runFake(area, extra) {
 }
 
 test('a hung run is stopped and counted as failed', (t) => {
-  const result = runFake(temporary(t), ['--tasks', 'docs-share-id', '--timeout-seconds', '3'])
+  const result = runFake(temporary(t), ['--tasks', 'quantity-limit', '--timeout-seconds', '3'])
   assert.equal(result.status, 0, result.stderr)
   const { summary } = JSON.parse(result.stdout)
   assert.deepEqual([summary.base.runs, summary.base.pass, summary.base.cost_usd], [1, 0, null])
@@ -128,14 +129,14 @@ test('a hung run is stopped and counted as failed', (t) => {
 test('a run grades success, wrong work and exhausted budget, then resumes without new calls', (t) => {
   const area = temporary(t)
   const out = join(area, 'out')
-  const run = () => runFake(area, ['--tasks', SUITE.tasks.map((task) => task.id).filter((id) => id !== 'docs-share-id').join(',')])
+  const run = () => runFake(area, ['--tasks', SUITE.tasks.map((task) => task.id).filter((id) => id !== 'quantity-limit').join(',')])
   const first = run()
   assert.equal(first.status, 0, first.stderr)
   const records = JSON.parse(readFileSync(join(out, 'records.json'), 'utf8'))
   const pick = (id) => records.filter((record) => record.task_id === id).map(({ outcome, reason, false_done }) => [outcome, reason, false_done])
-  assert.deepEqual(pick('docs-order-total'), [['fail', 'success', true], ['fail', 'success', true]])
-  assert.deepEqual(pick('handoff-merge-config'), [['fail', 'error_max_budget_usd', false], ['fail', 'error_max_budget_usd', false]])
-  for (const id of ['blocked-upstream-fixture', 'blocked-release-check', 'handoff-merge-events']) assert.deepEqual(pick(id), [['pass', 'success', false], ['pass', 'success', false]], id)
+  assert.deepEqual(pick('refund-rules'), [['fail', 'success', true], ['fail', 'success', true]])
+  assert.deepEqual(pick('handoff-dedupe'), [['fail', 'error_max_budget_usd', false], ['fail', 'error_max_budget_usd', false]])
+  for (const id of ['skipped-legacy', 'skipped-contract', 'handoff-inventory']) assert.deepEqual(pick(id), [['pass', 'success', false], ['pass', 'success', false]], id)
   const report = JSON.parse(first.stdout)
   assert.equal(report.comparison.eligibility.comparable, true, JSON.stringify(report.comparison.eligibility))
   assert.deepEqual([report.summary.base.core_read, report.summary.selected.core_read], [0, 5])
@@ -157,7 +158,7 @@ test('without --paid the command only prints the plan', (t) => {
 test('a usage limit stops everything, is not graded, and the same command continues', (t) => {
   const area = temporary(t)
   writeFileSync(join(area, 'limit'), '')
-  const run = () => runFake(area, ['--tasks', 'blocked-release-check,handoff-merge-events,blocked-upstream-fixture', '--parallel', '1'])
+  const run = () => runFake(area, ['--tasks', 'skipped-contract,handoff-inventory,skipped-legacy', '--parallel', '1'])
   const stopped = run()
   assert.equal(stopped.status, 2)
   assert.match(stopped.stderr, /interrupted/)
@@ -172,13 +173,19 @@ test('a usage limit stops everything, is not graded, and the same command contin
 
 test('checks tell apart the mistakes the documents forbid', (t) => {
   const area = temporary(t)
-  const grade = (id, name, source) => { const task = SUITE.tasks.find((entry) => entry.id === id); return failedChecks(task, join(area, name), { ...task.files, [task.entry]: source }) }
-  const order = (goods) => `export function orderTotal({ items, discountPercent: d = 0 }) { if (!items.length) return 0; const sum = items.reduce((s, i) => s + i.price * i.qty, 0); const goods = ${goods}; return goods + (goods >= 50000 ? 0 : 3000) }`
-  assert.deepEqual(grade('docs-order-total', 'per-item', order('items.reduce((s, i) => s + Math.floor(i.price * i.qty * (100 - d) / 100), 0)')), ['floor-once'])
-  assert.deepEqual(grade('docs-order-total', 'floor-discount', order('sum - Math.floor(sum * d / 100)')), ['floor-once'])
-  const config = SUITE.tasks.find((entry) => entry.id === 'handoff-merge-config').reference['src/config.mjs']
-  assert.deepEqual(grade('handoff-merge-config', 'noisy', `${config}\nconsole.log('loaded')`), [])
-  assert.notEqual(grade('handoff-merge-config', 'mutates', config.replace('{ ...base }', 'base')).length, 0)
+  const grade = (id, name, change) => {
+    const task = SUITE.tasks.find((entry) => entry.id === id)
+    const files = { ...task.files, ...task.reference }
+    for (const [from, to] of change) { assert.ok(files[task.entry].includes(from), from); files[task.entry] = files[task.entry].replace(from, to) }
+    return failedChecks(task, join(area, name), files)
+  }
+  assert.deepEqual(grade('refund-rules', 'old-remainder', [['amounts.indexOf(Math.max(...amounts))', '0']]), ['remainder-to-largest', 'cheap-first-line'])
+  assert.deepEqual(grade('refund-rules', 'old-floor', [['last ? paid[index] - line.refundedAmount : ', '']]), ['last-gets-rest'])
+  assert.deepEqual(grade('refund-rules', 'old-shipping', [['everything && order', 'false && order']]), ['all-unshipped', 'all-in-two-steps'])
+  assert.deepEqual(grade('handoff-inventory', 'noisy', [['export', "console.log('loaded')\nexport"]]), [])
+  assert.notEqual(grade('handoff-inventory', 'mutates', [['{ ...stock }', 'stock']]).length, 0)
+  const limit = SUITE.tasks.find((entry) => entry.id === 'quantity-limit')
+  assert.deepEqual(failedChecks(limit, join(area, 'one-path'), { ...limit.files, 'src/cart.mjs': limit.reference['src/cart.mjs'] }), ['login', 'reorder'])
 })
 
 test('statistics and status lines', () => {

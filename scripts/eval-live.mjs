@@ -45,7 +45,7 @@ function prepare(run, area) {
   writeFiles(workspace, run.task.files)
   if (run.variant === 'selected') {
     must(process.execPath, [script('install.mjs'), '--prefix', harness])
-    must(process.execPath, [script('adapt-apply.mjs'), '--target', workspace, '--verify-cmd', 'node --test'])
+    must(process.execPath, [script('adapt-apply.mjs'), '--target', workspace, '--verify-cmd', 'npm run check'])
     for (const skill of ['context', 'handoff', 'req-capture', 'route']) cpSync(join(harness, 'skills', skill), join(workspace, '.claude/skills', skill), { recursive: true })
     // Shipped rules and skills name the home install; aim them at this run's copy so they work and no user file is read.
     for (const [name, text] of Object.entries(files(workspace))) if (text.includes('~/.harness')) writeFileSync(join(workspace, name), text.replaceAll('~/.harness', harness))
