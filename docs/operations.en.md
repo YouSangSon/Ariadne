@@ -68,6 +68,17 @@ There is one call per source to extract facts and one call to write the report. 
 | `unknown` | A call ended without leaving a result. `resume` refuses while that model process is alive |
 | `interrupted` | It ended between calls. `resume` continues |
 
+When the task is not running, `status` lists the steps the next `resume` would call, and why, in `next_calls`. It does not call the model. Read this list before you approve the cost.
+
+```json
+"next_calls": [
+  { "step": "source 2", "reason": "the source changed" },
+  { "step": "report", "reason": "depends on source 2" }
+]
+```
+
+The list is a maximum. Fewer calls are made if the new facts match the old ones or the run stops early. Editing a source after `status` changes the list, so check it again. `resume` reads all sources once at the start, prints the same list and then calls the model right away. A source that changes during the run is not used in that run; the task reports `stale`. If a source cannot be read, `next_blocked` gives the reason instead of `next_calls`.
+
 `--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. A folder restored from a backup may be refused too; start again with `run`. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
 
 ## Memory service
@@ -157,6 +168,22 @@ Every commit message needs a `REQ: <slug>` or `REQ: none (<reason>)` line. The `
 | `hooks/session-start.mjs` | Compares the installed version in `~/.harness/manifest.json` with the repository `VERSION` (`modules/integration/domain.mjs`). On mismatch it prints an advisory to reinstall the rules on stdout, which the host adds to the model context. The host discards this hook's stderr. Always exits 0 |
 
 Hooks are early warnings. They pass on malformed input and log every decision to `.harness/audit.jsonl`. Git ignores that file, and secrets are masked before each entry is written. The final enforcement points are `node scripts/verify.mjs` and CI.
+
+### How firmly each rule is enforced
+
+How far you can rely on a rule depends on where it is enforced. These are the levels in the Ariadne repository. Another repository needs its own CI and branch protection.
+
+| Rule | Guidance | Hook (only when enabled, can be bypassed) | CI (required before a PR merges) |
+| --- | --- | --- | --- |
+| REQ line in commits | `AGENTS.md` | `commit-message` blocks | `verify` checks the latest 20 commits |
+| No `--no-verify` | — | `commit-message` blocks | None. CI cannot tell whether it was used |
+| Area boundaries and source ownership | `AGENTS.md` | — | Boundary tests in `verify` |
+| No secrets in commits | `AGENTS.md` | — | gitleaks, which finds them after the push |
+| Known vulnerable dependencies | — | — | Dependency audit |
+| Handoff record | `handoff` skill | `handoff-check` only notifies | — |
+| Korean and English docs updated together | `AGENTS.md` | — | None |
+
+Separately from this table, the program applies the quote and citation checks and the call budget of `task` on every run. The Claude Code CLI enforces the cost cap of a single call.
 
 ## Update
 

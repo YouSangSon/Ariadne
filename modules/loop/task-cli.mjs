@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util'
 import { scrub } from '../../lib/scrub.mjs'
 import { alive, claudeText } from './adapters/claude-text.mjs'
 import { runReport } from './report-task.mjs'
-import { openAttempts, taskState, usage } from './report.mjs'
+import { nextCalls, openAttempts, taskState, usage } from './report.mjs'
 import { openJournal } from './task-journal.mjs'
 
 const USAGE = `Usage:
@@ -74,7 +74,12 @@ async function main() {
     if (action === 'status') {
       const events = journal.events(), last = events.at(-1)
       const task = taskState(events, { running: !lock, current: current() })
-      console.log(JSON.stringify({ state: task, reason: ['blocked', 'stopped'].includes(last?.type) ? last.reason : undefined, report: ['completed', 'stale'].includes(task) ? output : undefined, ...usage(events) }, null, 2))
+      const config = events.findLast((event) => event.type === 'configured')
+      const next = () => {
+        if (!lock || !config) return {}
+        try { return { next_calls: nextCalls(events, { goal: config.goal, sources: config.sources.map(readSource), hash }) } } catch (error) { return { next_blocked: `cannot read a source: ${error.message}` } }
+      }
+      console.log(JSON.stringify({ state: task, reason: ['blocked', 'stopped'].includes(last?.type) ? last.reason : undefined, report: ['completed', 'stale'].includes(task) ? output : undefined, ...next(), ...usage(events) }, null, 2))
       return 0
     }
     if (!lock) throw new Error('another process is running this task')
