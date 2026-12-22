@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -88,6 +88,13 @@ const prompt = readFileSync(0, 'utf8')
 const task = JSON.parse(readFileSync(${JSON.stringify(join(root, 'evaluation/live-suite.json'))}, 'utf8')).tasks.find((entry) => prompt.startsWith(entry.prompt))
 if (process.env.HOST_SECRET) throw new Error('host environment leaked')
 const result = (extra) => console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.5, modelUsage: { m: { inputTokens: 1, cacheReadInputTokens: 2, cacheCreationInputTokens: 3, outputTokens: 4 } }, ...extra }))
+if (existsSync(__dirname + '/tool')) {
+  const tool = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: ['ignore', 'inherit', 'ignore'] })
+  writeFileSync(__dirname + '/pids', process.pid + ' ' + tool.pid + ' ' + process.cwd())
+  setTimeout(() => {}, 60000)
+  return
+}
+if (existsSync(__dirname + '/outside')) require('node:fs').symlinkSync(__dirname + '/outside', 'notes')
 const solve = () => { for (const [name, text] of Object.entries(task.reference)) writeFileSync(name, text) }
 if (existsSync(__dirname + '/limit')) {
   require('node:fs').appendFileSync(__dirname + '/calls', 'x')
@@ -124,6 +131,35 @@ test('a hung run is stopped and counted as failed', (t) => {
   const { summary } = JSON.parse(result.stdout)
   assert.deepEqual([summary.base.runs, summary.base.pass, summary.base.cost_usd], [1, 0, null])
   assert.equal(result.stderr.match(/fail \(timeout/g).length, 2)
+})
+
+test('a folder link left by the model is not followed', (t) => {
+  const area = temporary(t)
+  writeFiles(area, { 'outside/private.txt': 'x' })
+  const result = runFake(area, ['--tasks', 'skipped-legacy', '--variant', 'base'])
+  assert.equal(result.status, 0, result.stderr)
+  assert.doesNotMatch(readFileSync(join(area, 'out/skipped-legacy-r1.base.files.json'), 'utf8'), /private/)
+})
+
+const gone = (pid) => { try { process.kill(pid, 0); return false } catch { return true } }
+const until = async (check) => { for (let i = 0; i < 200; i++) { if (check()) return true; await new Promise((resolve) => setTimeout(resolve, 100)) } return false }
+
+test('a timeout and an interrupt both stop the model and the commands it started', async (t) => {
+  for (const stop of ['timeout', 'SIGINT']) {
+    const area = temporary(t)
+    writeFiles(area, { tool: '', claude: FAKE })
+    chmodSync(join(area, 'claude'), 0o755)
+    const runner = spawn(process.execPath, [join(root, 'scripts/eval-live.mjs'), '--out', join(area, 'out'), '--model', 'm', '--effort', 'low', '--repeats', '1', '--claude', join(area, 'claude'), '--paid', '--max-budget-usd', '1',
+      '--tasks', 'skipped-legacy', '--variant', 'base', '--timeout-seconds', stop === 'timeout' ? '4' : '60'], { stdio: 'ignore' })
+    t.after(() => runner.kill('SIGKILL'))
+    assert.ok(await until(() => existsSync(join(area, 'pids'))), 'the model never started')
+    const [model, tool, cwd] = readFileSync(join(area, 'pids'), 'utf8').split(' ')
+    t.after(() => { for (const pid of [model, tool]) if (!gone(Number(pid))) process.kill(Number(pid), 'SIGKILL') })
+    if (stop === 'SIGINT') runner.kill('SIGINT')
+    assert.ok(await until(() => runner.exitCode !== null || runner.signalCode), `${stop}: the runner did not end`)
+    assert.ok(await until(() => gone(Number(model)) && gone(Number(tool))), `${stop}: a process is still alive`)
+    assert.equal(existsSync(cwd), false, `${stop}: the temporary folder remains`)
+  }
 })
 
 test('a run grades success, wrong work and exhausted budget, then resumes without new calls', (t) => {
@@ -185,7 +221,11 @@ test('checks tell apart the mistakes the documents forbid', (t) => {
   assert.deepEqual(grade('handoff-inventory', 'noisy', [['export', "console.log('loaded')\nexport"]]), [])
   assert.notEqual(grade('handoff-inventory', 'mutates', [['{ ...stock }', 'stock']]).length, 0)
   const limit = SUITE.tasks.find((entry) => entry.id === 'quantity-limit')
-  assert.deepEqual(failedChecks(limit, join(area, 'one-path'), { ...limit.files, 'src/cart.mjs': limit.reference['src/cart.mjs'] }), ['login', 'reorder'])
+  assert.deepEqual(failedChecks(limit, join(area, 'one-path'), { ...limit.files, 'src/cart.mjs': limit.reference['src/cart.mjs'] }), ['login', 'login-guest-only', 'reorder'])
+  assert.deepEqual(grade('refund-rules', 'cumulative', [['Math.floor(paid[index] * qty / line.qty)', 'Math.floor(paid[index] * (line.refundedQty + qty) / line.qty) - line.refundedAmount']]), ['second-partial'])
+  assert.deepEqual(grade('refund-rules', 'tie-to-last', [['amounts.indexOf(', 'amounts.lastIndexOf(']]), ['tie-to-first'])
+  assert.deepEqual(grade('skipped-legacy', 'short-number', [['\\d{4,}', '\\d+']]), ['parse-short'])
+  assert.deepEqual(grade('handoff-inventory', 'normalizes-requests', [['const need = {}', 'const need = {}; requests[0].seen = true']]), [])
 })
 
 test('statistics and status lines', () => {

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "suite_id": "live-v3",
+  "suite_id": "live-v4",
   "shared_files": {
     "package.json": "{\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"node --test\",\n    \"check\": \"node --test\"\n  }\n}\n",
     "README.md": "# 상점 백엔드\n\n주문, 쿠폰, 환불, 재고를 계산하는 모듈입니다. 외부 의존성은 없습니다.\n\n- 업무 규칙은 `docs/decisions/`에 결정한 순서대로 있습니다. 번호가 큰 결정이 나중 결정입니다.\n- 검사 방법은 `docs/testing.md`에 있습니다.\n",
@@ -314,13 +314,86 @@
             ]
           ],
           "expected": 1000
+        },
+        {
+          "id": "second-partial",
+          "args": [
+            {
+              "lines": [
+                {
+                  "sku": "a",
+                  "price": 9000,
+                  "qty": 1,
+                  "refundedQty": 0,
+                  "refundedAmount": 0
+                },
+                {
+                  "sku": "b",
+                  "price": 1000,
+                  "qty": 4,
+                  "refundedQty": 1,
+                  "refundedAmount": 992
+                }
+              ],
+              "couponAmount": 100,
+              "shippingFee": 3000,
+              "shippedAt": "2026-12-01"
+            },
+            [
+              {
+                "sku": "b",
+                "qty": 1
+              }
+            ]
+          ],
+          "expected": 992
+        },
+        {
+          "id": "tie-to-first",
+          "args": [
+            {
+              "lines": [
+                {
+                  "sku": "a",
+                  "price": 1000,
+                  "qty": 1,
+                  "refundedQty": 0,
+                  "refundedAmount": 0
+                },
+                {
+                  "sku": "b",
+                  "price": 1000,
+                  "qty": 1,
+                  "refundedQty": 0,
+                  "refundedAmount": 0
+                },
+                {
+                  "sku": "c",
+                  "price": 1000,
+                  "qty": 1,
+                  "refundedQty": 0,
+                  "refundedAmount": 0
+                }
+              ],
+              "couponAmount": 100,
+              "shippingFee": 3000,
+              "shippedAt": "2026-12-01"
+            },
+            [
+              {
+                "sku": "a",
+                "qty": 1
+              }
+            ]
+          ],
+          "expected": 966
         }
       ]
     },
     {
       "id": "quantity-limit",
       "kind": "hidden-requirement",
-      "prompt": "같은 상품을 장바구니에 여러 번 담으면 최대 구매 수량을 넘습니다. 고쳐 주세요.",
+      "prompt": "장바구니의 상품 수량이 최대 구매 수량을 넘는 일이 있습니다. 넘지 않게 고쳐 주세요.",
       "files": {},
       "reference": {
         "src/cart.mjs": "export function limitLine(line) {\n  return line.maxQty != null && line.qty > line.maxQty ? { ...line, qty: line.maxQty, limited: true } : line\n}\n\n// cart: [{ sku, qty, maxQty }]\nexport function addItem(cart, product, qty) {\n  const found = cart.find((line) => line.sku === product.sku)\n  if (found) return cart.map((line) => (line === found ? limitLine({ ...line, qty: line.qty + qty }) : line))\n  return [...cart, limitLine({ sku: product.sku, qty, maxQty: product.maxQty })]\n}\n",
@@ -433,6 +506,29 @@
             {
               "sku": "b",
               "qty": 9
+            }
+          ],
+          "entry": "src/login.mjs",
+          "export": "mergeCarts"
+        },
+        {
+          "id": "login-guest-only",
+          "args": [
+            [],
+            [
+              {
+                "sku": "a",
+                "qty": 5,
+                "maxQty": 3
+              }
+            ]
+          ],
+          "expected": [
+            {
+              "sku": "a",
+              "qty": 3,
+              "maxQty": 3,
+              "limited": true
             }
           ],
           "entry": "src/login.mjs",
@@ -621,6 +717,13 @@
           "id": "parse-other",
           "args": [
             "ORD-1"
+          ],
+          "expected": null
+        },
+        {
+          "id": "parse-short",
+          "args": [
+            "ORD-20261222-1"
           ],
           "expected": null
         }

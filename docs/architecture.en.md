@@ -85,7 +85,7 @@ Local source tests, database integration tests, CI, deployment and real model qu
 
 ## Selected context and recorded evaluation
 
-The context area owns a subset of local skill metadata and explicit `name@sha256` selection. A selected skill body enters the existing mandatory context budget. Skill catalogs and bodies are untrusted references and grant no permission. The evaluation area owns `comparison.mjs` and the read-only `compare-cli.mjs`. `live.mjs` owns the grading rules for runs with and without the harness; `scripts/eval-live.mjs`, which calls the model, does so only with `--paid`. It pairs recorded runs by case and variant, includes retry spend and leaves unmeasured usage as `null`. See [load only the skills you need and compare recorded runs](harness-engineering-adoption.en.md) for usage.
+The context area owns a subset of local skill metadata and explicit `name@sha256` selection. A selected skill body enters the existing mandatory context budget. Skill catalogs and bodies are untrusted references and grant no permission. The evaluation area owns `comparison.mjs` and the read-only `compare-cli.mjs`. `live.mjs` owns the grading rules for runs with and without the harness; `scripts/eval-live.mjs`, which calls the model, does so only with `--paid`. `comparison.mjs` pairs recorded runs by case and variant, includes retry spend and leaves unmeasured usage as `null`. See [load only the skills you need and compare recorded runs](harness-engineering-adoption.en.md) for usage.
 
 ## Not implemented
 

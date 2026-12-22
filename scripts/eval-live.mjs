@@ -14,8 +14,9 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const script = (name) => join(root, 'scripts', name)
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 const usage = 'usage: eval-live.mjs --out <dir> --model <id> --effort <level> [--repeats 3] [--tasks id,id] [--variant base|selected] [--limit n] [--parallel 3] [--timeout-seconds 600] [--claude <path>] [--paid --max-budget-usd <per run>]'
-// Reads inside the working directories need no rule. The suite with the answers lives outside them, so reads must stay blocked.
-const TOOLS = ['Edit(./**)', 'Write(./**)', 'Skill', 'Bash(node *)', 'Bash(npm test*)', 'Bash(npm run *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git hash-object*)']
+// Bash is allowed as a whole because the sandbox, not the rule, limits it: `node` alone could already run anything, and refusing
+// harmless compound commands made models give up on the checks. Reads inside the working directories need no rule. The suite with the answers lives outside them, so reads must stay blocked.
+const TOOLS = ['Edit(./**)', 'Write(./**)', 'Skill', 'Bash']
 // Tools that reach other sessions, the account or the web have no place in a measured run.
 const OUTSIDE = ['PushNotification', 'RemoteTrigger', 'SendMessage', 'ListAgents', 'CronCreate', 'CronDelete', 'CronList', 'McpTaskCheck', 'SavePlugin', 'ScheduleWakeup', 'WebSearch', 'WebFetch', 'Workflow']
 const NODE = dirname(process.execPath)
@@ -26,9 +27,10 @@ const SETTINGS = JSON.stringify({
 
 function files(directory, skip = ['.git', 'node_modules']) {
   if (!existsSync(directory)) return {}
-  return Object.fromEntries(readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
-    .map((path) => [relative(directory, path), path]).filter(([name]) => !skip.includes(name.split('/')[0])).sort(([a], [b]) => (a < b ? -1 : 1))
+  // Links are skipped, not followed: a run could leave one that points outside its folder. readdir's recursive option follows them.
+  const walk = (folder) => readdirSync(folder, { withFileTypes: true }).filter((entry) => folder !== directory || !skip.includes(entry.name))
+    .flatMap((entry) => (entry.isDirectory() ? walk(join(folder, entry.name)) : entry.isFile() ? [join(folder, entry.name)] : []))
+  return Object.fromEntries(walk(directory).map((path) => [relative(directory, path), path]).sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, path]) => [name, readFileSync(path, 'utf8')]))
 }
 
@@ -55,6 +57,14 @@ function prepare(run, area) {
   return { workspace, harness }
 }
 
+// A command the model started may lead its own process group, so its descendants are looked up while the model still lives.
+function killTree(pid) {
+  const parents = (spawnSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '').trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number))
+  const tree = [pid]
+  for (const parent of tree) tree.push(...parents.filter(([, ppid]) => ppid === parent).map(([child]) => child))
+  for (const target of [-pid, ...tree]) try { process.kill(target, 'SIGKILL') } catch { /* already gone */ }
+}
+
 function execute(command, args, { cwd, input, timeout }) {
   const env = Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'].filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
   return new Promise((resolve) => {
@@ -62,9 +72,10 @@ function execute(command, args, { cwd, input, timeout }) {
     let stdout = ''
     let stderr = ''
     let timedOut = false
-    const kill = () => { try { process.kill(-child.pid, 'SIGKILL') } catch { /* already gone */ } }
-    const timer = setTimeout(() => { timedOut = true; kill() }, timeout)
-    process.once('exit', kill)
+    const kill = () => { if (child.pid) killTree(child.pid) }
+    // A surviving command could hold the output open, so the pipes are closed instead of waiting for it.
+    const timer = setTimeout(() => { timedOut = true; kill(); child.stdout.destroy(); child.stderr.destroy() }, timeout)
+    process.prependOnceListener('exit', kill)
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
     child.stdout.on('data', (chunk) => { stdout += chunk })
@@ -89,6 +100,8 @@ function inspect(task, workspace, area) {
 
 async function runOne(run, options) {
   const area = mkdtempSync(join(tmpdir(), 'ariadne-live-'))
+  const clean = () => rmSync(area, { recursive: true, force: true })
+  process.once('exit', clean)
   try {
     const { workspace, harness } = prepare(run, area)
     // The generated rules hold per-project numbers, so the harness is identified by its installed files and its generator.
@@ -116,7 +129,7 @@ async function runOne(run, options) {
     writeFileSync(join(options.out, `${name}.files.json`), JSON.stringify(after, null, 2))
     writeFileSync(join(options.out, `${name}.json`), JSON.stringify(record, null, 2))
     return record
-  } finally { rmSync(area, { recursive: true, force: true }) }
+  } finally { process.off('exit', clean); clean() }
 }
 
 async function main() {
@@ -138,7 +151,7 @@ async function main() {
   const parallel = positive('parallel')
   const timeout = positive('timeout-seconds') * 1000
   if (!values.paid) {
-    console.log(JSON.stringify({ status: 'plan_only', model_called: false, runs: runs.map(({ case_id, variant }) => `${case_id} ${variant}`) }, null, 2))
+    console.log(JSON.stringify({ status: 'plan_only', model_called: false, max_cost_usd: values['max-budget-usd'] ? runs.length * Number(values['max-budget-usd']) : undefined, runs: runs.map(({ case_id, variant }) => `${case_id} ${variant}`) }, null, 2))
     return
   }
   const budget = Number(values['max-budget-usd'])
@@ -154,6 +167,8 @@ async function main() {
     verifier: sha256(raw + ['evaluation/live-files.mjs', 'evaluation/live.mjs', 'scripts/eval-live.mjs'].map((path) => readFileSync(join(root, path), 'utf8')).join('\0')),
     environment: sha256(JSON.stringify([version, process.version, process.platform, process.arch, args, timeout])),
   }
+  // Node skips exit handlers when a signal ends it; exiting here lets them stop the paid runs and delete their folders.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => process.exit(130))
   const records = []
   const queue = runs.map((run) => ({ run, path: join(values.out, `${run.case_id}.${run.variant}.json`) }))
   const worker = async () => {

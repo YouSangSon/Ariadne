@@ -9,8 +9,8 @@ const { calls, keepsInput } = JSON.parse(require('node:fs').readFileSync(0, 'utf
 ;(async () => {
   const results = []
   for (const { entry, name, args } of calls) {
-    const before = JSON.stringify(args)
-    try { const value = await (await import(entry))[name](...args); results.push(value === undefined || (keepsInput && JSON.stringify(args) !== before) ? {} : { value }) } catch { results.push({}) }
+    const before = JSON.stringify(args[0])
+    try { const value = await (await import(entry))[name](...args); results.push(value === undefined || (keepsInput && JSON.stringify(args[0]) !== before) ? {} : { value }) } catch { results.push({}) }
   }
   process.stdout.write('\\n' + JSON.stringify(results), () => process.exit(0))
 })()`
