@@ -84,6 +84,7 @@ test('after a kill the run is unknown, is not retried while its model process li
   process.kill(child.pid, 'SIGKILL')
   await exited(child)
   assert.equal(task.cli('status').json.state, 'unknown')
+  assert.match(task.cli('status').json.next_blocked, /still alive/)
   task.mode('')
   const refused = task.cli('resume')
   assert.notEqual(refused.status, 0)
@@ -276,8 +277,9 @@ test('status names the calls resume will make and why', (t) => {
   // Every forecast is checked against the calls that follow it.
   const covers = (forecast) => {
     const before = task.calls().length, result = task.cli('resume')
-    const made = task.calls().slice(before).length
-    assert.ok(made <= forecast.length, `${made} calls after a forecast of ${JSON.stringify(forecast)}`)
+    const made = task.calls().slice(before).map(({ step }) => step === 'report' ? step : `source ${'abc'.indexOf(step[0]) + 1}`)
+    assert.deepEqual(made.filter((step) => !forecast.some((call) => call.step === step)), [])
+    assert.equal(new Set(made).size, made.length)
     return result
   }
   task.mode('uncited')
@@ -292,6 +294,10 @@ test('status names the calls resume will make and why', (t) => {
   writeFileSync(task.report, 'edited')
   assert.deepEqual([task.cli('status').json.state, next()], ['stale', []])
   assert.equal(covers([]).json.state, 'completed')
+  cpSync(join(task.dir, 'w'), join(task.dir, 'copy'), { recursive: true })
+  const copy = task.cli('status', ['--workspace', join(task.dir, 'copy')]).json
+  assert.equal(copy.next_calls, undefined)
+  assert.match(copy.next_blocked, /created in another folder/)
   rmSync(join(task.dir, 'b.md'))
   const blocked = task.cli('status').json
   assert.equal(blocked.next_calls, undefined)
@@ -317,6 +323,8 @@ test('the forecast explains lost, failed and older records', () => {
   assert.equal(reason({}, { outcome: 'stopped' }), 'its last call was stopped')
   assert.equal(reason({ input: 'old' }, { outcome: 'passed' }), 'the prompt changed')
   assert.equal(reason({ input: 'old', source_sha256: undefined }, { outcome: 'passed' }), 'the source or the prompt changed')
+  const reverted = [{ seq: 1, type: 'started', step: 'source 1', input, source_sha256: 's' }, { seq: 2, type: 'finished', attempt: 1, outcome: 'rejected' }, { seq: 3, type: 'started', step: 'source 1', input: 'edited', source_sha256: 'e' }, { seq: 4, type: 'finished', attempt: 3, outcome: 'passed', result: [] }]
+  assert.equal(nextCalls(reverted, { goal: 'g', sources, hash })[0].reason, 'the source changed')
   assert.deepEqual(nextCalls([{ seq: 1, type: 'started', step: 'source 1', input }, { seq: 2, type: 'finished', attempt: 1, outcome: 'passed', result: [] }], { goal: 'g', sources, hash }), [])
 })
 

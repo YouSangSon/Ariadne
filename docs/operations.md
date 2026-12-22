@@ -77,7 +77,7 @@ node /path/to/Ariadne/bin/Ariadne.mjs task resume --workspace ./report
 ]
 ```
 
-목록은 최대 횟수다. 다시 뽑은 사실이 전과 같거나 중간에 멈추면 더 적게 부른다. `status`를 본 뒤 자료를 고치면 목록도 달라지므로 다시 확인한다. `resume`은 시작할 때 자료를 한 번에 읽고 같은 목록을 출력한 뒤 바로 호출한다. 실행 중에 바뀐 자료는 그 실행에 반영하지 않고 `stale`로 알린다. 자료를 읽을 수 없으면 `next_calls` 대신 `next_blocked`에 이유가 나온다.
+목록은 최대 횟수다. 다시 뽑은 사실이 전과 같거나 중간에 멈추면 더 적게 부른다. `status`를 본 뒤 자료를 고치면 목록도 달라지므로 다시 확인한다. `resume`은 시작할 때 자료를 한 번에 읽고 같은 목록을 출력한 뒤 바로 호출한다. 실행 중에 바뀐 자료는 그 실행에 반영하지 않고 `stale`로 알린다. 남은 예산은 목록에 반영하지 않으므로, 예산을 다 썼으면 `resume`에 더 큰 `--max-budget-usd`를 줘야 목록대로 부른다. 자료를 읽을 수 없거나, 복사한 폴더이거나, 이전 모델 프로세스가 살아 있으면 `next_calls` 대신 `next_blocked`에 이유가 나온다.
 
 `--max-budget-usd`는 작업 전체의 상한이고, 호출마다 단계 수로 나눈 몫까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산하고 `unknown_calls`에 센다. 상한은 CLI가 집행하므로 마지막 응답 때문에 조금 넘을 수 있다. 복사하거나 다른 사람에게 받은 작업 폴더는 `resume`할 수 없다. 기록에 적힌 자료 경로를 그대로 읽어 전송하지 않기 위해서다. 백업에서 복원한 폴더도 거절될 수 있으며, 그때는 `run`으로 새로 시작한다. 기록은 `<workspace>/.ariadne-task/`에 남으며 자료에서 뽑은 문장이 들어 있다.
 
@@ -178,8 +178,8 @@ node /path/to/Ariadne/scripts/adapt-apply.mjs --target /path/to/project --verify
 | 커밋에 REQ 줄 | `AGENTS.md` | `commit-message`가 막음 | `verify`가 최근 커밋 20개 검사 |
 | `--no-verify` 금지 | — | `commit-message`가 막음 | 없음. CI는 사용 여부를 알 수 없다 |
 | 영역 경계와 소스 소유권 | `AGENTS.md` | — | `verify`의 경계 테스트 |
-| 비밀값을 커밋하지 않음 | `AGENTS.md` | — | gitleaks. 이미 push한 뒤에 찾는다 |
-| 알려진 취약 의존성 | — | — | 의존성 audit |
+| 비밀값을 커밋하지 않음 | `AGENTS.md` | — | gitleaks. 이미 push한 뒤에 찾는다. GitHub push protection은 알려진 형식의 일부를 push 전에 막는다 |
+| 알려진 취약 의존성 | — | — | 의존성 audit. `packages/code`와 `packages/memory`의 npm만 보고 Go·Rust는 보지 않는다 |
 | 인수인계 기록 | `handoff` 스킬 | `handoff-check`가 알리기만 함 | — |
 | 한국어·영어 문서 함께 수정 | `AGENTS.md` | — | 없음 |
 

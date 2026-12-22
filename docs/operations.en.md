@@ -77,7 +77,7 @@ When the task is not running, `status` lists the steps the next `resume` would c
 ]
 ```
 
-The list is a maximum. Fewer calls are made if the new facts match the old ones or the run stops early. Editing a source after `status` changes the list, so check it again. `resume` reads all sources once at the start, prints the same list and then calls the model right away. A source that changes during the run is not used in that run; the task reports `stale`. If a source cannot be read, `next_blocked` gives the reason instead of `next_calls`.
+The list is a maximum. Fewer calls are made if the new facts match the old ones or the run stops early. Editing a source after `status` changes the list, so check it again. `resume` reads all sources once at the start, prints the same list and then calls the model right away. A source that changes during the run is not used in that run; the task reports `stale`. The list ignores the remaining budget: once it is used up, `resume` needs a larger `--max-budget-usd` to make these calls. If a source cannot be read, the folder is a copy, or an earlier model process is still alive, `next_blocked` gives the reason instead of `next_calls`.
 
 `--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. A folder restored from a backup may be refused too; start again with `run`. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
 
@@ -178,8 +178,8 @@ How far you can rely on a rule depends on where it is enforced. These are the le
 | REQ line in commits | `AGENTS.md` | `commit-message` blocks | `verify` checks the latest 20 commits |
 | No `--no-verify` | — | `commit-message` blocks | None. CI cannot tell whether it was used |
 | Area boundaries and source ownership | `AGENTS.md` | — | Boundary tests in `verify` |
-| No secrets in commits | `AGENTS.md` | — | gitleaks, which finds them after the push |
-| Known vulnerable dependencies | — | — | Dependency audit |
+| No secrets in commits | `AGENTS.md` | — | gitleaks, which finds them after the push. GitHub push protection blocks some known formats before it |
+| Known vulnerable dependencies | — | — | Dependency audit of npm in `packages/code` and `packages/memory`; Go and Rust are not covered |
 | Handoff record | `handoff` skill | `handoff-check` only notifies | — |
 | Korean and English docs updated together | `AGENTS.md` | — | None |
 

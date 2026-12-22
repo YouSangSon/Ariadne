@@ -82,8 +82,8 @@ export function nextCalls(events, { goal, sources, hash }) {
   const missing = (step, prompt, why) => {
     const input = hash(prompt), saved = reusable(events, step, input)
     if (saved !== undefined) return { saved }
-    const past = attempts(events).filter((attempt) => attempt.step === step), same = past.findLast((attempt) => attempt.input === input)
-    return { call: { step, reason: same ? ENDED[same.end?.outcome] ?? 'its last call ended without a result' : past.length ? why(past.at(-1)) : 'not run yet' } }
+    const last = attempts(events).findLast((attempt) => attempt.step === step)
+    return { call: { step, reason: !last ? 'not run yet' : last.input !== input ? why(last) : ENDED[last.end?.outcome] ?? 'its last call ended without a result' } }
   }
   const steps = sources.map(({ sha256, text }, index) => missing(`source ${index + 1}`, claimsPrompt(goal, text), ({ source_sha256 }) => (
     !source_sha256 ? 'the source or the prompt changed' : source_sha256 === sha256 ? 'the prompt changed' : 'the source changed')))
@@ -91,7 +91,8 @@ export function nextCalls(events, { goal, sources, hash }) {
   // New facts may match the old ones, so this report call is possible, not certain.
   if (calls.length) return [...calls, { step: 'report', reason: `depends on ${calls.map(({ step }) => step).join(', ')}` }]
   const claims = steps.flatMap(({ saved }) => saved)
-  return claims.length ? [missing('report', reportPrompt(goal, claims), () => 'the facts or the prompt changed').call ?? []].flat() : []
+  const { call } = claims.length ? missing('report', reportPrompt(goal, claims), () => 'the facts or the prompt changed') : {}
+  return call ? [call] : []
 }
 
 // An attempt whose cost was never observed is charged its whole allowance, never zero.
