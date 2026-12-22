@@ -141,6 +141,7 @@ test('ordinary citation styles pass, and no separator hides an uncited paragraph
   const claims = [{ id: '1.1', text: 't', quote: 'see https://ok.example/a now' }, { id: '1.2', text: 't', quote: 'q' }]
   for (const text of ['same [1.1][1.2].', '- plan A [1.1]: 9', '## 출처별 차이\n\na [1.1]', 'P(A|B) is 1 [1.1]', 'see https://ok.example/a. [1.1]']) assert.doesNotThrow(() => checkReport(text, claims), text)
   for (const text of ['a [1.1]\n***\nbare', 'a [1.1]\n---\nbare', 'a [1.1]\n===\nbare', 'a [1.1]\n ## H\nbare', 'a [1.1]\r\rbare', 'a [1.1]\r> bare', 'a [1.1]\r## 출처\r- [1.1] "fake"',
+    'a [1.1]\n\n- > [1.1]: //evil.example/x', 'a [1.1]\n\n1. >[1.1]: https:/evil.example', '- ```\n  x [1.1]\n  ```', '- # H [1.1]\n  bare', '| a [1.1] |\n:-:\n| made up |', '# H [1.1]\u2028bare', 'a [1.1]\u2028> bare',
     '[1.1]: http://x', '- [1.1]: https://ok.example/a', 'x ![1.1]', 'x [1.1](https://ok.example/a)', 'a | b [1.1]\n--|--\nx | y']) assert.throws(() => checkReport(text, claims), undefined, text)
 })
 
