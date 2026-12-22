@@ -16,7 +16,8 @@ const under = (path, entries) => entries.some((entry) => fold(`${path}/`).starts
 
 /** What a patch must not hold: links and nested repositories always, files behind the check, or named in it, unless the user allowed them. */
 export const refusals = (changes, { check, protect, allow }) => changes.flatMap(({ path, mode, old }) => {
-  const words = check.split(/[\s'"=;&|()<>]+/), folders = ['.', ...words.filter((_, index) => words[index - 1] === 'cd')]
+  const words = check.split(/[\s'"=;&|()<>]+/), folders = ['.']
+  for (const [index, word] of words.entries()) if (word === 'cd') folders.push(...folders.map((folder) => `${folder}/${words.slice(index + 1).find((next) => !next.startsWith('-'))}`))
   const named = words.flatMap((word) => folders.map((folder) => fold(plain(`${folder}/${word}`))))
   if (!REGULAR.includes(mode) || !REGULAR.includes(old)) return { path, why: 'a link or a nested repository' }
   return !under(path, allow) && (PROTECTED.test(fold(path)) || under(path, protect) || named.includes(fold(path))) ? { path, why: 'protected' } : []

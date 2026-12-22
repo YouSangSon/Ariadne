@@ -17,19 +17,20 @@ const endGroup = ({ pid }) => signalGroup(pid, 'SIGKILL')
 export const endRecorded = ({ pid, process_started }) => { if (pid && process_started && startedAt(pid) === process_started) endGroup({ pid }) }
 /**
  * Ends what a model or a check left running in its folder, such as a server that would answer the next check. One that moved to another folder is not found.
- * They have no terminal, so a process with one is the user's: it is left alone and returned, as is this process.
+ * They have no terminal, so a process with one is the user's: it is left alone and returned, as are this process and those that started it.
  */
 export function endInside(folder) {
   // Without a UTF-8 locale lsof prints other letters as codes, and the folder would never match.
   const env = { PATH: absolutePath(), LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' }
   const { stdout } = spawnSync('lsof', ['-nP', '-a', '-u', String(process.getuid()), '-d', 'cwd', '-Fpn'], { encoding: 'utf8', env })
-  const kept = []
+  const kept = [], own = []
+  for (let up = process.pid; up > 1; up = Number(spawnSync('ps', ['-o', 'ppid=', '-p', String(up)], { encoding: 'utf8', env }).stdout)) own.push(up)
   let pid
   for (const line of (stdout ?? '').split('\n')) {
     if (line[0] === 'p') pid = Number(line.slice(1))
     else if (line[0] === 'n' && `${line.slice(1)}/`.startsWith(`${folder}/`)) {
       const tty = spawnSync('ps', ['-o', 'tty=', '-p', String(pid)], { encoding: 'utf8', env }).stdout?.trim()
-      if ([process.pid, process.ppid].includes(pid) || (tty && !/^[?-]+$/.test(tty))) kept.push(pid)
+      if (own.includes(pid) || (tty && !/^[?-]+$/.test(tty))) kept.push(pid)
       else try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
     }
   }

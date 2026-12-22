@@ -57,7 +57,7 @@ function setup(t, { files = {} } = {}) {
   const env = { ...process.env, HOST_SECRET: 'x' }
   t.after(() => {
     for (const { pid } of [...lines('calls'), ...lines('checks')]) try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ }
-    spawnSync('chmod', ['-R', 'u+w', dir])
+    spawnSync('chmod', ['-R', 'u+rwx', dir])
     rmSync(dir, { recursive: true, force: true })
   })
   const task = {
@@ -84,6 +84,7 @@ const exited = (child) => new Promise((resolve) => child.exitCode !== null || ch
 test('run fixes the code in a copy, checks the patch in a new copy, and leaves the repository alone', (t) => {
   const task = setup(t)
   writeFileSync(join(task.repo, 'draft.txt'), 'not committed')
+  mkdirSync(join(task.repo, 'pgdata')); chmodSync(join(task.repo, 'pgdata'), 0o000)
   const result = task.cli('run', task.run.map((value) => value === 'node test/one.test.mjs' ? 'npm test' : value))
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.json.state, 'completed')
@@ -241,7 +242,7 @@ test('a save that fails or was killed keeps the paid work and is repeated withou
   assert.match(task.cli('status').json.reason, /could not be saved.*secret/s)
   // Going into the folder to fix it must not get the shell killed.
   const { cwd } = task.calls()[0]
-  const inside = spawnSync('sh', ['-c', 'cd "$1" && shift && rm -f secret && "$@"; echo "shell: $?"', 'sh', cwd, process.execPath, TASK, 'resume', '--workspace', task.work, '--claude', join(task.dir, 'claude'), '--srt', join(task.dir, 'srt')], { encoding: 'utf8', env: task.env })
+  const inside = spawnSync('sh', ['-c', 'cd "$1" && shift && rm -f secret && sh -c \'"$@"; exit $?\' sh "$@"; echo "shell: $?"', 'sh', cwd, process.execPath, TASK, 'resume', '--workspace', task.work, '--claude', join(task.dir, 'claude'), '--srt', join(task.dir, 'srt')], { encoding: 'utf8', env: task.env })
   assert.equal(inside.signal, null)
   assert.match(inside.stdout, /shell: 1/)
   assert.match(task.cli('status').json.reason, /leave it/)
@@ -354,6 +355,7 @@ test('the rules for refused paths and next steps', () => {
   assert.deepEqual(refused([change('src/a.js'), change('a/yarn.lock'), change('.NPMRC'), change('jest.config.ts'), change('docs/package.json.md'), change('package.j\u017Fon')]), ['a/yarn.lock', '.NPMRC', 'jest.config.ts', 'package.j\u017Fon'])
   assert.deepEqual(refused([change('ci/check.sh'), change('ci/other.sh')], { check: 'CI=1 sh ./x/..//ci/check.sh && echo ok' }), ['ci/check.sh'])
   assert.deepEqual(refused([change('app/check.sh'), change('check.sh.md')], { check: 'cd app && sh check.sh' }), ['app/check.sh'])
+  assert.deepEqual(refused([change('a/b/c.sh')], { check: 'cd a && cd -- b && sh c.sh' }), ['a/b/c.sh'])
   assert.deepEqual(refused([change('test/a'), change('tests/a')], { protect: ['test'] }), ['test/a'])
   assert.deepEqual(refused([change('package.json'), change('a/package.json')], { allow: ['package.json'] }), ['a/package.json'])
   assert.deepEqual(refused([change('l', '120000'), change('m', '160000'), change('n', '000000', '120000')], { allow: ['l', 'm', 'n'] }), ['l', 'm', 'n'])

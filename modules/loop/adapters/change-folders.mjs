@@ -11,12 +11,11 @@ const copy = (from, to) => { mkdirSync(dirname(to), { recursive: true }); cpSync
 
 // No user, system or hook settings: a repository setting that names a command must never run here.
 const QUIET = ['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'core.excludesFile=/dev/null', 'core.attributesFile=/dev/null', 'gc.auto=0', 'maintenance.auto=false', 'protocol.file.allow=always'].flatMap((setting) => ['-c', setting])
-function git(args, { cwd, env = {}, input } = {}) {
+function git(args, { cwd, env = {}, input, refuse } = {}) {
   const { status, error, stdout, stderr } = spawnSync('git', [...QUIET, ...args], {
     cwd, input, maxBuffer: 256 * 1024 * 1024, env: { PATH: absolutePath(), HOME: process.env.HOME, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env },
   })
-  // For a folder that it cannot read, git only warns and leaves the files out.
-  if (error || status !== 0 || stderr.includes('warning: could not open directory')) throw Object.assign(new Error(`git ${args[0]}: ${error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
+  if (error || status !== 0 || refuse?.test(stderr)) throw Object.assign(new Error(`git ${args[0]}: ${error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
   return stdout
 }
 const text = (...args) => git(...args).toString().trim()
@@ -102,7 +101,8 @@ export function changeFolders({ workspace, state, include, base }) {
       }
       git(['read-tree', base], at)
       const nested = []
-      try { git(['add', '-A', '--ignore-errors', '--', '.'], at) } catch (error) {
+      // For a folder that it cannot read, git only warns and leaves the files out.
+      try { git(['add', '-A', '--ignore-errors', '--', '.'], { ...at, refuse: /^warning: could not open directory/m }) } catch (error) {
         // A nested repository without a commit cannot be added; everything else was. Any other error stops here.
         for (const line of (error.stderr ?? error.message).split('\n').filter((line) => /^(error|fatal|warning: could not open directory)/.test(line))) {
           const path = /^error: '(.*?)\/?' does not have a commit checked out$/.exec(line)?.[1]
