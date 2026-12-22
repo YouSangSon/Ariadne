@@ -81,6 +81,36 @@ node /path/to/Ariadne/bin/Ariadne.mjs task resume --workspace ./report
 
 `--max-budget-usd`는 작업 전체의 상한이고, 호출마다 단계 수로 나눈 몫까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산하고 `unknown_calls`에 센다. 상한은 CLI가 집행하므로 마지막 응답 때문에 조금 넘을 수 있다. 복사하거나 다른 사람에게 받은 작업 폴더는 `resume`할 수 없다. 기록에 적힌 자료 경로를 그대로 읽어 전송하지 않기 위해서다. 백업에서 복원한 폴더도 거절될 수 있으며, 그때는 `run`으로 새로 시작한다. 기록은 `<workspace>/.ariadne-task/`에 남으며 자료에서 뽑은 문장이 들어 있다.
 
+## 코드 고치기
+
+`task run --repo`는 저장소를 복사해 모델에게 고치게 하고, 바뀐 내용을 또 다른 새 사본에 옮겨 검사한다. 통과하면 `change.patch`를 남긴다. 원본 저장소는 바꾸지 않으며 적용은 사람이 한다. 모델이 여는 파일은 모델 공급자에게 전송되고 유료 호출을 쓴다.
+
+```bash
+npm install -g @anthropic-ai/sandbox-runtime@0.0.84
+node /path/to/Ariadne/bin/Ariadne.mjs task run --workspace ./fix --repo ../my-app \
+  --goal "빈 이름이면 오류를 돌려주기" --check "npm test" --include node_modules \
+  --model claude-opus-5-6 --max-budget-usd 2
+git -C ../my-app apply "$PWD/fix/change.patch"
+```
+
+- **복사하는 것:** `HEAD` 커밋과 `--include`로 적은 경로뿐이다. 커밋하지 않은 변경은 들어가지 않으며, 있으면 개수를 알려 준다. 하위 모듈이 있는 저장소는 지원하지 않는다.
+- **완료 조건:** 모델의 말이 아니라 새 사본에서 돌린 `--check`의 종료 코드로 정한다. `node_modules` 같은 `--include` 경로는 모델이 쓰던 것이 아니라 처음 복사한 것을 쓴다.
+- **patch에 넣지 않는 것:** `package.json`, lockfile, 시험 설정처럼 검사 방법을 정하는 파일과 링크, 안쪽 저장소다. 모델이 바꾸면 그 부분을 되돌리고 `blocked`로 끝낸다. 꼭 바꿔야 하는 작업이면 `--allow-change package.json`처럼 처음에 푼다. `--protect test`는 지킬 경로를 더한다.
+- **재개:** `run`과 `resume`은 한 번에 모델을 최대 한 번 부른다. 중간에 죽었으면 `resume`이 남은 변경을 새 사본으로 옮기고, 결과를 모르는 명령의 목록을 모델에게 주어 이어서 할지 판단하게 한다. 검사 중에 죽었으면 모델을 부르지 않고 다시 검사한다. 단, 그 검사가 실패하면 모델을 부른다. `status`의 `next_calls`에 이유가 나온다.
+- **비용:** 호출 한 번은 남은 예산의 절반까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산한다.
+- **시간:** 모델 호출과 검사는 각각 30분까지다. `--timeout-seconds`로 바꾼다(최대 3600).
+
+검사가 통과했다는 것이 목표를 이뤘다는 증명은 아니다. 결과의 `check_before`가 `passed`면 고치기 전에도 통과하던 검사이므로, 기존 동작을 깨지 않았다는 것만 알 수 있다. 모델은 시험 파일이나 시험이 부르는 코드를 고쳐 검사를 통과시킬 수도 있다. `tests_changed`와 patch를 읽고 적용한다.
+
+모델의 명령과 검사는 샌드박스에서 돈다. 홈, 원본 저장소, 다른 시도의 폴더를 읽지 못하고, 자기 폴더와 임시 폴더에만 쓰며, 외부 네트워크가 막힌다.
+
+- **로컬 서비스에는 접속할 수 있다.** 서버를 띄우는 시험이 흔해서 열어 두었다. 비밀번호 없는 로컬 DB가 떠 있으면 모델이 쓴 코드가 읽거나 지울 수 있으므로, 그런 서비스는 끄고 실행한다.
+- 홈에 설치한 도구는 실행 중인 Node를 빼고 읽지 못한다. 그런 도구가 필요한 검사는 고치기 전 검사부터 실패한다.
+- 악의적인 저장소를 막는 경계는 아니다. 모델의 실수와 검사 우회를 막는 장치다.
+- macOS에서 확인했다. Linux에서는 실제 샌드박스로 확인하지 않았다.
+
+상태는 보고서 작업과 같다. `unknown`이면 `resume`이 남은 모델 프로세스를 끝내고 이어 간다. `stale`은 완료한 뒤 `change.patch`가 바뀌었다는 뜻이고, `resume`이 검사한 patch로 되돌린다. 기록과 모델의 명령 로그는 `<workspace>/.ariadne-task/`에 남는다.
+
 ## 메모리 서비스
 
 1. `packages/memory/.env.example`을 Ariadne 루트의 `.env`로 복사하고 DB·벡터·토큰 값을 채운다. `.env`는 Git에서 제외된다.
@@ -183,7 +213,7 @@ node /path/to/Ariadne/scripts/adapt-apply.mjs --target /path/to/project --verify
 | 인수인계 기록 | `handoff` 스킬 | `handoff-check`가 알리기만 함 | — |
 | 한국어·영어 문서 함께 수정 | `AGENTS.md` | — | 없음 |
 
-`task`의 인용문·근거 번호 검사와 호출 예산은 이 표와 별개로 실행할 때마다 프로그램이 적용한다. 호출 한 번의 비용 상한은 Claude Code CLI가 집행한다.
+`task`의 인용문·근거 번호 검사와 호출 예산은 이 표와 별개로 실행할 때마다 프로그램이 적용한다. 호출 한 번의 비용 상한은 Claude Code CLI가 집행한다. 코드 수정 작업의 폴더 제한은 CLI와 `srt`의 샌드박스가, 완료 판정은 프로그램이 한다.
 
 ## 갱신
 

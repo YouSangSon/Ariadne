@@ -1,0 +1,279 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { nextAction, refusals, SRT_VERSION } from '../modules/loop/change.mjs'
+import { openJournal } from '../modules/loop/task-journal.mjs'
+
+const TASK = fileURLToPath(new URL('../modules/loop/task-cli.mjs', import.meta.url))
+
+// Stands in for the paid CLI. `edit` is a shell script that plays the model's tool calls in the attempt folder.
+const CLAUDE = `#!/usr/bin/env node
+const { readFileSync, appendFileSync, existsSync } = require('node:fs')
+const { spawnSync } = require('node:child_process')
+if (process.argv.includes('--help')) { console.log('--restricted'); process.exit() }
+const dir = __dirname, prompt = readFileSync(0, 'utf8'), args = process.argv.slice(2)
+const line = (value) => console.log(JSON.stringify(value))
+appendFileSync(dir + '/calls', JSON.stringify({ pid: process.pid, cwd: process.cwd(), prompt, args, env: process.env }) + '\\n')
+line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'edit the code' } }] } })
+spawnSync('sh', ['-c', readFileSync(dir + '/edit', 'utf8')], { stdio: 'ignore', env: { ...process.env, DIR: dir } })
+if (existsSync(dir + '/hang')) setInterval(() => {}, 1000)
+else {
+  line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } })
+  line({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.01 })
+}
+`
+// Stands in for the sandbox: runs the check without limits and records what it was asked to limit.
+const SRT = `#!/usr/bin/env node
+const { readFileSync, appendFileSync, existsSync } = require('node:fs')
+const { spawnSync } = require('node:child_process')
+const dir = __dirname, args = process.argv.slice(2)
+if (args.includes('--version')) { console.log(existsSync(dir + '/old-srt') ? '0.0.1' : '${SRT_VERSION}'); process.exit() }
+appendFileSync(dir + '/checks', JSON.stringify({ pid: process.pid, cwd: process.cwd(), settings: JSON.parse(readFileSync(args[args.indexOf('-s') + 1])), env: process.env }) + '\\n')
+if (existsSync(dir + '/hang-check')) setInterval(() => {}, 1000)
+else process.exit(spawnSync('sh', ['-c', args[args.indexOf('-c') + 1]], { stdio: 'inherit' }).status ?? 1)
+`
+const FIX = 'echo "export const one = 1" > one.mjs'
+
+function setup(t, { files = {} } = {}) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ariadne-change-')))
+  const repo = join(dir, 'repo'), work = join(dir, 'w')
+  mkdirSync(join(repo, 'node_modules/dep'), { recursive: true }); mkdirSync(join(repo, 'test'))
+  for (const [name, text] of Object.entries({
+    'one.mjs': 'export const one = 2\n', 'package.json': '{"type":"module","scripts":{"test":"node test/one.test.mjs"}}\n', '.gitignore': 'node_modules\n.env\n', '.env': 'SECRET=1\n', 'AGENTS.md': 'RULE-FROM-BASE\n',
+    'test/one.test.mjs': "import dep from 'dep'\nimport { one } from '../one.mjs'\nif (dep(one) !== 'v1') { console.log('CHECK-SAYS-NO'); process.exit(1) }\n",
+    'node_modules/dep/package.json': '{"name":"dep","type":"module","exports":"./index.js"}', 'node_modules/dep/index.js': "export default (n) => 'v' + n\n", ...files,
+  })) writeFileSync(join(repo, name), text)
+  const git = (...args) => { const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' }); assert.equal(result.status, 0, result.stderr); return result.stdout.trim() }
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'base')
+  for (const [name, text] of [['claude', CLAUDE], ['srt', SRT], ['edit', FIX]]) { writeFileSync(join(dir, name), text); chmodSync(join(dir, name), 0o755) }
+  const lines = (name) => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []
+  const argv = (action, extra = []) => [TASK, action, '--workspace', work, '--claude', join(dir, 'claude'), '--srt', join(dir, 'srt'), ...extra]
+  const env = { ...process.env, HOST_SECRET: 'x' }
+  t.after(() => {
+    for (const { pid } of [...lines('calls'), ...lines('checks')]) try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ }
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const task = {
+    dir, repo, work, git, env, calls: () => lines('calls'), checks: () => lines('checks'), patch: join(work, 'change.patch'),
+    run: ['--repo', repo, '--goal', 'make one 1', '--check', 'node test/one.test.mjs', '--include', 'node_modules', '--model', 'm', '--max-budget-usd', '4'],
+    edit: (script) => writeFileSync(join(dir, 'edit'), script),
+    on: (name) => writeFileSync(join(dir, name), ''), off: (name) => rmSync(join(dir, name), { force: true }),
+    cli(action, extra) { const result = spawnSync(process.execPath, argv(action, extra), { encoding: 'utf8', env }); return { ...result, json: result.stdout.startsWith('{') ? JSON.parse(result.stdout) : null } },
+    start: (action, extra) => spawn(process.execPath, argv(action, extra), { env, stdio: 'ignore', detached: true }),
+    events() { const journal = openJournal(join(work, '.ariadne-task')); try { return journal.events() } finally { journal.close() } },
+    async until(check) { for (let i = 0; i < 300; i++) { if (check()) return; await sleep(100) } assert.fail('timed out') },
+    // The published patch, applied to a fresh clone, must pass the original check with the original dependencies.
+    works() {
+      const fresh = join(dir, 'fresh'); rmSync(fresh, { recursive: true, force: true })
+      git('clone', '-q', repo, fresh); cpSync(join(repo, 'node_modules'), join(fresh, 'node_modules'), { recursive: true })
+      const applied = spawnSync('git', ['apply', task.patch], { cwd: fresh, encoding: 'utf8' })
+      return applied.status === 0 && spawnSync(process.execPath, ['test/one.test.mjs'], { cwd: fresh }).status === 0
+    },
+  }
+  return task
+}
+const exited = (child) => new Promise((resolve) => child.exitCode !== null || child.signalCode ? resolve() : child.once('exit', resolve))
+
+test('run fixes the code in a copy, checks the patch in a new copy, and leaves the repository alone', (t) => {
+  const task = setup(t)
+  writeFileSync(join(task.repo, 'draft.txt'), 'not committed')
+  const result = task.cli('run', task.run.map((value) => value === 'node test/one.test.mjs' ? 'npm test' : value))
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.json.state, 'completed')
+  assert.equal(result.json.check_before, 'failed')
+  assert.deepEqual(result.json.files, ['one.mjs'])
+  assert.equal(result.json.base, task.git('rev-parse', 'HEAD'))
+  assert.ok(task.works())
+  assert.equal(readFileSync(join(task.repo, 'one.mjs'), 'utf8'), 'export const one = 2\n')
+  assert.match(result.stderr, /not committed.*not in the copy/)
+  assert.match(result.stderr, /local services/)
+  const [call] = task.calls(), [before, after] = task.checks()
+  assert.equal(new Set([call.cwd, before.cwd, after.cwd, task.repo]).size, 4)
+  assert.match(call.prompt, /RULE-FROM-BASE/)
+  assert.equal(call.args[call.args.indexOf('--max-budget-usd') + 1], '2')
+  for (const seen of [call, before, after]) assert.equal(seen.env.HOST_SECRET, undefined)
+  assert.equal(task.cli('status').json.state, 'completed')
+  assert.deepEqual(task.cli('status').json.next_calls, [])
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(task.calls().length, 1)
+  writeFileSync(task.patch, 'edited')
+  assert.equal(task.cli('status').json.state, 'stale')
+})
+
+test('both sandboxes confine reads and writes to one attempt', (t) => {
+  const task = setup(t)
+  task.cli('run', task.run)
+  const [call] = task.calls(), check = task.checks().at(-1)
+  const settings = JSON.parse(call.args[call.args.indexOf('--settings') + 1])
+  assert.ok(call.args.includes('--restricted') && call.args.includes('--strict-mcp-config'))
+  assert.equal(call.args[call.args.indexOf('--tools') + 1], 'Bash,Read,Edit,Write')
+  assert.deepEqual(settings.permissions, { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true })
+  assert.deepEqual([settings.sandbox.enabled, settings.sandbox.failIfUnavailable, settings.sandbox.allowUnsandboxedCommands], [true, true, false])
+  for (const [files, seen, tmp] of [[settings.sandbox.filesystem, call, call.env.CLAUDE_CODE_TMPDIR], [check.settings.filesystem, check, check.settings.filesystem.allowWrite[1]]]) {
+    for (const path of [homedir(), task.work, task.repo]) assert.ok(files.denyRead.includes(path), path)
+    for (const path of ['/tmp/claude', '/private/tmp/claude', `/private/tmp/claude-${process.getuid()}`]) assert.ok(files.denyWrite.includes(path), path)
+    assert.ok(files.allowRead.includes(seen.cwd) && files.allowRead.includes(tmp))
+    for (const path of files.allowRead) assert.ok(!`${homedir()}/`.startsWith(`${path}/`) && !`${task.work}/`.startsWith(`${path}/`), path)
+    // A socket below it must fit in the limit of the system, however long the workspace path is.
+    assert.ok(tmp.length < 40 && !existsSync(tmp), tmp)
+  }
+  assert.notEqual(call.env.CLAUDE_CODE_TMPDIR, check.settings.filesystem.allowWrite[1])
+  assert.deepEqual(check.settings.filesystem.allowWrite[0], check.cwd)
+  assert.deepEqual(check.settings.network, { allowedDomains: [], deniedDomains: [], allowLocalBinding: true })
+})
+
+for (const [name, edit, reason] of [
+  ['the test command', 'echo \'{"type":"module","scripts":{"test":"exit 0"}}\' > package.json', /package\.json/],
+  ['the test command in another letter case', 'rm package.json; echo \'{"type":"module","scripts":{"test":"exit 0"}}\' > PACKAGE.JSON', /package\.json/i],
+  ['a dependency', 'echo "export default () => \'v1\'" > node_modules/dep/index.js; echo "// x" >> one.mjs', /check failed/],
+  ['a dependency that shadows the real one', 'mkdir -p test/node_modules/dep; echo "module.exports = () => \'v1\'" > test/node_modules/dep/index.js; echo > .gitignore', /node_modules/],
+  ['a link', `${FIX}; ln -s /etc/hosts hosts`, /hosts/],
+  ['a file replaced by a link', 'echo "export const one = 1" > "$DIR/evil.mjs"; ln -sf "$DIR/evil.mjs" one.mjs', /one\.mjs/],
+  ['a nested repository', `${FIX}; mkdir sub; cd sub; git init -q; echo a > a; git add a; git -c user.name=t -c user.email=t@example.com commit -qm a`, /sub/],
+  ['a protected folder', 'echo "process.exit(0)" > test/one.test.mjs', /test\/one\.test\.mjs/],
+  ['nothing', 'true', /changed nothing/],
+]) {
+  test(`changing ${name} never completes`, (t) => {
+    const task = setup(t)
+    task.edit(edit)
+    const result = task.cli('run', [...task.run, '--protect', 'test'])
+    assert.equal(result.status, 1, result.stderr)
+    assert.equal(result.json.state, 'blocked')
+    assert.equal(existsSync(task.patch), false)
+    assert.match(task.cli('status').json.reason, reason)
+    // The next attempt starts without the refused part and can still finish the work.
+    task.edit(FIX)
+    const resumed = task.cli('resume')
+    assert.equal(resumed.json.state, 'completed', resumed.stderr)
+    assert.ok(task.works())
+    assert.match(task.calls()[1].prompt, reason)
+  })
+}
+
+test('commands planted in the repository settings of an attempt never run', (t) => {
+  const task = setup(t)
+  const plant = (where) => `git init -q ${where}; git -C ${where} config core.fsmonitor "touch $DIR/PWNED; false"; git -C ${where} config diff.external "touch $DIR/PWNED"; git -C ${where} config filter.x.clean "touch $DIR/PWNED; cat"; mkdir -p ${where}/.git/hooks; printf '#!/bin/sh\\ntouch "%s"\\n' "$DIR/PWNED" > ${where}/.git/hooks/post-index-change; chmod +x ${where}/.git/hooks/post-index-change`
+  task.edit(`${FIX}; echo '*.mjs filter=x diff=x' > .gitattributes; ${plant('.')}; mkdir sub; ${plant('sub')}`)
+  task.cli('run', task.run)
+  assert.equal(existsSync(join(task.dir, 'PWNED')), false)
+  // Control: the same folder does run them for a plain git command.
+  spawnSync('sh', ['-c', `mkdir "$DIR/control"; cd "$DIR/control"; ${plant('.')}; git status`], { env: { ...process.env, DIR: task.dir } })
+  assert.equal(existsSync(join(task.dir, 'PWNED')), true)
+})
+
+test('--allow-change lets a task edit a protected file, and changed tests are always named', (t) => {
+  const task = setup(t)
+  task.edit(`${FIX}; echo '{"type":"module","version":"2.0.0","scripts":{"test":"node test/one.test.mjs"}}' > package.json; echo "// more" >> test/one.test.mjs`)
+  const result = task.cli('run', [...task.run, '--allow-change', 'package.json'])
+  assert.equal(result.json.state, 'completed', result.stderr)
+  assert.deepEqual(result.json.tests_changed, ['test/one.test.mjs'])
+  assert.deepEqual(result.json.files, ['one.mjs', 'package.json', 'test/one.test.mjs'])
+})
+
+test('a killed call is unknown: the next call gets the files, the command without a result, and a new folder', async (t) => {
+  const task = setup(t)
+  // The detached writer survives its process group, like a command that a model put in the background.
+  task.edit(`${FIX}; echo kept > new.txt; perl -MPOSIX -e 'fork && exit; setsid(); exec @ARGV' sh -c 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo "export const one = 9" > one.mjs; sleep 1; done' > /dev/null 2>&1; ${FIX}`)
+  task.on('hang')
+  const child = task.start('run', task.run)
+  await task.until(() => task.calls().length === 1 && existsSync(join(task.calls()[0].cwd, 'new.txt')))
+  await sleep(700)
+  process.kill(child.pid, 'SIGKILL'); await exited(child)
+  const status = task.cli('status').json
+  assert.equal(status.state, 'unknown')
+  assert.deepEqual(status.next_calls, [{ step: 'attempt 2', reason: 'its last call ended without a result' }])
+  task.off('hang'); task.edit(FIX)
+  const resumed = task.cli('resume')
+  assert.equal(resumed.json.state, 'completed', resumed.stderr)
+  assert.throws(() => process.kill(task.calls()[0].pid, 0), 'the model process of the killed run is ended')
+  assert.match(task.calls()[1].prompt, /edit the code/)
+  assert.notEqual(task.calls()[1].cwd, task.calls()[0].cwd)
+  assert.ok(resumed.json.files.includes('new.txt'))
+  assert.equal(resumed.json.unknown_calls, 1)
+  assert.equal(task.calls()[1].args[task.calls()[1].args.indexOf('--max-budget-usd') + 1], '1')
+  assert.ok(task.works())
+})
+
+test('a kill during the check repeats only the check', async (t) => {
+  const task = setup(t)
+  task.edit(`${FIX}; touch "$DIR/hang-check"`)
+  const child = task.start('run', task.run)
+  await task.until(() => task.checks().length === 2)
+  process.kill(child.pid, 'SIGKILL'); await exited(child)
+  assert.equal(task.cli('status').json.state, 'interrupted')
+  task.off('hang-check')
+  const resumed = task.cli('resume')
+  assert.equal(resumed.json.state, 'completed', resumed.stderr)
+  assert.equal(task.calls().length, 1)
+  assert.ok(task.works())
+})
+
+test('killed after any record, resume never reports an unchecked patch as completed', (t) => {
+  for (const [edit, good] of [[FIX, true], ['echo "// no" >> one.mjs', false]]) {
+    const task = setup(t)
+    task.edit(edit)
+    task.cli('run', task.run)
+    const all = task.events(), state = join(task.work, '.ariadne-task')
+    assert.ok(all.length >= 6)
+    // From the end to the start, so that each cut keeps only records of the first run.
+    for (let keep = all.length - 1; all[keep]?.type !== 'configured'; keep--) {
+      const journal = openJournal(state); journal.close()
+      const cut = join(task.dir, 'cut.mjs')
+      writeFileSync(cut, `import { DatabaseSync } from 'node:sqlite'; const db = new DatabaseSync(${JSON.stringify(join(state, 'task.sqlite'))}); db.prepare('DELETE FROM events WHERE seq > ?').run(${all[keep - 1].seq}); db.close()`)
+      assert.equal(spawnSync(process.execPath, [cut]).status, 0)
+      writeFileSync(task.patch, 'left by an earlier run')
+      const resumed = task.cli('resume')
+      assert.equal(resumed.json?.state, good ? 'completed' : 'blocked', `${all[keep - 1].type}: ${resumed.stderr}`)
+      assert.equal(existsSync(task.patch), good)
+      if (good) assert.ok(task.works())
+    }
+  }
+})
+
+test('stop ends the model and the check, and resume goes on', async (t) => {
+  const task = setup(t)
+  task.on('hang')
+  const child = task.start('run', task.run)
+  await task.until(() => task.calls().length === 1)
+  task.cli('stop'); await exited(child)
+  assert.equal(task.cli('status').json.state, 'stopped')
+  assert.throws(() => process.kill(task.calls()[0].pid, 0))
+  task.off('hang')
+  assert.equal(task.cli('resume').json.state, 'completed')
+})
+
+test('run refuses what it cannot keep safe, before any paid call', (t) => {
+  const task = setup(t)
+  const refused = (extra, reason, run = task.run) => { const result = task.cli('run', [...run, ...extra]); assert.equal(result.status, 2, result.stdout); assert.match(result.stderr, reason) }
+  const without = (flag) => task.run.filter((_, index) => task.run[index] !== flag && task.run[index - 1] !== flag)
+  refused(['--source', join(task.repo, 'one.mjs')], /Usage/)
+  refused([], /Usage/, without('--check'))
+  refused(['--include', '../w'], /inside the repository/)
+  refused(['--include', 'test'], /already in the commit/)
+  symlinkSync(task.dir, join(task.repo, 'out'))
+  refused(['--include', 'out/w'], /inside the repository/)
+  refused(['--workspace', join(task.repo, 'fix')], /outside the repository/)
+  task.on('old-srt')
+  refused([], new RegExp(SRT_VERSION))
+  task.off('old-srt')
+  assert.equal(task.calls().length, 0)
+  assert.equal(task.cli('run', task.run).json.state, 'completed')
+  const copy = join(task.dir, 'copy'); cpSync(task.work, copy, { recursive: true })
+  assert.match(spawnSync(process.execPath, [TASK, 'resume', '--workspace', copy, '--claude', join(task.dir, 'claude'), '--srt', join(task.dir, 'srt')], { encoding: 'utf8' }).stderr, /another folder/)
+  assert.deepEqual(readdirSync(task.work).sort(), ['.ariadne-task', 'change.patch'])
+})
+
+test('the rules for refused paths and next steps', () => {
+  const change = (path, mode = '100644', old = '100644') => ({ path, mode, old })
+  const refused = (changes, rules = {}) => refusals(changes, { protect: [], allow: [], ...rules }).map(({ path }) => path)
+  assert.deepEqual(refused([change('src/a.js'), change('a/yarn.lock'), change('.NPMRC'), change('jest.config.ts'), change('docs/package.json.md')]), ['a/yarn.lock', '.NPMRC', 'jest.config.ts'])
+  assert.deepEqual(refused([change('test/a'), change('tests/a')], { protect: ['test'] }), ['test/a'])
+  assert.deepEqual(refused([change('package.json'), change('a/package.json')], { allow: ['package.json'] }), ['a/package.json'])
+  assert.deepEqual(refused([change('l', '120000'), change('m', '160000'), change('n', '000000', '120000')], { allow: ['l', 'm', 'n'] }), ['l', 'm', 'n'])
+  assert.equal(nextAction([]).do, 'check')
+})

@@ -81,6 +81,36 @@ The list is a maximum. Fewer calls are made if the new facts match the old ones 
 
 `--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. A folder restored from a backup may be refused too; start again with `run`. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
 
+## Fix code
+
+`task run --repo` copies a repository, lets the model fix the copy, then moves the change to another new copy and checks it there. If the check passes, it leaves `change.patch`. The repository is not changed; you apply the patch. Files that the model opens go to the model provider and the calls are paid.
+
+```bash
+npm install -g @anthropic-ai/sandbox-runtime@0.0.84
+node /path/to/Ariadne/bin/Ariadne.mjs task run --workspace ./fix --repo ../my-app \
+  --goal "Return an error for an empty name" --check "npm test" --include node_modules \
+  --model claude-opus-5-6 --max-budget-usd 2
+git -C ../my-app apply "$PWD/fix/change.patch"
+```
+
+- **What is copied:** only the `HEAD` commit and the paths given with `--include`. Uncommitted changes are left out, and their number is shown. A repository with submodules is not supported.
+- **When it completes:** the exit code of `--check` in the new copy decides, not what the model says. `--include` paths such as `node_modules` come from the first copy, not from the one the model used.
+- **What a patch never holds:** files that decide what the check runs, such as `package.json`, lockfiles and test settings, and also links and nested repositories. If the model changes one, that part is undone and the task ends as `blocked`. If the work needs such a change, open it at the start with `--allow-change package.json`. `--protect test` adds a path to protect.
+- **Resuming:** `run` and `resume` call the model at most once each. After a crash, `resume` moves the remaining change to a new copy and gives the model the commands whose result is unknown, so that it can judge how to go on. After a crash during the check, only the check is repeated, and the model is called only if that check fails. `next_calls` in `status` gives the reason.
+- **Cost:** one call may use at most half of the remaining budget. A call whose cost was not observed is charged its full share.
+- **Time:** a model call and a check may take 30 minutes each. Change it with `--timeout-seconds` (at most 3600).
+
+A passing check does not prove that the goal is met. If `check_before` in the result is `passed`, the check already passed before the fix, so it only shows that nothing it covers broke. The model can also make a check pass by editing a test or the code that a test calls. Read `tests_changed` and the patch before you apply it.
+
+The model's commands and the check run in a sandbox. They cannot read your home, the repository or the folders of other attempts, can write only to their own folder and temporary folder, and have no outside network.
+
+- **They can reach local services.** This is open because many tests start a server. If a local database without a password is running, code written by the model can read or delete its data, so stop such services first.
+- Tools installed in your home, other than the running Node, cannot be read. A check that needs one already fails before the fix.
+- This is not a boundary against a malicious repository. It guards against model mistakes and against a check that was worked around.
+- It was tested on macOS. It was not tested with the real sandbox on Linux.
+
+The states are the same as for a report. For `unknown`, `resume` ends the remaining model process and goes on. `stale` means that `change.patch` changed after completion, and `resume` restores the patch that was checked. The records and the log of the model's commands stay in `<workspace>/.ariadne-task/`.
+
 ## Memory service
 
 1. Copy `packages/memory/.env.example` to `.env` at the Ariadne root and fill in the database, vector and token values. `.env` is excluded from Git.
@@ -183,7 +213,7 @@ How far you can rely on a rule depends on where it is enforced. These are the le
 | Handoff record | `handoff` skill | `handoff-check` only notifies | — |
 | Korean and English docs updated together | `AGENTS.md` | — | None |
 
-Separately from this table, the program applies the quote and citation checks and the call budget of `task` on every run. The Claude Code CLI enforces the cost cap of a single call.
+Separately from this table, the program applies the quote and citation checks and the call budget of `task` on every run. The Claude Code CLI enforces the cost cap of a single call. For a code change, the sandboxes of the CLI and `srt` enforce the folder limits, and the program decides completion.
 
 ## Update
 

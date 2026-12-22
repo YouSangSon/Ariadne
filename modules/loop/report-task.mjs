@@ -1,6 +1,17 @@
 import { checkReport, claimsPrompt, nextCalls, openAttempts, parseClaims, renderReport, reportPrompt, reusable, usage } from './report.mjs'
 
-const failure = (message) => Object.assign(new Error(message), { blocked: true })
+export const failure = (message) => Object.assign(new Error(message), { blocked: true })
+export const stopped = () => Object.assign(new Error('stopped'), { stopped: true })
+
+/** Records why the work ended early. Any other error is a defect and leaves the task interrupted. */
+export async function recordEnd({ journal, report }, work) {
+  try { return await work() } catch (error) {
+    if (!error.stopped && !error.blocked) throw error
+    journal.add(error.stopped ? 'stopped' : 'blocked', { reason: error.message })
+    report(error.message)
+    return error.stopped ? 'stopped' : 'blocked'
+  }
+}
 
 /** Runs what is missing: one step per source, then the report. The caller holds the task lock. */
 export async function runReport({ journal, readSource, writeReport, ask, alive, hash, report }) {
@@ -16,7 +27,7 @@ export async function runReport({ journal, readSource, writeReport, ask, alive, 
     const saved = reusable(journal.events(), name, input)
     if (saved !== undefined) { report(`${name}: reused`); return saved }
     // One share per step: a call whose cost is lost must not use up what the other steps need.
-    if (journal.stopRequested()) throw Object.assign(new Error('stopped'), { stopped: true })
+    if (journal.stopRequested()) throw stopped()
     const allowance_usd = Math.min(budget_usd / (sources.length + 1), budget_usd - usage(journal.events()).charged_usd)
     if (allowance_usd < 0.001) throw failure('the budget is used up; resume with a larger --max-budget-usd')
     const attempt = journal.add('started', { step: name, input, source_sha256, allowance_usd })
@@ -27,13 +38,13 @@ export async function runReport({ journal, readSource, writeReport, ask, alive, 
     }
     const { cost_usd, input_tokens, output_tokens } = answer
     journal.add('finished', { attempt, outcome, reason, result, rejected, cost_usd, input_tokens, output_tokens })
-    if (outcome === 'stopped') throw Object.assign(new Error('stopped'), { stopped: true })
+    if (outcome === 'stopped') throw stopped()
     if (outcome !== 'passed') throw failure(`${name}: ${reason}`)
     report(`${name}: done`)
     return result
   }
 
-  try {
+  return recordEnd({ journal, report }, async () => {
     // All sources are read once, before the first call, so a later edit cannot add a call to the forecast.
     let texts
     try { texts = sources.map(readSource) } catch (error) { throw failure(`cannot read a source: ${error.message}`) }
@@ -50,10 +61,5 @@ export async function runReport({ journal, readSource, writeReport, ask, alive, 
     writeReport(output)
     journal.add('completed', { report_sha256: hash(output), sources: read.map(({ sha256 }) => sha256) })
     return 'completed'
-  } catch (error) {
-    if (!error.stopped && !error.blocked) throw error
-    journal.add(error.stopped ? 'stopped' : 'blocked', { reason: error.message })
-    report(error.message)
-    return error.stopped ? 'stopped' : 'blocked'
-  }
+  })
 }
