@@ -45,6 +45,31 @@ node /path/to/Ariadne/bin/Ariadne.mjs context --root . --req my-task
 
 코드 명령은 대상 저장소의 `.parallax/`에 데이터와 설정을 둔다. 전체 명령은 `node /path/to/Ariadne/bin/Ariadne.mjs code --help`와 [코드 CLI 참조](../packages/code/docs/cli-reference.ko.md)에 있다.
 
+## 자료로 보고서 만들기
+
+`task`는 자료 파일을 읽고 근거 번호가 붙은 `report.md`를 만든다. 자료 내용은 모델 공급자에게 전송되고 유료 호출을 쓴다. 로그인된 Claude Code CLI가 필요하다.
+
+```bash
+node /path/to/Ariadne/bin/Ariadne.mjs task run --workspace ./report --goal "세 요금제의 비용 비교" \
+  --source a.md --source b.md --source c.md --model claude-opus-5-6 --max-budget-usd 2
+node /path/to/Ariadne/bin/Ariadne.mjs task status --workspace ./report
+node /path/to/Ariadne/bin/Ariadne.mjs task stop --workspace ./report
+node /path/to/Ariadne/bin/Ariadne.mjs task resume --workspace ./report
+```
+
+자료마다 사실을 뽑는 호출이 한 번, 보고서를 쓰는 호출이 한 번 있다. 모델에는 도구를 주지 않는다. 인용문이 자료 원문에 없거나, 근거 번호가 없는 문단이 있으면 완료하지 않는다. 이 검사는 문장이 가리키는 근거가 있는지만 본다. 문장이 근거에서 옳게 나왔는지, 본문에 따옴표로 옮긴 말이 원문과 같은지, 제목이 맞는지는 사람이 확인해야 한다. 표·코드 블록·HTML·이미지와 자료에 없는 링크가 든 보고서도 완료하지 않는다.
+
+| 상태 | 뜻 |
+| --- | --- |
+| `running` | 다른 프로세스가 실행하고 있다 |
+| `completed` | 보고서와 자료가 완료 시점과 같다 |
+| `stale` | 완료한 뒤 자료나 보고서가 바뀌었다. `resume`은 바뀐 자료와 그 영향을 받는 보고서만 다시 만든다. 보고서를 직접 고친 내용은 덮어쓴다 |
+| `stopped`, `blocked` | 사용자가 멈췄거나, 검사·예산·모델 오류로 멈췄다. `resume`으로 이어 간다. 이전에 완료한 `report.md`가 있으면 지우지 않으므로 지금 자료와 다를 수 있다 |
+| `unknown` | 결과를 남기지 못하고 끝난 호출이 있다. `resume`은 그 모델 프로세스가 살아 있으면 거절한다 |
+| `interrupted` | 호출 사이에 끝났다. `resume`으로 이어 간다 |
+
+`--max-budget-usd`는 작업 전체의 상한이고, 호출마다 단계 수로 나눈 몫까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산하고 `unknown_calls`에 센다. 상한은 CLI가 집행하므로 마지막 응답 때문에 조금 넘을 수 있다. 복사하거나 다른 사람에게 받은 작업 폴더는 `resume`할 수 없다. 기록에 적힌 자료 경로를 그대로 읽어 전송하지 않기 위해서다. 백업에서 복원한 폴더도 거절될 수 있으며, 그때는 `run`으로 새로 시작한다. 기록은 `<workspace>/.ariadne-task/`에 남으며 자료에서 뽑은 문장이 들어 있다.
+
 ## 메모리 서비스
 
 1. `packages/memory/.env.example`을 Ariadne 루트의 `.env`로 복사하고 DB·벡터·토큰 값을 채운다. `.env`는 Git에서 제외된다.
