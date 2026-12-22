@@ -10,6 +10,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 	"os"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -31,6 +32,24 @@ func codepoints(value string) string {
 	}
 	return string(out)
 }
+func TestUnicodeLicenseProvenanceMatchesTextModule(t *testing.T) {
+	module, err := os.ReadFile("../../../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`golang\.org/x/text (v\S+)`).FindSubmatch(module)
+	if match == nil {
+		t.Fatal("golang.org/x/text is missing from go.mod")
+	}
+	provenance, err := os.ReadFile(unicodeRoot + "license-provenance.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "golang/text/" + string(match[1]) + "/LICENSE"; !strings.Contains(string(provenance), want) {
+		t.Fatalf("license-provenance.json must point at %s; check the license text, then update the URL", want)
+	}
+}
+
 func TestUnicode17NormalizationConformance(t *testing.T) {
 	file, err := os.Open(unicodeRoot + "NormalizationTest.txt")
 	if err != nil {
