@@ -1261,6 +1261,10 @@
       "layer": "infrastructure",
       "context": "evaluation"
     },
+    "evaluation/live-files.mjs": {
+      "layer": "infrastructure",
+      "context": "evaluation"
+    },
     "evaluation/live-suite.json": {
       "layer": "tooling",
       "context": "evaluation"

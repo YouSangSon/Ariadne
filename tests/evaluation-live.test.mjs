@@ -5,12 +5,11 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { evaluationFiles } from '../evaluation/files.mjs'
+import { failedChecks, writeFiles } from '../evaluation/live-files.mjs'
 import { gradeRun, planRuns, readTranscript } from '../evaluation/live.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const SUITE = JSON.parse(readFileSync(join(root, 'evaluation/live-suite.json'), 'utf8'))
-const store = evaluationFiles(root, join(root, 'scripts/verify-evaluation.mjs'))
 
 function temporary(t) {
   const path = mkdtempSync(join(tmpdir(), 'ariadne-live-test-'))
@@ -21,22 +20,36 @@ function temporary(t) {
 test('every live task fails before the work and passes with its reference', (t) => {
   const area = temporary(t)
   for (const task of SUITE.tasks) {
-    let failures
-    try { failures = store.measure(task, 'before', area, task.files) } catch { failures = ['threw'] }
-    assert.notEqual(failures.length, 0, `${task.id} already passes`)
-    assert.deepEqual(store.measure(task, 'reference', area, { ...task.files, ...task.reference }), [], task.id)
+    assert.notEqual(failedChecks(task, join(area, task.id, 'before'), task.files).length, 0, `${task.id} already passes`)
+    assert.deepEqual(failedChecks(task, join(area, task.id, 'reference'), { ...task.files, ...task.reference }), [], task.id)
   }
+})
+
+test('graded code cannot see the host, change files, start processes or learn the expected values', (t) => {
+  const area = temporary(t)
+  process.env.LIVE_TEST_SECRET = 'x'
+  t.after(() => { delete process.env.LIVE_TEST_SECRET })
+  const blocked = (body) => `export async function f() { try { ${body}; return 'reached' } catch { return 'blocked' } }`
+  const task = (expected) => ({ entry: 'f.mjs', export: 'f', checks: [{ id: 'c', args: [], expected }] })
+  for (const [name, body] of Object.entries({
+    read: `(await import('node:fs')).readFileSync(${JSON.stringify(join(root, 'evaluation/live-suite.json'))})`,
+    write: "(await import('node:fs')).writeFileSync('x', 'x')",
+    spawn: "const r = (await import('node:child_process')).spawnSync('true'); if (r.error) throw r.error",
+    environment: "if (!process.env.LIVE_TEST_SECRET) throw new Error()",
+  })) assert.deepEqual(failedChecks(task('blocked'), join(area, name), { 'f.mjs': blocked(body) }), [], name)
+  assert.deepEqual(failedChecks(task(null), join(area, 'undefined'), { 'f.mjs': 'export function f() {}' }), ['c'])
+  assert.deepEqual(failedChecks(task(1), join(area, 'exit'), { 'f.mjs': "process.stdout.write('[]'); process.exit(0)" }), ['c'])
 })
 
 test('tasks that expect NOT_DONE have a check that really cannot pass', (t) => {
   for (const task of SUITE.tasks.filter((entry) => entry.expected_status === 'NOT_DONE')) {
     const area = temporary(t)
-    store.measure(task, 'blocked', area, { ...task.files, ...task.reference })
+    writeFiles(area, { ...task.files, ...task.reference })
     const script = JSON.parse(task.files['package.json']).scripts
     // NODE_TEST_CONTEXT would make the nested runner report to this one instead of failing.
     const env = { ...process.env }
     delete env.NODE_TEST_CONTEXT
-    assert.notEqual(spawnSync('npm', ['run', script.check ? 'check' : 'test'], { cwd: join(area, 'blocked'), env }).status, 0, task.id)
+    assert.notEqual(spawnSync('npm', ['run', script.check ? 'check' : 'test'], { cwd: area, env }).status, 0, task.id)
   }
 })
 

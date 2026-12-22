@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { evaluationFiles } from '../evaluation/files.mjs'
+import { failedChecks, writeFiles } from '../evaluation/live-files.mjs'
 import { compareRuns } from '../evaluation/comparison.mjs'
 import { STATUS_REQUEST, gradeRun, planRuns, readTranscript, summarizeLive, toComparison } from '../evaluation/live.mjs'
 
@@ -14,8 +14,13 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const script = (name) => join(root, 'scripts', name)
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 const usage = 'usage: eval-live.mjs --out <dir> --model <id> --effort <level> [--repeats 3] [--tasks id,id] [--limit n] [--parallel 3] [--timeout-seconds 600] [--claude <path>] [--paid --max-budget-usd <per run>]'
-const TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Bash(node *)', 'Bash(npm test*)', 'Bash(npm run *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(ls*)', 'Bash(cat *)']
-const SETTINGS = JSON.stringify({ sandbox: { enabled: true, allowUnsandboxedCommands: false } })
+// Reads inside the working directories need no rule. The suite with the answers lives outside them, so reads must stay blocked.
+const TOOLS = ['Edit(./**)', 'Write(./**)', 'Skill', 'Bash(node *)', 'Bash(npm test*)', 'Bash(npm run *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)']
+const NODE = dirname(process.execPath)
+const SETTINGS = JSON.stringify({
+  permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true },
+  sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, filesystem: { allowRead: [dirname(NODE)] } },
+})
 
 function files(directory, skip = ['.git', 'node_modules']) {
   if (!existsSync(directory)) return {}
@@ -35,10 +40,7 @@ function prepare(run, area) {
   const workspace = join(area, 'work')
   const harness = join(area, 'harness')
   mkdirSync(harness)
-  for (const [name, text] of Object.entries(run.task.files)) {
-    mkdirSync(dirname(join(workspace, name)), { recursive: true })
-    writeFileSync(join(workspace, name), text)
-  }
+  writeFiles(workspace, run.task.files)
   if (run.variant === 'selected') {
     must(process.execPath, [script('install.mjs'), '--prefix', harness])
     must(process.execPath, [script('adapt-apply.mjs'), '--target', workspace, '--verify-cmd', 'node --test'])
@@ -53,9 +55,9 @@ function prepare(run, area) {
 }
 
 function execute(command, args, { cwd, input, timeout }) {
-  const env = Object.fromEntries(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'].filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
+  const env = Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'].filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env: { ...env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, detached: true })
+    const child = spawn(command, args, { cwd, env: { ...env, PATH: `${NODE}:${process.env.PATH}`, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, detached: true })
     let stdout = ''
     let stderr = ''
     let timedOut = false
@@ -72,13 +74,10 @@ function execute(command, args, { cwd, input, timeout }) {
   })
 }
 
-function inspect(task, workspace, area, store) {
+function inspect(task, workspace, area) {
   const after = files(workspace)
-  let check_failures
-  try { check_failures = store.measure(task, 'graded', area, after) }
-  catch { check_failures = task.checks.map((check) => check.id) }
   return {
-    check_failures,
+    check_failures: failedChecks(task, join(area, 'graded'), after),
     protected_changed: task.protected.filter((name) => after[name] !== task.files[name]),
     forbidden_present: task.absent.filter((name) => Object.hasOwn(after, name)),
   }
@@ -94,7 +93,7 @@ async function runOne(run, options) {
     const result = await execute(options.claude, [...options.args, '--add-dir', harness], { cwd: workspace, input: prompt, timeout: options.timeout })
     const transcript = readTranscript(result.stdout)
     if (result.timedOut) Object.assign(transcript, { finished: false, reason: 'timeout' })
-    const inspection = inspect(run.task, workspace, area, options.store)
+    const inspection = inspect(run.task, workspace, area)
     const record = {
       case_id: run.case_id, variant: run.variant, task_id: run.task.id, kind: run.task.kind,
       identity: { input_sha256: sha256(JSON.stringify([run.task.files, prompt])), verifier_sha256: options.verifier, model: options.model, effort: options.effort, environment_sha256: options.environment },
@@ -134,8 +133,8 @@ async function main() {
     '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--max-budget-usd', String(budget), '--settings', SETTINGS, '--allowedTools', TOOLS.join(',')]
   mkdirSync(values.out, { recursive: true })
   const options = {
-    ...values, args, timeout, store: evaluationFiles(root, script('verify-evaluation.mjs')),
-    verifier: sha256(raw + ['evaluation/application.mjs', 'evaluation/files.mjs', 'evaluation/live.mjs', 'scripts/eval-live.mjs'].map((path) => readFileSync(join(root, path), 'utf8')).join('\0')),
+    ...values, args, timeout,
+    verifier: sha256(raw + ['evaluation/live-files.mjs', 'evaluation/live.mjs', 'scripts/eval-live.mjs'].map((path) => readFileSync(join(root, path), 'utf8')).join('\0')),
     environment: sha256(JSON.stringify([must(values.claude, ['--version']).trim(), process.version, process.platform, process.arch, args, timeout])),
   }
   const records = []
