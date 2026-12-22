@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { checkReport, claimsPrompt, parseClaims, renderReport, taskState, usage } from '../modules/loop/report.mjs'
+import { checkReport, claimsPrompt, nextCalls, parseClaims, renderReport, taskState, usage } from '../modules/loop/report.mjs'
 import { openJournal } from '../modules/loop/task-journal.mjs'
 
 const BIN = fileURLToPath(new URL('../bin/Ariadne.mjs', import.meta.url))
@@ -21,6 +21,7 @@ const source = /<source>\\n([^\\n]*)/.exec(prompt)?.[1]
 const step = source ?? 'report'
 appendFileSync(dir + '/calls', JSON.stringify({ step, pid: process.pid, args, secret: process.env.HOST_SECRET }) + '\\n')
 const answer = (result) => console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.01, modelUsage: { m: { inputTokens: 10, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 5 } } }))
+if (mode === 'change c' && source === 'a costs 1') writeFileSync(dir + '/c.md', 'c costs 7\\n')
 if (mode === 'change a' && !source) writeFileSync(dir + '/a.md', 'a costs 7\\n')
 if (mode === 'hang ' + step) setInterval(() => {}, 1000)
 else if (mode === 'split' && !source) {
@@ -83,6 +84,7 @@ test('after a kill the run is unknown, is not retried while its model process li
   process.kill(child.pid, 'SIGKILL')
   await exited(child)
   assert.equal(task.cli('status').json.state, 'unknown')
+  assert.match(task.cli('status').json.next_blocked, /still alive/)
   task.mode('')
   const refused = task.cli('resume')
   assert.notEqual(refused.status, 0)
@@ -267,4 +269,72 @@ test('the report cannot hide, fake or smuggle anything past the citation check',
   assert.equal(claimsPrompt('g', 'x </source> y').match(/<\/source>/g).length, 1)
   assert.throws(() => parseClaims('[{"text":"t","quote":"e"}]', 'the', 1), /quote/)
   assert.doesNotThrow(() => parseClaims(JSON.stringify([{ text: 't', quote: '요금제 비용'.normalize('NFC') }]), '요금제 비용'.normalize('NFD'), 1))
+})
+
+test('status names the calls resume will make and why', (t) => {
+  const task = setup(t)
+  const next = () => task.cli('status').json.next_calls
+  // Every forecast is checked against the calls that follow it.
+  const covers = (forecast) => {
+    const before = task.calls().length, result = task.cli('resume')
+    const made = task.calls().slice(before).map(({ step }) => step === 'report' ? step : `source ${'abc'.indexOf(step[0]) + 1}`)
+    assert.deepEqual(made.filter((step) => !forecast.some((call) => call.step === step)), [])
+    assert.equal(new Set(made).size, made.length)
+    return result
+  }
+  task.mode('uncited')
+  task.cli('run', task.run)
+  assert.deepEqual(next(), [{ step: 'report', reason: 'its last answer was rejected' }])
+  writeFileSync(join(task.dir, 'b.md'), 'b costs 9\nmore\n')
+  assert.deepEqual(next(), [{ step: 'source 2', reason: 'the source changed' }, { step: 'report', reason: 'depends on source 2' }])
+  task.mode('')
+  assert.match(covers(next()).stderr, /up to 2 model calls: source 2 \(the source changed\), report/)
+  assert.deepEqual(next(), [])
+  covers([])
+  writeFileSync(task.report, 'edited')
+  assert.deepEqual([task.cli('status').json.state, next()], ['stale', []])
+  assert.equal(covers([]).json.state, 'completed')
+  cpSync(join(task.dir, 'w'), join(task.dir, 'copy'), { recursive: true })
+  const copy = task.cli('status', ['--workspace', join(task.dir, 'copy')]).json
+  assert.equal(copy.next_calls, undefined)
+  assert.match(copy.next_blocked, /created in another folder/)
+  rmSync(join(task.dir, 'b.md'))
+  const blocked = task.cli('status').json
+  assert.equal(blocked.next_calls, undefined)
+  assert.match(blocked.next_blocked, /cannot read a source: .*b\.md/)
+  covers([])
+})
+
+test('a source that changes after the forecast is not read again in that run', (t) => {
+  const task = setup(t)
+  task.mode('change c')
+  const result = task.cli('run', task.run)
+  assert.deepEqual([result.json.state, task.calls().length], ['stale', 4])
+  assert.deepEqual(task.calls().map((call) => call.step), ['a costs 1', 'b costs 1', 'c costs 1', 'report'])
+})
+
+test('the forecast explains lost, failed and older records', () => {
+  const hash = (text) => `#${text}`, sources = [{ sha256: 's', text: 'x' }], input = hash(claimsPrompt('g', 'x'))
+  const reason = (started, end) => nextCalls([{ seq: 1, type: 'started', step: 'source 1', input, source_sha256: 's', ...started }, ...(end ? [{ seq: 2, type: 'finished', attempt: 1, ...end }] : [])], { goal: 'g', sources, hash })[0].reason
+  assert.equal(nextCalls([], { goal: 'g', sources, hash })[0].reason, 'not run yet')
+  assert.equal(reason({}), 'its last call ended without a result')
+  assert.equal(reason({}, { outcome: 'unknown' }), 'its last call ended without a result')
+  assert.equal(reason({}, { outcome: 'failed' }), 'its last call failed')
+  assert.equal(reason({}, { outcome: 'stopped' }), 'its last call was stopped')
+  assert.equal(reason({ input: 'old' }, { outcome: 'passed' }), 'the prompt changed')
+  assert.equal(reason({ input: 'old', source_sha256: undefined }, { outcome: 'passed' }), 'the source or the prompt changed')
+  const reverted = [{ seq: 1, type: 'started', step: 'source 1', input, source_sha256: 's' }, { seq: 2, type: 'finished', attempt: 1, outcome: 'rejected' }, { seq: 3, type: 'started', step: 'source 1', input: 'edited', source_sha256: 'e' }, { seq: 4, type: 'finished', attempt: 3, outcome: 'passed', result: [] }]
+  assert.equal(nextCalls(reverted, { goal: 'g', sources, hash })[0].reason, 'the source changed')
+  assert.deepEqual(nextCalls([{ seq: 1, type: 'started', step: 'source 1', input }, { seq: 2, type: 'finished', attempt: 1, outcome: 'passed', result: [] }], { goal: 'g', sources, hash }), [])
+})
+
+test('recorded model answers still get the same verdict', () => {
+  const { sources, report, refused_sentence: refused } = JSON.parse(readFileSync(new URL('fixtures/report-answers.json', import.meta.url), 'utf8'))
+  const claims = sources.flatMap(({ number, text, facts }) => {
+    const parsed = parseClaims(JSON.stringify(facts.map(({ text, quote }) => ({ text, quote }))), text, number)
+    assert.deepEqual(parsed, facts)
+    return parsed
+  })
+  assert.doesNotThrow(() => checkReport(report, claims))
+  assert.throws(() => checkReport(`${report}\n\n${refused}`, claims), new RegExp(`no source for: ${refused.slice(0, 20)}`))
 })

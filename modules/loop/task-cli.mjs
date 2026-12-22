@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util'
 import { scrub } from '../../lib/scrub.mjs'
 import { alive, claudeText } from './adapters/claude-text.mjs'
 import { runReport } from './report-task.mjs'
-import { openAttempts, taskState, usage } from './report.mjs'
+import { nextCalls, openAttempts, taskState, usage } from './report.mjs'
 import { openJournal } from './task-journal.mjs'
 
 const USAGE = `Usage:
@@ -15,6 +15,7 @@ const USAGE = `Usage:
   Ariadne task resume --workspace <dir> [--max-budget-usd <total>]
 
 run and resume send the source files to the model provider and use paid calls.`
+const MOVED = 'this task was created in another folder; start a new one with run'
 const MAX_SOURCE = 256 * 1024
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 
@@ -74,14 +75,22 @@ async function main() {
     if (action === 'status') {
       const events = journal.events(), last = events.at(-1)
       const task = taskState(events, { running: !lock, current: current() })
-      console.log(JSON.stringify({ state: task, reason: ['blocked', 'stopped'].includes(last?.type) ? last.reason : undefined, report: ['completed', 'stale'].includes(task) ? output : undefined, ...usage(events) }, null, 2))
+      const config = events.findLast((event) => event.type === 'configured')
+      const next = () => {
+        if (!lock || !config) return {}
+        if (config.folder !== folder()) return { next_blocked: MOVED }
+        const orphan = openAttempts(events).find((attempt) => attempt.pid && alive(attempt))
+        if (orphan) return { next_blocked: `the model process of an earlier run is still alive (pid ${orphan.pid})` }
+        try { return { next_calls: nextCalls(events, { goal: config.goal, sources: config.sources.map(readSource), hash }) } } catch (error) { return { next_blocked: `cannot read a source: ${error.message}` } }
+      }
+      console.log(JSON.stringify({ state: task, reason: ['blocked', 'stopped'].includes(last?.type) ? last.reason : undefined, report: ['completed', 'stale'].includes(task) ? output : undefined, ...next(), ...usage(events) }, null, 2))
       return 0
     }
     if (!lock) throw new Error('another process is running this task')
     const previous = journal.events().findLast((event) => event.type === 'configured')
     if (action === 'run' && previous) throw new Error('this workspace already holds a task; use resume')
     if (action === 'resume' && !previous) throw new Error('the task was never configured; use run')
-    if (action === 'resume' && previous.folder !== folder()) throw new Error('this task was created in another folder; start a new one with run')
+    if (action === 'resume' && previous.folder !== folder()) throw new Error(MOVED)
     if (configured || budget !== undefined) journal.add('configured', configured ? { ...configured, folder: folder() } : { ...previous, budget_usd: budget })
     const { model, effort } = configured ?? previous
     journal.add('opened')
