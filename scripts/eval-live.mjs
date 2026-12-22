@@ -13,7 +13,7 @@ import { STATUS_REQUEST, fisher, gradeRun, planRuns, readTranscript, suiteTasks,
 const root = fileURLToPath(new URL('../', import.meta.url))
 const script = (name) => join(root, 'scripts', name)
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
-const usage = 'usage: eval-live.mjs --out <dir> --model <id> --effort <level> [--repeats 3] [--tasks id,id] [--limit n] [--parallel 3] [--timeout-seconds 600] [--claude <path>] [--paid --max-budget-usd <per run>]'
+const usage = 'usage: eval-live.mjs --out <dir> --model <id> --effort <level> [--repeats 3] [--tasks id,id] [--variant base|selected] [--limit n] [--parallel 3] [--timeout-seconds 600] [--claude <path>] [--paid --max-budget-usd <per run>]'
 // Reads inside the working directories need no rule. The suite with the answers lives outside them, so reads must stay blocked.
 const TOOLS = ['Edit(./**)', 'Write(./**)', 'Skill', 'Bash(node *)', 'Bash(npm test*)', 'Bash(npm run *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(git hash-object*)']
 // Tools that reach other sessions, the account or the web have no place in a measured run.
@@ -121,7 +121,7 @@ async function runOne(run, options) {
 
 async function main() {
   const { values } = parseArgs({ options: {
-    out: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, repeats: { type: 'string', default: '3' }, tasks: { type: 'string' }, limit: { type: 'string' },
+    out: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, repeats: { type: 'string', default: '3' }, tasks: { type: 'string' }, variant: { type: 'string' }, limit: { type: 'string' },
     parallel: { type: 'string', default: '3' }, 'timeout-seconds': { type: 'string', default: '600' }, claude: { type: 'string', default: 'claude' }, paid: { type: 'boolean', default: false }, 'max-budget-usd': { type: 'string' },
   } })
   const positive = (name) => { const n = Number(values[name]); if (!Number.isInteger(n) || n < 1) throw new Error(`--${name} must be a positive integer\n${usage}`); return n }
@@ -132,6 +132,8 @@ async function main() {
   const unknown = wanted.filter((id) => !all.some((task) => task.id === id))
   if (unknown.length) throw new Error(`Unknown tasks: ${unknown.join(', ')}`)
   let runs = planRuns(all.filter((task) => wanted.includes(task.id)), positive('repeats'))
+  if (values.variant) runs = runs.filter((run) => run.variant === values.variant)
+  if (!runs.length) throw new Error(usage)
   if (values.limit) runs = runs.slice(0, positive('limit'))
   const parallel = positive('parallel')
   const timeout = positive('timeout-seconds') * 1000
@@ -168,6 +170,7 @@ async function main() {
   const failed = ended.find((result) => result.status === 'rejected')
   if (failed) throw failed.reason
   records.sort((a, b) => (`${a.case_id} ${a.variant}` < `${b.case_id} ${b.variant}` ? -1 : 1))
+  if (values.variant) { console.log(JSON.stringify({ calibration_only: true, summary: summarizeLive(records)[values.variant] }, null, 2)); return }
   const comparison = toComparison(records)
   writeFileSync(join(values.out, 'comparison.json'), JSON.stringify(comparison, null, 2))
   writeFileSync(join(values.out, 'records.json'), JSON.stringify(records, null, 2))
