@@ -40,13 +40,13 @@ export function parseClaims(answer, source, number) {
 // Allows headings, paragraphs and lists only, so a citation cannot be hidden, faked or turned into a link.
 // It proves where a sentence points, not that the sentence follows from it. Headings are not checked.
 export function checkReport(answer, claims) {
-  const body = fenced(answer.replace(/\r\n?/g, '\n'))
+  const body = fenced(answer.replace(/\r\n?|[\u2028\u2029]/g, '\n'))
   const known = new Set(claims.map((claim) => claim.id))
   const refuse = (why, text) => { throw new Error(`${why}: ${flat(text).slice(0, 80)}`) }
   // A rule or heading underline separates paragraphs, so it becomes a blank line instead of joining its neighbours.
   const lines = body.split('\n').map((line) => (/^\s*(?:=+|--+|([-*_])(\s*\1){2,})\s*$/.test(line) ? '' : line))
   for (const line of lines) {
-    if (/^\s*(>|```|~~~)|^(?=.*\|)[\s|:-]+$|<[a-z/!?]/i.test(line)) refuse('only headings, paragraphs and lists are allowed', line)
+    if (/^\s*(?:(?:[-*+]|\d+[.)])\s+)*(?:>|```|~~~)|^\s*(?:(?:[-*+]|\d+[.)])\s+)+#|^(?=.*[|:])[\s|:-]+$|<[a-z/!?]/i.test(line)) refuse('only headings, paragraphs and lists are allowed', line)
     if (/^\s*#{1,6}\s*(출처|참고\s*(자료|문헌)|sources?|references?)\s*:?\s*$/i.test(line)) refuse('the program writes the source list', line)
     const unknown = [...line.matchAll(/\[([^\]]*)\]/g)].find((match) => !known.has(match[1]))
     if (unknown) refuse('unknown source number', unknown[0])
