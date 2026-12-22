@@ -91,16 +91,16 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@qdrant/js-client-rest": "~1.14.1",
     "jose": "^6.3.1",
-    "openai": "^7.74.0",
+    "openai": "^7.79.0",
     "pg": "^8.0.0",
     "pino": "^10.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.20.0",
+    "@types/node": "^22.20.8",
     "tsx": "^4.23.16",
     "typescript": "^5.8.0",
     "vitest": "^5.1.2"

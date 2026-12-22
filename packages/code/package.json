@@ -63,12 +63,12 @@
     "schemas"
   ],
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^24.19.5",
     "tsx": "^4.23.16"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "sqlite-vec": "^0.1.9",
     "typescript": "^5.9.3",
     "yaml": "^2.9.1",
