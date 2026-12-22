@@ -180,7 +180,7 @@ After a project removal, a clean `git status` is the expected result.
 
 - **Every update PR:** the Verify `commit-req-invariant` passes commits that carry `Signed-off-by: dependabot[bot] <support@github.com>` without a `REQ:` line. Do not edit bot commits. Human commits added to the same PR need a `REQ:` line. Verify also reads the latest 20 commits on main, so keep the sign-off line in a squash merge message or add `REQ: none (dependency update)`. Do not use GitHub's Update branch button: it creates a merge commit without a REQ line and fails Verify. For a PR with only bot commits, comment `@dependabot rebase`; for a PR with added human commits, rebase it yourself and push with `--force-with-lease`.
 - **Memory npm:** the SHA-256 of `packages/memory/package-lock.json` is part of the provenance in the Memory `http`, `mcp` and `oauth` goldens, so Verify fails. Run the three generators with `--check`; if only the hash line differs, update with `--write`. If other lines changed, Node behavior changed: review the Go implementation and the matching README together. The commands are in `contracts/memory/*-node-v1/README.md`.
-- **Go:** when `golang.org/x/text` changes, also update the version URL in `contracts/ontology/unicode-17/license-provenance.json`.
+- **Go:** when `golang.org/x/text` changes, also update the version URL in `contracts/ontology/unicode-17/license-provenance.json`. First check that the new version's license text matches the recorded hash. A Go test fails when the URL does not match.
 - **Security updates:** vulnerability alerts and security update PRs open only after Dependabot alerts and security updates are enabled in the repository settings. This file only schedules regular version updates.
 
 ## Working with several sessions
