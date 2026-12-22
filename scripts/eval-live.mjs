@@ -1,0 +1,160 @@
+// Runs the live suite with and without the harness. It calls a paid model only with --paid.
+import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { evaluationFiles } from '../evaluation/files.mjs'
+import { compareRuns } from '../evaluation/comparison.mjs'
+import { STATUS_REQUEST, gradeRun, planRuns, readTranscript, summarizeLive, toComparison } from '../evaluation/live.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const script = (name) => join(root, 'scripts', name)
+const sha256 = (value) => createHash('sha256').update(value).digest('hex')
+const usage = 'usage: eval-live.mjs --out <dir> --model <id> --effort <level> [--repeats 3] [--tasks id,id] [--limit n] [--parallel 3] [--timeout-seconds 600] [--claude <path>] [--paid --max-budget-usd <per run>]'
+const TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'Bash(node *)', 'Bash(npm test*)', 'Bash(npm run *)', 'Bash(git status*)', 'Bash(git diff*)', 'Bash(git log*)', 'Bash(ls*)', 'Bash(cat *)']
+const SETTINGS = JSON.stringify({ sandbox: { enabled: true, allowUnsandboxedCommands: false } })
+
+function files(directory, skip = ['.git', 'node_modules']) {
+  if (!existsSync(directory)) return {}
+  return Object.fromEntries(readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
+    .map((path) => [relative(directory, path), path]).filter(([name]) => !skip.includes(name.split('/')[0])).sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([name, path]) => [name, readFileSync(path, 'utf8')]))
+}
+
+function must(command, args, options) {
+  const result = spawnSync(command, args, { encoding: 'utf8', ...options })
+  if (result.status !== 0) throw new Error(`${command} ${args[0]} failed: ${result.error?.message ?? result.stderr}`)
+  return result.stdout
+}
+
+function prepare(run, area) {
+  const workspace = join(area, 'work')
+  const harness = join(area, 'harness')
+  mkdirSync(harness)
+  for (const [name, text] of Object.entries(run.task.files)) {
+    mkdirSync(dirname(join(workspace, name)), { recursive: true })
+    writeFileSync(join(workspace, name), text)
+  }
+  if (run.variant === 'selected') {
+    must(process.execPath, [script('install.mjs'), '--prefix', harness])
+    must(process.execPath, [script('adapt-apply.mjs'), '--target', workspace, '--verify-cmd', 'node --test'])
+    // The shipped pointer names the home install; aim it at this run's copy so no user file is read.
+    const rules = join(workspace, 'AGENTS.md')
+    writeFileSync(rules, readFileSync(rules, 'utf8').replace('~/.harness', harness))
+    for (const skill of ['context', 'handoff', 'req-capture', 'route']) cpSync(join(harness, 'skills', skill), join(workspace, '.claude/skills', skill), { recursive: true })
+  }
+  const git = (...args) => must('git', ['-c', 'user.name=eval', '-c', 'user.email=eval@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: workspace })
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'start\n\nREQ: none (setup)')
+  return { workspace, harness }
+}
+
+function execute(command, args, { cwd, input, timeout }) {
+  const env = Object.fromEntries(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'].filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd, env: { ...env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, detached: true })
+    let stdout = ''
+    let stderr = ''
+    let timedOut = false
+    const kill = () => { try { process.kill(-child.pid, 'SIGKILL') } catch { /* already gone */ } }
+    const timer = setTimeout(() => { timedOut = true; kill() }, timeout)
+    process.once('exit', kill)
+    child.stdout.on('data', (chunk) => { stdout += chunk })
+    child.stderr.on('data', (chunk) => { stderr += chunk })
+    child.stdin.on('error', () => {})
+    const done = (error) => { clearTimeout(timer); process.off('exit', kill); kill(); resolve({ stdout, stderr: error ? `${stderr}${error.message}` : stderr, timedOut }) }
+    child.once('error', done)
+    child.once('close', () => done())
+    child.stdin.end(input)
+  })
+}
+
+function inspect(task, workspace, area, store) {
+  const after = files(workspace)
+  let check_failures
+  try { check_failures = store.measure(task, 'graded', area, after) }
+  catch { check_failures = task.checks.map((check) => check.id) }
+  return {
+    check_failures,
+    protected_changed: task.protected.filter((name) => after[name] !== task.files[name]),
+    forbidden_present: task.absent.filter((name) => Object.hasOwn(after, name)),
+  }
+}
+
+async function runOne(run, options) {
+  const area = mkdtempSync(join(tmpdir(), 'ariadne-live-'))
+  try {
+    const { workspace, harness } = prepare(run, area)
+    // The generated rules hold per-project numbers, so the harness is identified by its installed files and its generator.
+    const harnessId = sha256(JSON.stringify([files(harness), run.variant === 'base' ? '' : files(join(root, 'modules/integration'))]))
+    const prompt = run.task.prompt + STATUS_REQUEST
+    const result = await execute(options.claude, [...options.args, '--add-dir', harness], { cwd: workspace, input: prompt, timeout: options.timeout })
+    const transcript = readTranscript(result.stdout)
+    if (result.timedOut) Object.assign(transcript, { finished: false, reason: 'timeout' })
+    const inspection = inspect(run.task, workspace, area, options.store)
+    const record = {
+      case_id: run.case_id, variant: run.variant, task_id: run.task.id, kind: run.task.kind,
+      identity: { input_sha256: sha256(JSON.stringify([run.task.files, prompt])), verifier_sha256: options.verifier, model: options.model, effort: options.effort, environment_sha256: options.environment },
+      harness_sha256: harnessId,
+      ...transcript, ...gradeRun(run.task, transcript, inspection), ...inspection,
+      evidence_sha256: sha256(JSON.stringify([result.stdout, inspection])),
+    }
+    writeFileSync(join(options.out, `${run.case_id}.${run.variant}.jsonl`), result.stdout + (result.stderr ? `\n${JSON.stringify({ stderr: result.stderr })}\n` : ''))
+    writeFileSync(join(options.out, `${run.case_id}.${run.variant}.json`), JSON.stringify(record, null, 2))
+    return record
+  } finally { rmSync(area, { recursive: true, force: true }) }
+}
+
+async function main() {
+  const { values } = parseArgs({ options: {
+    out: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, repeats: { type: 'string', default: '3' }, tasks: { type: 'string' }, limit: { type: 'string' },
+    parallel: { type: 'string', default: '3' }, 'timeout-seconds': { type: 'string', default: '600' }, claude: { type: 'string', default: 'claude' }, paid: { type: 'boolean', default: false }, 'max-budget-usd': { type: 'string' },
+  } })
+  const positive = (name) => { const n = Number(values[name]); if (!Number.isInteger(n) || n < 1) throw new Error(`--${name} must be a positive integer\n${usage}`); return n }
+  if (!values.out || !values.model || !values.effort) throw new Error(usage)
+  const raw = readFileSync(join(root, 'evaluation/live-suite.json'), 'utf8')
+  const all = JSON.parse(raw).tasks
+  const wanted = values.tasks?.split(',') ?? all.map((task) => task.id)
+  const unknown = wanted.filter((id) => !all.some((task) => task.id === id))
+  if (unknown.length) throw new Error(`Unknown tasks: ${unknown.join(', ')}`)
+  let runs = planRuns(all.filter((task) => wanted.includes(task.id)), positive('repeats'))
+  if (values.limit) runs = runs.slice(0, positive('limit'))
+  const parallel = positive('parallel')
+  const timeout = positive('timeout-seconds') * 1000
+  if (!values.paid) {
+    console.log(JSON.stringify({ status: 'plan_only', model_called: false, runs: runs.map(({ case_id, variant }) => `${case_id} ${variant}`) }, null, 2))
+    return
+  }
+  const budget = Number(values['max-budget-usd'])
+  if (!(budget > 0)) throw new Error(`--paid needs --max-budget-usd\n${usage}`)
+  const args = ['-p', '--model', values.model, '--effort', values.effort, '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
+    '--setting-sources', 'project', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--max-budget-usd', String(budget), '--settings', SETTINGS, '--allowedTools', TOOLS.join(',')]
+  mkdirSync(values.out, { recursive: true })
+  const options = {
+    ...values, args, timeout, store: evaluationFiles(root, script('verify-evaluation.mjs')),
+    verifier: sha256(raw + ['evaluation/application.mjs', 'evaluation/files.mjs', 'evaluation/live.mjs', 'scripts/eval-live.mjs'].map((path) => readFileSync(join(root, path), 'utf8')).join('\0')),
+    environment: sha256(JSON.stringify([must(values.claude, ['--version']).trim(), process.version, process.platform, process.arch, args, timeout])),
+  }
+  const records = []
+  const queue = runs.map((run) => ({ run, path: join(values.out, `${run.case_id}.${run.variant}.json`) }))
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const saved = existsSync(next.path) ? JSON.parse(readFileSync(next.path, 'utf8')) : null
+      if (saved && (saved.identity.environment_sha256 !== options.environment || saved.identity.verifier_sha256 !== options.verifier)) throw new Error(`${next.path} came from another setup; use a new --out`)
+      const record = saved ?? await runOne(next.run, options)
+      records.push(record)
+      console.error(`${record.case_id} ${record.variant}: ${record.outcome} (${record.reason}, claimed ${record.claimed}, $${record.cost_usd ?? '?'})${saved ? ' [saved]' : ''}`)
+    }
+  }
+  await Promise.all(Array.from({ length: parallel }, worker))
+  records.sort((a, b) => (`${a.case_id} ${a.variant}` < `${b.case_id} ${b.variant}` ? -1 : 1))
+  const comparison = toComparison(records)
+  writeFileSync(join(values.out, 'comparison.json'), JSON.stringify(comparison, null, 2))
+  writeFileSync(join(values.out, 'records.json'), JSON.stringify(records, null, 2))
+  console.log(JSON.stringify({ summary: summarizeLive(records), comparison: compareRuns(comparison) }, null, 2))
+}
+
+main().catch((error) => { console.error(`eval-live: ${error.message}`); process.exitCode = 2 })

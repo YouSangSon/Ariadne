@@ -1261,6 +1261,14 @@
       "layer": "infrastructure",
       "context": "evaluation"
     },
+    "evaluation/live-suite.json": {
+      "layer": "tooling",
+      "context": "evaluation"
+    },
+    "evaluation/live.mjs": {
+      "layer": "domain",
+      "context": "evaluation"
+    },
     "evaluation/memory-ablation-cli.mjs": {
       "layer": "composition",
       "context": "evaluation"
@@ -2252,6 +2260,10 @@
       "layer": "tooling",
       "context": "core"
     },
+    "scripts/eval-live.mjs": {
+      "layer": "composition",
+      "context": "evaluation"
+    },
     "scripts/generate-mirrors.mjs": {
       "layer": "composition",
       "context": "integration"
@@ -2345,6 +2357,10 @@
       "context": "core"
     },
     "tests/evaluation-compare.test.mjs": {
+      "layer": "tooling",
+      "context": "evaluation"
+    },
+    "tests/evaluation-live.test.mjs": {
       "layer": "tooling",
       "context": "evaluation"
     },
