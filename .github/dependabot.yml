@@ -10,6 +10,13 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Types follow the oldest supported Node major: 22 for memory, 24 for code.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # The client must stay within one minor of the pinned Qdrant server; raise both together.
+      - dependency-name: "@qdrant/js-client-rest"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: gomod
     directory: /runtime/go
     schedule:
