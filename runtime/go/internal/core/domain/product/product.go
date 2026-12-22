@@ -40,6 +40,8 @@ func CommandPlan(command string, args []string, codeCommand string) (Plan, error
 		return node("lib/context-pack.mjs", args), nil
 	case "skills":
 		return node("lib/skill-catalog.mjs", args), nil
+	case "task":
+		return node("modules/loop/task-cli.mjs", args), nil
 	case "eval":
 		scripts := map[string]string{"compare": "compare-cli.mjs", "memory-ablation": "memory-ablation-cli.mjs"}
 		if len(args) > 0 {

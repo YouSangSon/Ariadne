@@ -7,14 +7,14 @@
     },
     "profile": "typed argv strings, ordered Set modules, string environment, injected sequential run/report; no process launch",
     "source_sha256": {
-      "core/domain/product.mjs": "56e67726e0f022a90ff3df69bee5caff4a528020adcb33767d2e1a48779c69f5",
+      "core/domain/product.mjs": "641ac87fce618ca853aa754461bfeeac04c87f6d65efb3dde0347adca51e80d0",
       "core/application/product.mjs": "e5a43ab7dac1ab8cafaad6b5f796f1d708bd0ce4b65bedb33a0b968c5ea7d9be",
       "lib/module-selection.mjs": "929fb52b4cd2c7028b49053db5fda9f6e269635a678cca69ee20186a812a3477",
-      "bin/Ariadne.mjs": "b4a1b15502d112dffa7d982de23b296299729109fca60f76c3a2ecd4c56fe3db",
+      "bin/Ariadne.mjs": "83b38c3c2f1c992958e16bf7eae9af62599d62a817241bca7f7a80db8e9d7856",
       "scripts/product.mjs": "ad000ae8f629c9dd19fcea4feeae0a58825bc6b424989c05166e2af3f27aafbc",
       "scripts/verify.mjs": "a600f6015825e1d5c2c72aeacb9713e4b2205ef13cf933b37e32590deaa0df4c"
     },
-    "inputs_sha256": "55b7adc1572592ae96f3da52d33443ecf3504a49e04a76dfedba47e59183de0a",
+    "inputs_sha256": "4f52fc451c06fb3bab1e822f5e56fab96b3716597c0a4ee750a546563593dff7",
     "oracle_sha256": "0ff4f589c0b3130837b84447f7418a5ddf56585a69d8ef2ec2bf16e4eb6ebf82"
   },
   "cases": [
@@ -1712,6 +1712,19 @@
           "ariadne-code"
         ],
         "module": "code"
+      }
+    },
+    {
+      "id": "plan-task",
+      "value": {
+        "kind": "process",
+        "command": "node",
+        "path": "modules/loop/task-cli.mjs",
+        "args": [
+          "status",
+          "--workspace",
+          "report"
+        ]
       }
     }
   ]

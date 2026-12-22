@@ -17,6 +17,7 @@ const help = `Ariadne — integrated agent harness
   Ariadne context [--root path] [--req slug] [--budget brief|standard|deep]
                   [--skill slug@sha256 ...]
   Ariadne skills [--root path]        List local skill metadata and pinned selections
+  Ariadne task run|status|stop|resume  Write a cited report from files with paid model calls (--help)
   Ariadne eval compare --file path [--root path]  Compare recorded runs offline
   Ariadne eval memory-ablation --file path [--root path]  Compare with/without one memory
   Ariadne code <command>               Code impact, local facts, MCP and UI (--help)
@@ -27,7 +28,7 @@ const help = `Ariadne — integrated agent harness
   Ariadne knowledge promote|index --vault path --project name
   Ariadne install-rules [--prefix path] [--global-pointer]
 
-Run from your target project. No external model is selected by this launcher.
+Run from your target project. Only task calls a model, and only with the --model and budget you give it.
 Memory configuration: node --env-file=/path/to/Ariadne/.env /path/to/Ariadne/bin/Ariadne.mjs memory ...
 `
 

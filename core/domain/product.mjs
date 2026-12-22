@@ -30,6 +30,7 @@ export function commandPlan(command, args, codeCommand) {
   if (['setup', 'verify'].includes(command)) return node('scripts/product.mjs', [command, ...args], { cwd: '' })
   if (command === 'context') return node('lib/context-pack.mjs', args)
   if (command === 'skills') return node('lib/skill-catalog.mjs', args)
+  if (command === 'task') return node('modules/loop/task-cli.mjs', args)
   if (command === 'eval') {
     const scripts = { compare: 'compare-cli.mjs', 'memory-ablation': 'memory-ablation-cli.mjs' }
     const script = Object.hasOwn(scripts, args[0]) ? scripts[args[0]] : undefined

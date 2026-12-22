@@ -1290,6 +1290,17 @@
         "--command"
       ],
       "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-task",
+      "op": "plan",
+      "command": "task",
+      "args": [
+        "status",
+        "--workspace",
+        "report"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
     }
   ]
 }
