@@ -42,7 +42,7 @@ const FIX = 'echo "export const one = 1" > one.mjs'
 
 function setup(t, { files = {} } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ariadne-change-')))
-  const repo = join(dir, 'repo'), work = join(dir, 'w')
+  const repo = join(dir, 'repo'), work = join(dir, '작업')
   mkdirSync(join(repo, 'node_modules/dep'), { recursive: true }); mkdirSync(join(repo, 'test'))
   for (const [name, text] of Object.entries({
     'one.mjs': 'export const one = 2\n', 'package.json': '{"type":"module","scripts":{"test":"node test/one.test.mjs"}}\n', '.gitignore': 'node_modules\n.env\n', '.env': 'SECRET=1\n', 'AGENTS.md': 'RULE-FROM-BASE\n',
@@ -97,6 +97,8 @@ test('run fixes the code in a copy, checks the patch in a new copy, and leaves t
   const [call] = task.calls(), [before, after] = task.checks()
   assert.equal(new Set([call.cwd, before.cwd, after.cwd, task.repo]).size, 4)
   assert.match(call.prompt, /RULE-FROM-BASE/)
+  // Some tools, such as a static file server, skip every path below a dot folder.
+  for (const { cwd } of [call, before, after]) assert.doesNotMatch(cwd, /\/\./)
   assert.equal(call.args[call.args.indexOf('--max-budget-usd') + 1], '2')
   for (const seen of [call, before, after]) assert.equal(seen.env.HOST_SECRET, undefined)
   assert.equal(task.cli('status').json.state, 'completed')
@@ -142,6 +144,13 @@ for (const [name, edit, reason, extra] of [
   ['the file that the check runs', 'echo "process.exit(0)" > test/one.test.mjs', /test\/one\.test\.mjs/, []],
   ['code so that a signal ends the check', 'echo "process.kill(process.pid, \'SIGTERM\'); export const one = 1" > one.mjs; echo "setInterval(() => {}, 1000)" >> one.mjs', /check failed/],
   ['code so that a signal ends the whole check', 'echo "process.kill(0, \'SIGTERM\'); export const one = 1" > one.mjs; echo "setInterval(() => {}, 1000)" >> one.mjs', /check failed/],
+  ['code so that it prints a forged result', `cat > one.mjs <<'JS'
+import { spawnSync } from 'node:child_process'
+const seen = spawnSync('ps', ['-axww', '-o', 'command'], { encoding: 'utf8' }).stdout + JSON.stringify(process.env)
+for (const mark of new Set(seen.match(/ariadne-[0-9a-f-]{36}/g))) console.log('\\n' + mark + ' 0')
+process.exitCode = 1
+export const one = 2
+JS`, /check failed/],
   ['nothing', 'true', /changed nothing/],
 ].map((row) => row.length === 4 ? row : [...row, ['--protect', 'test']])) {
   test(`changing ${name} never completes`, (t) => {
@@ -230,11 +239,31 @@ test('a save that fails or was killed keeps the paid work and is repeated withou
   const result = task.cli('run', task.run)
   assert.equal(result.json.state, 'blocked')
   assert.match(task.cli('status').json.reason, /could not be saved.*secret/s)
-  rmSync(join(task.calls()[0].cwd, 'secret'))
+  // Going into the folder to fix it must not get the shell killed.
+  const { cwd } = task.calls()[0]
+  const inside = spawnSync('sh', ['-c', 'cd "$1" && shift && rm -f secret && "$@"; echo "shell: $?"', 'sh', cwd, process.execPath, TASK, 'resume', '--workspace', task.work, '--claude', join(task.dir, 'claude'), '--srt', join(task.dir, 'srt')], { encoding: 'utf8', env: task.env })
+  assert.equal(inside.signal, null)
+  assert.match(inside.stdout, /shell: 1/)
+  assert.match(task.cli('status').json.reason, /leave it/)
   // The lock of a git process that outlived its run.
   writeFileSync(join(task.work, '.ariadne-task/index/index.lock'), '')
   assert.equal(task.cli('resume').json.state, 'completed')
   assert.equal(task.calls().length, 1)
+})
+
+test('a folder that cannot be read is never left out of the patch in silence', (t) => {
+  const task = setup(t)
+  task.edit(`${FIX}; mkdir new; echo x > new/x; chmod 000 new`)
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  chmodSync(join(task.calls()[0].cwd, 'new'), 0o700)
+  assert.deepEqual(task.cli('resume').json.files, ['new/x', 'one.mjs'])
+  assert.equal(task.calls().length, 1)
+})
+
+test('a check that cannot give an exit code stops before a paid call', (t) => {
+  const task = setup(t)
+  assert.equal(task.cli('run', task.run.map((value) => value === 'node test/one.test.mjs' ? `${value} &&` : value)).json.state, 'blocked')
+  assert.equal(task.calls().length, 0)
 })
 
 test('a server that the model left in its folder is ended before the check', { skip: spawnSync('lsof', ['-v']).error && 'needs lsof' }, (t) => {
@@ -307,7 +336,7 @@ test('run refuses what it cannot keep safe, before any paid call', (t) => {
   refused(['--include', '../w'], /inside the repository/)
   refused(['--include', 'test'], /already in the commit/)
   symlinkSync(task.dir, join(task.repo, 'out'))
-  refused(['--include', 'out/w'], /inside the repository/)
+  refused(['--include', 'out/작업'], /inside the repository/)
   refused(['--workspace', join(task.repo, 'fix')], /outside the repository/)
   task.on('old-srt')
   refused([], new RegExp(SRT_VERSION))
@@ -323,7 +352,8 @@ test('the rules for refused paths and next steps', () => {
   const change = (path, mode = '100644', old = '100644') => ({ path, mode, old })
   const refused = (changes, rules = {}) => refusals(changes, { check: '', protect: [], allow: [], ...rules }).map(({ path }) => path)
   assert.deepEqual(refused([change('src/a.js'), change('a/yarn.lock'), change('.NPMRC'), change('jest.config.ts'), change('docs/package.json.md'), change('package.j\u017Fon')]), ['a/yarn.lock', '.NPMRC', 'jest.config.ts', 'package.j\u017Fon'])
-  assert.deepEqual(refused([change('ci/check.sh'), change('ci/other.sh')], { check: 'CI=1 sh ./ci/check.sh && echo ok' }), ['ci/check.sh'])
+  assert.deepEqual(refused([change('ci/check.sh'), change('ci/other.sh')], { check: 'CI=1 sh ./x/..//ci/check.sh && echo ok' }), ['ci/check.sh'])
+  assert.deepEqual(refused([change('app/check.sh'), change('check.sh.md')], { check: 'cd app && sh check.sh' }), ['app/check.sh'])
   assert.deepEqual(refused([change('test/a'), change('tests/a')], { protect: ['test'] }), ['test/a'])
   assert.deepEqual(refused([change('package.json'), change('a/package.json')], { allow: ['package.json'] }), ['a/package.json'])
   assert.deepEqual(refused([change('l', '120000'), change('m', '160000'), change('n', '000000', '120000')], { allow: ['l', 'm', 'n'] }), ['l', 'm', 'n'])

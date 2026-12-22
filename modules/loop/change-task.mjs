@@ -34,7 +34,7 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
       const { ended, error, code, output } = await check({ ...folders.build(name, saved), command: config.check, onStart: (child) => journal.update(checking, child), stopped: stopRequested })
       folders.remove(name)
       if (ended?.outcome === 'stopped') throw stopped()
-      const problem = ended?.reason ?? error?.message
+      const problem = ended?.reason ?? error?.message ?? (code === undefined ? 'it ended without an exit code' : undefined)
       if (problem && !attempt) throw failure(`the check gave no result on the unchanged code: ${problem}`)
       journal.add('checked', { attempt, passed: !problem && code === 0, output: [output, problem].filter(Boolean).join('\n') })
       report(`the check ${!problem && code === 0 ? 'passed' : 'failed'}`)

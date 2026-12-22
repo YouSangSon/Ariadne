@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { absolutePath, endInside } from './process.mjs'
@@ -15,7 +15,8 @@ function git(args, { cwd, env = {}, input } = {}) {
   const { status, error, stdout, stderr } = spawnSync('git', [...QUIET, ...args], {
     cwd, input, maxBuffer: 256 * 1024 * 1024, env: { PATH: absolutePath(), HOME: process.env.HOME, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env },
   })
-  if (error || status !== 0) throw Object.assign(new Error(`git ${args[0]}: ${error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
+  // For a folder that it cannot read, git only warns and leaves the files out.
+  if (error || status !== 0 || stderr.includes('warning: could not open directory')) throw Object.assign(new Error(`git ${args[0]}: ${error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
   return stdout
 }
 const text = (...args) => git(...args).toString().trim()
@@ -25,6 +26,8 @@ export const uncommitted = (repo) => text(['--no-optional-locks', 'status', '--p
 
 /** Every folder is the recorded commit, plus a saved patch, plus the included copies. Git never runs with settings from a folder the model wrote. */
 export function changeFolders({ workspace, state, include, base }) {
+  // Not below .ariadne-task: some tools, such as a static file server, skip every path below a dot folder.
+  const copies = join(workspace, 'ariadne-copies')
   const store = join(state, 'base.git'), kept = join(state, 'include'), output = join(workspace, 'change.patch')
   const patchFile = (sha256) => join(state, `${sha256}.patch`)
   // A new index each time: a git process that outlived its run still holds the lock of its own.
@@ -35,8 +38,9 @@ export function changeFolders({ workspace, state, include, base }) {
   const tmpNote = (name) => join(state, `${name}.tmpdir`)
   const discard = (name) => {
     if (existsSync(tmpNote(name))) drop(readFileSync(tmpNote(name), 'utf8'))
-    endInside(join(state, name))
-    for (const path of [tmpNote(name), join(state, name)]) drop(path)
+    endInside(join(copies, name))
+    for (const path of [tmpNote(name), join(copies, name), join(copies, `${name}.partial`)]) drop(path)
+    try { rmdirSync(copies) } catch { /* another copy is still there */ }
   }
   const readPatch = ({ patch_sha256 }) => {
     const bytes = readFileSync(patchFile(patch_sha256))
@@ -46,6 +50,7 @@ export function changeFolders({ workspace, state, include, base }) {
   return {
     /** Copies the commit and the included paths once, so a later change to the repository cannot reach the task. */
     prepare(repo) {
+      if (existsSync(copies)) throw new Error(`${copies} already exists; choose another workspace`)
       for (const path of [store, kept]) remove(path)
       git(['init', '-q', '--bare', store])
       // Files keep the bytes of the commit. A conversion would show up as a change that nobody made.
@@ -63,11 +68,11 @@ export function changeFolders({ workspace, state, include, base }) {
       return commit
     },
     build(name, saved) {
-      const folder = join(state, name), partial = `${folder}.partial`
+      const folder = join(copies, name), partial = `${folder}.partial`
       discard(name)
       clearIndexes()
       for (const path of [folder, partial]) remove(path)
-      mkdirSync(partial)
+      mkdirSync(partial, { recursive: true })
       // Both sandboxes open sockets here, and a socket path has a limit of about 100 characters, so it cannot be below the workspace.
       const tmp = realpathSync(mkdtempSync('/tmp/ar-'))
       writeFileSync(tmpNote(name), tmp)
@@ -84,10 +89,11 @@ export function changeFolders({ workspace, state, include, base }) {
     },
     /** Saves the change as a patch. Refused paths go back to the commit, so the next attempt does not start with them. */
     save(name, refuse) {
-      const folder = join(state, name)
+      const folder = join(copies, name)
       if (!existsSync(folder)) return undefined
       if (!lstatSync(folder).isDirectory()) throw new Error(`${folder} is not a folder`)
-      endInside(folder)
+      const [user] = endInside(folder)
+      if (user) throw new Error(`process ${user} runs in ${folder}; leave it and resume`)
       clearIndexes()
       const at = within(folder)
       const changes = () => {
@@ -98,7 +104,7 @@ export function changeFolders({ workspace, state, include, base }) {
       const nested = []
       try { git(['add', '-A', '--ignore-errors', '--', '.'], at) } catch (error) {
         // A nested repository without a commit cannot be added; everything else was. Any other error stops here.
-        for (const line of (error.stderr ?? error.message).split('\n').filter((line) => /^(error|fatal):/.test(line))) {
+        for (const line of (error.stderr ?? error.message).split('\n').filter((line) => /^(error|fatal|warning: could not open directory)/.test(line))) {
           const path = /^error: '(.*?)\/?' does not have a commit checked out$/.exec(line)?.[1]
           if (path) nested.push({ path, why: 'a nested repository' })
           else if (!nested.some(({ path }) => line === `error: unable to index file '${path}/'`)) throw error

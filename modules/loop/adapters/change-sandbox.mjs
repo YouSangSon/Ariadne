@@ -55,9 +55,9 @@ export function sandboxedCheck({ command, version, timeout, workspace, repo, scr
     const out = openSync(log, 'w+')
     try {
       // srt replaces TMPDIR with a shared folder, so the command sets it again. srt also exits 0 when its command is ended by a signal,
-      // so only an exit code printed after the check, behind a mark that nothing else prints, counts.
+      // so only an exit code printed after the check, behind a mark, counts. The mark comes through stdin: arguments are visible to the check.
       const mark = `ariadne-${randomUUID()}`
-      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR='${tmp.replaceAll("'", "'\\''")}'\n(\n${check}\n)\nprintf '\\n%s %s\\n' ${mark} "$?"`], { cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, stopped, onStart })
+      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR='${tmp.replaceAll("'", "'\\''")}'\nIFS= read -r mark\n(\n${check}\n) < /dev/null\nprintf '\\n%s %s\\n' "$mark" "$?"`], { input: `${mark}\n`, cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, stopped, onStart })
       const [output, code] = tail(out).split(`\n${mark} `)
       return { ...run, code: code === undefined ? undefined : parseInt(code, 10), output: scrub(output) }
     } finally { closeSync(out) }

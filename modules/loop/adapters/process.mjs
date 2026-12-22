@@ -14,15 +14,26 @@ const signalGroup = (pid, signal) => { try { return process.kill(-pid, signal) }
 export const alive = ({ pid, process_started }) => signalGroup(pid, 0) && ['', process_started].includes(startedAt(pid))
 const endGroup = ({ pid }) => signalGroup(pid, 'SIGKILL')
 /** Ends the group of a recorded process, but only while its leader is the same process: a number can be used again. */
-export const endRecorded = ({ pid, process_started }) => { if (pid && startedAt(pid) === process_started) endGroup({ pid }) }
-/** Ends what a model or a check left running in its folder, such as a server that would answer the next check. One that moved to another folder is not found. */
+export const endRecorded = ({ pid, process_started }) => { if (pid && process_started && startedAt(pid) === process_started) endGroup({ pid }) }
+/**
+ * Ends what a model or a check left running in its folder, such as a server that would answer the next check. One that moved to another folder is not found.
+ * They have no terminal, so a process with one is the user's: it is left alone and returned, as is this process.
+ */
 export function endInside(folder) {
-  const { stdout } = spawnSync('lsof', ['-nP', '-a', '-u', String(process.getuid()), '-d', 'cwd', '-Fpn'], { encoding: 'utf8', env: { PATH: absolutePath() } })
+  // Without a UTF-8 locale lsof prints other letters as codes, and the folder would never match.
+  const env = { PATH: absolutePath(), LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' }
+  const { stdout } = spawnSync('lsof', ['-nP', '-a', '-u', String(process.getuid()), '-d', 'cwd', '-Fpn'], { encoding: 'utf8', env })
+  const kept = []
   let pid
   for (const line of (stdout ?? '').split('\n')) {
     if (line[0] === 'p') pid = Number(line.slice(1))
-    else if (line[0] === 'n' && `${line.slice(1)}/`.startsWith(`${folder}/`)) try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
+    else if (line[0] === 'n' && `${line.slice(1)}/`.startsWith(`${folder}/`)) {
+      const tty = spawnSync('ps', ['-o', 'tty=', '-p', String(pid)], { encoding: 'utf8', env }).stdout?.trim()
+      if ([process.pid, process.ppid].includes(pid) || (tty && !/^[?-]+$/.test(tty))) kept.push(pid)
+      else try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
+    }
   }
+  return kept
 }
 /** A relative entry would find programs in the folder that the model wrote. */
 export const absolutePath = () => (process.env.PATH ?? '').split(delimiter).filter(isAbsolute).join(delimiter)

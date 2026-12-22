@@ -96,7 +96,7 @@ git -C ../my-app apply "$PWD/fix/change.patch"
 - **What is copied:** only the `HEAD` commit and the paths given with `--include`. Uncommitted changes are left out, and their number is shown. A repository with submodules is not supported.
 - **When it completes:** the exit code of `--check` in the new copy decides, not what the model says. `--include` paths such as `node_modules` come from the first copy, not from the one the model used.
 - **What a patch never holds:** files that decide what the check runs, such as `package.json`, lockfiles and test settings, files whose path is written in `--check`, links and nested repositories. If the model changes one, that part is undone and the task ends as `blocked`. If the work needs such a change, open it at the start with `--allow-change package.json`. `--protect test` adds a path to protect.
-- **Resuming:** `run` and `resume` call the model at most once each. After a crash, `resume` moves the remaining change to a new copy and gives the model the commands whose result is unknown, so that it can judge how to go on. After a crash during the check, only the check is repeated, and the model is called only if that check fails. If a change cannot be saved, the folder that the model used is kept and the task ends as `blocked`; fix the cause and `resume` saves it again without a call. `next_calls` in `status` gives the reason.
+- **Resuming:** `run` and `resume` call the model at most once each. After a crash, `resume` moves the remaining change to a new copy and gives the model the commands whose result is unknown, so that it can judge how to go on. After a crash during the check, only the check is repeated, and the model is called only if that check fails. If a change cannot be saved, the folder that the model used is kept and the task ends as `blocked`; fix the cause, leave that folder, and `resume` saves it again without a call. `next_calls` in `status` gives the reason.
 - **Cost:** one call may use at most half of the remaining budget. A call whose cost was not observed is charged its full share.
 - **Time:** a model call and a check may take 30 minutes each. Change it with `--timeout-seconds` (at most 3600).
 
@@ -105,12 +105,12 @@ A passing check does not prove that the goal is met. If `check_before` in the re
 The model's commands and the check run in a sandbox. They cannot read your home, the repository or the folders of other attempts, can write only to their own folder and temporary folder, and have no outside network.
 
 - **They can reach local services.** This is open because many tests start a server. If a local database without a password is running, code written by the model can read or delete its data, so stop such services first.
-- Processes still running in the folder of an attempt are ended before the check, so that a server the model left cannot answer it. They are found with `lsof`; without it, or if a process moved to another folder, one can remain.
-- Tools installed in your home, other than the running Node, cannot be read. A check that needs one already fails before the fix.
+- Processes still running in the folder of an attempt are ended before the check, so that a server the model left cannot answer it. A process with a terminal is not ended; the task stops and names it. An editor that has `ariadne-copies/` open can be ended. Processes are found with `lsof`; without it, or if a process moved to another folder, one can remain.
+- Tools installed in your home, other than the running Node and its global packages, cannot be read. A Node that shares libraries with its installation, such as one from conda, may not start. A check that needs such a tool already fails before the fix.
 - This is not a boundary against a malicious repository. It guards against model mistakes and against a check that was worked around.
 - It was tested on macOS. It was not tested with the real sandbox on Linux.
 
-The states are the same as for a report. For `unknown`, `resume` ends the remaining model process and goes on. `stale` means that `change.patch` changed after completion, and `resume` restores the patch that was checked. The records and the log of the model's commands stay in `<workspace>/.ariadne-task/`.
+The states are the same as for a report. For `unknown`, `resume` ends the remaining model process and goes on. `stale` means that `change.patch` changed after completion, and `resume` restores the patch that was checked. The records and the log of the model's commands stay in `<workspace>/.ariadne-task/`. The copies are made in `<workspace>/ariadne-copies/` and removed after use.
 
 ## Memory service
 
