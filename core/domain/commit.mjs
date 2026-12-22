@@ -12,6 +12,8 @@ const GIT_VALUE = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--sup
 const SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'mksh', 'ash']
 // GNU env의 긴 옵션. git처럼 줄여 쓸 수 있고, 앞의 넷은 다음 단어를 값으로 받는다
 const ENV_LONG = ['argv0', 'chdir', 'split-string', 'unset', 'block-signal', 'debug', 'default-signal', 'help', 'ignore-environment', 'ignore-signal', 'list-signal-handling', 'null', 'version']
+// 이 명령만 실행하면 echo·grep 인자와 git commit 메시지 값을 코드로 읽는 프로그램이 없다
+const DATA_COMMANDS = ['cd', 'echo', 'grep', 'git']
 // git은 이 환경변수의 설정을 -c처럼 읽어, core.hooksPath를 넣을 수 있다
 const CONFIG_ENV = /^GIT_CONFIG_(?:PARAMETERS|COUNT|KEY_\d+)=/
 // 셸 구문과 다시 읽는 문자열이 이보다 깊으면 읽지 못한 것으로 본다. 스택이 넘치면 훅이 exit 1로 끝나 커밋이 통과한다
@@ -40,8 +42,13 @@ export function checkCommitCommand(command) {
     if (match[5].startsWith('"$(')) unreadable = true
     paragraphs.push(match[5].slice(1, -1).replace(/\\n/g, '\n').replace(/\\"/g, '"'))
   }
-  // 셸 단어로 못 읽은 곳(bash -c '…')의 --no-verify 글자도 막는다. 메시지 인자 안의 글자는 플래그가 아니지만, 인자 전체가 --no-verify면 셸이 플래그로 넘겼을 수 있다
-  if (/--no-verify\b/.test(command.replace(MESSAGE_ARG, ' ')) || paragraphs.includes('--no-verify')) return { ok: false, reason: NO_VERIFY }
+  // 셸 단어로 못 읽은 곳(python -c '…')의 --no-verify 글자도 막는다. 데이터로만 쓰이는 단어와 메시지 인자 안의 글자는 플래그가
+  // 아니지만, 메시지 인자 전체가 --no-verify면 셸이 플래그로 넘겼을 수 있다
+  let text = command
+  for (const { start, end } of dataWords(command)) text = text.slice(0, start) + '\0'.repeat(end - start) + text.slice(end)
+  // 확장($_, $1, 사라지는 $X)과 함수 정의·산술식은 가린 단어를 다시 읽거나 플래그 자리로 옮길 수 있으니 가리지 않는다
+  if (/[$`(]/.test(text)) text = command
+  if (/--no-verify\b/.test(text.replace(MESSAGE_ARG, ' ')) || paragraphs.includes('--no-verify')) return { ok: false, reason: NO_VERIFY }
   if (paragraphs.length === 0 || unreadable) return { ok: true, skip: true } // -F/에디터/명령 치환 커밋은 verify가 검사
   const msg = paragraphs.join('\n\n')
   const subject = msg.split('\n')[0]
@@ -60,6 +67,34 @@ function hookBypassInBothShells(command) {
     const bash = hookBypass(command).reason
     return bash && bash !== UNREADABLE ? bash : zsh ?? bash
   } finally { bashReading = false }
+}
+
+// 명령이 cd·echo·grep과 설정을 바꾸지 않는 git만 실행하고 출력을 파이프나 파일로 보내지 않으면, 어떤 프로그램도 echo·grep
+// 인자와 git commit 메시지 값을 코드로 읽지 않는다. 그 정적 단어를 돌려준다. 함수 정의, 대입, 다른 프로그램이 하나라도 있으면
+// 없다. 메시지 값은 MESSAGE_ARG가 따옴표 메시지를 다루듯 데이터로 본다.
+// shortcut: heredoc 메시지(git commit -F - <<EOF)와 파이프로 잇는 grep(… | head)은 그대로 막는다. 실제 명령에서 자주 막히면 넓힌다
+function dataWords(command) {
+  // zsh로 읽는다. bash로 읽어 달라지는 곳은 !로 끝나는 리다이렉션뿐이고, 그 명령은 출력을 파일로 보내 데이터 단어가 없다
+  const { words, failed, piped, top } = shellWords(command)
+  if (failed || piped) return []
+  const data = []
+  for (let i = 0; i < words.length; i++) {
+    const name = words[i]
+    if (!name || words[i - 1]) continue
+    if (name.dynamic || !DATA_COMMANDS.includes(name.text)) return []
+    let j = i + 1
+    const found = []
+    if (name.text === 'git') {
+      for (; words[j] && !words[j].dynamic && words[j].text.startsWith('-'); j += GIT_VALUE.includes(words[j].text) ? 2 : 1) {
+        const option = words[j].text
+        if (option === '-c' || option === '--config-env' || option.startsWith('--config-env=')) return []
+      }
+      if (words[j] && (words[j].dynamic || words[j].text === 'config')) return []
+      if (words[j]?.text === 'commit') commitBypass(words, j + 1, found)
+    } else if (name.text !== 'cd') for (; words[j]; j++) found.push(words[j])
+    if (i < top) data.push(...found.filter(word => !word.dynamic))
+  }
+  return data
 }
 
 // git 명령마다 commit 인자를 git의 옵션 파서처럼 읽는다
@@ -215,15 +250,17 @@ function nestedCommands(words, i, name, head) {
 // 플래그가 될 수 있는 확장은 값을 몰라 막는다(fail-closed). 못 읽는 메시지와 달리 여기서 넘기면 git commit $(echo -n)
 // 한 단어로 이 검사가 무력해지고, 플래그는 언제든 그대로 쓸 수 있다. shortcut: 변수 확장이 공백으로 단어를 더 만들거나
 // 비어서 사라지는 경우(M='x -n'; git commit -m $M)는 보지 않는다. 막으면 흔한 git commit -F $W/msg.txt까지 막힌다
-function commitBypass(words, j) {
-  for (let value = false; words[j]; j++) {
+// messages에는 메시지 값을 담은 단어(-m x의 x, -mx, --mess=x)를 모은다
+function commitBypass(words, j, messages = []) {
+  for (let value = false, message = false; words[j]; j++) {
     const { text, dynamic, multi } = words[j]
     if (multi) return UNREADABLE
-    if (value) { value = false; continue }
+    if (value) { if (message) messages.push(words[j]); value = false; continue }
     if (!dynamic && (text === '--' || text === '--end-of-options')) return
     if (text.startsWith('--')) {
       const name = text.slice(2)
-      if (name.includes('=')) continue
+      message = /^[^=]/.test(name) && 'message'.startsWith(name.split('=')[0])
+      if (name.includes('=')) { if (message) messages.push(words[j]); continue }
       if (dynamic ? 'no-verify'.startsWith(name) : NO_VERIFY_LONG.includes(name)) return dynamic ? UNREADABLE : NO_VERIFY
       // 값 옵션은 줄여 써도 다음 단어를 먹는다(--mess). 다른 옵션과도 겹치는 접두사는 git이 거부한다
       value = !dynamic && VALUE_LONG.some(option => option.startsWith(name))
@@ -232,30 +269,35 @@ function commitBypass(words, j) {
       while (k < text.length && text[k] !== 'n' && !(VALUE_SHORT + OPTIONAL_SHORT).includes(text[k])) k++
       if (text[k] === 'n') return NO_VERIFY
       if (k === text.length && dynamic) return UNREADABLE
+      message = text[k] === 'm'
+      if (message && k < text.length - 1) messages.push(words[j])
       value = !dynamic && k === text.length - 1 && VALUE_SHORT.includes(text[k])
     } else if (dynamic && !text) return UNREADABLE
   }
 }
 
 // bash가 나누는 단어 { text: 첫 확장 앞 글자, dynamic: 확장 포함, quoted, multi: 중괄호 확장, template: 디코드한 글자와
-// 확장 원문, opaque: template로 나타낼 수 없음, code: 글자로 들어온 $(나 ` }, null은 명령 경계다.
-// 명령 치환 안의 명령은 끝에 따로 붙인다. failed면 bash가 파싱하지 못할 자리에서 멈췄다
+// 확장 원문, opaque: template로 나타낼 수 없음, code: 글자로 들어온 $(나 `, start·end: 원문 위치 }, null은 명령 경계다.
+// 명령 치환 안의 명령은 끝에 따로 붙인다(top은 그 앞 개수). failed면 bash가 파싱하지 못할 자리에서 멈췄다.
+// piped면 바깥 명령의 출력이 파이프나 리다이렉션으로 다른 곳에 간다
 function shellWords(command) {
-  const words = [], inner = []
-  const failed = scan(command, 0, words, inner, false, false) < 0
-  return { words: words.concat(null, inner, null), failed }
+  const words = [], inner = [], out = { piped: false }
+  const failed = scan(command, 0, words, inner, false, false, out) < 0
+  return { words: words.concat(null, inner, null), failed, piped: out.piped, top: words.length }
 }
 
 // nested면 짝 ')' 다음 위치를, 파싱할 수 없으면 -1을 돌려준다. mode 'body'는 따옴표 없는 heredoc 본문이고,
-// ')'와 ']'는 산술식 ((…))과 $[…]의 안이고, '}'는 ${ …; }의 본문으로 명령 자리의 }에서 닫힌다. ((…))가 '))'로 닫히지 않으면 bash처럼 괄호 두 개로 다시 읽도록 -2를 돌려준다
+// ')'와 ']'는 산술식 ((…))과 $[…]의 안이고, '}'는 ${ …; }의 본문으로 명령 자리의 }에서 닫힌다. ((…))가 '))'로 닫히지 않으면 bash처럼 괄호 두 개로 다시 읽도록 -2를 돌려준다.
+// out은 바깥 명령을 읽을 때만 받는다
 function scan(...args) {
   return nest(-1, () => scanWords(...args))
 }
 
-function scanWords(s, i, words, inner, nested, mode) {
-  let word = null, target = null, depth = 0, cases = 0, braces = 0, conds = 0, anyCases = 0
+function scanWords(s, i, words, inner, nested, mode, out) {
+  // at은 지금 읽는 구문의 시작, fd는 리다이렉션 앞 숫자다
+  let word = null, target = null, depth = 0, cases = 0, braces = 0, conds = 0, anyCases = 0, at = i, fd = null
   const heredocs = []
-  const piece = () => (word ??= { text: '', dynamic: false, quoted: false, multi: false, template: '', opaque: false, code: false, dollar: false })
+  const piece = () => (word ??= { text: '', dynamic: false, quoted: false, multi: false, template: '', opaque: false, code: false, dollar: false, start: at })
   const literal = text => {
     piece()
     word.template += text
@@ -272,6 +314,8 @@ function scanWords(s, i, words, inner, nested, mode) {
     if (word && target) {
       if (target === '<<' || target === '<<-') heredocs.push([word.dynamic ? null : word.text, target === '<<-', !word.quoted, owner()])
       else if (target === '<<<' && owner()) owner().stdin = [word.multi || word.opaque ? null : word.template]
+      // 2>/dev/null과 2>&1 말고 출력을 옮기는 리다이렉션
+      else if (out && target.includes('>') && !(fd === '2' && !word.dynamic && (target === '>' ? word.text === '/dev/null' : target === '>&' && word.text === '1'))) out.piped = true
       target = null
     }
     else if (word) {
@@ -283,6 +327,7 @@ function scanWords(s, i, words, inner, nested, mode) {
         conds += word.text === '[[' ? 1 : word.text === ']]' && conds > 0 ? -1 : 0
         anyCases += word.text === 'case' ? 1 : word.text === 'esac' && anyCases > 0 && (words.length === 0 || words.at(-1) === null) ? -1 : 0
       }
+      word.end = at
       words.push(word)
     }
     word = null
@@ -313,7 +358,7 @@ function scanWords(s, i, words, inner, nested, mode) {
         if (code === 0) { expansion(); word.opaque = true }
         else literal(String.fromCharCode(code < 0x80 ? code : 0xfffd))
         j += 1 + number[0].length
-      } else if (c === 'c') { literal('\ufffd'); j += s[j + 2] === "'" ? 2 : 3 }
+      } else if (c === 'c') { literal('\ufffd'); j += s[j + 2] === "'" ? 2 : s[j + 2] === '\\' ? 4 : 3 } // \c\'의 '는 문자열을 끝내지 않는다
       else if ('abeEfnrtv'.includes(c) && c) { literal('\ufffd'); j += 2 }
       else { literal(c); j += 2 } // \\ \' \" \?는 그 글자다. 모르는 escape의 \를 bash는 남기고 zsh는 지운다. 지운 쪽만 플래그가 될 수 있다
     }
@@ -418,6 +463,7 @@ function scanWords(s, i, words, inner, nested, mode) {
     return -1
   }
   while (i < s.length) {
+    at = i
     const c = s[i]
     let operator, arithmetic
     if (c === ' ' || c === '\t') { finish(); i++ }
@@ -449,15 +495,21 @@ function scanWords(s, i, words, inner, nested, mode) {
       // bash에는 !로 끝나는 리다이렉션이 없어 !부터 파일 이름이다. >>&!는 bash에서 문법 오류라 zsh로만 읽는다
       if (bashReading && operator.endsWith('!') && operator !== '>>&!') operator = operator.slice(0, -1)
       // 2>, 0<<<처럼 리다이렉션에 붙은 숫자는 fd 번호이지 단어가 아니다
-      if (word && /[<>]/.test(operator) && /^\d+$/.test(word.text) && !word.dynamic && !word.quoted) word = null
+      const number = word && /[<>]/.test(operator) && /^\d+$/.test(word.text) && !word.dynamic && !word.quoted ? word.text : null
+      if (number !== null) word = null
       finish()
       i += operator.length
-      if (operator.includes('<') || operator.includes('>')) target = operator
+      if (operator.includes('<') || operator.includes('>')) { target = operator; fd = number }
       else if (nested && operator === ')' && depth === 0 && cases === 0) return i
-      else { depth += operator === '(' ? 1 : operator === ')' && depth > 0 ? -1 : 0; words.push(null) }
+      else {
+        if (out && (operator === '|' || operator === '|&')) out.piped = true
+        depth += operator === '(' ? 1 : operator === ')' && depth > 0 ? -1 : 0
+        words.push(null)
+      }
     } else { literal(c); i++ }
     if (i < 0) return -1
   }
+  at = s.length
   finish()
   return nested || mode === '}' ? -1 : i
 }

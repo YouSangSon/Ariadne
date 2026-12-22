@@ -23,8 +23,10 @@ var (
 	gitValue     = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--shallow-file", "--attr-source"}
 	shells       = []string{"bash", "sh", "zsh", "dash", "ksh", "mksh", "ash"}
 	// envLong lists GNU env's long options, which take abbreviations as git's do; the first four take the next word.
-	envLong   = []string{"argv0", "chdir", "split-string", "unset", "block-signal", "debug", "default-signal", "help", "ignore-environment", "ignore-signal", "list-signal-handling", "null", "version"}
-	operators = []string{"&>>!", "&>>|", ">>&!", ">>&|", ";;&", "&>>", ">>&", "<<<", "<<-", ">&|", ">&!", "&>|", "&>!", ">>|", ">>!", "&&", "||", ";;", ";&", "|&", "&>", "<<", "<>", "<&", ">>", ">&", ">|", ">!", "&", "|", ";", "(", ")", "<", ">"}
+	envLong = []string{"argv0", "chdir", "split-string", "unset", "block-signal", "debug", "default-signal", "help", "ignore-environment", "ignore-signal", "list-signal-handling", "null", "version"}
+	// A command that runs only these has no program that reads echo and grep arguments or git commit message values as code.
+	dataCommands = []string{"cd", "echo", "grep", "git"}
+	operators    = []string{"&>>!", "&>>|", ">>&!", ">>&|", ";;&", "&>>", ">>&", "<<<", "<<-", ">&|", ">&!", "&>|", "&>!", ">>|", ">>!", "&&", "||", ";;", ";&", "|&", "&>", "<<", "<>", "<&", ">>", ">&", ">|", ">!", "&", "|", ";", "(", ")", "<", ">"}
 )
 
 // shellWord is a word as bash splits it: text holds the literal units before the first expansion, and multi marks a
@@ -41,6 +43,8 @@ type shellWord struct {
 	code, dollar bool
 	// stdin holds what a heredoc or <<< gives this command's first word to read, as nestedCommands returns it.
 	stdin [][]uint16
+	// start and end are the word's units in the scanned string.
+	start, end int
 }
 
 // commandRead is what hookBypass found in one command string; opaque marks an expansion in command position.
@@ -80,7 +84,7 @@ func hookBypass(command []uint16, memo map[string]*commandRead, nesting *int, ba
 }
 
 func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, bash bool, result *commandRead) string {
-	words, unknown := shellWords(command, nesting, bash)
+	words, _, unknown := shellWords(command, nesting, bash)
 	commits, hooks, xargs := false, false, false
 	for i, word := range words {
 		if word == nil {
@@ -187,7 +191,7 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 			return unreadableReason
 		}
 		// An expansion that could become commit or a global option: read the words after it as commit arguments.
-		if git && sub.dynamic && (prefixOf(sub.text, "commit") || hasASCIIPrefix(sub.text, "-")) && (sub.multi || commitBypass(words, j+1) != "") {
+		if git && sub.dynamic && (prefixOf(sub.text, "commit") || hasASCIIPrefix(sub.text, "-")) && (sub.multi || commitBypass(words, j+1, nil) != "") {
 			return unreadableReason
 		}
 		if sub.dynamic || !equalASCII(sub.text, "commit") {
@@ -201,7 +205,7 @@ func readCommands(command []uint16, memo map[string]*commandRead, nesting *int, 
 		if slices.ContainsFunc(keys, func(key []uint16) bool { return equalFoldASCII(key, "core.hookspath") }) {
 			return hooksPathReason
 		}
-		if reason := commitBypass(words, j+1); reason != "" {
+		if reason := commitBypass(words, j+1, nil); reason != "" {
 			if git {
 				return reason
 			}
@@ -476,6 +480,65 @@ func configKey(setting []uint16) []uint16 {
 	return setting
 }
 
+// dataWords returns the static words no program reads as code when a command runs only cd, echo, grep and git without a
+// config change, and sends no output through a pipe or a redirection: echo and grep arguments and git commit message
+// values. A function definition, an assignment or any other program leaves none. Message values are data the way the
+// hook already treats a quoted message argument.
+// shortcut: a heredoc message (git commit -F - <<EOF) and grep piped on (… | head) stay blocked; widen them if real
+// commands hit them often.
+func dataWords(command []uint16) []*shellWord {
+	// Read as zsh, like the hook's first reading. The bash reading differs only at a redirection ending in !, which
+	// already sends output to a file and leaves no data words.
+	words, top, failed := shellWords(command, new(int), false)
+	if failed || top.piped {
+		return nil
+	}
+	var data []*shellWord
+	for i, name := range words {
+		if name == nil || i > 0 && words[i-1] != nil {
+			continue
+		}
+		if name.dynamic || !oneOf(dataCommands, name.text) {
+			return nil
+		}
+		j := i + 1
+		var found []*shellWord
+		switch {
+		case equalASCII(name.text, "git"):
+			for j < len(words) && words[j] != nil && !words[j].dynamic && hasASCIIPrefix(words[j].text, "-") {
+				option := words[j].text
+				if equalASCII(option, "-c") || equalASCII(option, "--config-env") || hasASCIIPrefix(option, "--config-env=") {
+					return nil
+				}
+				j++
+				if oneOf(gitValue, option) {
+					j++
+				}
+			}
+			if j < len(words) && words[j] != nil {
+				if words[j].dynamic || equalASCII(words[j].text, "config") {
+					return nil
+				}
+				if equalASCII(words[j].text, "commit") {
+					commitBypass(words, j+1, &found)
+				}
+			}
+		case !equalASCII(name.text, "cd"):
+			for ; words[j] != nil; j++ {
+				found = append(found, words[j])
+			}
+		}
+		if i < len(top.words) {
+			for _, word := range found {
+				if !word.dynamic {
+					data = append(data, word)
+				}
+			}
+		}
+	}
+	return data
+}
+
 func commandEnd(words []*shellWord, from int) int {
 	if k := slices.Index(words[from:], nil); k >= 0 {
 		return from + k
@@ -486,13 +549,22 @@ func commandEnd(words []*shellWord, from int) int {
 // commitBypass blocks an expansion that could become the flag: skipping it would let git commit $(echo -n) defeat the
 // check, and a flag can always be written out. shortcut: an expansion that splits into more words on blanks or vanishes
 // when empty (M='x -n'; git commit -m $M) is not followed, since blocking it would also block git commit -F $W/msg.txt.
-func commitBypass(words []*shellWord, j int) string {
-	for value := false; j < len(words) && words[j] != nil; j++ {
+// messages, when not nil, collects the words that hold a message value: x in -m x, -mx and --mess=x.
+func commitBypass(words []*shellWord, j int, messages *[]*shellWord) string {
+	collect := func(word *shellWord) {
+		if messages != nil {
+			*messages = append(*messages, word)
+		}
+	}
+	for value, message := false, false; j < len(words) && words[j] != nil; j++ {
 		text, dynamic := words[j].text, words[j].dynamic
 		if words[j].multi {
 			return unreadableReason
 		}
 		if value {
+			if message {
+				collect(words[j])
+			}
 			value = false
 			continue
 		}
@@ -501,8 +573,15 @@ func commitBypass(words []*shellWord, j int) string {
 		}
 		switch {
 		case hasASCIIPrefix(text, "--"):
-			name := text[2:]
+			name, key := text[2:], text[2:]
+			if k := slices.Index(name, '='); k >= 0 {
+				key = name[:k]
+			}
+			message = len(key) > 0 && prefixOf(key, "message")
 			if slices.Contains(name, '=') {
+				if message {
+					collect(words[j])
+				}
 				continue
 			}
 			if dynamic && prefixOf(name, "no-verify") {
@@ -524,6 +603,10 @@ func commitBypass(words []*shellWord, j int) string {
 			if k == len(text) && dynamic {
 				return unreadableReason
 			}
+			message = k < len(text) && text[k] == 'm'
+			if message && k < len(text)-1 {
+				collect(words[j])
+			}
 			value = !dynamic && k == len(text)-1 && asciiIn(valueShort, text[k])
 		case dynamic && len(text) == 0:
 			return unreadableReason
@@ -532,13 +615,13 @@ func commitBypass(words []*shellWord, j int) string {
 	return ""
 }
 
-// shellWords splits a command as bash does; nil ends a command. Commands inside substitutions follow the rest.
-// failed reports that splitting stopped where bash would fail to parse.
-func shellWords(command []uint16, nesting *int, bash bool) ([]*shellWord, bool) {
+// shellWords splits a command as bash does; nil ends a command. Commands inside substitutions follow the outer ones,
+// which are top.words. failed reports that splitting stopped where bash would fail to parse.
+func shellWords(command []uint16, nesting *int, bash bool) ([]*shellWord, *wordScan, bool) {
 	var inner []*shellWord
 	top := &wordScan{s: command, inner: &inner, nesting: nesting, bash: bash}
 	failed := top.scan(0, false, wordMode) < 0
-	return append(append(append(top.words, nil), inner...), nil), failed
+	return append(append(append(top.words, nil), inner...), nil), top, failed
 }
 
 type heredoc struct {
@@ -573,11 +656,16 @@ type wordScan struct {
 	anyCases int
 	nesting  *int
 	bash     bool
+	// at is where the construct being read starts, and fd the number before the last redirection.
+	at int
+	fd []uint16
+	// piped reports output sent through a pipe or a redirection other than 2>/dev/null and 2>&1.
+	piped bool
 }
 
 func (w *wordScan) piece() {
 	if w.word == nil {
-		w.word = &shellWord{}
+		w.word = &shellWord{start: w.at}
 	}
 }
 
@@ -628,6 +716,9 @@ func (w *wordScan) finish() {
 			} else {
 				owner.stdin = [][]uint16{slices.Clone(w.word.template)}
 			}
+		case strings.Contains(w.target, ">"):
+			w.piped = w.piped || !(equalASCII(w.fd, "2") && !w.word.dynamic &&
+				(w.target == ">" && equalASCII(w.word.text, "/dev/null") || w.target == ">&" && equalASCII(w.word.text, "1")))
 		}
 		w.target = ""
 	case w.word != nil:
@@ -653,6 +744,7 @@ func (w *wordScan) finish() {
 				w.anyCases--
 			}
 		}
+		w.word.end = w.at
 		w.words = append(w.words, w.word)
 	}
 	w.word = nil
@@ -740,6 +832,7 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 	}
 	depth, braces := 0, 0
 	for i < len(s) {
+		w.at = i
 		c := s[i]
 		arithmetic := -2
 		if c == '(' && w.word == nil && i+1 < len(s) && s[i+1] == '(' {
@@ -839,18 +932,21 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 				op = op[:len(op)-1]
 			}
 			// A number joined to a redirection (2>, 0<<<) is a file descriptor, not a word.
+			var number []uint16
 			if w.word != nil && strings.ContainsAny(op, "<>") && !w.word.dynamic && !w.word.quoted && len(w.word.text) > 0 &&
 				!slices.ContainsFunc(w.word.text, func(u uint16) bool { return u < '0' || u > '9' }) {
+				number = w.word.text
 				w.word = nil
 			}
 			w.finish()
 			i += len(op)
 			switch {
 			case strings.ContainsAny(op, "<>"):
-				w.target = op
+				w.target, w.fd = op, number
 			case nested && op == ")" && depth == 0 && w.cases == 0:
 				return i
 			default:
+				w.piped = w.piped || op == "|" || op == "|&"
 				if op == "(" {
 					depth++
 				} else if op == ")" && depth > 0 {
@@ -863,6 +959,7 @@ func (w *wordScan) scan(i int, nested bool, mode scanMode) int {
 			return -1
 		}
 	}
+	w.at = len(s)
 	w.finish()
 	if nested || mode == funsubMode {
 		return -1
@@ -921,9 +1018,12 @@ func (w *wordScan) ansiC(j int) int {
 			j += 2
 		case s[j+1] == 'c':
 			w.literal(0xfffd)
-			if j+2 < len(s) && s[j+2] == '\'' {
+			switch {
+			case j+2 < len(s) && s[j+2] == '\'':
 				j += 2
-			} else {
+			case j+2 < len(s) && s[j+2] == '\\': // the quote in \c\' does not end the string
+				j += 4
+			default:
 				j += 3
 			}
 		case asciiIn("abeEfnrtv", s[j+1]):
