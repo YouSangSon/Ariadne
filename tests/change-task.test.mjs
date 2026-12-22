@@ -242,7 +242,7 @@ test('a save that fails or was killed keeps the paid work and is repeated withou
   assert.match(task.cli('status').json.reason, /could not be saved.*secret/s)
   // Going into the folder to fix it must not get the shell killed.
   const { cwd } = task.calls()[0]
-  const inside = spawnSync('sh', ['-c', 'cd "$1" && shift && rm -f secret && sh -c \'"$@"; exit $?\' sh "$@"; echo "shell: $?"', 'sh', cwd, process.execPath, TASK, 'resume', '--workspace', task.work, '--claude', join(task.dir, 'claude'), '--srt', join(task.dir, 'srt')], { encoding: 'utf8', env: task.env })
+  const inside = spawnSync('sh', ['-s', '--', cwd, process.execPath, TASK, 'resume', '--workspace', task.work, '--claude', join(task.dir, 'claude'), '--srt', join(task.dir, 'srt')], { input: 'cd "$1" && shift && rm -f secret && sh -c \'"$@"; exit $?\' sh "$@" < /dev/null; echo "shell: $?"', encoding: 'utf8', env: task.env })
   assert.equal(inside.signal, null)
   assert.match(inside.stdout, /shell: 1/)
   assert.match(task.cli('status').json.reason, /leave it/)

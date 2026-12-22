@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync, readSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { claudeAnswer } from './claude-text.mjs'
@@ -28,19 +28,18 @@ export function claudeEdit({ command, model, effort, timeout, workspace, repo })
       sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, network: { allowLocalBinding: true }, filesystem: limits({ workspace, repo, folder, tmp }) },
     }
     // A file, not a pipe: what the CLI wrote is still there if this process dies.
-    const out = openSync(log, 'w')
-    let run
+    const out = openSync(log, 'w+')
     try {
-      run = await runProcess(command, ['-p', '--model', model, '--effort', effort, '--output-format', 'stream-json', '--verbose', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk',
+      const run = await runProcess(command, ['-p', '--model', model, '--effort', effort, '--output-format', 'stream-json', '--verbose', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk',
         '--tools', 'Bash,Read,Edit,Write', '--allowedTools', 'Bash,Edit(./**),Write(./**)', '--settings', JSON.stringify(settings), '--max-budget-usd', String(allowance_usd)],
       { cwd: folder, env: { ...env(tmp), CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stdout: out, timeout, stopped, onStart })
+      return claudeAnswer(run, tail(out, Infinity).split('\n').map((line) => { try { return JSON.parse(line) } catch { return null } }))
     } finally { closeSync(out) }
-    return claudeAnswer(run, readFileSync(log, 'utf8').split('\n').map((line) => { try { return JSON.parse(line) } catch { return null } }))
   }
 }
 
-function tail(fd) {
-  const { size } = fstatSync(fd), length = Math.min(size, MAX_OUTPUT), bytes = Buffer.alloc(length)
+function tail(fd, max = MAX_OUTPUT) {
+  const { size } = fstatSync(fd), length = Math.min(size, max), bytes = Buffer.alloc(length)
   readSync(fd, bytes, 0, length, size - length)
   return bytes.toString()
 }
