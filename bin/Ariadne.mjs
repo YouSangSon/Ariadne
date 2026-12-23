@@ -17,7 +17,7 @@ const help = `Ariadne — integrated agent harness
   Ariadne context [--root path] [--req slug] [--budget brief|standard|deep]
                   [--skill slug@sha256 ...]
   Ariadne skills [--root path]        List local skill metadata and pinned selections
-  Ariadne task run|status|stop|resume  Write a cited report from files with paid model calls (--help)
+  Ariadne task run|status|stop|resume  Write a cited report, or a checked patch for a repository, with paid model calls (--help)
   Ariadne eval compare --file path [--root path]  Compare recorded runs offline
   Ariadne eval memory-ablation --file path [--root path]  Compare with/without one memory
   Ariadne code <command>               Code impact, local facts, MCP and UI (--help)

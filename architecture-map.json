@@ -1398,12 +1398,32 @@
       "layer": "infrastructure",
       "context": "execution"
     },
+    "modules/loop/adapters/change-folders.mjs": {
+      "layer": "infrastructure",
+      "context": "execution"
+    },
+    "modules/loop/adapters/change-sandbox.mjs": {
+      "layer": "infrastructure",
+      "context": "execution"
+    },
     "modules/loop/adapters/claude-text.mjs": {
+      "layer": "infrastructure",
+      "context": "execution"
+    },
+    "modules/loop/adapters/process.mjs": {
       "layer": "infrastructure",
       "context": "execution"
     },
     "modules/loop/api.mjs": {
       "layer": "compatibility",
+      "context": "execution"
+    },
+    "modules/loop/change-task.mjs": {
+      "layer": "application",
+      "context": "execution"
+    },
+    "modules/loop/change.mjs": {
+      "layer": "domain",
       "context": "execution"
     },
     "modules/loop/contract.mjs": {
@@ -2359,6 +2379,10 @@
     "tests/caps.test.mjs": {
       "layer": "tooling",
       "context": "validation"
+    },
+    "tests/change-task.test.mjs": {
+      "layer": "tooling",
+      "context": "execution"
     },
     "tests/command.test.mjs": {
       "layer": "tooling",

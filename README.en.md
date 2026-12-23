@@ -113,7 +113,7 @@ The main subcommands:
 | `setup [--modules list]` / `verify [--modules list]` | Installs and builds, or verifies, the selected modules (default: all) |
 | `context [--root path] [--req slug] [--budget brief\|standard\|deep] [--skill slug@sha256 ...]` | Builds a budgeted task context |
 | `skills [--root path]` | Lists local skill metadata and selection values |
-| `task run\|status\|stop\|resume --workspace dir` | Writes a cited report from source files, using paid model calls |
+| `task run\|status\|stop\|resume --workspace dir` | Writes a cited report from source files, or fixes code in a copy of a repository and hands over a patch that passed your check, using paid model calls |
 | `eval compare --file path` / `eval memory-ablation --file path` | Compares recorded runs offline |
 | `code <command>` | Code impact, local facts, MCP and UI (`code --help`) |
 | `ontology inspect\|search` | Ontology review-state check and lexical search |

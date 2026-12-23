@@ -66,7 +66,7 @@ export function renderReport(body, sources) {
   return `${body}\n\n## 출처\n\n${list.join('\n\n')}\n`
 }
 
-const attempts = (events) => {
+export const attempts = (events) => {
   const finished = new Map(events.filter((event) => event.type === 'finished').map((event) => [event.attempt, event]))
   return events.filter((event) => event.type === 'started').map((event) => ({ ...event, attempt: event.seq, end: finished.get(event.seq) }))
 }
