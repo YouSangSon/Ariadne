@@ -96,8 +96,16 @@ test('the gate fails when a changed source file is missing from the index', asyn
 
 test('a deleted path cannot escape the repository through a symlinked directory', async () => {
   await withRepo({ 'src/a.ts': 'export const a = 1;\n' }, async (root) => {
-    symlinkSync(tmpdir(), path.join(root, 'link'));
-    await assert.rejects(analyzeDiff({ repoRoot: root, changedFiles: ['link/missing.ts'] }), /outside repo root/);
+    const outside = mkdtempSync(path.join(tmpdir(), 'parallax-visibility-outside-'));
+    symlinkSync(outside, path.join(root, 'link'));
+    symlinkSync('/dev/null', path.join(outside, 'inner.ts'));
+    try {
+      for (const file of ['link/missing.ts', 'link/inner.ts', path.join(outside, 'inner.ts')]) {
+        await assert.rejects(analyzeDiff({ repoRoot: root, changedFiles: [file] }), /outside repo root/, file);
+      }
+    } finally {
+      rmSync(outside, { recursive: true });
+    }
     await assert.rejects(analyzeDiff({ repoRoot: root, changedFiles: ['../missing.ts'] }), /outside repo root/);
   });
 });
