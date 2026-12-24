@@ -10,6 +10,10 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 수정
 
+- `compact_memory` 를 `dryRun: false` 로 실행하면 방금 추가한 것까지 프로젝트의 모든
+  기억을 archive하던 문제. importance가 없는 기억의 점수가 0이었기 때문입니다. 이제
+  importance가 있는 기억만 decay되고 `durable` 은 decay되지 않습니다. archive된
+  기억을 되돌리려면 [Unarchive](docs/operations.ko.md#unarchive)를 보세요.
 - `npm run db:migrate -- --dry-run` 이 옵션을 무시하고 스키마를 바꾸던 문제.
   이제 `db:migrate` 와 `backup:create` 는 인자를 거절합니다.
 - memory CLI가 사용법 오류에 stack trace 대신 한 줄과 종료 코드 2로 답합니다.

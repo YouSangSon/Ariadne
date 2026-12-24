@@ -610,7 +610,7 @@ type CompactMemoryInput = {
   userScopeId?: string;
   dryRun?: boolean;              // default true; STRICT boolean check
   limit?: number;
-  decayThreshold?: number;       // default 0.5
+  decayThreshold?: number;       // default 0.5; records without an importance and durable records never decay
   halfLifeDays?: number;         // default 30
   semanticDedupThreshold?: number; // (0, 1]; replaces exact-match when set
 };

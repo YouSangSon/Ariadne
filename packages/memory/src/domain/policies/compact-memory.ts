@@ -63,8 +63,12 @@ export function buildCompactionPlan(
           archiveIds: group.archive.map((r) => String(r.id)),
         }));
 
+  // Importance 0 is the default, so it means that nobody scored the record, not that the record has no value.
+  const canDecay = input.records.filter(
+    (record) => (record.importance ?? 0) !== 0 && record.durability !== "durable",
+  );
   const decayCandidates = findDecayCandidates(
-    input.records,
+    canDecay,
     (record) => ({
       importance: record.importance ?? 0,
       createdAt: record.createdAt,

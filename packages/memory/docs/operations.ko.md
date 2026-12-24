@@ -163,6 +163,11 @@ curl -X POST http://localhost:8787/v1/memory/compact \
   -d '{"projectKey": "my-project", "dryRun": false}' | jq
 ```
 
+내용이 같은 기록은 하나만 남기고 archive합니다. Decay는 `update_memory` 로
+`importance` 를 받았고, `durable` 이 아니며, 점수가 `decayThreshold` 보다 낮은
+기록만 archive합니다. 점수는 `importance` 가 `halfLifeDays` 마다 절반이 된
+값입니다. `importance` 가 없는 기록은 decay되지 않습니다.
+
 기본 rate limit: 1 apply / hour / org. 필요 시 커스텀 오케스트레이터 deps로
 조정.
 

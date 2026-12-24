@@ -167,6 +167,11 @@ curl -X POST http://localhost:8787/v1/memory/compact \
   -d '{"projectKey": "my-project", "dryRun": false}' | jq
 ```
 
+Exact duplicates are archived down to one copy. Decay archives a record only when
+someone gave it an `importance` with `update_memory`, it is not `durable`, and its
+score is below `decayThreshold`. The score is `importance` halved every
+`halfLifeDays`. A record without an importance never decays.
+
 Default rate limit: 1 apply / hour / org. Tune via custom orchestrator
 deps if needed.
 

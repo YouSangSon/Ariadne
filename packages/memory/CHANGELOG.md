@@ -10,6 +10,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `compact_memory` with `dryRun: false` archived every memory of the project,
+  even one added a second before, because a memory without an importance scored 0.
+  Now only memories with an importance decay, and `durable` ones never do. To
+  bring archived memories back, see
+  [Unarchive](docs/operations.md#unarchive).
 - `npm run db:migrate -- --dry-run` ignored the flag and changed the schema.
   `db:migrate` and `backup:create` now refuse arguments.
 - The memory CLI answers a usage error in one line with exit code 2 instead of

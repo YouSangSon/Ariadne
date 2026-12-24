@@ -665,6 +665,7 @@ describe("applyCompaction (deduplicates records appearing in both duplicate and 
       id: 2,
       content: "duplicate fact",
       importance: 1, // low importance → decay-eligible
+      durability: "ephemeral",
       createdAt: "2025-01-01T00:00:00.000Z", // old
       memoryType: "fact",
     });
@@ -758,7 +759,7 @@ describe("compaction planning under record locks", () => {
   });
 
   it("cleans record vectors while the lock is held even without mapped point IDs", async () => {
-    const record = makeRecord();
+    const record = makeRecord({ importance: 1, durability: "ephemeral", createdAt: "2025-01-01T00:00:00.000Z" });
     const { repo, applyCompactionRecord, markQdrantStatus } = makeRepoMocks();
     applyCompactionRecord.mockResolvedValue({ archived: true, archiveId: 7, qdrantPointIds: [] });
     let locked = false;

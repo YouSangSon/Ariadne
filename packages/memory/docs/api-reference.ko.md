@@ -586,7 +586,7 @@ type CompactMemoryInput = {
   userScopeId?: string;
   dryRun?: boolean;              // 기본 true; STRICT boolean 체크
   limit?: number;
-  decayThreshold?: number;       // 기본 0.5
+  decayThreshold?: number;       // 기본 0.5. importance가 없거나 durable인 기록은 decay되지 않음
   halfLifeDays?: number;         // 기본 30
   semanticDedupThreshold?: number; // (0, 1]; 설정 시 exact-match 대체
 };
