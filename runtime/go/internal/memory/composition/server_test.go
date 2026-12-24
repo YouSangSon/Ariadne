@@ -297,7 +297,9 @@ func TestConfigLimitsReachTheHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := func() *http.Request {
-		return httptest.NewRequest(http.MethodPost, "/v1/goal-run/list", strings.NewReader(`{"projectKey":"p"}`))
+		request := httptest.NewRequest(http.MethodPost, "/v1/goal-run/list", strings.NewReader(`{"projectKey":"p"}`))
+		request.Host = "127.0.0.1"
+		return request
 	}
 	go server.http.Handler.ServeHTTP(httptest.NewRecorder(), call())
 	receive(t, executor.entered, "the tool call")

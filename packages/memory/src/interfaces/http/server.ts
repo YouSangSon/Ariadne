@@ -57,6 +57,10 @@ import {
   type RateLimiter,
 } from "./middleware/rate-limit.js";
 import {
+  LOOPBACK_HOSTNAMES,
+  rejectForeignSource,
+} from "./middleware/request-source.js";
+import {
   assertOAuthProtectedResourceConfig,
   isOAuthProtectedResourceMetadataPath,
   loadOAuthProtectedResourceConfig,
@@ -68,11 +72,6 @@ import { createMemoryRoutes, type Route } from "./routes/memory.js";
 
 const operatorServerCleanup = new WeakMap<HttpServer, () => Promise<void>>();
 const openMcpStreams = new WeakMap<HttpServer, Set<ServerResponse>>();
-const LOOPBACK_MCP_ALLOWED_HOSTNAMES = [
-  "localhost",
-  "127.0.0.1",
-  "[::1]",
-] as const;
 
 type BackgroundWorkerStarter = typeof startBackgroundWorkers;
 
@@ -186,10 +185,8 @@ export function createOperatorServer(
         )
       : options.oauthTokenVerifier;
   const registry = options.registry ?? createDefaultToolRegistry(log);
-  const mcpAllowedHostnames =
-    config && isLoopbackHost(config.host)
-      ? LOOPBACK_MCP_ALLOWED_HOSTNAMES
-      : undefined;
+  const allowedHostnames =
+    config && isLoopbackHost(config.host) ? LOOPBACK_HOSTNAMES : undefined;
   const routes: Route[] = createMemoryRoutes({
     registry,
     logger: log,
@@ -309,15 +306,25 @@ export function createOperatorServer(
             rateLimiter,
             logger: log,
             oauthProtectedResource,
-            allowedHostnames: mcpAllowedHostnames,
+            allowedHostnames,
           });
+          return;
+        }
+
+        const authRequired = tokens.length > 0 || oauthTokenVerifier !== null;
+        const sourceError = rejectForeignSource(req.headers, {
+          allowedHostnames,
+          tokenRequired: authRequired,
+        });
+        if (sourceError) {
+          sendError(res, 403, sourceError);
           return;
         }
 
         // Bearer auth gate (only when tokens are configured). When matched,
         // we keep the BearerToken so the route can enforce its org binding.
         let matchedToken: BearerToken | null = null;
-        if (tokens.length > 0 || oauthTokenVerifier) {
+        if (authRequired) {
           matchedToken = await authenticateBearer(
             typeof req.headers.authorization === "string"
               ? req.headers.authorization

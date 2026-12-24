@@ -21,6 +21,7 @@ import {
   assertRateLimitDecision,
   type RateLimiter,
 } from "./middleware/rate-limit.js";
+import { isAllowedOrigin, validateHostHeader } from "./middleware/request-source.js";
 import {
   setOAuthWwwAuthenticateHeader,
   type OAuthProtectedResourceConfig,
@@ -262,43 +263,6 @@ function assertNonBlankString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
     throw new Error(`${fieldName} must contain non-whitespace text`);
   }
-}
-
-function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return true;
-  try {
-    const parsed = new URL(origin);
-    return (
-      parsed.hostname === "localhost" ||
-      parsed.hostname === "127.0.0.1" ||
-      parsed.hostname === "::1" ||
-      parsed.hostname === "[::1]"
-    );
-  } catch (_err: unknown) {
-    return false;
-  }
-}
-
-function validateHostHeader(
-  hostHeader: string | undefined,
-  allowedHostnames: readonly string[],
-): string | null {
-  if (!hostHeader) {
-    return "Missing Host header";
-  }
-
-  let hostname: string;
-  try {
-    hostname = new URL(`http://${hostHeader}`).hostname;
-  } catch (_err: unknown) {
-    return `Invalid Host header: ${hostHeader}`;
-  }
-
-  if (!allowedHostnames.includes(hostname)) {
-    return `Invalid Host: ${hostname}`;
-  }
-
-  return null;
 }
 
 function sendJsonRpcError(

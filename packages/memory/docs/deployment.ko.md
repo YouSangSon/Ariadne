@@ -111,7 +111,7 @@ server {
 `.env` 에 `HOST=127.0.0.1` 설정해서 앱이 loopback에서만 listen하도록; proxy가
 외부 트래픽 forward.
 
-앱은 loopback에 바인드된 동안 `/mcp` 의 `Host` 로 loopback 이름만 받습니다.
+앱은 loopback에 바인드된 동안 `/mcp` 와 `/v1/*` 의 `Host` 로 loopback 이름만 받습니다.
 그래서 proxy가 이 헤더를 바꿔 보내야 하며, 공개 이름을 그대로 보내면 403이
 반환됩니다.
 

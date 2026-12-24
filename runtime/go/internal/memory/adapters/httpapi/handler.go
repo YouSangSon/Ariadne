@@ -35,10 +35,9 @@ var toolRoutes = map[string]string{
 	"/v1/goal-run/abandon": "abandon_goal_run", "/v1/goal-run/context": "build_goal_context", "/v1/goal-run/check-repeat": "check_repeat_attempt",
 }
 
-// LoopbackMCPHosts is the Host allowlist for /mcp when the server binds a loopback address.
-var LoopbackMCPHosts = []string{"localhost", "127.0.0.1", "[::1]"}
-
-var loopbackOrigins = []string{"localhost", "127.0.0.1", "[::1]"}
+// LoopbackHosts is the Host allowlist when the server binds a loopback address. Without it a web page could reach the
+// server under its own name (DNS rebinding).
+var LoopbackHosts = []string{"localhost", "127.0.0.1", "[::1]"}
 
 // specialSchemes are the WHATWG special schemes whose hosts URL parsing lowercases; file URLs are rejected.
 var specialSchemes = []string{"http", "https", "ws", "wss", "ftp"}
@@ -51,8 +50,8 @@ type Options struct {
 	Execute  application.ToolExecutor
 	// MCP serves /mcp after the gate; PrincipalFromContext returns the gate's caller.
 	MCP http.Handler
-	// MCPAllowedHosts validates the Host header for /mcp; nil disables the check.
-	MCPAllowedHosts []string
+	// AllowedHosts validates the Host header; nil disables the check.
+	AllowedHosts []string
 	// Limiter bounds the requests the gate admits; nil leaves them unbounded as Node does.
 	Limiter *Limiter
 	Logger  *slog.Logger
@@ -86,6 +85,15 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.RequestURI == "/mcp" {
 		h.serveMCP(w, r)
+		return
+	}
+	if message := h.hostError(r); message != "" {
+		h.writeFailure(w, http.StatusForbidden, message)
+		return
+	}
+	// Where a token protects the route, a page fails without one, and the admin page behind a proxy keeps its public Origin.
+	if !h.Authenticator.Required() && !allowedOrigin(r) {
+		h.writeFailure(w, http.StatusForbidden, "Forbidden origin")
 		return
 	}
 	principal, ok := h.authenticate(r)
@@ -221,13 +229,11 @@ func (h handler) serveMCP(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, h.Logger, http.StatusMethodNotAllowed, -32000, "Method not allowed")
 		return
 	}
-	if len(h.MCPAllowedHosts) > 0 {
-		if message := hostError(latin1(r.Host), h.MCPAllowedHosts); message != "" {
-			writeRPCError(w, h.Logger, http.StatusForbidden, -32000, message)
-			return
-		}
+	if message := h.hostError(r); message != "" {
+		writeRPCError(w, h.Logger, http.StatusForbidden, -32000, message)
+		return
 	}
-	if !allowedOrigin(latin1(strings.Join(r.Header.Values("Origin"), ", "))) {
+	if !allowedOrigin(r) {
 		writeRPCError(w, h.Logger, http.StatusForbidden, -32000, "Forbidden origin")
 		return
 	}
@@ -243,7 +249,11 @@ func (h handler) serveMCP(w http.ResponseWriter, r *http.Request) {
 		func(r *http.Request) { h.MCP.ServeHTTP(w, r) })
 }
 
-func hostError(host string, allowed []string) string {
+func (h handler) hostError(r *http.Request) string {
+	if len(h.AllowedHosts) == 0 {
+		return ""
+	}
+	host := latin1(r.Host)
 	if host == "" {
 		return "Missing Host header"
 	}
@@ -251,18 +261,19 @@ func hostError(host string, allowed []string) string {
 	if !ok || hostname == "" {
 		return "Invalid Host header: " + host
 	}
-	if !slices.Contains(allowed, hostname) {
+	if !slices.Contains(h.AllowedHosts, hostname) {
 		return "Invalid Host: " + hostname
 	}
 	return ""
 }
 
-func allowedOrigin(origin string) bool {
+func allowedOrigin(r *http.Request) bool {
+	origin := latin1(strings.Join(r.Header.Values("Origin"), ", "))
 	if origin == "" {
 		return true
 	}
 	hostname, ok := urlHostname(origin)
-	return ok && slices.Contains(loopbackOrigins, hostname)
+	return ok && slices.Contains(LoopbackHosts, hostname)
 }
 
 // urlHostname returns new URL(raw).hostname, or false where that throws. It fails closed on forms net/url

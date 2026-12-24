@@ -47,6 +47,12 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 보안
 
+- `/v1/*` 에는 `/mcp` 에 있던 Host·Origin 확인이 없어, 웹 페이지가 내 컴퓨터에서 도는
+  서버의 기억을 읽고 쓸 수 있던 문제. 이제 loopback bind에서 `/v1/*` 는 `Host` 로
+  loopback 이름만 받고, 토큰과 OAuth가 모두 없으면 외부 `Origin` 도 거절합니다. 같은
+  컴퓨터의 proxy가 공개 이름을 그대로 넘긴다면
+  [Reverse proxy 뒤에서](docs/deployment.ko.md#reverse-proxy-뒤에서)처럼 `Host` 를
+  바꾸세요.
 - 비밀값 필터가 지금 쓰이는 토큰 형식을 놓치던 문제. 2026년 10월부터 쓰는
   GitHub Actions 토큰, GitLab·PyPI·npm·Hugging Face·Vault·Azure 토큰, AWS 임시
   키, Basic 자격증명 등이며 이제 거부합니다.

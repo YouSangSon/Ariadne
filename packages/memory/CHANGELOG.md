@@ -48,6 +48,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- A web page could read and write the memories of a server on your machine
+  through `/v1/*`, which lacked the Host and Origin checks of `/mcp`. On a
+  loopback bind `/v1/*` now accepts only loopback names in `Host`, and without
+  tokens or OAuth it also refuses a foreign `Origin`. If a proxy on the same host
+  forwards your public name, rewrite `Host` as
+  [Behind a reverse proxy](docs/deployment.md#behind-a-reverse-proxy) shows.
 - The secret filter missed current token formats, among them GitHub Actions
   tokens since October 2026, GitLab, PyPI, npm, Hugging Face, Vault and Azure
   tokens, temporary AWS keys and Basic credentials. It refuses them now. See

@@ -39,6 +39,7 @@ const SOURCES = [
   "packages/memory/src/interfaces/http/middleware/json-body.ts",
   "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts",
   "packages/memory/src/interfaces/http/middleware/organization-resolution.ts",
+  "packages/memory/src/interfaces/http/middleware/request-source.ts",
   "packages/memory/src/interfaces/http/oauth-protected-resource.ts",
   "packages/memory/src/interfaces/mcp/tool-schemas.ts",
   "packages/memory/scripts/http-contract-goldens.ts",

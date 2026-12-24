@@ -54,10 +54,20 @@ Bearer `insufficient_scope` `WWW-Authenticate` challenge를 반환합니다.
 `/mcp` 는 MCP Streamable HTTP 엔드포인트이며 로컬 MCP stdio가 아니라 `/v1/*`
 처럼 취급해야 합니다. Static token 또는 OAuth token validation이 설정되어 있으면
 `/mcp` 에 bearer auth가 필요합니다. `/mcp` 는 JSON HTTP 와 같은 rate limiter를
-공유합니다. Loopback bind에서는 Host validation이 자동 적용되어 `/mcp` 가 auth,
-rate limiting, MCP transport에 도달하기 전에 `localhost`, `127.0.0.1`,
-`[::1]` hostname만 허용합니다. `src/app/mcp-http.ts` 의 Origin validation은 계속
-신뢰하지 않는 browser-origin 요청을 MCP transport에 도달하기 전에 거부합니다.
+공유합니다.
+
+방문한 웹 페이지도 내 컴퓨터의 서버로 요청을 보낼 수 있습니다. 그래서 서버는 인증과
+rate limiting보다 먼저 요청이 어디서 왔는지 확인합니다.
+
+- Loopback bind에서 `/mcp` 와 `/v1/*` 는 `Host` 로 `localhost`, `127.0.0.1`,
+  `[::1]` 만 받습니다. 자기 도메인이 내 컴퓨터를 가리키게 바꾸는 페이지(DNS
+  rebinding)를 막습니다.
+- `/mcp` 는 `Origin` 이 없거나 loopback일 때만 받습니다. `/v1/*` 는 토큰과 OAuth가 모두
+  없을 때 같은 규칙을 적용합니다. 토큰이 있으면 페이지는 토큰이 없어 실패하고,
+  `/admin/memory` 는 공개 이름에서도 동작합니다.
+
+둘 다 403을 반환합니다. 코드는
+`src/interfaces/http/middleware/request-source.ts` 에 있습니다.
 
 `/healthz`, `/readyz` 는 계속 인증이 없습니다. 빈 토큰 목록은 loopback 로컬
 개발에서만 허용되며, non-loopback bind는 fail closed 됩니다.

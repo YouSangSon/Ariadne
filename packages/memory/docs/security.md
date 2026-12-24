@@ -58,11 +58,20 @@ should request.
 `/mcp` is the MCP Streamable HTTP endpoint and must be treated like `/v1/*`,
 not like local MCP stdio. When static tokens or OAuth token validation are
 configured, `/mcp` requires bearer auth. It shares the same rate limiter as JSON
-HTTP. Host validation is applied automatically for loopback binds, allowing
-only `localhost`, `127.0.0.1`, and `[::1]` hostnames before `/mcp` reaches auth,
-rate limiting, or the MCP transport. Origin validation in `src/app/mcp-http.ts`
-continues to reject untrusted browser-origin requests before they reach the MCP
-transport.
+HTTP.
+
+A web page you visit can send requests to a server on your own machine, so the
+server checks where a request comes from before auth and rate limiting:
+
+- On a loopback bind, `/mcp` and `/v1/*` accept only `localhost`, `127.0.0.1`,
+  and `[::1]` in `Host`. This stops a page that points its own name at your
+  machine (DNS rebinding).
+- `/mcp` accepts only a loopback `Origin`, or none. `/v1/*` applies the same rule
+  when neither tokens nor OAuth is set. With a token, a page fails for lack of
+  it, and `/admin/memory` keeps working under your public name.
+
+Both answer 403. The code is
+`src/interfaces/http/middleware/request-source.ts`.
 
 `/healthz` and `/readyz` remain unauthenticated. Empty token lists are only
 acceptable for loopback local development; non-loopback binds fail closed.
