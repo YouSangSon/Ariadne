@@ -207,3 +207,55 @@ test('installed pre-push hook also checks a new branch pushed with an updated on
     assert.match(reportText(root, run.stdout), /src\/b\.ts/);
   });
 });
+
+const ZERO = '0'.repeat(40);
+
+function push(root: string, hook: string, input: string, env: NodeJS.ProcessEnv = {}) {
+  return spawnSync('sh', [hook], { cwd: root, encoding: 'utf8', input, env: { ...ENV, ...env } });
+}
+
+test('installed pre-push hook says a commit other than HEAD was not checked', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER }, async (root) => {
+    const hook = installHooks(root)['pre-push']!;
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    git(root, 'switch', '-q', '-c', 'other');
+    git(root, 'rm', '-q', 'src/a.ts');
+    commit(root, 'delete a');
+    const other = git(root, 'rev-parse', 'HEAD').trim();
+    git(root, 'switch', '-q', 'main');
+    writeFileSync(path.join(root, 'notes.txt'), 'n\n');
+    commit(root, 'notes');
+    for (const remote of [base, ZERO]) {
+      const run = push(root, hook, `refs/heads/other ${other} refs/heads/other ${remote}\n`, { PARALLAX_BASE: base });
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.match(run.stderr, /refs\/heads\/other was not checked/);
+      assert.equal(run.stdout, '');
+    }
+  });
+});
+
+test('installed pre-push hook finds a base from any remote-tracking branch and fails without one', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER }, async (root) => {
+    const hook = installHooks(root)['pre-push']!;
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    git(root, 'rm', '-q', 'src/a.ts');
+    commit(root, 'delete a');
+    const newBranch = `refs/heads/new ${git(root, 'rev-parse', 'HEAD').trim()} refs/heads/new ${ZERO}\n`;
+
+    const first = push(root, hook, newBranch);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    assert.match(first.stderr, /no push base found/);
+
+    git(root, 'update-ref', 'refs/remotes/fork/trunk', base);
+    const found = push(root, hook, newBranch);
+    assert.equal(found.status, 1, found.stdout + found.stderr);
+    assert.match(reportText(root, found.stdout), /src\/b\.ts/);
+
+    const unrelated = git(root, 'commit-tree', '-m', 'root', 'HEAD^{tree}').trim();
+    git(root, 'update-ref', 'refs/remotes/fork/trunk', unrelated);
+    const none = push(root, hook, newBranch);
+    assert.equal(none.status, 1);
+    assert.match(none.stderr, /set PARALLAX_BASE/);
+    assert.equal(none.stdout, '');
+  });
+});

@@ -75,35 +75,49 @@ export function prePushBody(): string {
 trap 'rm -f "$tmp_file"' EXIT
 
 zero_oid=0000000000000000000000000000000000000000
-new_branch=
-while read local_ref local_oid remote_ref remote_oid
-do
-  if [ -z "\${local_oid:-}" ] || [ "$local_oid" = "$zero_oid" ]; then
-    continue
-  fi
-  if [ -n "\${remote_oid:-}" ] && [ "$remote_oid" != "$zero_oid" ]; then
-    git diff --name-only -z --no-renames "$remote_oid...$local_oid" >> "$tmp_file"
-  else
-    new_branch=1
-  fi
-done
+head_oid=$(git rev-parse HEAD)
 
-if [ -n "$new_branch" ] || [ ! -s "$tmp_file" ]; then
-  base_ref="\${PARALLAX_BASE:-}"
-  if [ -z "$base_ref" ]; then
-    upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
-    if [ -n "$upstream" ]; then
-      base_ref=$(git merge-base HEAD "$upstream" 2>/dev/null || true)
-    fi
+find_base() {
+  if [ -n "\${PARALLAX_BASE:-}" ]; then
+    echo "$PARALLAX_BASE"
+    return
   fi
-  if [ -z "$base_ref" ]; then
-    base_ref=$(git merge-base HEAD origin/main 2>/dev/null || true)
-  fi
+  for ref in '@{upstream}' refs/remotes/origin/HEAD refs/remotes/origin/main $(git for-each-ref --format='%(refname)' refs/remotes)
+  do
+    git merge-base HEAD "$ref" 2>/dev/null && return
+  done
+}
+
+check_new_commits() {
+  base_ref=$(find_base || true)
   if [ -n "$base_ref" ]; then
     git diff --name-only -z --no-renames "$base_ref...HEAD" >> "$tmp_file"
+  elif [ -n "$(git for-each-ref --count=1 refs/remotes)" ]; then
+    echo "Parallax: no remote-tracking branch shares history with HEAD, so its impact is unknown; set PARALLAX_BASE to the commit to compare with." >&2
+    exit 1
   else
     echo "Parallax: no push base found, so new commits were not checked; set PARALLAX_BASE to enable pre-push impact gating." >&2
   fi
+}
+
+pushed=
+while read local_ref local_oid remote_ref remote_oid
+do
+  pushed=1
+  if [ -z "\${local_oid:-}" ] || [ "$local_oid" = "$zero_oid" ]; then
+    continue
+  fi
+  # The index describes the working tree, so only the checked-out commit can be analyzed.
+  if [ "$(git rev-parse --verify --quiet "$local_oid^{commit}")" != "$head_oid" ]; then
+    echo "Parallax: $local_ref was not checked, because it is not the checked-out commit. Check it out and push again to check it." >&2
+  elif [ "\${remote_oid:-$zero_oid}" != "$zero_oid" ] && base_ref=$(git merge-base "$remote_oid" HEAD 2>/dev/null); then
+    git diff --name-only -z --no-renames "$base_ref" HEAD >> "$tmp_file"
+  else
+    check_new_commits
+  fi
+done
+if [ -z "$pushed" ]; then
+  check_new_commits
 fi
 
 if [ ! -s "$tmp_file" ]; then
