@@ -44,8 +44,8 @@ function rows(db: Db): Record<string, unknown[]> {
   );
 }
 
-const current = (root: string) => withAgentMemoryDb(root, true, (db) =>
-  recall(db, { entity: 'decision:cache', currentOnly: true }).facts.map((fact) => `${fact.attribute}=${fact.value}`).sort());
+const current = (root: string, branch = 'main') => withAgentMemoryDb(root, true, (db) =>
+  recall(db, { entity: 'decision:cache', branch, currentOnly: true }).facts.map((fact) => `${fact.attribute}=${fact.value}`).sort());
 
 test('upgrading a v17 database keeps every row and restores hidden memory', () => {
   withV17((root, dbPath) => {
@@ -74,16 +74,16 @@ test('a v17 database stays readable without being upgraded', () => {
   });
 });
 
-// The v17 session import could move the head past a concurrent remember, which then had no child.
+// The v17 session import could move the head past concurrent remembers, whose last transaction then had no child.
 function strandFact(dbPath: string): void {
   raw(dbPath, (db) => db.exec(`
+    CREATE TEMP TABLE old AS SELECT b.id AS branch, b.head_tx_id AS head FROM branches b WHERE b.name = 'main';
     INSERT INTO transactions (id, parent_tx_id, branch_id, ts, agent)
-      SELECT 'tx:raced', t.parent_tx_id, b.id, t.ts, 'test' FROM branches b JOIN transactions t ON t.id = b.head_tx_id WHERE b.name = 'main';
-    INSERT INTO transaction_parents (tx_id, parent_tx_id)
-      SELECT id, parent_tx_id FROM transactions WHERE id = 'tx:raced' AND parent_tx_id IS NOT NULL;
-    INSERT INTO transactions (id, parent_tx_id, branch_id, ts, agent)
-      SELECT 'tx:next', id, branch_id, ts, 'test' FROM transactions WHERE id = 'tx:raced';
-    INSERT INTO transaction_parents (tx_id, parent_tx_id) VALUES ('tx:next', 'tx:raced');
+      SELECT value ->> 0, coalesce(value ->> 1, old.head), old.branch, '2026-01-01T00:00:00.000Z', 'test'
+      FROM json_each('[["tx:raced", null], ["tx:next", "tx:raced"], ["tx:import", null], ["tx:later", "tx:import"]]'), old;
+    INSERT INTO transaction_parents (tx_id, parent_tx_id) SELECT id, parent_tx_id FROM transactions WHERE id LIKE 'tx:%';
+    INSERT INTO branches (id, name, head_tx_id, created_at) VALUES ('br_fork', 'fork', 'tx:import', '2026-01-01T00:00:00.000Z');
+    UPDATE branches SET head_tx_id = 'tx:later' WHERE name = 'main';
     INSERT INTO attribute_defs (name, value_type, is_code_relation, description) VALUES ('raced', 'json', 0, '');
     INSERT INTO facts (id, entity_id, attribute, value_blob, op, tx_id, redacted)
       VALUES ('fact:lost', 'decision:cache', 'raced', '"kept"', 'assert', 'tx:raced', 0);
@@ -94,12 +94,15 @@ test('a v17 fact stranded outside the branch head stays visible, read-only and u
   withV17((root, dbPath) => {
     strandFact(dbPath);
     assert.deepEqual(current(root), ['raced=kept', 'ttl=60s']);
+    // Forked after the import and before the upgrade, so it needs the link at the import, not at the head.
+    assert.deepEqual(current(root, 'fork'), ['raced=kept', 'ttl=60s']);
     assert.equal(raw(dbPath, (db) => db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v), 17);
     openDatabase(root).close();
     assert.deepEqual(current(root), ['owner=platform team', 'raced=kept', 'ttl=60s']);
+    assert.deepEqual(current(root, 'fork'), ['owner=platform team', 'raced=kept', 'ttl=60s']);
     const parents = () => raw(dbPath, (db) => db.prepare('SELECT * FROM transaction_parents ORDER BY 1, 2').all());
     const linked = parents();
-    assert.equal(linked.filter((row) => String(row.parent_tx_id).startsWith('tx:')).length, 2);
+    assert.deepEqual(linked.filter((row) => row.parent_tx_id === 'tx:next').map((row) => row.tx_id), ['tx:import']);
     openDatabase(root).close();
     assert.deepEqual(parents(), linked);
   });

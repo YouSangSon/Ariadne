@@ -180,9 +180,12 @@ const LEGACY_REASSERTIONS_SQL = `
 // The v17 session import read the branch head before its transaction, so a write that
 // committed in between ended up outside the head's history. Every write chains to its
 // branch, so a stranded chain ends in a non-head transaction without a child on its own
-// branch; making that a parent of the head restores the whole chain.
+// branch. The next transaction there is the import; making the stranded one its parent
+// restores the chain for the branch and for every fork made since.
 const STRANDED_PARENTS_SQL = `
-  SELECT b.head_tx_id AS tx_id, t.id AS parent_tx_id
+  SELECT COALESCE((
+    SELECT n.id FROM transactions n WHERE n.branch_id = t.branch_id AND n.rowid > t.rowid ORDER BY n.rowid LIMIT 1
+  ), b.head_tx_id) AS tx_id, t.id AS parent_tx_id
   FROM transactions t INNER JOIN branches b ON b.id = t.branch_id
   WHERE t.id <> b.head_tx_id AND (t.id, t.branch_id) NOT IN (
     SELECT tp.parent_tx_id, child.branch_id
