@@ -704,6 +704,9 @@ type ListAuditLogResult = {
 HTTP: `POST /v1/audit/list`
 
 읽기 전용. 토큰 바인딩으로 org-scope; 다른 org의 entry는 누출되지 않음.
+호출자가 고칠 수 없는 원인이면 `errorMessage`는 `internal server error`이고, 실제
+이유는 같은 `requestId`의 서버 로그에 있습니다. 이전 버전이 남긴 행은 저장된 문구를
+그대로 보여 줍니다.
 
 ---
 

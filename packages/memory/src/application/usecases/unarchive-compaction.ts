@@ -16,6 +16,7 @@ import type {
   ScopeType,
   SearchMemoryResult,
 } from "../../domain/model/memory.js";
+import { CallerError } from "../../domain/errors.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
 import { refreshCanonicalMemoryIndex } from "../indexing/canonical-indexing.js";
 import { chunkForEmbedding } from "../indexing/chunk-for-embedding.js";
@@ -52,6 +53,8 @@ export type UnarchiveOutcome =
       archiveId: number;
       status: "failed";
       error: string;
+      /** The caller can correct the cause. Without it only the server log may hold `error`. */
+      forCaller?: true;
     };
 
 export type UnarchiveResult = {
@@ -123,7 +126,7 @@ export async function unarchiveCompaction(
         },
         "unarchive failed for archive row",
       );
-      outcomes.push({ archiveId, status: "failed", error: errorMessage });
+      outcomes.push({ archiveId, status: "failed", error: errorMessage, ...(err instanceof CallerError && { forCaller: true as const }) });
     }
   }
 

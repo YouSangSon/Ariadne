@@ -732,6 +732,9 @@ type ListAuditLogResult = {
 HTTP: `POST /v1/audit/list`
 
 Read-only. Org-scoped by token binding; entries from other orgs never leak.
+`errorMessage` is `internal server error` when the caller could not correct the
+cause; the server log has it under the same `requestId`. Rows written by older
+versions keep the text they were stored with.
 
 ---
 

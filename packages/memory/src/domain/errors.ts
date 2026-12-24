@@ -7,3 +7,11 @@ export class CallerError extends Error {
     this.name = "CallerError";
   }
 }
+
+/** Stands for an error whose own message only the server log may hold. */
+export const INTERNAL_ERROR = "internal server error";
+
+/** What an answer or a stored record that clients can read says about an error. The rest belongs in the server log. */
+export function clientMessage(error: unknown): string {
+  return error instanceof CallerError ? error.message : INTERNAL_ERROR;
+}

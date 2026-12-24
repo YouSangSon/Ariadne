@@ -1,4 +1,4 @@
-import { CallerError } from "../../domain/errors.js";
+import { CallerError, INTERNAL_ERROR } from "../../domain/errors.js";
 import { buildCompactionPlan } from "../../domain/policies/compact-memory.js";
 import type {
   CreateToolRegistryOptions,
@@ -208,7 +208,10 @@ export function createCompactionToolHandlers(input: {
         );
         return {
           ok: true,
-          outcomes: result.outcomes,
+          outcomes: result.outcomes.map((outcome) =>
+            outcome.status === "failed"
+              ? { archiveId: outcome.archiveId, status: outcome.status, error: outcome.forCaller ? outcome.error : INTERNAL_ERROR }
+              : outcome),
           restoredCount: result.restoredCount,
           skippedCount: result.skippedCount,
           failedCount: result.failedCount,

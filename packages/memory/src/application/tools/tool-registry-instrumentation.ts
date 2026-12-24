@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { clientMessage } from "../../domain/errors.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
 import type {
   CreateToolRegistryOptions,
@@ -96,9 +97,6 @@ export function instrumentToolRegistry(input: {
         "tool failed",
       );
 
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-
       void auditLog
         ?.record({
           organizationId,
@@ -106,7 +104,7 @@ export function instrumentToolRegistry(input: {
           tool: toolName,
           projectKey: projectKey ?? null,
           outcome: "error",
-          errorMessage,
+          errorMessage: clientMessage(error),
           durationMs,
           requestId,
         })

@@ -289,6 +289,19 @@ describe("user memories of people who sign in", () => {
     expect(services.repository.archiveMemoryRecord).not.toHaveBeenCalled();
   });
 
+  it("keeps the reason of a failed restore out of the answer", async () => {
+    await start("oauth");
+    services.archiveRepository.findArchiveByIds.mockRejectedValue(new Error("connect ECONNREFUSED 10.0.0.5:5432"));
+    const whole = await post("memory/unarchive", { archiveIds: [3] }, "alice-token");
+    services.archiveRepository.findArchiveByIds.mockResolvedValue([
+      { id: 3, organizationId: "default", scopeType: "user", scopeId: ALICE, unarchivedAt: null, sourceId: 1, content: "kept" },
+    ]);
+    const single = await post("memory/unarchive", { archiveIds: [3] }, "alice-token");
+
+    expect(single.body.data.outcomes).toEqual([{ archiveId: 3, status: "failed", error: "internal server error" }]);
+    expect(JSON.stringify([whole, single])).not.toContain("ECONNREFUSED");
+  });
+
   it("does not restore another person's archived memory", async () => {
     await start("oauth");
     services.archiveRepository.findArchiveByIds.mockResolvedValue([
