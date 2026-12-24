@@ -1411,7 +1411,7 @@ test('MCP doctor returns the local health report without telemetry writes', asyn
     assert.equal(report.version, 0);
     assert.equal(report.repoRoot, '[REPO_ROOT]');
     assert.equal(report.database.path, '.parallax/impact.db');
-    assert.equal(report.database.schemaVersion, 17);
+    assert.equal(report.database.schemaVersion, 18);
     assert.equal(report.index.latestCompletedRun?.status, 'completed');
     assert.equal(report.telemetry.toolRuns, 0);
   } finally {
@@ -3236,6 +3236,17 @@ test('MCP search_context searches persistent evidence and fact FTS projections',
   }
 });
 
+// Links hand-written transactions into main's history the way every writer does.
+function appendToMain(db: ReturnType<typeof openDatabase>, txIds: readonly string[]): void {
+  for (const txId of txIds) {
+    db.prepare(`
+      INSERT INTO transaction_parents (tx_id, parent_tx_id)
+      SELECT ?, head_tx_id FROM branches WHERE name = 'main' AND head_tx_id IS NOT NULL
+    `).run(txId);
+    db.prepare("UPDATE branches SET head_tx_id = ? WHERE name = 'main'").run(txId);
+  }
+}
+
 test('MCP search_context semantic lane sees replacements made visible by supersession edge txs', async () => {
   const repoRoot = await makeSearchDepthRepo();
   const db = openDatabase(repoRoot);
@@ -3283,6 +3294,11 @@ test('MCP search_context semantic lane sees replacements made visible by superse
       INSERT INTO fact_provenance (id, fact_id, source_fact_id, kind, tx_id)
       VALUES ('prov:archived-semantic-supersedes', 'fact:archived-semantic-replacement', 'fact:archived-semantic-old', 'supersedes', 'tx:archived-semantic-edge')
     `).run();
+    db.prepare(`
+      INSERT INTO fact_reassertions (fact_id, tx_id)
+      VALUES ('fact:archived-semantic-replacement', 'tx:archived-semantic-edge')
+    `).run();
+    appendToMain(db, ['tx:archived-semantic-old', 'tx:archived-semantic-edge']);
   } finally {
     db.close();
   }
@@ -3359,6 +3375,7 @@ test('MCP search_context semantic lane hides facts superseded by visible main ed
       INSERT INTO fact_provenance (id, fact_id, source_fact_id, kind, tx_id)
       VALUES ('prov:semantic-supersedes-old', 'fact:semantic-superseded-new', 'fact:semantic-superseded-old', 'supersedes', 'tx:semantic-superseded-new')
     `).run();
+    appendToMain(db, ['tx:semantic-superseded-old', 'tx:semantic-superseded-new']);
   } finally {
     db.close();
   }
@@ -3386,6 +3403,10 @@ test('MCP search_context semantic lane hides facts superseded by visible main ed
       ),
       false,
       'semantic lane should not surface old facts superseded by a visible main edge'
+    );
+    assert.ok(
+      search.results.some((item) => item.entity.id === 'file:depth/superseded-semantic-new.ts' && item.rankSignals.semanticRank !== null),
+      'the superseding fact itself should be visible'
     );
   } finally {
     await client.close();
