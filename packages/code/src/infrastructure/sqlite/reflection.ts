@@ -1,4 +1,5 @@
 import { contentHash } from "../../domain/identity.js";
+import { assertWritableBranch } from "../../domain/local-memory/branches.js";
 import { REFLECTION_ATTRIBUTE } from "../../domain/local-memory/reflection.js";
 import type { BranchRow, EntityCandidates, FactRow, OrphanReflection, OrphanRow, ReflectedEntity, ReflectionDraft, RepairOptions, RepairResult } from "../../domain/local-memory/reflection.js";
 import { remember, withAgentMemoryDb } from "./local-memory.js";
@@ -18,7 +19,9 @@ function collectCandidates(
     't.ts < ?',
     'f.redacted = 0',
     "f.op = 'assert'",
-    'f.attribute != ?'
+    'f.attribute != ?',
+    // Moves the capped window forward: each run continues after the facts earlier runs summarized.
+    "NOT EXISTS (SELECT 1 FROM fact_provenance fp WHERE fp.source_fact_id = f.id AND fp.kind = 'summary')"
   ];
   const params: Array<string | number> = [branchId, cutoff, REFLECTION_ATTRIBUTE];
   if (entityFilter) {
@@ -26,7 +29,7 @@ function collectCandidates(
     params.push(entityFilter);
   }
   // ORDER BY entity_id keeps a single entity's rows contiguous so each
-  // EntityCandidates entry can be filled without reshuffling. ts ASC
+  // EntityCandidates entry can be filled without reshuffling. Commit order
   // means the kept slice is the OLDEST window — the common case where a
   // long-lived entity has too many observations and we want the early
   // history summarized while the recent activity stays as raw episodic
@@ -36,7 +39,7 @@ function collectCandidates(
     FROM facts f
     INNER JOIN transactions t ON f.tx_id = t.id
     WHERE ${conditions.join(' AND ')}
-    ORDER BY f.entity_id, t.ts ASC
+    ORDER BY f.entity_id, t.rowid ASC
   `;
   // iterate() streams rows one at a time so the SELECT result set is
   // never fully materialised in memory. Per-entity arrays are bounded
@@ -54,13 +57,6 @@ function collectCandidates(
     entry.totalCount += 1;
     if (entry.facts.length < factCap) {
       entry.facts.push(row);
-    }
-  }
-  // Without this, a run capped by the call limit would redo the same entities next time.
-  if (!entityFilter) {
-    const summarized = db.prepare("SELECT 1 FROM fact_provenance WHERE source_fact_id = ? AND kind = 'summary'");
-    for (const [entity, entry] of grouped) {
-      if (entry.facts.every((fact) => summarized.get(fact.id))) grouped.delete(entity);
     }
   }
   return grouped;
@@ -279,11 +275,12 @@ export type { OrphanReflection,ReflectedEntity,ReflectOptions,ReflectResult,Repa
 export function reflectionCandidates(repoRoot: string, branchName: string, cutoff: string, entity: string | undefined, factCap: number): Map<string, EntityCandidates> {
   return withAgentMemoryDb(repoRoot, true, (db) => {
     const branch = db
-      .prepare('SELECT id, name FROM branches WHERE name = ?')
-      .get(branchName) as BranchRow | undefined;
+      .prepare('SELECT id, name, state FROM branches WHERE name = ?')
+      .get(branchName) as (BranchRow & { state: string }) | undefined;
     if (!branch) {
       throw new Error(`branch not found: ${branchName}`);
     }
+    assertWritableBranch(branchName, branch.state); // before any model call is paid for
     return collectCandidates(db, branch.id, cutoff, entity, factCap);
   });
 

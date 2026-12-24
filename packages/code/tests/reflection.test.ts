@@ -521,3 +521,18 @@ test('reflect stops at the call limit and continues on the next run', async () =
   assert.deepEqual(second.reflections.map((row) => row.entity), ['e:3']);
   assert.deepEqual(reflected(root), ['e:1', 'e:2', 'e:3']);
 });
+
+test('reflect advances past the facts it already summarized', async () => {
+  const root = await makeRepo();
+  withAgentMemoryDb(root, false, (db) => {
+    for (let i = 0; i < 5; i += 1) remember(db, { entity: 'e:hot', attribute: 'observed', value: `n${i}` });
+  });
+  ageAllTransactionsToFar(root);
+  const { prompts, ports } = reflectPorts(root, () => `summary ${prompts.length}`);
+  const capped = Object.assign({}, ports, { maxFactsPerEntity: () => 2 });
+  for (const entity of [undefined, 'e:hot', undefined]) await reflectWithPorts(root, { olderThanDays: 1, ...(entity ? { entity } : {}) }, capped);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[0]!, /n0[\s\S]*n1/);
+  assert.match(prompts[1]!, /n2[\s\S]*n3/);
+  assert.doesNotMatch(prompts[1]!, /n1/);
+});
