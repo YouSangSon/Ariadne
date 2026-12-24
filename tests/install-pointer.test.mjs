@@ -3,7 +3,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, cpSync, lstatSync, symlinkSync, openSync, fstatSync, closeSync } from 'node:fs'
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, cpSync, lstatSync, symlinkSync, readlinkSync, openSync, fstatSync, closeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -338,12 +338,12 @@ test('전역 파일이 링크면 링크를 유지하고 원본의 권한도 지�
   rmSync(claude)
   symlinkSync(real, claude)
   assert.equal(run('install.mjs', ['--global-pointer'], home).status, 0)
-  assert.ok(lstatSync(claude).isSymbolicLink())
+  assert.equal(readlinkSync(claude), real)
   const file = openSync(real)
   assert.equal(fstatSync(file).mode & 0o777, 0o600)
   assert.match(readFileSync(file, 'utf8'), /harness:begin/)
   closeSync(file)
   assert.equal(run('uninstall.mjs', [], home).status, 0)
-  assert.equal(readFileSync(real, 'utf8'), USER_CLAUDE_GLOBAL)
+  assert.equal(readFileSync(claude, 'utf8'), USER_CLAUDE_GLOBAL)
   assert.deepEqual(readdirSync(join(home, '.claude')), ['CLAUDE.md'])
 })
