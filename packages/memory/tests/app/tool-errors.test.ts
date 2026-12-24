@@ -150,6 +150,7 @@ describe("a call that the caller can correct", () => {
     ["not_found", 404],
     ["conflict", 409],
     ["rate_limited", 429],
+    ["busy", 503],
   ] as const)("answers a call that is %s with %i and its message", async (reason, status) => {
     await start({
       list_memory: async () => { throw new CallerError("what to change", reason); },

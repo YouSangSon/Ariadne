@@ -24,6 +24,8 @@ import { createPgVectorIndex } from "../../infrastructure/vector/pgvector-index.
 import { createQdrantVectorIndex } from "../../infrastructure/vector/qdrant-index.js";
 import { createEmbeddingProvider } from "./embedding-factory.js";
 
+const MAINTENANCE_CONNECTIONS = 2;
+
 export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
   const config = resolveServiceConfig();
   const pool = createPgPool({
@@ -34,7 +36,7 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
   const maintenancePool = createPgPool({
     connectionString: config.databaseUrl,
     ...resolvePostgresPoolConfig(process.env),
-    max: 2,
+    max: MAINTENANCE_CONNECTIONS,
   });
   const closePools = async () => {
     await Promise.all([pool.end(), maintenancePool.end()]);
@@ -49,24 +51,23 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
       await createPgVectorIndex(maintenancePool).ensureCollection(config.embedding.dimensions);
       vectorIndex = createPgVectorIndex(pool);
     } else {
-      const qdrantClient = createQdrantClient({
-        url: config.qdrant.url,
-        apiKey: config.qdrant.apiKey,
-      });
-      const qdrantVectorIndex = createQdrantVectorIndex(
-        qdrantClient,
+      const openQdrant = (timeoutMs?: number) => createQdrantVectorIndex(
+        createQdrantClient({ url: config.qdrant.url, apiKey: config.qdrant.apiKey, timeoutMs }),
         config.qdrant.collectionName,
       );
-      await qdrantVectorIndex.ensureCollection(config.embedding.dimensions);
-      vectorIndex = qdrantVectorIndex;
+      // An index over a large collection takes longer to build than a request may wait.
+      await openQdrant().ensureCollection(config.embedding.dimensions);
+      vectorIndex = openQdrant(config.remoteCallTimeoutMs);
     }
 
     const embeddings = createEmbeddingProvider({
       config: config.embedding,
       openaiApiKey: config.openai.apiKey,
+      timeoutMs: config.remoteCallTimeoutMs,
     });
-    const createWrites = (writePool: PgPool) => createMemoryWriteCoordinator({
+    const createWrites = (writePool: PgPool, maxSessions: number) => createMemoryWriteCoordinator({
       pool: writePool,
+      maxSessions,
       embeddings,
       embedding: {
         provider: config.embedding.provider,
@@ -95,8 +96,8 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
       archiveRepository: createMemoryArchiveRepository(pool),
       goalRuns: createGoalRunRepository(pool),
       embeddings,
-      writes: createWrites(pool),
-      maintenanceWrites: createWrites(maintenancePool),
+      writes: createWrites(pool, Math.max(1, Math.floor(config.postgres.pool.max / 2))),
+      maintenanceWrites: createWrites(maintenancePool, MAINTENANCE_CONNECTIONS),
       vectorIndex,
       close: closePools,
     };

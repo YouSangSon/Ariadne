@@ -92,6 +92,7 @@ services:
       QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
       # COMPOSE_QDRANT_URL wins because QDRANT_URL is also the address host commands use, and localhost is wrong in here.
       QDRANT_URL: ${COMPOSE_QDRANT_URL:-${QDRANT_URL:-http://qdrant:6333}}
+      REMOTE_CALL_TIMEOUT_MS: ${REMOTE_CALL_TIMEOUT_MS:-10000}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
       TRANSFORMERS_EMBEDDING_MODEL: ${TRANSFORMERS_EMBEDDING_MODEL:-Xenova/all-MiniLM-L6-v2}
       VECTOR_BACKEND: ${VECTOR_BACKEND:-qdrant}

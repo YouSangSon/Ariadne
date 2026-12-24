@@ -57,7 +57,7 @@ export async function withPgSession<T>(
         try {
           await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [key]);
         } catch (error: unknown) {
-          if ((error as { code?: unknown }).code === LOCK_NOT_AVAILABLE) throw new MemoryWriteBusyError({ cause: error });
+          if ((error as { code?: unknown }).code === LOCK_NOT_AVAILABLE) throw new MemoryWriteBusyError(undefined, { cause: error });
           throw error;
         }
         acquired.push(key);

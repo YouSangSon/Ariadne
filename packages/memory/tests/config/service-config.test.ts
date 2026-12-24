@@ -315,6 +315,17 @@ describe("resolveServiceConfig", () => {
     expect(pool.queryTimeoutMillis).toBe(expected);
   });
 
+  it("limits a call to Qdrant or the embedding service to 10 seconds unless told otherwise", () => {
+    expect(resolveServiceConfig({ env: BASE_ENV }).remoteCallTimeoutMs).toBe(10_000);
+    expect(resolveServiceConfig({ env: { ...BASE_ENV, REMOTE_CALL_TIMEOUT_MS: "2500" } }).remoteCallTimeoutMs).toBe(2_500);
+    // No limit, or one too long for a timer, would bring back the endless wait.
+    for (const raw of ["", "0", "-1", "1e3", "10s", "600001"]) {
+      expect(() => resolveServiceConfig({ env: { ...BASE_ENV, REMOTE_CALL_TIMEOUT_MS: raw } })).toThrow(
+        `Invalid REMOTE_CALL_TIMEOUT_MS: expected a whole number from 1 to 600000, got "${raw}"`,
+      );
+    }
+  });
+
   it("gives migrations the pool settings without the time limits of the server", () => {
     const env = { ...BASE_ENV, PG_POOL_MAX: "3", PG_STATEMENT_TIMEOUT_MS: "1", PG_LOCK_TIMEOUT_MS: "1", PG_QUERY_TIMEOUT_MS: "1" };
     expect(resolvePostgresPoolConfig(env)).toEqual({ ...DEFAULT_PG_POOL_OPTIONS, max: 3 });

@@ -18,10 +18,10 @@ export type MemoryWriteScope = {
   writes: MemoryWriteCoordinator;
 };
 
-// Another write kept the memory locked for longer than the lock limit. Nothing was changed.
+// A write waited too long, for the lock of the memory or for its turn. Nothing was changed.
 export class MemoryWriteBusyError extends CallerError {
-  constructor(options?: ErrorOptions) {
-    super("another write to this memory is still running; try again", "busy", options);
+  constructor(message = "another write to this memory is still running; try again", options?: ErrorOptions) {
+    super(message, "busy", options);
     this.name = "MemoryWriteBusyError";
   }
 }

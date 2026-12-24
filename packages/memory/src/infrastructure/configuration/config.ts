@@ -15,6 +15,7 @@ export type ServiceConfig = {
   postgres: {
     pool: PgPoolOptions;
   };
+  remoteCallTimeoutMs: number;
   vectorBackend: "qdrant" | "pgvector";
   qdrant: {
     url: string;
@@ -144,6 +145,7 @@ export function resolveServiceConfig(
     host,
     port,
     databaseUrl,
+    remoteCallTimeoutMs: parseMillisecondsOption(env.REMOTE_CALL_TIMEOUT_MS, "REMOTE_CALL_TIMEOUT_MS", 10_000, 1, 600_000),
     postgres: {
       pool: postgresPool,
     },
@@ -319,14 +321,14 @@ function parsePositiveIntOption(
   }
 }
 
-// 0 turns the limit off. PostgreSQL settings and Node.js timers both end at 2147483647.
-function parseMillisecondsOption(value: unknown, name: string, fallback: number): number {
+// 0 turns a PostgreSQL limit off. PostgreSQL settings and Node.js timers both end at 2147483647.
+function parseMillisecondsOption(value: unknown, name: string, fallback: number, min = 0, max = 2_147_483_647): number {
   const raw = envString(value, name);
   if (raw === undefined) {
     return fallback;
   }
-  if (!/^\d+$/.test(raw) || Number(raw) > 2_147_483_647) {
-    throw new Error(`Invalid ${name}: expected a whole number from 0 to 2147483647, got "${raw}"`);
+  if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > max) {
+    throw new Error(`Invalid ${name}: expected a whole number from ${min} to ${max}, got "${raw}"`);
   }
   return Number(raw);
 }

@@ -3,6 +3,7 @@ import { QdrantClient } from "@qdrant/js-client-rest";
 export type CreateQdrantClientInput = {
   url: string;
   apiKey: string;
+  timeoutMs?: number;
 };
 
 export function createQdrantClient(input: CreateQdrantClientInput) {
@@ -11,7 +12,7 @@ export function createQdrantClient(input: CreateQdrantClientInput) {
   return new QdrantClient({
     url: input.url.trim(),
     apiKey: input.apiKey.trim(),
-    timeout: 30_000, // writes hold a PostgreSQL connection while they wait
+    timeout: input.timeoutMs ?? 30_000,
   });
 }
 

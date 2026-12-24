@@ -1,6 +1,10 @@
 import { createPendingIndexJob } from "../../application/indexing/pending-index-job.js";
 import { type ChunkEmbeddingConfig, type EmbeddingClient } from "../../application/ports/indexing.js";
-import type { MemoryWriteCoordinator, MemoryWriteScope } from "../../application/ports/memory-write.js";
+import {
+  MemoryWriteBusyError,
+  type MemoryWriteCoordinator,
+  type MemoryWriteScope,
+} from "../../application/ports/memory-write.js";
 import type { VectorIndex } from "../../application/ports/vector-index.js";
 import type { IngestJob, SearchMemoryResult } from "../../domain/model/memory.js";
 import { createMemoryChunkRepository } from "./canonical-indexing.js";
@@ -11,14 +15,21 @@ import { createMemoryArchiveRepository } from "./memory-archive-repository.js";
 import { createMemoryRepository } from "./memory-repository.js";
 import { withPgSession } from "./record-lock.js";
 
+const MAX_WAIT_FOR_TURN_MS = 30_000;
+
 type CoordinatorInput = {
   pool: PgPool;
+  // How many writes may hold a connection of the pool at once. No limit when unset.
+  maxSessions?: number;
   vectorIndexForPool(pool: PgPool): VectorIndex;
   embeddings: EmbeddingClient;
   embedding: ChunkEmbeddingConfig;
 };
 
 export function createMemoryWriteCoordinator(input: CoordinatorInput): MemoryWriteCoordinator {
+  const inTurn = limitConcurrency(input.maxSessions ?? Infinity);
+  const openSession: typeof withPgSession = (pool, work) => inTurn(() => withPgSession(pool, work));
+
   function createScope(pool: PgPool, assertUsable: () => void): MemoryWriteScope {
     const vectorIndex = input.vectorIndexForPool(pool);
     return {
@@ -36,7 +47,8 @@ export function createMemoryWriteCoordinator(input: CoordinatorInput): MemoryWri
         delete: (ids, options) => { assertUsable(); return vectorIndex.delete(ids, options); },
         deleteByRecordIds: (ids, options) => { assertUsable(); return vectorIndex.deleteByRecordIds(ids, options); },
       },
-      writes: createMemoryWriteCoordinator({ ...input, pool }),
+      // On the connection that this write already holds, so it must not wait for a turn.
+      writes: createMemoryWriteCoordinator({ ...input, pool, maxSessions: undefined }),
     };
   }
 
@@ -45,20 +57,20 @@ export function createMemoryWriteCoordinator(input: CoordinatorInput): MemoryWri
       const ids = [...new Set(recordIds)].sort((a, b) => a - b);
       if (ids.length === 0) throw new Error("record write requires a record id");
       const keys = ids.map((id) => lockKey("record", organizationId, id));
-      return withPgSession(input.pool, async (session) => {
+      return openSession(input.pool, async (session) => {
         for (const key of keys) await session.lock(key);
         return work(createScope(session.pool, session.assertUsable));
       });
     },
     async archive(organizationId, archiveId, work) {
-      return withPgSession(input.pool, async (session) => {
+      return openSession(input.pool, async (session) => {
         await session.lock(lockKey("archive", organizationId, archiveId));
         return work(createScope(session.pool, session.assertUsable));
       });
     },
     async create(memory, work) {
       const organizationId = memory.organizationId?.trim() ?? "default";
-      return withPgSession(input.pool, async (session) => {
+      return openSession(input.pool, async (session) => {
         const scope = createScope(session.pool, session.assertUsable);
         let job: IngestJob | undefined;
         const record = await scope.repository.addMemory(memory, async (created) => {
@@ -71,7 +83,7 @@ export function createMemoryWriteCoordinator(input: CoordinatorInput): MemoryWri
       });
     },
     async restore(archive, organizationId, work) {
-      return withPgSession(input.pool, async (session) => {
+      return openSession(input.pool, async (session) => {
         const scope = createScope(session.pool, session.assertUsable);
         let job: IngestJob | undefined;
         let record: SearchMemoryResult | null = null;
@@ -86,6 +98,33 @@ export function createMemoryWriteCoordinator(input: CoordinatorInput): MemoryWri
         return work(scope, record, job);
       });
     },
+  };
+}
+
+// A write keeps its connection while it waits for Qdrant or the embedding service. The limit leaves the others for reads.
+function limitConcurrency(max: number): <T>(work: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async (work) => {
+    if (running < max) {
+      running += 1;
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        const start = () => { clearTimeout(timer); resolve(); };
+        const timer = setTimeout(() => {
+          waiting.splice(waiting.indexOf(start), 1);
+          reject(new MemoryWriteBusyError("too many writes are running; try again"));
+        }, MAX_WAIT_FOR_TURN_MS);
+        waiting.push(start);
+      });
+    }
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift(); // takes over the place of this write
+      if (next) next();
+      else running -= 1;
+    }
   };
 }
 

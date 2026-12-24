@@ -57,7 +57,7 @@ at an external instance.
 | `POSTGRES_DB` | `memory_os` | |
 | `POSTGRES_HOST` | `127.0.0.1` (host process) / `postgres` (compose) | |
 | `POSTGRES_PORT` | `5432` | |
-| `PG_POOL_MAX` | `10` | Maximum connections per Node process pool. Increase only when Postgres has matching connection capacity. |
+| `PG_POOL_MAX` | `10` | Maximum connections per Node process pool. Increase only when Postgres has matching connection capacity. Writes use at most half of them, see [Calls to Qdrant and OpenAI](#calls-to-qdrant-and-openai). |
 | `PG_IDLE_TIMEOUT_MS` | `30000` | Milliseconds before an idle client is closed. |
 | `PG_CONNECT_TIMEOUT_MS` | `5000` | Milliseconds to wait for a new pool connection before failing. |
 | `PG_KEEPALIVE_DELAY_MS` | `30000` | Milliseconds of silence before TCP keep-alive probes check that the other side is still there. |
@@ -183,6 +183,24 @@ collection took about 32 seconds.
 The compose defaults are for local development only. Production operators
 should replace `POSTGRES_PASSWORD`, `QDRANT_API_KEY`, and every
 `MEMORY_API_TOKENS` value with generated secrets before the first deploy.
+
+## Calls to Qdrant and OpenAI
+
+| Variable | Default | Notes |
+|---|---|---|
+| `REMOTE_CALL_TIMEOUT_MS` | `10000` | How long one call to Qdrant or to the OpenAI embeddings API may take. A whole number from `1` to `600000`. |
+
+A call to OpenAI that fails or takes too long is repeated once. Both together
+take at most twice the limit, even when OpenAI asks for a longer pause. Calls to
+Qdrant are not repeated, but the [ingest sweeper](#ingest-sweeper) repeats the
+indexing. The calls that prepare the collection when the services open have 30
+seconds each.
+
+A write keeps its Postgres connection while it waits for these calls. All writes
+together use at most half of `PG_POOL_MAX`, so calls that only read from Postgres
+still find a free connection when Qdrant or OpenAI hangs. Set `PG_POOL_MAX` to 2
+or more for this. Further writes wait for their turn. After 30 seconds they get a
+503 and can be tried again.
 
 ## Server bind (HTTP API)
 

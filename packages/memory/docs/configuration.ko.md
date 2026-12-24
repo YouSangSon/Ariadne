@@ -54,7 +54,7 @@ compose 번들 Postgres가 기본. 외부 인스턴스를 가리키려면 `DATAB
 | `POSTGRES_DB` | `memory_os` | |
 | `POSTGRES_HOST` | `127.0.0.1` (호스트 프로세스) / `postgres` (compose) | |
 | `POSTGRES_PORT` | `5432` | |
-| `PG_POOL_MAX` | `10` | Node process pool당 최대 연결 수. Postgres connection 용량이 충분할 때만 늘리세요. |
+| `PG_POOL_MAX` | `10` | Node process pool당 최대 연결 수. Postgres connection 용량이 충분할 때만 늘리세요. 쓰기는 이 중 절반까지만 씁니다. [Qdrant와 OpenAI 호출](#qdrant와-openai-호출)을 보세요. |
 | `PG_IDLE_TIMEOUT_MS` | `30000` | idle client를 닫기 전 대기 시간(ms). |
 | `PG_CONNECT_TIMEOUT_MS` | `5000` | 새 pool connection을 얻기 전까지 기다리는 시간(ms). |
 | `PG_KEEPALIVE_DELAY_MS` | `30000` | 이만큼(ms) 조용하면 TCP keep-alive로 상대가 살아 있는지 확인합니다. |
@@ -176,6 +176,22 @@ collection은 약 32초 걸렸습니다.
 compose 기본 자격증명은 로컬 개발 전용입니다. production 운영자는 첫 배포 전에
 `POSTGRES_PASSWORD`, `QDRANT_API_KEY`, `MEMORY_API_TOKENS` 의 모든 값을
 생성한 secret으로 교체해야 합니다.
+
+## Qdrant와 OpenAI 호출
+
+| 변수 | 기본값 | 메모 |
+|---|---|---|
+| `REMOTE_CALL_TIMEOUT_MS` | `10000` | Qdrant나 OpenAI embeddings API 호출 하나가 걸려도 되는 시간(ms). `1` 부터 `600000` 까지의 정수. |
+
+실패하거나 너무 오래 걸린 OpenAI 호출은 한 번만 다시 합니다. OpenAI가 더 오래
+기다리라고 해도 두 번을 합쳐 이 시간의 두 배를 넘지 않습니다. Qdrant 호출은 다시
+하지 않지만, [ingest sweeper](#ingest-sweeper)가 인덱싱을 다시 합니다. 서비스를 열 때
+collection을 준비하는 호출은 각각 30초까지 기다립니다.
+
+쓰기는 이 호출을 기다리는 동안 Postgres 연결을 잡고 있습니다. 모든 쓰기를 합쳐
+`PG_POOL_MAX` 의 절반까지만 쓰므로, Qdrant나 OpenAI가 멈춰도 Postgres만 읽는 호출은
+빈 연결을 얻습니다. 그러려면 `PG_POOL_MAX` 가 2 이상이어야 합니다. 나머지 쓰기는
+차례를 기다리고, 30초가 지나면 503을 받으며 다시 시도하면 됩니다.
 
 ## 서버 바인드 (HTTP API)
 

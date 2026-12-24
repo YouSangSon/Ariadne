@@ -117,6 +117,7 @@ function buildTestConfig(): ServiceConfig {
         connectionTimeoutMillis: 5_000,
       },
     },
+    remoteCallTimeoutMs: 10_000,
     vectorBackend: "pgvector",
     qdrant: {
       url: "",

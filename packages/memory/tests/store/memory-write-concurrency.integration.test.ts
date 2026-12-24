@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import http from "node:http";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -969,6 +970,51 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       });
     });
   }, 40_000);
+
+  it("lets other organizations read while every write waits for a Qdrant that does not answer", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, a } = test;
+      const readers = `${organizationId}-readers`;
+      const waitingCalls: string[] = [];
+      const qdrant = http.createServer((request, response) => {
+        // The collection is there, but nothing that touches points gets an answer.
+        if (request.url!.includes("/points")) waitingCalls.push(request.url!);
+        else response.setHeader("content-type", "application/json").end('{"version":"1.14.1","result":{"exists":true}}');
+      });
+      await new Promise<void>((resolve) => qdrant.listen(0, "127.0.0.1", resolve));
+      const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined); // the client warns about http
+      for (const [name, value] of Object.entries({
+        DATABASE_URL: databaseUrl, VECTOR_BACKEND: "qdrant", QDRANT_API_KEY: "test-only",
+        QDRANT_URL: `http://127.0.0.1:${(qdrant.address() as net.AddressInfo).port}`,
+        EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8",
+        PG_POOL_MAX: "4", REMOTE_CALL_TIMEOUT_MS: "60000",
+      })) vi.stubEnv(name, value);
+      const services = await bootstrapCanonicalServices();
+      let writes: Promise<unknown>[] = [];
+      try {
+        await a.repository.addMemory(memoryInput(readers));
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services) });
+        writes = Array.from({ length: 8 }, (_, index) => test.track(registry.add_memory({
+          organizationId, scope: "project", projectKey: scopeRef.scopeId, kind: "decision", content: `note ${index}`,
+        })));
+        await expect.poll(() => waitingCalls.length, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+
+        const lists = await Promise.all([1, 2, 3].map(() => registry.list_memory({
+          organizationId: readers, scope: "project", projectKey: scopeRef.scopeId,
+        })));
+        expect(lists.map((list) => list.memories.length)).toEqual([1, 1, 1]);
+        expect(waitingCalls).toHaveLength(2); // half of the pool, and still waiting
+      } finally {
+        qdrant.closeAllConnections();
+        qdrant.close();
+        await Promise.allSettled(writes);
+        await services.close?.();
+        vi.unstubAllEnvs();
+        consoleWarn.mockRestore();
+        await test.observer.query("DELETE FROM sources WHERE organization_id = $1", [readers]);
+      }
+    });
+  }, 60_000);
 
   it.skipIf(!HAS_PGVECTOR_URL)("limits how long a request waits, but not a migration or a reindex", async () => {
     await withFixture(databaseUrl, async (test) => {

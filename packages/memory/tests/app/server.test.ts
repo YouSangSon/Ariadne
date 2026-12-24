@@ -2054,6 +2054,7 @@ describe("selectDependencyProbes", () => {
           connectionTimeoutMillis: 5_000,
         },
       },
+      remoteCallTimeoutMs: 10_000,
       vectorBackend,
       qdrant: { url: "http://qdrant.local:6333", apiKey: "key-aaa", collectionName: "col" },
       openai: { apiKey: provider === "openai" ? "sk-test" : "" },

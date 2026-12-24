@@ -20,6 +20,9 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   실패하던 문제. 그동안에도 `/readyz` 는 200을 답했고 worker는 아무 메시지 없이
   멈췄습니다. 이제 Postgres 연결에
   [시간 제한](docs/configuration.ko.md#시간-제한)이 있습니다.
+- Qdrant나 embedding 서비스가 멈추면 기다리는 저장 열 개가 데이터베이스 연결을 모두
+  차지해, 아무도 기억 목록조차 볼 수 없던 문제. 이제 연결의 절반은 읽기를 위해
+  비워 둡니다.
 - `npm run db:migrate -- --dry-run` 이 옵션을 무시하고 스키마를 바꾸던 문제.
   이제 `db:migrate` 와 `backup:create` 는 인자를 거절합니다.
 - memory CLI가 사용법 오류에 stack trace 대신 한 줄과 종료 코드 2로 답합니다.
@@ -57,7 +60,9 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   바꾸는 다른 쓰기를 더 오래 기다린 쓰기는 503을 받고 다시 시도하면 됩니다.
   PgBouncer 뒤에서는 [새 제한을 허용](docs/configuration.ko.md#pgbouncer)하기
   전에는 서버가 연결하지 못합니다.
-- Qdrant와 OpenAI embeddings API 호출은 30초 뒤 시간 초과로 끝납니다.
+- Qdrant나 OpenAI embeddings API 호출은 10초 뒤에 끝나고, OpenAI 호출은 두 번이
+  아니라 한 번만 다시 합니다. 더 느린 환경이면
+  [`REMOTE_CALL_TIMEOUT_MS`](docs/configuration.ko.md#qdrant와-openai-호출)를 늘리세요.
 
 ### 보안
 

@@ -21,6 +21,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   restart while `/readyz` still answered 200, and the worker stopped without a
   message. Postgres connections now have
   [time limits](docs/configuration.md#time-limits).
+- When Qdrant or the embedding service hung, ten waiting saves took every
+  database connection and nobody could even list memories. Half of the
+  connections now stay free for reads.
 - `npm run db:migrate -- --dry-run` ignored the flag and changed the schema.
   `db:migrate` and `backup:create` now refuse arguments.
 - The memory CLI answers a usage error in one line with exit code 2 instead of
@@ -58,7 +61,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lock after 10 seconds. A write that waits longer for another write to the same
   memory gets a 503 and can be tried again. Behind PgBouncer the server cannot
   connect until you [allow the new limits](docs/configuration.md#pgbouncer).
-- Calls to Qdrant and the OpenAI embeddings API time out after 30 seconds.
+- A call to Qdrant or the OpenAI embeddings API ends after 10 seconds, and a call
+  to OpenAI is repeated once instead of twice. Raise
+  [`REMOTE_CALL_TIMEOUT_MS`](docs/configuration.md#calls-to-qdrant-and-openai) if
+  yours are slower.
 
 ### Security
 

@@ -1,4 +1,8 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
+import { createQdrantClient } from "../../src/infrastructure/vector/client.js";
 import { createQdrantVectorIndex } from "../../src/infrastructure/vector/qdrant-index.js";
 import type {
   VectorDeleteOptions,
@@ -58,6 +62,34 @@ export function createFakeVectorIndex() {
     },
   };
 }
+
+describe("createQdrantVectorIndex with a server that never answers", () => {
+  it("ends every call at the time limit", async () => {
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined); // the client warns about http
+    const server = http.createServer(() => {});
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const index = createQdrantVectorIndex(createQdrantClient({
+        url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, apiKey: "test-only", timeoutMs: 200,
+      }), "memory_chunks_v1");
+      const outcomes = await Promise.all([
+        index.query([1], { organizationId: "org", scopes: [{ scopeType: "project", scopeId: "p" }] }, 1),
+        index.upsert([{ id: "1", vector: [1], payload: {
+          memory_record_id: 1, organization_id: "org", scope_type: "project", scope_id: "p", project_key: "p",
+          kind: "decision", durability: "durable", tags: [],
+        } }]),
+        index.delete(["1"]),
+        index.deleteByRecordIds([1]),
+      ].map((call) => Promise.race([call.then(() => "answered", (error: Error) => error.name), delay(4_000, "still waiting")])));
+
+      expect(outcomes).toEqual(Array(4).fill("QdrantClientTimeoutError"));
+    } finally {
+      server.closeAllConnections();
+      server.close();
+      consoleWarn.mockRestore();
+    }
+  });
+});
 
 describe("createQdrantVectorIndex — VectorFilter → {must} translation", () => {
   function makeClient() {
