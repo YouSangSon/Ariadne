@@ -1,7 +1,7 @@
 import { analyzeDiff as analyze } from "../application/impact/analyze.js";
 import type { AnalyzeOptions } from "../domain/model.js";
 import { currentFileHash, makeEvidence, writeImpactReport } from "../infrastructure/filesystem/impact-sources.js";
-import { normalizeRepoRoot, resolveInsideRoot, toRelativePath } from "../infrastructure/filesystem/security.js";
+import { changedPathInsideRoot, normalizeRepoRoot } from "../infrastructure/filesystem/security.js";
 import { openAnalysisSession } from "../infrastructure/sqlite/impact.js";
 
 export function analyzeDiff(options: AnalyzeOptions) {
@@ -10,7 +10,7 @@ export function analyzeDiff(options: AnalyzeOptions) {
 
 export const analysisPorts = {
   normalizeRoot: normalizeRepoRoot,
-  changedPath: (root: string, file: string) => toRelativePath(root, resolveInsideRoot(root, file)),
+  changedPath: changedPathInsideRoot,
   openSession: openAnalysisSession,
   currentFileHash,
   sourceEvidence: makeEvidence,

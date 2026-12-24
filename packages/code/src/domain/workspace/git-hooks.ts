@@ -55,15 +55,18 @@ ${body}
 }
 
 export function preCommitBody(): string {
-  return `changed_files=$(git diff --cached --name-only --diff-filter=ACMR | sed '/^$/d' | paste -sd, -)
-if [ -z "$changed_files" ]; then
+  return `tmp_file=$(mktemp "\${TMPDIR:-/tmp}/parallax-pre-commit.XXXXXX")
+trap 'rm -f "$tmp_file"' EXIT
+
+git diff --cached --name-only -z --no-renames > "$tmp_file"
+if [ ! -s "$tmp_file" ]; then
   exit 0
 fi
 
 echo "Parallax: indexing staged impact context..."
 "$PARALLAX_BIN" init >/dev/null
 "$PARALLAX_BIN" index >/dev/null
-"$PARALLAX_BIN" analyze --changed "$changed_files" --fail-on "$PARALLAX_FAIL_ON"
+"$PARALLAX_BIN" analyze --changed-from "$tmp_file" --fail-on "$PARALLAX_FAIL_ON"
 `;
 }
 
@@ -72,17 +75,20 @@ export function prePushBody(): string {
 trap 'rm -f "$tmp_file"' EXIT
 
 zero_oid=0000000000000000000000000000000000000000
+new_branch=
 while read local_ref local_oid remote_ref remote_oid
 do
   if [ -z "\${local_oid:-}" ] || [ "$local_oid" = "$zero_oid" ]; then
     continue
   fi
   if [ -n "\${remote_oid:-}" ] && [ "$remote_oid" != "$zero_oid" ]; then
-    git diff --name-only --diff-filter=ACMR "$remote_oid...$local_oid" >> "$tmp_file"
+    git diff --name-only -z --no-renames "$remote_oid...$local_oid" >> "$tmp_file"
+  else
+    new_branch=1
   fi
 done
 
-if [ ! -s "$tmp_file" ]; then
+if [ -n "$new_branch" ] || [ ! -s "$tmp_file" ]; then
   base_ref="\${PARALLAX_BASE:-}"
   if [ -z "$base_ref" ]; then
     upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
@@ -93,22 +99,21 @@ if [ ! -s "$tmp_file" ]; then
   if [ -z "$base_ref" ]; then
     base_ref=$(git merge-base HEAD origin/main 2>/dev/null || true)
   fi
-  if [ -z "$base_ref" ]; then
-    echo "Parallax: no push base found; set PARALLAX_BASE to enable pre-push impact gating." >&2
-    exit 0
+  if [ -n "$base_ref" ]; then
+    git diff --name-only -z --no-renames "$base_ref...HEAD" >> "$tmp_file"
+  else
+    echo "Parallax: no push base found, so new commits were not checked; set PARALLAX_BASE to enable pre-push impact gating." >&2
   fi
-  git diff --name-only --diff-filter=ACMR "$base_ref...HEAD" >> "$tmp_file"
 fi
 
-changed_files=$(sort -u "$tmp_file" | sed '/^$/d' | paste -sd, -)
-if [ -z "$changed_files" ]; then
+if [ ! -s "$tmp_file" ]; then
   exit 0
 fi
 
 echo "Parallax: indexing push impact context..."
 "$PARALLAX_BIN" init >/dev/null
 "$PARALLAX_BIN" index >/dev/null
-"$PARALLAX_BIN" analyze --changed "$changed_files" --fail-on "$PARALLAX_FAIL_ON"
+"$PARALLAX_BIN" analyze --changed-from "$tmp_file" --fail-on "$PARALLAX_FAIL_ON"
 `;
 }
 

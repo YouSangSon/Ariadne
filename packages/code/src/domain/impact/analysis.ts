@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { entityKindForPath, isTestPath as isSharedTestPath, languageIdForPath } from "../indexing/entity-classification.js";
+import { isScannablePath } from "../indexing/index-policy.js";
 import type { Confidence, EntityKind, EntityRef, Evidence } from "../model.js";
 import { asConfidence } from "./confidence.js";
 
@@ -70,6 +71,15 @@ export type TraversalNode = {
   relationPath: string[];
   trail: string[];
 };
+
+export const UNINDEXED_CHANGED_FILE_REASON = 'changed file not in index';
+
+/** Changed source files the index should cover but does not: their impact is unknown, not zero. */
+export function unseenChangedFiles(affectedFiles: ReadonlyArray<{ path: string; reason: string }>): string[] {
+  return affectedFiles
+    .filter((file) => file.reason === UNINDEXED_CHANGED_FILE_REASON && isScannablePath(file.path))
+    .map((file) => file.path);
+}
 
 export interface ImpactNeighborReader {
   inboundRelations(targetEntityId: string, limit: number): CanonicalImpactRow[];

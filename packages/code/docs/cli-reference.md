@@ -38,6 +38,9 @@ The `query` subset supports an optional relationship hop in either direction (`-
 Flags:
 
 - `--changed` — comma-separated changed files (mutually exclusive with `--base`/`--head`).
+- `--changed-from` — a file of NUL-separated changed paths, as written by `git diff --name-only -z`. Use it when names can contain commas or newlines.
+- A deleted or renamed file is analyzed against the last index run that contained it. In CI, run `parallax index` on the base revision first, then on the head revision.
+- If a changed source file is missing from the index, its impact is unknown and the command exits non-zero unless `--fail-on none` is set.
 - `--base` / `--head` — Git refs; `--head` requires `--base`. Without `--base`/`--head`/`--changed`, positional file paths are accepted.
 - `--depth` — maximum traversal depth for ripple computation.
 - `--max-fanout` — maximum fan-out per node during traversal.
@@ -57,7 +60,7 @@ parallax index
 parallax pr triage --base origin/main --head HEAD --fail-on proven
 ```
 
-`install-hook` is an opt-in local installer. It writes executable `pre-commit` and/or `pre-push` hook files into the active Git hooks directory, including repositories that use `core.hooksPath`. The generated `pre-commit` hook gates the staged changed-file list from `git diff --cached`; the generated `pre-push` hook gates the pushed diff using Git's pre-push input first and falls back to `PARALLAX_BASE`, the upstream merge-base, or `origin/main`. Existing non-Parallax hooks are skipped unless `--force` is supplied; `--dry-run` prints the plan without writing. Use `PARALLAX_SKIP_HOOK=1` or Git's `--no-verify` to bypass a local hook intentionally.
+`install-hook` is an opt-in local installer. It writes executable `pre-commit` and/or `pre-push` hook files into the active Git hooks directory, including repositories that use `core.hooksPath`. The generated `pre-commit` hook gates the staged changed-file list from `git diff --cached`; the generated `pre-push` hook gates the pushed diff using Git's pre-push input first and falls back to `PARALLAX_BASE`, the upstream merge-base, or `origin/main`. Existing non-Parallax hooks are skipped unless `--force` is supplied; `--dry-run` prints the plan without writing. Hooks are copies: after upgrading Parallax, run `install-hook` again, because hooks written by earlier versions do not see deleted files or non-ASCII names. Use `PARALLAX_SKIP_HOOK=1` or Git's `--no-verify` to bypass a local hook intentionally.
 
 When the changed file is an indexed provider contract and the workspace already contains persisted `BREAKS_COMPATIBILITY_WITH` links, `analyze` also includes `crossRepoImpacts`. These entries identify the consumer service, consumer file, provider contract, breaking change, confidence, evidence snippet, and workspace resource URIs. `analyze` does not run contract diff automatically; refresh links first with `parallax workspace contract-diff` when the workspace is stale.
 

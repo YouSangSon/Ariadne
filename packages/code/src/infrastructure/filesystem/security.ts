@@ -31,4 +31,16 @@ export function resolveInsideRoot(root: string, inputPath: string): string {
 export function toRelativePath(repoRoot: string, absolutePath: string): string {
   return path.relative(normalizeRepoRoot(repoRoot), realpathSync(absolutePath)).split(path.sep).join('/');
 }
+/** Repo-relative name of a changed file, which may no longer exist on disk. */
+export function changedPathInsideRoot(root: string, inputPath: string): string {
+  try {
+    return toRelativePath(root, resolveInsideRoot(root, inputPath));
+  } catch (error: unknown) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+    // Resolve the nearest existing directory, so a symlinked parent cannot escape the root.
+    const candidate = path.resolve(normalizeRepoRoot(root), inputPath);
+    return path.posix.join(changedPathInsideRoot(root, path.dirname(candidate)), path.basename(candidate));
+  }
+}
 export { redactSecrets } from "../../domain/security/redaction.js";

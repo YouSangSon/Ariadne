@@ -1,9 +1,13 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { PACKAGE_NAME, PRODUCT_NAME } from "../domain/branding.js";
+import { unseenChangedFiles } from "../domain/impact/analysis.js";
+import { failsImpactGate } from "../domain/impact/confidence.js";
 import { GraphPaginationInputError, paginateGraph } from "../domain/impact/graph-pagination.js";
+import type { Confidence } from "../domain/model.js";
 import { envValue } from "../infrastructure/config/branding.js";
 
 async function main(): Promise<void> {
@@ -79,7 +83,6 @@ async function main(): Promise<void> {
     const [subcommand, ...prArgs] = args;
     if (subcommand === 'triage') {
       const { analyzeDiff, buildRepoMap, impactReportToSarif } = await import('../composition/public-api.js');
-      const { failsImpactGate } = await import('../domain/impact/confidence.js');
       const changedFiles = parseChangedFiles(prArgs, repoRoot, 'pr triage');
       const maxDepth = parseIntegerArg(prArgs, '--depth');
       const maxFanout = parseIntegerArg(prArgs, '--max-fanout');
@@ -116,7 +119,7 @@ async function main(): Promise<void> {
       console.log(`SARIF: ${sarifOutput}`);
       if (report.reportPath) console.log(`Report: ${report.reportPath}`);
       printRepoMap(map);
-      process.exitCode = failsImpactGate(report.affectedFiles.map((file) => file.confidence), failOn) ? 1 : 0;
+      process.exitCode = impactGateExitCode(report.affectedFiles, failOn);
       return;
     }
     throw new Error('pr requires triage');
@@ -371,7 +374,6 @@ async function main(): Promise<void> {
 
   if (command === 'analyze') {
     const { analyzeDiff, impactReportToSarif } = await import('../composition/public-api.js');
-    const { failsImpactGate } = await import('../domain/impact/confidence.js');
     const json = args.includes('--json');
     const sarifOutput = parseOptionalValueArg(args, '--sarif-output');
     if (json && sarifOutput !== undefined) {
@@ -407,7 +409,7 @@ async function main(): Promise<void> {
       if (sarifOutput !== undefined) console.log(`SARIF: ${sarifOutput}`);
       if (report.reportPath) console.log(`Report: ${report.reportPath}`);
     }
-    process.exitCode = failsImpactGate(report.affectedFiles.map((file) => file.confidence), failOn) ? 1 : 0;
+    process.exitCode = impactGateExitCode(report.affectedFiles, failOn);
     return;
   }
 
@@ -782,21 +784,38 @@ function parseChangedFiles(args: string[], repoRoot: string, commandName = 'anal
   if (index >= 0 && args[index + 1]) {
     return args[index + 1]!.split(',').map((item) => item.trim()).filter(Boolean);
   }
+  const changedFrom = parseOptionalArg(args, '--changed-from');
+  if (changedFrom) return splitNul(readFileSync(changedFrom, 'utf8'));
   const base = parseOptionalArg(args, '--base');
   const head = parseOptionalArg(args, '--head');
   if (base) {
-    const diffArgs = ['diff', '--name-only', '--diff-filter=ACMR', `${base}...${head ?? 'HEAD'}`];
-    return execFileSync('git', diffArgs, { cwd: repoRoot, encoding: 'utf8' })
-      .split(/\r?\n/)
-      .map((item) => item.trim())
-      .filter(Boolean);
+    // -z keeps non-ASCII names unquoted; --no-renames also lists the old name of a renamed file.
+    const diffArgs = ['diff', '--name-only', '-z', '--no-renames', '--relative', `${base}...${head ?? 'HEAD'}`];
+    return splitNul(execFileSync('git', diffArgs, { cwd: repoRoot, encoding: 'utf8' }));
   }
   if (head) {
     throw new Error(`${commandName} --head requires --base`);
   }
   const positional = parsePositionals(args);
   if (positional.length > 0) return positional;
-  throw new Error(`${commandName} requires --changed <file[,file]> or --base <ref> [--head <ref>]`);
+  throw new Error(`${commandName} requires --changed <file[,file]>, --changed-from <file>, or --base <ref> [--head <ref>]`);
+}
+
+function splitNul(value: string): string[] {
+  return [...new Set(value.split('\0').filter(Boolean))];
+}
+
+function impactGateExitCode(
+  affectedFiles: ReadonlyArray<{ path: string; reason: string; confidence: Confidence }>,
+  failOn: string | undefined
+): number {
+  if (failsImpactGate(affectedFiles.map((file) => file.confidence), failOn)) return 1;
+  const unseen = failOn === 'none' ? [] : unseenChangedFiles(affectedFiles);
+  if (unseen.length === 0) return 0;
+  console.error(
+    `Impact unknown: ${unseen.join(', ')} not in the index. Run \`${PACKAGE_NAME} index\`; for a deleted file, index the base revision first. Use --fail-on none to only report.`
+  );
+  return 1;
 }
 
 function printRepoMap(map: {
@@ -974,7 +993,7 @@ function parsePositionals(args: string[]): string[] {
     '--entity', '--attribute', '--value', '--branch', '--agent', '--evidence-fact-ids',
     '--name', '--from', '--fact-id', '--k', '--op', '--as-of-tx',
     '--target', '--source', '--query', '--model', '--budget', '--hook', '--command',
-    '--older-than-days', '--max-calls', '--abandon', '--restore', '--max-age', '--limit', '--cursor'
+    '--older-than-days', '--max-calls', '--changed-from', '--abandon', '--restore', '--max-age', '--limit', '--cursor'
   ]);
   const positionals: string[] = [];
   for (let index = 0; index < args.length; index++) {
@@ -1031,6 +1050,7 @@ Commands:
   ${PACKAGE_NAME} workspace consumers --provider <service> [--contract <path>] [--method <method>] [--path <route>] [--name <name>] [--json]
   ${PACKAGE_NAME} workspace providers --consumer <service> [--file <path>] [--name <name>] [--json]
   ${PACKAGE_NAME} analyze --changed src/file.ts [--depth 2] [--fail-on <level>] [--json]
+  ${PACKAGE_NAME} analyze --changed-from <file> [--fail-on <level>]   NUL-separated names (git diff -z)
   ${PACKAGE_NAME} analyze --changed src/file.ts [--sarif-output parallax.sarif] [--sarif-category <id>]
   ${PACKAGE_NAME} analyze --base main [--head HEAD] [--depth 2] [--fail-on <level>] [--json]
   ${PACKAGE_NAME} graph export --report <id> [--format mermaid|json|dot]

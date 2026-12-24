@@ -1,17 +1,22 @@
 import { createHash } from "node:crypto";
-import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, normalizeBoundedInteger, shellQuote, traverseImpact } from "../../domain/impact/analysis.js";
+import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, normalizeBoundedInteger, shellQuote, traverseImpact, UNINDEXED_CHANGED_FILE_REASON } from "../../domain/impact/analysis.js";
 import type { ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
 import type { AdapterRunInsight, AnalyzeOptions, Confidence, CrossRepoImpact, EntityRef, Evidence, ImpactAction, ImpactReport, ImpactTarget } from "../../domain/model.js";
 import type { CrossRepoImpactLoadResult } from "../../domain/workspace/cross-repo-impact.js";
 
-export interface AnalysisSession extends ImpactNeighborReader {
+export interface AnalysisView extends ImpactNeighborReader {
+  legacyImpacts(file: string): ImpactRow[];
+  crossRepoImpacts(file: string): CrossRepoImpactLoadResult;
+}
+
+export interface AnalysisSession extends AnalysisView {
   readonly indexRunId: number;
+  viewAt(indexRunId: number): AnalysisView;
+  lastRunWithFile(file: string): number | undefined;
   gitWarnings(): string[];
   adapterInsights(): AdapterRunInsight[];
   changedFile(file: string): { canonical: boolean; indexed: { contentHash: string } | null };
-  legacyImpacts(file: string): ImpactRow[];
   outgoingEvidence(entityId: string, source: EntityRef): Evidence[];
-  crossRepoImpacts(file: string): CrossRepoImpactLoadResult;
   saveReport(report: ImpactReport): void;
   close(): void;
 }
@@ -35,6 +40,7 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
     const changedFiles = options.changedFiles.map((file) => {
       return ports.changedPath(repoRoot, file);
     }).sort();
+    const liveHashes = new Map(changedFiles.map((file) => [file, ports.currentFileHash(repoRoot, file)]));
 
     const affected = new Map<string, {
       path: string;
@@ -54,8 +60,16 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       const changedEntityId = `file:${changedFile}`;
       const { canonical: changedEntityRow, indexed: indexedFileRow } = session.changedFile(changedFile);
 
+      const liveHash = liveHashes.get(changedFile);
+      // The latest index no longer links to a deleted file, so its dependents come from the last run that saw it.
+      const deletedAtRun = !liveHash && !indexedFileRow ? session.lastRunWithFile(changedFile) : undefined;
+      const view = deletedAtRun === undefined ? session : session.viewAt(deletedAtRun);
+
+      if (deletedAtRun !== undefined) {
+        warnings.push(`deleted file: ${changedFile} is not in index run ${indexRunId}; its dependents are from index run ${deletedAtRun}`);
+      }
+
       if (indexedFileRow) {
-        const liveHash = ports.currentFileHash(repoRoot, changedFile);
         if (liveHash && liveHash !== indexedFileRow.contentHash) {
           warnings.push(`stale index: ${changedFile} differs from latest completed index run ${indexRunId}`);
         } else if (!liveHash) {
@@ -63,10 +77,10 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
         }
       }
 
-      if (!changedEntityRow && !indexedFileRow) {
+      if (!changedEntityRow && !indexedFileRow && deletedAtRun === undefined) {
         affected.set(changedFile, {
           path: changedFile,
-          reason: 'changed file not in index',
+          reason: UNINDEXED_CHANGED_FILE_REASON,
           confidence: 'unknown',
           target: entityForPath(changedFile),
           depth: 0,
@@ -76,12 +90,13 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
         continue;
       }
 
-      const impactRows = changedEntityRow
-        ? traverseImpact(session, changedEntityId, changedFile, maxDepth, maxFanout, warnings)
+      const impactRows = changedEntityRow || deletedAtRun !== undefined
+        ? traverseImpact(view, changedEntityId, changedFile, maxDepth, maxFanout, warnings)
         : [];
-      const rows = impactRows.length > 0
+      const rows = (impactRows.length > 0
         ? impactRows
-        : session.legacyImpacts(changedFile);
+        : view.legacyImpacts(changedFile)
+      ).filter((row) => !liveHashes.has(row.sourcePath) || liveHashes.get(row.sourcePath)); // a dependent deleted in the same change is not affected
 
       if (changedEntityRow) {
         evidence.push(
@@ -105,7 +120,7 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
         evidence.push(row.evidence);
       }
 
-      const crossRepo = session.crossRepoImpacts(changedFile);
+      const crossRepo = view.crossRepoImpacts(changedFile);
       for (const candidate of crossRepo.candidates) {
         const current = affected.get(candidate.affectedFile.path);
         const next = {

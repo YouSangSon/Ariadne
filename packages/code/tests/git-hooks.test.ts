@@ -29,10 +29,10 @@ test('plans a pre-commit impact gate without writing files', () => {
     assert.match(hook.content, /parallax-managed-hook: pre-commit/);
     assert.match(hook.content, /PARALLAX_BIN=\$\{PARALLAX_BIN:-'parallax'\}/);
     assert.match(hook.content, /PARALLAX_FAIL_ON=\$\{PARALLAX_FAIL_ON:-'proven'\}/);
-    assert.match(hook.content, /git diff --cached --name-only --diff-filter=ACMR/);
+    assert.match(hook.content, /git diff --cached --name-only -z --no-renames/);
     assert.match(hook.content, /"\$PARALLAX_BIN" init >\/dev\/null/);
     assert.match(hook.content, /"\$PARALLAX_BIN" index >\/dev\/null/);
-    assert.match(hook.content, /"\$PARALLAX_BIN" analyze --changed "\$changed_files" --fail-on "\$PARALLAX_FAIL_ON"/);
+    assert.match(hook.content, /"\$PARALLAX_BIN" analyze --changed-from "\$tmp_file" --fail-on "\$PARALLAX_FAIL_ON"/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,4 +1,4 @@
-import type { AnalysisSession } from "../../application/impact/analyze.js";
+import type { AnalysisSession, AnalysisView } from "../../application/impact/analyze.js";
 import { entityForPath, evidenceFromContextRow, reasonForLegacyRelation } from "../../domain/impact/analysis.js";
 import type { CanonicalContextEvidenceRow, CanonicalImpactRow, ImpactRow } from "../../domain/impact/analysis.js";
 import { asConfidence } from "../../domain/impact/confidence.js";
@@ -332,8 +332,18 @@ export function openAnalysisSession(repoRoot: string, readOnly: boolean): Analys
     const repoId = readOnly ? getRepoId(db, repoRoot) : ensureRepo(db, repoRoot);
     const indexRunId = latestCompletedIndexRun(db, repoId);
     const features = detectAnalyzerSchemaFeatures(db);
+    const viewAt = (runId: number): AnalysisView => ({
+      inboundRelations: (entityId, limit) => loadCanonicalReverseRows(db, repoId, runId, entityId, limit, features),
+      legacyImpacts: (file) => loadLegacyImpactRows(db, repoRoot, repoId, runId, file),
+      crossRepoImpacts: (file) => loadCrossRepoImpactsForChangedContract({ db, repoRoot, repoId, indexRunId: runId, changedFile: file })
+    });
     return {
+      ...viewAt(indexRunId),
+      viewAt,
       indexRunId,
+      // Publication updates files.index_run_id, so a deleted file keeps the last run that saw it.
+      lastRunWithFile: (file) => (db.prepare('SELECT index_run_id FROM files WHERE repo_id = ? AND path = ?')
+        .get(repoId, file) as { index_run_id: number } | undefined)?.index_run_id,
       gitWarnings() {
         const warnings: string[] = [];
         if (features.gitSnapshotColumns) appendGitSnapshotWarnings(db, repoId, indexRunId, repoRoot, warnings);
@@ -347,10 +357,7 @@ export function openAnalysisSession(repoRoot: string, readOnly: boolean): Analys
           .get(repoId, file, indexRunId) as IndexedFileRow | undefined;
         return { canonical: entity !== undefined, indexed: indexed ? { contentHash: indexed.content_hash } : null };
       },
-      inboundRelations: (entityId, limit) => loadCanonicalReverseRows(db, repoId, indexRunId, entityId, limit, features),
-      legacyImpacts: (file) => loadLegacyImpactRows(db, repoRoot, repoId, indexRunId, file),
       outgoingEvidence: (entityId, source) => loadCanonicalOutgoingEvidence(db, repoId, indexRunId, entityId, source, features),
-      crossRepoImpacts: (file) => loadCrossRepoImpactsForChangedContract({ db, repoRoot, repoId, indexRunId, changedFile: file }),
       saveReport: (report) => {
         db.prepare("INSERT OR REPLACE INTO reports (id, repo_id, index_run_id, json, created_at) VALUES (?, ?, ?, ?, datetime('now'))")
           .run(report.id, repoId, indexRunId, JSON.stringify(report));

@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { installParallaxGitHooks } from '../src/git_hooks.js';
+import { changedFileContentHash } from '../src/infrastructure/filesystem/context-sources.js';
+import { analyzeDiff, buildRepoMap, indexProject, initProject } from '../src/index.js';
+
+const NODE_ARGS = ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('../src/cli.ts', import.meta.url))];
+const ENV = { ...process.env, TSX_TSCONFIG_PATH: fileURLToPath(new URL('../tsconfig.json', import.meta.url)) };
+for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete (ENV as NodeJS.ProcessEnv)[name];
+
+async function withRepo(files: Record<string, string>, callback: (root: string) => Promise<void>): Promise<void> {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'parallax-visibility-')));
+  try {
+    git(root, 'init', '-q', '-b', 'main');
+    writeFileSync(path.join(root, '.gitignore'), '.parallax\n');
+    for (const [name, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+      writeFileSync(path.join(root, name), content);
+    }
+    commit(root, 'base');
+    await initProject({ repoRoot: root });
+    await indexProject({ repoRoot: root });
+    await callback(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function git(root: string, ...args: string[]): string {
+  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, encoding: 'utf8', env: ENV });
+}
+
+function commit(root: string, message: string): void {
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', message);
+}
+
+function cli(root: string, ...args: string[]) {
+  return spawnSync(process.execPath, [...NODE_ARGS, ...args], { cwd: root, encoding: 'utf8', env: ENV, timeout: 60_000 });
+}
+
+const IMPORTER = "import { a } from './a.js';\nexport const b = a;\n";
+
+test('analyze --base gates a deleted file that is still imported', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER }, async (root) => {
+    rmSync(path.join(root, 'src/a.ts'));
+    commit(root, 'delete a');
+    await indexProject({ repoRoot: root });
+    const run = cli(root, 'analyze', '--base', 'HEAD~1', '--fail-on', 'proven', '--json');
+    assert.equal(run.status, 1, run.stderr);
+    const report = JSON.parse(run.stdout);
+    assert.deepEqual(report.changedFiles, ['src/a.ts']);
+    assert.deepEqual(report.affectedFiles.map((file: { path: string }) => file.path), ['src/b.ts']);
+    assert.match(report.warnings.join('\n'), /deleted file: src\/a\.ts/);
+  });
+});
+
+test('deleting a file together with its only importer is not an impact', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER }, async (root) => {
+    rmSync(path.join(root, 'src'), { recursive: true });
+    await indexProject({ repoRoot: root });
+    const report = await analyzeDiff({ repoRoot: root, changedFiles: ['src/a.ts', 'src/b.ts'] });
+    assert.deepEqual(report.affectedFiles, []);
+  });
+});
+
+test('analyze --base reports the old name of a renamed file and non-ASCII names', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER, 'src/한글, 이름.ts': 'export const k = 1;\n' }, async (root) => {
+    git(root, 'mv', 'src/a.ts', 'src/moved.ts');
+    writeFileSync(path.join(root, 'src/한글, 이름.ts'), 'export const k = 2;\n');
+    commit(root, 'rename');
+    await indexProject({ repoRoot: root });
+    const run = cli(root, 'analyze', '--base', 'HEAD~1', '--fail-on', 'proven', '--json');
+    assert.equal(run.status, 1, run.stderr);
+    const report = JSON.parse(run.stdout);
+    assert.deepEqual(report.changedFiles, ['src/a.ts', 'src/moved.ts', 'src/한글, 이름.ts']);
+    assert.deepEqual(report.affectedFiles.map((file: { path: string }) => file.path), ['src/b.ts']);
+  });
+});
+
+test('the gate fails when a changed source file is missing from the index', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n' }, async (root) => {
+    writeFileSync(path.join(root, 'src/new.ts'), 'export const n = 1;\n');
+    const run = cli(root, 'analyze', '--changed', 'src/new.ts', '--fail-on', 'proven');
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /Impact unknown: src\/new\.ts not in the index/);
+    assert.equal(cli(root, 'analyze', '--changed', 'src/new.ts', '--fail-on', 'none').status, 0);
+  });
+});
+
+test('a deleted path cannot escape the repository through a symlinked directory', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n' }, async (root) => {
+    symlinkSync(tmpdir(), path.join(root, 'link'));
+    await assert.rejects(analyzeDiff({ repoRoot: root, changedFiles: ['link/missing.ts'] }), /outside repo root/);
+    await assert.rejects(analyzeDiff({ repoRoot: root, changedFiles: ['../missing.ts'] }), /outside repo root/);
+  });
+});
+
+test('repo-map and context packs accept a deleted file', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER }, async (root) => {
+    rmSync(path.join(root, 'src/a.ts'));
+    await indexProject({ repoRoot: root });
+    const map = await buildRepoMap({ repoRoot: root, changedFiles: ['src/a.ts'] });
+    assert.deepEqual(map.affectedFiles.map((file) => file.path), ['src/b.ts']);
+    assert.equal(changedFileContentHash(root, 'src/a.ts'), 'missing');
+  });
+});
+
+function reportText(root: string, stdout: string): string {
+  const report = /^Report: (.+)$/m.exec(stdout)?.[1];
+  assert.ok(report, stdout);
+  return readFileSync(path.join(root, report), 'utf8').split('## Evidence')[0]!;
+}
+
+function installHooks(root: string): Record<string, string> {
+  const bin = path.join(root, '.git', 'parallax');
+  writeFileSync(bin, `#!/bin/sh\nexec '${process.execPath}' ${NODE_ARGS.map((arg) => `'${arg}'`).join(' ')} "$@"\n`);
+  chmodSync(bin, 0o755);
+  const plan = installParallaxGitHooks({ repoRoot: root, hooks: ['pre-commit', 'pre-push'], command: bin });
+  return Object.fromEntries(plan.hooks.map((hook) => [hook.hook, hook.path]));
+}
+
+test('installed pre-commit hook blocks a staged deletion and sees non-ASCII names', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER, 'src/한글.ts': 'export const k = 1;\n', 'src/c.ts': "import { k } from './한글.js';\nexport const c = k;\n" }, async (root) => {
+    const hook = installHooks(root)['pre-commit']!;
+    git(root, 'rm', '-q', 'src/a.ts');
+    const deleted = spawnSync('sh', [hook], { cwd: root, encoding: 'utf8', env: ENV });
+    assert.equal(deleted.status, 1, deleted.stdout + deleted.stderr);
+    assert.match(reportText(root, deleted.stdout), /src\/b\.ts/);
+
+    git(root, 'reset', '-q', '--hard');
+    writeFileSync(path.join(root, 'src/한글.ts'), 'export const k = 2;\n');
+    git(root, 'add', '-A');
+    const renamed = spawnSync('sh', [hook], { cwd: root, encoding: 'utf8', env: ENV });
+    assert.equal(renamed.status, 1, renamed.stdout + renamed.stderr);
+    assert.match(reportText(root, renamed.stdout), /src\/c\.ts/);
+  });
+});
+
+test('installed pre-push hook also checks a new branch pushed with an updated one', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER }, async (root) => {
+    const hook = installHooks(root)['pre-push']!;
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    writeFileSync(path.join(root, 'notes.txt'), 'n\n');
+    commit(root, 'notes');
+    const other = git(root, 'rev-parse', 'HEAD').trim();
+    git(root, 'rm', '-q', 'src/a.ts');
+    commit(root, 'delete a');
+    const head = git(root, 'rev-parse', 'HEAD').trim();
+    const zero = '0'.repeat(40);
+    const run = spawnSync('sh', [hook], {
+      cwd: root, encoding: 'utf8', env: { ...ENV, PARALLAX_BASE: base },
+      input: `refs/heads/x ${other} refs/heads/x ${base}\nrefs/heads/new ${head} refs/heads/new ${zero}\n`
+    });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(reportText(root, run.stdout), /src\/b\.ts/);
+  });
+});

@@ -38,6 +38,9 @@
 플래그:
 
 - `--changed` — 쉼표로 구분된 변경 파일(`--base`/`--head`와 상호 배타).
+- `--changed-from` — `git diff --name-only -z`가 쓴 것처럼 NUL로 구분한 변경 경로 파일. 이름에 쉼표나 줄바꿈이 있을 수 있으면 사용한다.
+- 삭제되거나 이름이 바뀐 파일은 그 파일이 있던 마지막 index run을 기준으로 분석한다. CI에서는 base revision에서 먼저 `parallax index`를 실행하고, 이어서 head revision에서 실행한다.
+- 변경된 소스 파일이 index에 없으면 영향을 알 수 없으므로, `--fail-on none`이 아니면 0이 아닌 코드로 종료한다.
 - `--base` / `--head` — Git ref; `--head`는 `--base`를 요구한다. `--base`/`--head`/`--changed`가 없으면 positional 파일 경로를 받는다.
 - `--depth` — ripple 계산의 최대 traversal 깊이.
 - `--max-fanout` — traversal 중 노드당 최대 fan-out.
@@ -57,7 +60,7 @@ parallax index
 parallax pr triage --base origin/main --head HEAD --fail-on proven
 ```
 
-`install-hook`은 opt-in 로컬 installer다. 실행 가능한 `pre-commit` 또는 `pre-push` hook 파일을 활성 Git hooks 디렉터리에 쓰며, `core.hooksPath`를 쓰는 저장소도 지원한다. 생성된 `pre-commit` hook은 `git diff --cached`의 staged changed-file 목록을 gate하고, `pre-push` hook은 Git pre-push input으로 push diff를 먼저 계산한 뒤 `PARALLAX_BASE`, upstream merge-base, `origin/main` 순서로 fallback한다. 기존 non-Parallax hook은 `--force`가 없으면 건너뛰며, `--dry-run`은 쓰지 않고 계획만 출력한다. 의도적으로 우회할 때는 `PARALLAX_SKIP_HOOK=1` 또는 Git의 `--no-verify`를 사용한다.
+`install-hook`은 opt-in 로컬 installer다. 실행 가능한 `pre-commit` 또는 `pre-push` hook 파일을 활성 Git hooks 디렉터리에 쓰며, `core.hooksPath`를 쓰는 저장소도 지원한다. 생성된 `pre-commit` hook은 `git diff --cached`의 staged changed-file 목록을 gate하고, `pre-push` hook은 Git pre-push input으로 push diff를 먼저 계산한 뒤 `PARALLAX_BASE`, upstream merge-base, `origin/main` 순서로 fallback한다. 기존 non-Parallax hook은 `--force`가 없으면 건너뛰며, `--dry-run`은 쓰지 않고 계획만 출력한다. hook은 복사본이므로 Parallax를 업그레이드한 뒤 `install-hook`을 다시 실행한다. 이전 버전이 쓴 hook은 삭제된 파일과 비ASCII 파일 이름을 보지 못한다. 의도적으로 우회할 때는 `PARALLAX_SKIP_HOOK=1` 또는 Git의 `--no-verify`를 사용한다.
 
 변경 파일이 인덱싱된 provider contract이고 workspace에 저장된 `BREAKS_COMPATIBILITY_WITH` link가 이미 있으면, `analyze`는 `crossRepoImpacts`도 포함한다. 각 항목은 consumer service, consumer file, provider contract, breaking change, confidence, evidence snippet, workspace resource URI를 식별한다. `analyze`는 contract diff를 자동 실행하지 않는다. workspace가 오래됐으면 먼저 `parallax workspace contract-diff`로 link를 갱신한다.
 
