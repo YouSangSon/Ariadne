@@ -81,7 +81,7 @@ The database stores five related surfaces:
 | :--- | :--- | :--- |
 | Code graph | `files`, `entities`, `relations`, `relation_evidence`, `symbols`, `edges`, `evidence` | Explains what depends on what and why. |
 | Index health | `index_runs`, `adapter_runs`, `index_coverage` | Explains freshness, skipped paths, adapter confidence, and known gaps. |
-| Agent memory | `facts`, `transactions`, `branches`, `transaction_parents`, `fact_provenance`, `fact_embeddings` | Stores decisions, observations, time travel, branch merge history, and semantic recall. |
+| Agent memory | `facts`, `fact_reassertions`, `transactions`, `branches`, `transaction_parents`, `fact_provenance`, `fact_embeddings` | Stores decisions, observations, time travel, branch merge history, and semantic recall. |
 | Context surface | `context_tool_runs`, `context_resource_accesses`, `context_packs` | Records MCP context-pack reuse and telemetry. |
 | Search | FTS5 projection tables | Supports keyword search across entities, evidence, and facts. |
 

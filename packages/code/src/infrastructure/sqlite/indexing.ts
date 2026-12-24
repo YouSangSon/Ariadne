@@ -1120,6 +1120,8 @@ export { scanFiles } from "../filesystem/index-scan.js";
 
 export function openIndexingSession(repoRoot: string): IndexingSession {
   const db = openDatabase(repoRoot);
+  // Index rows are rebuildable: skip the per-commit fsync, the many audit writes are far cheaper.
+  db.exec('PRAGMA synchronous = NORMAL;');
   let repoId: number;
   try { repoId = ensureRepo(db, repoRoot); } catch (error) { db.close(); throw error; }
   let baseline: { mainBranch: { id: string; head_tx_id: string | null }; memoryTs: string; memoryTxId: string } | null = null;

@@ -5,8 +5,9 @@ import * as sqliteVec from "sqlite-vec";
 import { DATA_DIR, PACKAGE_NAME, PRODUCT_NAME } from "../../domain/branding.js";
 
 export type Db = DatabaseSync;
-export const CURRENT_SCHEMA_VERSION = 17;
-// Read APIs do not consume the private v17 index-input receipt.
+export const CURRENT_SCHEMA_VERSION = 18;
+// Read APIs do not consume the private v17 index-input receipt, and v18 re-assertions
+// have a read-only fallback view.
 const READ_API_SCHEMA_VERSION = 16;
 
 type OpenDatabaseOptions = {
@@ -56,16 +57,24 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
       db.close();
       throw new Error(`${PRODUCT_NAME} database schema v${applied} is newer than this build supports (v${CURRENT_SCHEMA_VERSION}); refusing to write. Use the newer ${PACKAGE_NAME} build that created it.`);
     }
-    // WAL + synchronous=NORMAL is the standard durable-enough setting for a
-    // rebuildable derived index: fsync only at checkpoints, not per commit, so
-    // the many small writes during indexing are far cheaper while the DB stays
-    // integrity-safe across crashes. cache_size (negative = KiB) and mmap_size
-    // cut page I/O on large indexes. All deterministic — they affect speed, not
-    // results.
+    // This file holds user memory, so commits are fsynced by default; the
+    // indexer lowers synchronous for its rebuildable rows. cache_size (negative
+    // = KiB) and mmap_size cut page I/O on large indexes. recursive_triggers
+    // makes INSERT OR REPLACE fire the delete triggers that keep FTS rows in step.
     db.exec(
-      'PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16000; PRAGMA mmap_size = 268435456;'
+      `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = ${options.skipProjectionRepair ? 'NORMAL' : 'FULL'}; PRAGMA fullfsync = ON; PRAGMA cache_size = -16000; PRAGMA mmap_size = 268435456; PRAGMA recursive_triggers = ON;`
     );
-    migrate(db, { skipProjectionRepair: options.skipProjectionRepair === true });
+    // One transaction, so a crash mid-upgrade leaves the previous schema intact.
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      migrate(db, { skipProjectionRepair: options.skipProjectionRepair === true });
+      db.exec('COMMIT');
+    } catch (error: unknown) {
+      db.close(); // rolls back
+      throw error;
+    }
+  } else if (!tableExists(db, 'fact_reassertions')) {
+    db.exec(`CREATE TEMP VIEW fact_reassertions AS ${LEGACY_REASSERTIONS_SQL}`);
   }
   // Phase 4 P5 / ADR D-018: try to load sqlite-vec for ANN-accelerated
   // semantic recall. On failure (extension missing / arch mismatch),
@@ -159,6 +168,13 @@ function assertPathInside(rootReal: string, resolvedPath: string, label: string)
   }
   throw new Error(`${label} resolves outside repo root`);
 }
+
+// Before v18 a repeated assertion left a trace only when it superseded something.
+const LEGACY_REASSERTIONS_SQL = `
+  SELECT fp.fact_id, fp.tx_id
+  FROM fact_provenance fp
+  INNER JOIN facts f ON f.id = fp.fact_id
+  WHERE fp.kind = 'supersedes' AND fp.tx_id IS NOT NULL AND fp.tx_id <> f.tx_id`;
 
 type MigrateOptions = {
   skipProjectionRepair: boolean;
@@ -738,10 +754,49 @@ function migrate(db: Db, options: MigrateOptions): void {
     VALUES (17, datetime('now'));
   `);
 
+  const upgradesToV18 = !db.prepare('SELECT 1 FROM schema_versions WHERE version = 18').get();
+  if (upgradesToV18) {
+    // facts.tx_id keeps the first assertion of a content-addressed fact; later
+    // assertions of the same fact are recorded here. Earlier builds archived
+    // merged transactions on branch GC, so reachable ones are restored.
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS fact_reassertions (
+        fact_id TEXT NOT NULL,
+        tx_id TEXT NOT NULL,
+        PRIMARY KEY (fact_id, tx_id),
+        FOREIGN KEY(fact_id) REFERENCES facts(id),
+        FOREIGN KEY(tx_id) REFERENCES transactions(id)
+      );
+      INSERT OR IGNORE INTO fact_reassertions (fact_id, tx_id) ${LEGACY_REASSERTIONS_SQL};
+
+      WITH RECURSIVE reachable(id) AS (
+        SELECT head_tx_id FROM branches WHERE state <> 'abandoned' AND head_tx_id IS NOT NULL
+        UNION
+        SELECT tp.parent_tx_id FROM transaction_parents tp, reachable r WHERE tp.tx_id = r.id
+      )
+      UPDATE transactions SET archived = 0
+      WHERE archived = 1 AND id IN (SELECT id FROM reachable);
+
+      DROP TRIGGER IF EXISTS trg_entities_fts_ai;
+      DROP TRIGGER IF EXISTS trg_entities_fts_ad;
+      DROP TRIGGER IF EXISTS trg_entities_fts_au;
+      DROP TRIGGER IF EXISTS trg_relation_evidence_fts_ai;
+      DROP TRIGGER IF EXISTS trg_relation_evidence_fts_ad;
+      DROP TRIGGER IF EXISTS trg_relation_evidence_fts_au;
+      DROP TRIGGER IF EXISTS trg_facts_fts_ai;
+      DROP TRIGGER IF EXISTS trg_facts_fts_ad;
+      DROP TRIGGER IF EXISTS trg_facts_fts_au;
+
+      INSERT OR IGNORE INTO schema_versions (version, applied_at)
+      VALUES (18, datetime('now'));
+    `);
+  }
+
   // Schema v11/v14: persistent FTS projections for context search. These
   // projections make entities, relation evidence, and selected memory facts
   // searchable from read-only MCP calls without rebuilding temp FTS tables per
-  // query.
+  // query. Each projection row shares its source row's rowid (v18): FTS5 cannot
+  // look up an UNINDEXED column without scanning the whole table.
   const searchFtsSchemaVersion = maxAppliedSchemaVersion(db);
   const searchFtsNeedsInitialBackfill =
     searchFtsSchemaVersion < 11
@@ -785,12 +840,12 @@ function migrate(db: Db, options: MigrateOptions): void {
     CREATE TRIGGER IF NOT EXISTS trg_entities_fts_ai
     AFTER INSERT ON entities
     BEGIN
-      DELETE FROM search_entities_fts WHERE entity_id = new.id;
+      DELETE FROM search_entities_fts WHERE rowid = new.rowid;
       INSERT INTO search_entities_fts (
-        entity_id, repo_id, updated_index_run_id, id_text, display_name, path, symbol
+        rowid, entity_id, repo_id, updated_index_run_id, id_text, display_name, path, symbol
       )
       VALUES (
-        new.id, new.repo_id, new.updated_index_run_id, new.id, new.display_name,
+        new.rowid, new.id, new.repo_id, new.updated_index_run_id, new.id, new.display_name,
         COALESCE(new.path, ''), COALESCE(new.symbol, '')
       );
     END;
@@ -798,18 +853,18 @@ function migrate(db: Db, options: MigrateOptions): void {
     CREATE TRIGGER IF NOT EXISTS trg_entities_fts_ad
     AFTER DELETE ON entities
     BEGIN
-      DELETE FROM search_entities_fts WHERE entity_id = old.id;
+      DELETE FROM search_entities_fts WHERE rowid = old.rowid;
     END;
 
     CREATE TRIGGER IF NOT EXISTS trg_entities_fts_au
     AFTER UPDATE ON entities
     BEGIN
-      DELETE FROM search_entities_fts WHERE entity_id = old.id;
+      DELETE FROM search_entities_fts WHERE rowid = old.rowid;
       INSERT INTO search_entities_fts (
-        entity_id, repo_id, updated_index_run_id, id_text, display_name, path, symbol
+        rowid, entity_id, repo_id, updated_index_run_id, id_text, display_name, path, symbol
       )
       VALUES (
-        new.id, new.repo_id, new.updated_index_run_id, new.id, new.display_name,
+        new.rowid, new.id, new.repo_id, new.updated_index_run_id, new.id, new.display_name,
         COALESCE(new.path, ''), COALESCE(new.symbol, '')
       );
     END;
@@ -817,54 +872,54 @@ function migrate(db: Db, options: MigrateOptions): void {
     CREATE TRIGGER IF NOT EXISTS trg_relation_evidence_fts_ai
     AFTER INSERT ON relation_evidence
     BEGIN
-      DELETE FROM search_relation_evidence_fts WHERE evidence_id = new.id;
+      DELETE FROM search_relation_evidence_fts WHERE rowid = new.rowid;
       INSERT INTO search_relation_evidence_fts (
-        evidence_id, relation_id, repo_id, index_run_id, file_path, kind, snippet
+        rowid, evidence_id, relation_id, repo_id, index_run_id, file_path, kind, snippet
       )
       VALUES (
-        new.id, new.relation_id, new.repo_id, new.index_run_id, new.file_path, new.kind, new.snippet
+        new.rowid, new.id, new.relation_id, new.repo_id, new.index_run_id, new.file_path, new.kind, new.snippet
       );
     END;
 
     CREATE TRIGGER IF NOT EXISTS trg_relation_evidence_fts_ad
     AFTER DELETE ON relation_evidence
     BEGIN
-      DELETE FROM search_relation_evidence_fts WHERE evidence_id = old.id;
+      DELETE FROM search_relation_evidence_fts WHERE rowid = old.rowid;
     END;
 
     CREATE TRIGGER IF NOT EXISTS trg_relation_evidence_fts_au
     AFTER UPDATE ON relation_evidence
     BEGIN
-      DELETE FROM search_relation_evidence_fts WHERE evidence_id = old.id;
+      DELETE FROM search_relation_evidence_fts WHERE rowid = old.rowid;
       INSERT INTO search_relation_evidence_fts (
-        evidence_id, relation_id, repo_id, index_run_id, file_path, kind, snippet
+        rowid, evidence_id, relation_id, repo_id, index_run_id, file_path, kind, snippet
       )
       VALUES (
-        new.id, new.relation_id, new.repo_id, new.index_run_id, new.file_path, new.kind, new.snippet
+        new.rowid, new.id, new.relation_id, new.repo_id, new.index_run_id, new.file_path, new.kind, new.snippet
       );
     END;
 
     CREATE TRIGGER IF NOT EXISTS trg_facts_fts_ai
     AFTER INSERT ON facts
     BEGIN
-      DELETE FROM search_facts_fts WHERE fact_id = new.id;
-      INSERT INTO search_facts_fts (fact_id, entity_id, tx_id, attribute, value_blob)
-      SELECT new.id, new.entity_id, new.tx_id, new.attribute, new.value_blob
+      DELETE FROM search_facts_fts WHERE rowid = new.rowid;
+      INSERT INTO search_facts_fts (rowid, fact_id, entity_id, tx_id, attribute, value_blob)
+      SELECT new.rowid, new.id, new.entity_id, new.tx_id, new.attribute, new.value_blob
       WHERE new.op = 'assert' AND new.redacted = 0;
     END;
 
     CREATE TRIGGER IF NOT EXISTS trg_facts_fts_ad
     AFTER DELETE ON facts
     BEGIN
-      DELETE FROM search_facts_fts WHERE fact_id = old.id;
+      DELETE FROM search_facts_fts WHERE rowid = old.rowid;
     END;
 
     CREATE TRIGGER IF NOT EXISTS trg_facts_fts_au
     AFTER UPDATE ON facts
     BEGIN
-      DELETE FROM search_facts_fts WHERE fact_id = old.id;
-      INSERT INTO search_facts_fts (fact_id, entity_id, tx_id, attribute, value_blob)
-      SELECT new.id, new.entity_id, new.tx_id, new.attribute, new.value_blob
+      DELETE FROM search_facts_fts WHERE rowid = old.rowid;
+      INSERT INTO search_facts_fts (rowid, fact_id, entity_id, tx_id, attribute, value_blob)
+      SELECT new.rowid, new.id, new.entity_id, new.tx_id, new.attribute, new.value_blob
       WHERE new.op = 'assert' AND new.redacted = 0;
     END;
 
@@ -879,28 +934,29 @@ function migrate(db: Db, options: MigrateOptions): void {
   `);
 
   const searchFtsNeedsBackfill =
-    searchFtsNeedsInitialBackfill
+    upgradesToV18
+    || searchFtsNeedsInitialBackfill
     || (!options.skipProjectionRepair && searchFtsProjectionNeedsBackfill(db));
 
   if (searchFtsNeedsBackfill) {
     db.exec(`
       DELETE FROM search_entities_fts;
       INSERT INTO search_entities_fts (
-        entity_id, repo_id, updated_index_run_id, id_text, display_name, path, symbol
+        rowid, entity_id, repo_id, updated_index_run_id, id_text, display_name, path, symbol
       )
-      SELECT id, repo_id, updated_index_run_id, id, display_name, COALESCE(path, ''), COALESCE(symbol, '')
+      SELECT rowid, id, repo_id, updated_index_run_id, id, display_name, COALESCE(path, ''), COALESCE(symbol, '')
       FROM entities;
 
       DELETE FROM search_relation_evidence_fts;
       INSERT INTO search_relation_evidence_fts (
-        evidence_id, relation_id, repo_id, index_run_id, file_path, kind, snippet
+        rowid, evidence_id, relation_id, repo_id, index_run_id, file_path, kind, snippet
       )
-      SELECT id, relation_id, repo_id, index_run_id, file_path, kind, snippet
+      SELECT rowid, id, relation_id, repo_id, index_run_id, file_path, kind, snippet
       FROM relation_evidence;
 
       DELETE FROM search_facts_fts;
-      INSERT INTO search_facts_fts (fact_id, entity_id, tx_id, attribute, value_blob)
-      SELECT id, entity_id, tx_id, attribute, value_blob
+      INSERT INTO search_facts_fts (rowid, fact_id, entity_id, tx_id, attribute, value_blob)
+      SELECT rowid, id, entity_id, tx_id, attribute, value_blob
       FROM facts
       WHERE op = 'assert' AND redacted = 0;
     `);
@@ -954,11 +1010,8 @@ function ensureFactProvenanceKindUniqueness(db: Db): void {
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'fact_provenance'")
     .get() as { sql: string } | undefined;
   const normalizedSql = row?.sql.toLowerCase().replace(/\s+/g, ' ') ?? '';
-  if (normalizedSql.includes('unique(fact_id, source_fact_id, kind, tx_id)')) {
-    return;
-  }
-
-  db.exec(`
+  if (!normalizedSql.includes('unique(fact_id, source_fact_id, kind, tx_id)')) {
+    db.exec(`
     ALTER TABLE fact_provenance RENAME TO fact_provenance_before_kind_unique;
 
     CREATE TABLE fact_provenance (
@@ -972,7 +1025,12 @@ function ensureFactProvenanceKindUniqueness(db: Db): void {
       FOREIGN KEY(source_fact_id) REFERENCES facts(id),
       FOREIGN KEY(tx_id) REFERENCES transactions(id)
     );
+    `);
+  }
 
+  // Also picks up rows stranded here when an older build was interrupted mid-upgrade.
+  if (!tableExists(db, 'fact_provenance_before_kind_unique')) return;
+  db.exec(`
     INSERT OR IGNORE INTO fact_provenance (id, fact_id, source_fact_id, kind, tx_id)
     SELECT id, fact_id, source_fact_id, COALESCE(kind, 'evidence'), tx_id
     FROM fact_provenance_before_kind_unique;
@@ -987,98 +1045,39 @@ function tableExists(db: Db, name: string): boolean {
     .get(name) !== undefined;
 }
 
-function countRows(db: Db, sql: string): number {
-  const row = db.prepare(sql).get() as { count: number };
-  return row.count;
-}
-
 function searchFtsProjectionNeedsBackfill(db: Db): boolean {
-  const missingEntities = countRows(
-    db,
-    `SELECT count(*) AS count
-       FROM entities
-      WHERE NOT EXISTS (
-        SELECT 1
-        FROM search_entities_fts fts
-        WHERE fts.entity_id = entities.id
-      )`
-  );
-  const staleEntities = countRows(
-    db,
-    `SELECT count(*) AS count
-       FROM search_entities_fts fts
-      WHERE NOT EXISTS (
+  const row = db.prepare(`
+    SELECT
+      (SELECT count(*) FROM entities) <> (SELECT count(*) FROM search_entities_fts)
+      OR (SELECT count(*) FROM relation_evidence) <> (SELECT count(*) FROM search_relation_evidence_fts)
+      OR (SELECT count(*) FROM facts WHERE op = 'assert' AND redacted = 0) <> (SELECT count(*) FROM search_facts_fts)
+      OR EXISTS (
         SELECT 1
         FROM entities
-        WHERE entities.id = fts.entity_id
-      )`
-  );
-  const mismatchedEntities = countRows(
-    db,
-    `SELECT count(*) AS count
-       FROM search_entities_fts fts
-       INNER JOIN entities
-         ON entities.id = fts.entity_id
-      WHERE CAST(fts.repo_id AS INTEGER) <> entities.repo_id
-         OR CAST(fts.updated_index_run_id AS INTEGER) <> entities.updated_index_run_id
-         OR fts.id_text <> entities.id
-         OR fts.display_name <> entities.display_name
-         OR fts.path <> COALESCE(entities.path, '')
-         OR fts.symbol <> COALESCE(entities.symbol, '')`
-  );
-  const missingEvidence = countRows(
-    db,
-    `SELECT count(*) AS count
-       FROM relation_evidence
-      WHERE NOT EXISTS (
-        SELECT 1
-        FROM search_relation_evidence_fts fts
-        WHERE fts.evidence_id = relation_evidence.id
-      )`
-  );
-  const staleEvidence = countRows(
-    db,
-    `SELECT count(*) AS count
-       FROM search_relation_evidence_fts fts
-      WHERE NOT EXISTS (
+        LEFT JOIN search_entities_fts fts ON fts.rowid = entities.rowid
+        WHERE fts.entity_id IS NOT entities.id
+           OR CAST(fts.repo_id AS INTEGER) <> entities.repo_id
+           OR CAST(fts.updated_index_run_id AS INTEGER) <> entities.updated_index_run_id
+           OR fts.id_text <> entities.id
+           OR fts.display_name <> entities.display_name
+           OR fts.path <> COALESCE(entities.path, '')
+           OR fts.symbol <> COALESCE(entities.symbol, '')
+      )
+      OR EXISTS (
         SELECT 1
         FROM relation_evidence
-        WHERE relation_evidence.id = fts.evidence_id
-      )`
-  );
-  const missingFacts = countRows(
-    db,
-    `SELECT count(*) AS count
-       FROM facts
-      WHERE op = 'assert'
-        AND redacted = 0
-        AND NOT EXISTS (
-          SELECT 1
-          FROM search_facts_fts fts
-          WHERE fts.fact_id = facts.id
-        )`
-  );
-  const staleFacts = countRows(
-    db,
-    `SELECT count(*) AS count
-       FROM search_facts_fts fts
-      WHERE NOT EXISTS (
+        LEFT JOIN search_relation_evidence_fts fts ON fts.rowid = relation_evidence.rowid
+        WHERE fts.evidence_id IS NOT relation_evidence.id
+      )
+      OR EXISTS (
         SELECT 1
         FROM facts
-        WHERE facts.id = fts.fact_id
-          AND facts.op = 'assert'
-          AND facts.redacted = 0
-      )`
-  );
-  return (
-    missingEntities > 0
-    || staleEntities > 0
-    || mismatchedEntities > 0
-    || missingEvidence > 0
-    || staleEvidence > 0
-    || missingFacts > 0
-    || staleFacts > 0
-  );
+        LEFT JOIN search_facts_fts fts ON fts.rowid = facts.rowid
+        WHERE facts.op = 'assert' AND facts.redacted = 0
+          AND fts.fact_id IS NOT facts.id
+      ) AS stale
+  `).get() as { stale: number };
+  return row.stale === 1;
 }
 
 function maxAppliedSchemaVersion(db: Db): number {

@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
+import { gunzipSync } from 'node:zlib';
+
+import { recall, withAgentMemoryDb } from '../src/agent_memory.js';
+import { ensureRepo, openDatabase } from '../src/store.js';
+import type { Db } from '../src/store.js';
+
+// Written by the v17 build: `ttl` 60s -> 30s -> 60s again, `owner` merged from an
+// abandoned and collected branch, `idea` on an abandoned branch that was never merged.
+const V17_FIXTURE = new URL('./fixtures/parallax-schema-v17.db.gz', import.meta.url);
+
+function withRepo(callback: (root: string, dbPath: string) => void): void {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'parallax-upgrade-')));
+  try {
+    mkdirSync(path.join(root, '.parallax'));
+    callback(root, path.join(root, '.parallax', 'impact.db'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function withV17(callback: (root: string, dbPath: string) => void): void {
+  withRepo((root, dbPath) => {
+    writeFileSync(dbPath, gunzipSync(readFileSync(V17_FIXTURE)));
+    raw(dbPath, (db) => db.prepare('UPDATE repos SET root = ?').run(root));
+    callback(root, dbPath);
+  });
+}
+
+function raw<T>(dbPath: string, callback: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(dbPath);
+  try { return callback(db); } finally { db.close(); }
+}
+
+function rows(db: Db): Record<string, unknown[]> {
+  return Object.fromEntries(
+    ['repos', 'index_runs', 'entities', 'relations', 'relation_evidence', 'branches', 'transaction_parents', 'facts', 'fact_provenance', 'fact_embeddings', 'reflections']
+      .map((table) => [table, db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all()])
+  );
+}
+
+const current = (root: string) => withAgentMemoryDb(root, true, (db) =>
+  recall(db, { entity: 'decision:cache', currentOnly: true }).facts.map((fact) => `${fact.attribute}=${fact.value}`).sort());
+
+test('upgrading a v17 database keeps every row and restores hidden memory', () => {
+  withV17((root, dbPath) => {
+    const before = raw(dbPath, rows);
+    openDatabase(root).close();
+    openDatabase(root).close();
+    raw(dbPath, (db) => {
+      assert.deepEqual(rows(db), before);
+      assert.equal(db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
+      assert.equal(db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v, 18);
+      for (const [table, id] of [['entities', 'entity_id'], ['relation_evidence', 'evidence_id'], ['facts', 'fact_id']]) {
+        const fts = db.prepare(`SELECT rowid, ${id} AS id FROM search_${table}_fts ORDER BY rowid`).all();
+        assert.ok(fts.length > 0);
+        assert.deepEqual(fts, db.prepare(`SELECT rowid, id FROM ${table} ORDER BY rowid`).all());
+      }
+    });
+    assert.deepEqual(current(root), ['owner=platform team', 'ttl=60s']);
+  });
+});
+
+test('a v17 database stays readable without being upgraded', () => {
+  withV17((root, dbPath) => {
+    // `owner` was hidden by the old branch GC and returns with the first write.
+    assert.deepEqual(current(root), ['ttl=60s']);
+    assert.equal(raw(dbPath, (db) => db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v), 17);
+  });
+});
+
+test('an upgrade that fails part-way leaves the database as it was', () => {
+  withV17((root, dbPath) => {
+    const snapshot = () => raw(dbPath, (db) => [
+      rows(db),
+      db.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all(),
+      db.prepare('SELECT version FROM schema_versions ORDER BY version').all()
+    ]);
+    raw(dbPath, (db) => db.exec(`
+      ALTER TABLE index_runs DROP COLUMN input_snapshot_hash;
+      DELETE FROM schema_versions WHERE version = 17;
+      CREATE TRIGGER crash BEFORE INSERT ON schema_versions WHEN NEW.version = 17
+      BEGIN SELECT RAISE(ABORT, 'simulated crash'); END;
+    `));
+    const before = snapshot();
+    assert.throws(() => openDatabase(root), /simulated crash/);
+    assert.deepEqual(snapshot(), before);
+
+    raw(dbPath, (db) => db.exec('DROP TRIGGER crash'));
+    openDatabase(root).close();
+    assert.deepEqual(current(root), ['owner=platform team', 'ttl=60s']);
+  });
+});
+
+test('provenance stranded by an interrupted older upgrade is recovered', () => {
+  withV17((root, dbPath) => {
+    const before = raw(dbPath, (db) => {
+      const edges = db.prepare('SELECT * FROM fact_provenance ORDER BY id').all();
+      db.exec(`
+        CREATE TABLE fact_provenance_before_kind_unique AS SELECT * FROM fact_provenance;
+        DELETE FROM fact_provenance;
+      `);
+      return edges;
+    });
+    assert.ok(before.length > 0);
+    openDatabase(root).close();
+    raw(dbPath, (db) => {
+      assert.deepEqual(db.prepare('SELECT * FROM fact_provenance ORDER BY id').all(), before);
+      assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name = 'fact_provenance_before_kind_unique'").get(), undefined);
+    });
+  });
+});
+
+test('FTS maintenance and the writable-open check never scan the projection per row', () => {
+  withRepo((root) => {
+    const db = openDatabase(root);
+    try {
+      ensureRepo(db, root);
+      const plan = (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row) => String(row.detail)).join('\n');
+      const triggers = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_%_fts_%'").all();
+      assert.equal(triggers.length, 9);
+      for (const { sql } of triggers) {
+        for (const match of String(sql).matchAll(/DELETE FROM (\w+) WHERE (\w+) =/g)) {
+          assert.match(plan(`DELETE FROM ${match[1]} WHERE ${match[2]} = 1`), /VIRTUAL TABLE INDEX \d+:=/);
+        }
+      }
+    } finally { db.close(); }
+  });
+});
+
+test('memory writes are fsynced on commit', () => {
+  withRepo((root) => {
+    const db = openDatabase(root);
+    try {
+      ensureRepo(db, root);
+      assert.equal(db.prepare('PRAGMA synchronous').get()?.synchronous, 2);
+    } finally { db.close(); }
+  });
+});

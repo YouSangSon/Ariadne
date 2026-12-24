@@ -81,7 +81,7 @@ Multi-language regex adapter는 catch-all이므로 기본 registry의 마지막�
 | :--- | :--- | :--- |
 | Code graph | `files`, `entities`, `relations`, `relation_evidence`, `symbols`, `edges`, `evidence` | 무엇이 무엇에 의존하는지와 그 근거를 설명한다. |
 | Index health | `index_runs`, `adapter_runs`, `index_coverage` | freshness, skipped path, adapter confidence, known gap을 설명한다. |
-| Agent memory | `facts`, `transactions`, `branches`, `transaction_parents`, `fact_provenance`, `fact_embeddings` | 결정, 관찰, 시간여행, branch merge history, semantic recall을 저장한다. |
+| Agent memory | `facts`, `fact_reassertions`, `transactions`, `branches`, `transaction_parents`, `fact_provenance`, `fact_embeddings` | 결정, 관찰, 시간여행, branch merge history, semantic recall을 저장한다. |
 | Context surface | `context_tool_runs`, `context_resource_accesses`, `context_packs` | MCP context-pack 재사용과 telemetry를 기록한다. |
 | Search | FTS5 projection table | entity, evidence, fact에 대한 keyword search를 지원한다. |
 

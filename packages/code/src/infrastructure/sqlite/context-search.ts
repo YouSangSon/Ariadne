@@ -4,6 +4,7 @@ import type { SearchContextDisabledStream, SearchEntityRow, SearchEvidenceRow } 
 import type { EmbeddingResult } from "../../domain/local-memory/embedding.js";
 import { normalizeRepoRoot } from "../filesystem/security.js";
 import { evidenceSpanColumnSelect, mcpHasTable, withReadOnlyDb } from "./context-resources.js";
+import { latestAssertionSql, MAIN_HEAD_SQL, notSupersededSql, scopeTxsCte } from "./fact-visibility.js";
 import { assertCurrentSchema, getRepoId, hasVecTable, isVectorExtensionLoaded, latestCompletedIndexRun, openDatabase, vecTableName } from "./store.js";
 
 function searchKeywordEntityRows(
@@ -308,7 +309,8 @@ function searchFactEntityRows(
   try {
     return db
       .prepare(`
-        WITH matches AS (
+        WITH RECURSIVE ${scopeTxsCte(MAIN_HEAD_SQL)},
+        matches AS (
           SELECT fact_id
           FROM search_facts_fts
           WHERE search_facts_fts MATCH ?
@@ -332,42 +334,14 @@ function searchFactEntityRows(
         INNER JOIN facts
           ON facts.id = matches.fact_id
         INNER JOIN transactions
-          ON transactions.id = facts.tx_id
+          ON ${latestAssertionSql('facts', 'transactions')}
         INNER JOIN entities
           ON entities.id = facts.entity_id
          AND entities.repo_id = ?
          AND entities.updated_index_run_id = ?
         WHERE facts.op = 'assert'
           AND facts.redacted = 0
-          AND (
-            (
-              transactions.archived = 0
-              AND transactions.branch_id = (SELECT id FROM branches WHERE name = 'main')
-            )
-            OR EXISTS (
-              SELECT 1
-              FROM fact_provenance visibility_fp
-              INNER JOIN transactions visibility_tx
-                ON visibility_tx.id = visibility_fp.tx_id
-              WHERE visibility_fp.fact_id = facts.id
-                AND visibility_fp.kind = 'supersedes'
-                AND visibility_tx.archived = 0
-                AND visibility_tx.branch_id = (SELECT id FROM branches WHERE name = 'main')
-            )
-          )
-          AND NOT EXISTS (
-            SELECT 1
-            FROM fact_provenance supersession_fp
-            INNER JOIN facts superseding_fact
-              ON superseding_fact.id = supersession_fp.fact_id
-            INNER JOIN transactions supersession_tx
-              ON supersession_tx.id = supersession_fp.tx_id
-            WHERE supersession_fp.source_fact_id = facts.id
-              AND supersession_fp.kind = 'supersedes'
-              AND superseding_fact.op = 'assert'
-              AND supersession_tx.archived = 0
-              AND supersession_tx.branch_id = (SELECT id FROM branches WHERE name = 'main')
-          )
+          AND ${notSupersededSql('facts', 'transactions')}
         GROUP BY entities.id
         ORDER BY fact_match_count DESC, entities.display_name, entities.id
         LIMIT ?
@@ -404,7 +378,8 @@ function searchSemanticEntityRowsAnn(
   try {
     const rows = db
       .prepare(`
-        WITH ranked AS (
+        WITH RECURSIVE ${scopeTxsCte(MAIN_HEAD_SQL)},
+        ranked AS (
           SELECT fact_id, distance
           FROM ${tableName}
           WHERE embedding MATCH vec_int8(?) AND k = ?
@@ -422,42 +397,14 @@ function searchSemanticEntityRowsAnn(
         INNER JOIN facts
           ON facts.id = ranked.fact_id
         INNER JOIN transactions
-          ON transactions.id = facts.tx_id
+          ON ${latestAssertionSql('facts', 'transactions')}
         INNER JOIN entities
           ON entities.id = facts.entity_id
          AND entities.repo_id = ?
          AND entities.updated_index_run_id = ?
         WHERE facts.op = 'assert'
           AND facts.redacted = 0
-          AND (
-            (
-              transactions.archived = 0
-              AND transactions.branch_id = (SELECT id FROM branches WHERE name = 'main')
-            )
-            OR EXISTS (
-              SELECT 1
-              FROM fact_provenance visibility_fp
-              INNER JOIN transactions visibility_tx
-                ON visibility_tx.id = visibility_fp.tx_id
-              WHERE visibility_fp.fact_id = facts.id
-                AND visibility_fp.kind = 'supersedes'
-                AND visibility_tx.archived = 0
-                AND visibility_tx.branch_id = (SELECT id FROM branches WHERE name = 'main')
-            )
-          )
-          AND NOT EXISTS (
-            SELECT 1
-            FROM fact_provenance supersession_fp
-            INNER JOIN facts superseding_fact
-              ON superseding_fact.id = supersession_fp.fact_id
-            INNER JOIN transactions supersession_tx
-              ON supersession_tx.id = supersession_fp.tx_id
-            WHERE supersession_fp.source_fact_id = facts.id
-              AND supersession_fp.kind = 'supersedes'
-              AND superseding_fact.op = 'assert'
-              AND supersession_tx.archived = 0
-              AND supersession_tx.branch_id = (SELECT id FROM branches WHERE name = 'main')
-          )
+          AND ${notSupersededSql('facts', 'transactions')}
         GROUP BY entities.id
         ORDER BY distance ASC, entities.display_name, entities.id
         LIMIT ?
@@ -495,6 +442,7 @@ function searchSemanticEntityRowsBruteForce(
   if (!mcpHasTable(db, 'fact_embeddings')) return [];
   const rows = db
     .prepare(`
+      WITH RECURSIVE ${scopeTxsCte(MAIN_HEAD_SQL)}
       SELECT
         entities.id AS entity_id,
         entities.kind AS entity_kind,
@@ -508,7 +456,7 @@ function searchSemanticEntityRowsBruteForce(
       INNER JOIN facts
         ON facts.id = fact_embeddings.fact_id
       INNER JOIN transactions
-        ON transactions.id = facts.tx_id
+        ON ${latestAssertionSql('facts', 'transactions')}
       INNER JOIN entities
         ON entities.id = facts.entity_id
        AND entities.repo_id = ?
@@ -517,35 +465,7 @@ function searchSemanticEntityRowsBruteForce(
         AND fact_embeddings.dim = ?
         AND facts.op = 'assert'
         AND facts.redacted = 0
-        AND (
-          (
-            transactions.archived = 0
-            AND transactions.branch_id = (SELECT id FROM branches WHERE name = 'main')
-          )
-          OR EXISTS (
-            SELECT 1
-            FROM fact_provenance visibility_fp
-            INNER JOIN transactions visibility_tx
-              ON visibility_tx.id = visibility_fp.tx_id
-            WHERE visibility_fp.fact_id = facts.id
-              AND visibility_fp.kind = 'supersedes'
-              AND visibility_tx.archived = 0
-              AND visibility_tx.branch_id = (SELECT id FROM branches WHERE name = 'main')
-          )
-        )
-        AND NOT EXISTS (
-          SELECT 1
-          FROM fact_provenance supersession_fp
-          INNER JOIN facts superseding_fact
-            ON superseding_fact.id = supersession_fp.fact_id
-          INNER JOIN transactions supersession_tx
-            ON supersession_tx.id = supersession_fp.tx_id
-          WHERE supersession_fp.source_fact_id = facts.id
-            AND supersession_fp.kind = 'supersedes'
-            AND superseding_fact.op = 'assert'
-            AND supersession_tx.archived = 0
-            AND supersession_tx.branch_id = (SELECT id FROM branches WHERE name = 'main')
-        )
+        AND ${notSupersededSql('facts', 'transactions')}
     `)
     .all(repoId, indexRunId, queryEmbedding.model, queryEmbedding.dim) as Array<
       SearchEntityRow & { vector: Buffer }
@@ -655,28 +575,13 @@ export function hasSearchEmbeddings(root: string, model: string): boolean {
     if (!mcpHasTable(db, 'fact_embeddings')) return false;
     const row = db
       .prepare(`
+        WITH RECURSIVE ${scopeTxsCte(MAIN_HEAD_SQL)}
         SELECT 1 AS one
         FROM fact_embeddings fe
         INNER JOIN facts f ON f.id = fe.fact_id
-        INNER JOIN transactions t ON t.id = f.tx_id
+        INNER JOIN transactions t ON ${latestAssertionSql('f', 't')}
         INNER JOIN entities e ON e.id = f.entity_id
         WHERE fe.model = ?
-          AND (
-            (
-              t.archived = 0
-              AND t.branch_id = (SELECT id FROM branches WHERE name = 'main')
-            )
-            OR EXISTS (
-              SELECT 1
-              FROM fact_provenance visibility_fp
-              INNER JOIN transactions visibility_tx
-                ON visibility_tx.id = visibility_fp.tx_id
-              WHERE visibility_fp.fact_id = f.id
-                AND visibility_fp.kind = 'supersedes'
-                AND visibility_tx.archived = 0
-                AND visibility_tx.branch_id = (SELECT id FROM branches WHERE name = 'main')
-            )
-          )
           AND f.op = 'assert'
           AND f.redacted = 0
           AND e.repo_id = ?
