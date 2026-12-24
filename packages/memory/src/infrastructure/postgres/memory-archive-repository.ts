@@ -303,11 +303,19 @@ export function createMemoryArchiveRepository(
 
       const result = await pool.query<{ id: number | string; qdrant_attempt_count: number | string }>(
         `
+          -- Two sweeps can overlap after the claim ran out. Locking in one order keeps them from a deadlock.
+          WITH locked AS (
+            SELECT id FROM memory_archive
+            WHERE id = ANY($1::bigint[])
+              AND qdrant_status = 'pending'
+            ORDER BY id
+            FOR UPDATE
+          )
           UPDATE memory_archive
           SET qdrant_attempt_count = qdrant_attempt_count + 1
-          WHERE id = ANY($1::bigint[])
-            AND qdrant_status = 'pending'
-          RETURNING id, qdrant_attempt_count
+          FROM locked
+          WHERE memory_archive.id = locked.id
+          RETURNING memory_archive.id, qdrant_attempt_count
         `,
         [archiveIds],
       );

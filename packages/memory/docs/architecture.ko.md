@@ -115,6 +115,13 @@ sweeper(`src/application/usecases/ingest-sweeper.ts`, `INGEST_SWEEP_ENABLED` opt
 catch 블록(option-A 삭제: CASCADE가 레코드·chunk·job을 제거, 고아 없음)을
 통해 처리되므로 `add_memory` 의 성공/실패 의미는 변경되지 않습니다.
 
+잠금 순서: 모든 쓰기는 같은 순서로 잠그므로 동시에 실행해도 deadlock이 생기지
+않습니다. archive 잠금, id 오름차순의 record 잠금, 그 record의 행, 종류와 글자
+순서로 정렬한 `entities` 행의 순서입니다. `entities` 행은 조직 전체가 함께 씁니다.
+공유 테이블의 여러 행을 잠그는 새 코드도 정렬해야 합니다.
+`tests/store/memory-write-concurrency.integration.test.ts` 는 모든 종류의 쓰기를
+한꺼번에 실행하고 deadlock이 생기면 실패합니다.
+
 쓰기 전: `src/domain/policies/secret-scrub.ts` 의 `assertNoSecrets(content)` —
 provider API key / PEM / bearer/JWT / 자격증명이 포함된 데이터베이스 URL 패턴
 매칭 시 거부. `writeCanonicalMemory` 의 어떤 store touch보다도 앞에서 실행 →

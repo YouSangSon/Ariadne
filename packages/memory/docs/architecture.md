@@ -126,6 +126,14 @@ re-index the already-committed chunks. In-process failures still go through the
 catch block (option-A delete: CASCADE removes record + chunks + job + no orphan),
 so `add_memory` success/failure semantics are unchanged.
 
+Lock order: every write takes its locks in the same order, so writes that run at
+the same time cannot deadlock. First the archive lock, then the record locks by
+ascending ID, then the rows of the record, then the `entities` rows sorted by
+kind and text. An organization shares its `entities` rows. New code that locks
+several rows of a shared table must sort them too.
+`tests/store/memory-write-concurrency.integration.test.ts` runs every kind of
+write at once and fails on a deadlock.
+
 Pre-write: `assertNoSecrets(content)` runs in
 `src/domain/policies/secret-scrub.ts` — refuses to persist content matching provider
 API key, PEM, bearer/JWT, or credentialed database URL patterns. The check

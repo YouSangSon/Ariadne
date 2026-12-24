@@ -14,6 +14,8 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   기억을 archive하던 문제. importance가 없는 기억의 점수가 0이었기 때문입니다. 이제
   importance가 있는 기억만 decay되고 `durable` 은 decay되지 않습니다. archive된
   기억을 되돌리려면 [Unarchive](docs/operations.ko.md#unarchive)를 보세요.
+- 여러 에이전트가 같은 파일에 대한 메모를 동시에 저장하면 500을 받고 메모가
+  사라지던 문제. PostgreSQL이 deadlock 때문에 저장 하나를 끝냈습니다.
 - `npm run db:migrate -- --dry-run` 이 옵션을 무시하고 스키마를 바꾸던 문제.
   이제 `db:migrate` 와 `backup:create` 는 인자를 거절합니다.
 - memory CLI가 사용법 오류에 stack trace 대신 한 줄과 종료 코드 2로 답합니다.

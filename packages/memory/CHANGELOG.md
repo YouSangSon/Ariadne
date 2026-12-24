@@ -15,6 +15,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Now only memories with an importance decay, and `durable` ones never do. To
   bring archived memories back, see
   [Unarchive](docs/operations.md#unarchive).
+- Agents that saved notes about the same files at the same time got a 500, and
+  the note was lost. PostgreSQL ended one of the saves because of a deadlock.
 - `npm run db:migrate -- --dry-run` ignored the flag and changed the schema.
   `db:migrate` and `backup:create` now refuse arguments.
 - The memory CLI answers a usage error in one line with exit code 2 instead of
