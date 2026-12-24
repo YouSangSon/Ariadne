@@ -1,5 +1,6 @@
 import { MemoryRecordConflictError } from "../../src/application/tools/memory-revalidation.js";
 import { EmbeddingInputTooLongError } from "../../src/infrastructure/embedding/transformers-embedding.js";
+import { GoalRunNotActiveError } from "../../src/infrastructure/postgres/goal-run-repository.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createConnection, type AddressInfo } from "node:net";
 import {
@@ -903,6 +904,19 @@ describe("createOperatorServer", () => {
       query: "anything",
       organizationId: "org-a",
     });
+  });
+
+  it("returns 404 for work on a goal run that is missing or already closed", async () => {
+    vi.mocked(registry.record_iteration).mockRejectedValueOnce(new GoalRunNotActiveError(9));
+    const res = await fetch(`${handle.baseUrl}/v1/goal-run/iteration`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${tokens[0]}` },
+      body: JSON.stringify({ goalRunId: 9, attempt: "try", outcome: "success" }),
+    });
+    expect(res.status).toBe(404);
+    expect((await res.json() as { error: { message: string } }).error.message).toBe(
+      "Goal run 9 is not an active run for this organization",
+    );
   });
 
   it("returns an actionable 400 for an overlong embedding query", async () => {

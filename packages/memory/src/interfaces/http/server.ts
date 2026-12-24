@@ -24,6 +24,7 @@ import {
   checkDependencies,
   type DependencyProbes,
 } from "../../infrastructure/health/check-dependencies.js";
+import { runAsCaller } from "../../infrastructure/identity/tool-caller.js";
 import { rootLogger, type Logger } from "../../infrastructure/observability/logger.js";
 import {
   createBackgroundQueueMetricsCollector,
@@ -60,6 +61,7 @@ import {
   LOOPBACK_HOSTNAMES,
   rejectForeignSource,
 } from "./middleware/request-source.js";
+import { toolCallerFor } from "./middleware/tool-caller.js";
 import {
   assertOAuthProtectedResourceConfig,
   isOAuthProtectedResourceMetadataPath,
@@ -372,7 +374,7 @@ export function createOperatorServer(
           return;
         }
 
-        await route.handle(req, res, matchedToken);
+        await runAsCaller(toolCallerFor(matchedToken), () => route.handle(req, res, matchedToken));
       } catch (error: unknown) {
         log.error(
           { event: "http.unhandled", err: error },

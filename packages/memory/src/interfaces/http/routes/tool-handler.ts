@@ -1,9 +1,11 @@
 import { MemoryRecordConflictError } from "../../../application/tools/memory-revalidation.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ContextPackBudgetError } from "../../../application/tools/context-pack-result.js";
+import { UserScopeForbiddenError, UserScopeRequiredError } from "../../../application/tools/user-scope.js";
 import { CompactionRateLimitError } from "../../../application/usecases/apply-compaction.js";
 import { SecretDetectedError } from "../../../domain/policies/secret-scrub.js";
 import { EmbeddingInputTooLongError } from "../../../infrastructure/embedding/transformers-embedding.js";
+import { GoalRunNotActiveError } from "../../../infrastructure/postgres/goal-run-repository.js";
 import {
   type ServiceToolName,
   validateToolInput,
@@ -89,10 +91,12 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
       const result = await handler(validation.data);
       sendOk(res, 200, result);
     } catch (error: unknown) {
-      if (error instanceof SecretDetectedError || error instanceof ContextPackBudgetError || error instanceof EmbeddingInputTooLongError) {
+      if (error instanceof SecretDetectedError || error instanceof ContextPackBudgetError || error instanceof EmbeddingInputTooLongError || error instanceof UserScopeRequiredError) {
         sendError(res, 400, error.message);
         return;
       }
+      if (error instanceof UserScopeForbiddenError) { sendError(res, 403, error.message); return; }
+      if (error instanceof GoalRunNotActiveError) { sendError(res, 404, error.message); return; }
       if (error instanceof MemoryRecordConflictError) { sendError(res, 409, error.message); return; }
       if (error instanceof JsonBodyError) {
         sendError(res, error.status, error.message);

@@ -135,6 +135,7 @@ export type GoalRunRepository = {
   get(input: {
     organizationId: string;
     goalRunId: number;
+    onlyUserScopeId?: string;
   }): Promise<GoalRunWithIterations | null>;
   list(input: ListGoalRunsInput): Promise<GoalRun[]>;
   complete(input: CloseGoalRunInput): Promise<GoalRun>;

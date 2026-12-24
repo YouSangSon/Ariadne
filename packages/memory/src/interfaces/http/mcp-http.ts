@@ -5,6 +5,7 @@ import {
   assertFunction,
   assertObject,
 } from "../../application/tools/tool-registry-validation.js";
+import { runAsCaller } from "../../infrastructure/identity/tool-caller.js";
 import type { Logger } from "../../infrastructure/observability/logger.js";
 import { createMcpServer } from "../mcp/server.js";
 import {
@@ -22,6 +23,7 @@ import {
   type RateLimiter,
 } from "./middleware/rate-limit.js";
 import { isAllowedOrigin, validateHostHeader } from "./middleware/request-source.js";
+import { toolCallerFor } from "./middleware/tool-caller.js";
 import {
   setOAuthWwwAuthenticateHeader,
   type OAuthProtectedResourceConfig,
@@ -147,7 +149,9 @@ export async function handleMcpHttpRequest(
       req.method === "POST"
         ? await readJsonBody(req, { oversizedStatus: 413 })
         : undefined;
-    await transport.handleRequest(req, res, parsedBody);
+    await runAsCaller(toolCallerFor(matchedToken), () =>
+      transport.handleRequest(req, res, parsedBody),
+    );
     cleanupInFinally = false;
   } catch (error: unknown) {
     logger.error({ event: "mcp_http.error", err: error }, "MCP HTTP request failed");

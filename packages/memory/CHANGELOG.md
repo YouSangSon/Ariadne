@@ -19,6 +19,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `db:migrate` and `backup:create` now refuse arguments.
 - The memory CLI answers a usage error in one line with exit code 2 instead of
   a stack trace.
+- Every call that could use user memories started a `git` process and blocked the
+  server for that time. The Git email is now read once.
+- Work on a goal run that is missing or already closed answers 404, not 500.
 - `backup:create` failed silently: when `pg_dump` failed, it wrote an empty
   dump with a valid checksum and exited 0. It now fails and writes nothing.
   Check each older dump: `gunzip -t FILE` must pass, and
@@ -48,6 +51,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- On a server that several people use, their `scope: "user"` memories went into one
+  scope that everyone in the organization could read and change. An OAuth user now
+  has a scope of their own, and reaching another needs `akasha:admin`. With static
+  tokens, pass `userScopeId` or set `DEVELOPER_MEMORY_USER_ID`; a user-scope call
+  without either now fails with 400. To keep using earlier user memories, see
+  [User scopes](docs/configuration.md#user-scopes).
 - A web page could read and write the memories of a server on your machine
   through `/v1/*`, which lacked the Host and Origin checks of `/mcp`. On a
   loopback bind `/v1/*` now accepts only loopback names in `Host`, and without

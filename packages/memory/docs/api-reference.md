@@ -57,7 +57,7 @@ Failure modes:
 | Status | Reason |
 |---|---|
 | 401 | Missing / unknown / wrong-format `Authorization` header |
-| 403 | Token bound to a different org than body / header asks for, or OAuth token lacks the required scope (`insufficient_scope`) |
+| 403 | Token bound to a different org than body / header asks for, OAuth token lacks the required scope (`insufficient_scope`), or `userScopeId` belongs to another user |
 | 429 | Per-token rate limit exhausted |
 | 503 | `/readyz` saw a dependency outage (see health section) |
 
@@ -74,6 +74,12 @@ All HTTP responses use a consistent envelope:
 ```
 
 MCP responses use the SDK's native shape — no envelope.
+
+`userScopeId` is optional for an OAuth user, who gets their own scope. With a static
+token a user-scope call must name it, or the server needs
+`DEVELOPER_MEMORY_USER_ID`; otherwise the answer is 400. A memory or goal run of
+another user looks like one that does not exist. See
+[User scopes](configuration.md#user-scopes).
 
 Tool results are also exposed to MCP clients as both:
 
@@ -147,7 +153,7 @@ type AddMemoryInput = {
   organizationId?: string;       // overridden by token binding
   projectKey?: string;           // required for project scope
   scope?: "project" | "user";    // default "project"
-  userScopeId?: string;          // required for user scope
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   kind: "decision" | "summary" | "fact"; // decision | summary | fact
   content: string;               // free-form text; secret-scrubbed at write
 };
@@ -184,7 +190,7 @@ type SearchMemoryInput = {
   organizationId?: string;
   projectKey: string;            // required
   query: string;
-  userScopeId?: string;          // include user-scoped hits
+  userScopeId?: string;          // whose user memories to include
   includeUser?: boolean;         // default true; set false to suppress user-scope hits
   limit?: number;                // default 10
 };
@@ -345,7 +351,7 @@ type ListMemoryInput = {
   organizationId?: string;
   projectKey?: string;           // required for project scope
   scope?: "project" | "user";    // default "project"
-  userScopeId?: string;          // required for user scope
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   includeArchived?: boolean;
   tag?: string;
   limit?: number;                // max 5000
@@ -380,7 +386,7 @@ type InspectMemoryGraphInput = {
   organizationId?: string;
   projectKey?: string;           // required for project scope
   scope?: "project" | "user";    // default "project"
-  userScopeId?: string;          // required for user scope
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   kind?: EntityKind;
   query?: string;                // filters normalized/display text
   includeArchived?: boolean;
@@ -732,7 +738,7 @@ type StartGoalRunInput = {
   organizationId?: string;
   scope?: "project" | "user";    // default "project"
   projectKey?: string;           // required for project scope
-  userScopeId?: string;          // resolved like memory user-scope tools
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   goal: string;                  // secret-scrubbed
   terminationCriteria?: string | null; // secret-scrubbed when present
 };
@@ -840,7 +846,7 @@ type ListGoalRunsInput = {
   organizationId?: string;
   scope?: "project" | "user";    // default "project"
   projectKey?: string;           // required for project scope
-  userScopeId?: string;          // resolved like memory user-scope tools
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   status?: "active" | "completed" | "abandoned";
 };
 

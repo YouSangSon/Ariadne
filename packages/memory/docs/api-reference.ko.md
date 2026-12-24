@@ -56,7 +56,7 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 | 상태 | 이유 |
 |---|---|
 | 401 | `Authorization` 헤더 누락 / 알 수 없음 / 잘못된 형식 |
-| 403 | 토큰이 다른 org에 바인딩됨 (body / 헤더와 불일치), 또는 OAuth token에 필요한 scope 없음 (`insufficient_scope`) |
+| 403 | 토큰이 다른 org에 바인딩됨 (body / 헤더와 불일치), OAuth token에 필요한 scope 없음 (`insufficient_scope`), 또는 `userScopeId` 가 다른 사용자의 것 |
 | 429 | 토큰별 rate limit 소진 |
 | 503 | `/readyz` 가 의존성 outage 감지 (아래 health 섹션 참조) |
 
@@ -73,6 +73,11 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 ```
 
 MCP 응답은 SDK 네이티브 shape을 사용 — envelope 없음.
+
+OAuth 사용자는 본인 scope를 쓰므로 `userScopeId` 를 적지 않아도 됩니다. Static token으로
+user scope를 쓰려면 `userScopeId` 를 적거나 서버에 `DEVELOPER_MEMORY_USER_ID` 가
+있어야 하며, 둘 다 없으면 400입니다. 다른 사용자의 기억이나 goal run은 없는 것처럼
+응답합니다. [User scope](configuration.ko.md#user-scope)를 보세요.
 
 도구 결과는 MCP 클라이언트에 다음 두 형태로도 노출됩니다:
 
@@ -146,7 +151,7 @@ type AddMemoryInput = {
   organizationId?: string;       // 토큰 바인딩이 있으면 덮어씀
   projectKey?: string;           // project scope 시 필수
   scope?: "project" | "user";    // 기본 "project"
-  userScopeId?: string;          // user scope 시 필수
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   kind: "decision" | "summary" | "fact"; // decision | summary | fact
   content: string;               // 자유 텍스트; 쓰기 시 secret-scrub 적용
 };
@@ -183,7 +188,7 @@ type SearchMemoryInput = {
   organizationId?: string;
   projectKey: string;            // 필수
   query: string;
-  userScopeId?: string;          // user-scope 결과 포함
+  userScopeId?: string;          // 함께 찾을 user 기억의 주인
   includeUser?: boolean;         // 기본 true; false로 설정 시 user-scope 결과 제외
   limit?: number;                // 기본 10
 };
@@ -343,7 +348,7 @@ type ListMemoryInput = {
   organizationId?: string;
   projectKey?: string;           // project scope 시 필수
   scope?: "project" | "user";    // 기본 "project"
-  userScopeId?: string;          // user scope 시 필수
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   includeArchived?: boolean;
   tag?: string;
   limit?: number;                // 최대 5000
@@ -378,7 +383,7 @@ type InspectMemoryGraphInput = {
   organizationId?: string;
   projectKey?: string;           // project scope 시 필수
   scope?: "project" | "user";    // 기본 "project"
-  userScopeId?: string;          // user scope 시 필수
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   kind?: EntityKind;
   query?: string;                // normalized/display text 필터
   includeArchived?: boolean;
@@ -705,7 +710,7 @@ type StartGoalRunInput = {
   organizationId?: string;
   scope?: "project" | "user";    // 기본 "project"
   projectKey?: string;           // project scope 시 필수
-  userScopeId?: string;          // memory user-scope tool과 같은 방식으로 resolve
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   goal: string;                  // secret-scrubbed
   terminationCriteria?: string | null; // 있으면 secret-scrubbed
 };
@@ -812,7 +817,7 @@ type ListGoalRunsInput = {
   organizationId?: string;
   scope?: "project" | "user";    // 기본 "project"
   projectKey?: string;           // project scope 시 필수
-  userScopeId?: string;          // memory user-scope tool과 같은 방식으로 resolve
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   status?: "active" | "completed" | "abandoned";
 };
 

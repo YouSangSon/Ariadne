@@ -9,6 +9,7 @@ import type { ToolRuntime } from "../ports/tool-runtime.js";
 import { applyCompaction } from "../usecases/apply-compaction.js";
 import { unarchiveCompaction } from "../usecases/unarchive-compaction.js";
 import { createRepositoryAccess } from "./tool-repository-access.js";
+import { mayUseScope } from "./user-scope.js";
 import { assertOptionalAllowedValue, assertOptionalNonNegativeFiniteNumber, assertOptionalPositiveFiniteNumber, assertOptionalPositiveInteger, assertPositiveIntegerArray, assertProvidedScopeIdentifiers, requireProjectKey, requireUserScopeId, SUPPORTED_SCOPE_TYPES } from "./tool-utils.js";
 
 type CompactionToolHandlers = Pick<
@@ -26,8 +27,6 @@ export function createCompactionToolHandlers(input: {
 }): CompactionToolHandlers {
   const { cwd, hasOverrides, logger, options, withCanonicalServices } = input;
   const { withCanonicalRepository, withRepositories } = createRepositoryAccess({
-      runtime: input.runtime,
-    cwd,
     options,
     withCanonicalServices,
   });
@@ -54,11 +53,14 @@ export function createCompactionToolHandlers(input: {
         toolInput.projectKey === undefined
           ? undefined
           : requireProjectKey(toolInput.projectKey, "project");
-      const userScopeId = input.runtime.resolveUserScopeId({
-        cwd,
-        explicitUserScopeId: toolInput.userScopeId,
-        defaultUserScopeId: options.defaultUserScopeId,
-      });
+      const userScopeId =
+        scope === "user"
+          ? input.runtime.resolveUserScopeId({
+              cwd,
+              explicitUserScopeId: toolInput.userScopeId,
+              defaultUserScopeId: options.defaultUserScopeId,
+            })
+          : undefined;
       const scopeRef =
         scope === "user"
           ? {
@@ -73,7 +75,6 @@ export function createCompactionToolHandlers(input: {
         ? await withRepositories(
             {
               projectKey,
-              userScopeId,
               includeUser: scope === "user",
             },
             ({ projectRepository, userRepository }) => {
@@ -177,6 +178,7 @@ export function createCompactionToolHandlers(input: {
           failedCount: 0,
         };
       }
+      const caller = input.runtime.caller();
       return await withCanonicalServices(async (services) => {
         const organizationId = toolInput.organizationId?.trim() ?? "default";
         const result = await unarchiveCompaction(
@@ -184,6 +186,7 @@ export function createCompactionToolHandlers(input: {
             archiveIds: toolInput.archiveIds,
             organizationId,
             actor: "unarchive_memory",
+            mayRestore: (archive) => mayUseScope(caller, archive),
           },
           {
             archiveRepository: services.archiveRepository,

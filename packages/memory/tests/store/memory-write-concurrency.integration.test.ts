@@ -595,7 +595,7 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
   it("rechecks an active-goal pin under the record lock after compaction planning", async () => {
     await withFixture(databaseUrl, async (test) => {
       const { a, b, organizationId } = test;
-      const record = await a.repository.addMemory(memoryInput(organizationId));
+      const record = await a.repository.addMemory({ ...memoryInput(organizationId), durability: "ephemeral", importance: 1 });
       const planned = await a.repository.listMemory(scopeRef, { organizationId, excludePinnedGoalRuns: true });
       expect(planned).toHaveLength(1);
       const goal = await a.goalRuns.start({ ...scopeRef, organizationId, goal: "protect current work" });
@@ -612,7 +612,7 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       await beforeTaskEnds(pinned.promise, pin);
       const apply = test.track(applyCompaction({
         records: planned, scope: scopeRef.scopeType, scopeLabel: scopeRef.scopeId,
-        organizationId, actor: "integration-test", dryRun: false,
+        organizationId, actor: "integration-test", dryRun: false, decayThreshold: 2,
       }, { ...b, logger: rootLogger, applyRateLimit: { windowMs: 0, maxRuns: 1 } }));
       await waitForAdvisoryWait(test.observer, pidB, apply);
       release.open();
@@ -624,6 +624,36 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       expect(await a.repository.listMemory(scopeRef, { organizationId, excludePinnedGoalRuns: true })).toEqual([]);
       const archives = await test.observer.query<{ count: string }>("SELECT count(*) FROM memory_archive WHERE organization_id = $1", [organizationId]);
       expect(archives.rows[0]!.count).toBe("0");
+    });
+  }, 15_000);
+
+  it("keeps a person's goal run and memories out of reach of another person", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { a, organizationId } = test;
+      const alice = { scopeType: "user" as const, scopeId: `alice-${randomUUID()}` };
+      const memory = await a.repository.addMemory({
+        ...memoryInput(organizationId), ...alice, source: { ...alice, sourceType: "document", sourceRef: `test://${randomUUID()}` },
+      });
+      const personal = await a.goalRuns.start({ ...alice, organizationId, goal: "alice's goal" });
+      const shared = await a.goalRuns.start({ ...scopeRef, organizationId, goal: "the project's goal" });
+      const bob = { organizationId, onlyUserScopeId: "bob" };
+      const work = { attempt: "try", outcome: "partial" as const, memoryIds: [memory.id] };
+      const linkedRun = async () => (await test.observer.query<{ goal_run_id: string | null }>(
+        "SELECT goal_run_id FROM memory_records WHERE id = $1", [memory.id])).rows[0]!.goal_run_id;
+
+      expect(await a.goalRuns.get({ ...bob, goalRunId: personal.id })).toBeNull();
+      await expect(a.goalRuns.recordIteration({ ...bob, ...work, goalRunId: personal.id })).rejects.toThrow("not an active run");
+      await expect(a.goalRuns.complete({ ...bob, goalRunId: personal.id })).rejects.toThrow("not an active run");
+      await expect(a.goalRuns.abandon({ ...bob, goalRunId: personal.id })).rejects.toThrow("not an active run");
+      await a.goalRuns.recordIteration({ ...bob, ...work, goalRunId: shared.id });
+      expect(await linkedRun()).toBeNull();
+
+      const own = { organizationId, onlyUserScopeId: alice.scopeId, goalRunId: personal.id };
+      await a.goalRuns.recordIteration({ ...own, ...work });
+      expect(await linkedRun()).toBe(String(personal.id));
+      expect((await a.goalRuns.get(own))?.iterations).toHaveLength(1);
+      expect((await a.goalRuns.complete(own)).status).toBe("completed");
+      expect((await a.goalRuns.get({ ...bob, goalRunId: shared.id }))?.iterations).toHaveLength(1);
     });
   }, 15_000);
 

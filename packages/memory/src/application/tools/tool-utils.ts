@@ -1,4 +1,5 @@
 import type { AddMemoryInput, ScopeType } from "../../domain/model/memory.js";
+import { UserScopeRequiredError } from "./user-scope.js";
 
 export const SUPPORTED_MEMORY_KINDS = ["decision", "summary", "fact"] as const;
 export const SUPPORTED_DURABILITY_VALUES = [
@@ -53,7 +54,7 @@ export function requireProjectKey(
 
 export function requireUserScopeId(userScopeId: unknown): string {
   if (userScopeId === undefined) {
-    throw new Error("userScopeId could not be resolved to non-whitespace text");
+    throw new UserScopeRequiredError();
   }
   if (typeof userScopeId !== "string") {
     throw new Error("userScopeId must be a string");

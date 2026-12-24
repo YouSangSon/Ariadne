@@ -58,7 +58,8 @@ services:
       INGEST_SWEEP_INTERVAL_MS: ${INGEST_SWEEP_INTERVAL_MS:-30000}
       LEGACY_ANONYMOUS_SEARCH: ${LEGACY_ANONYMOUS_SEARCH:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      # No value: passed through only when set, because a blank OAuth setting is rejected.
+      # No value: passed through only when set, because a blank value is rejected.
+      DEVELOPER_MEMORY_USER_ID:
       MCP_OAUTH_AUTHORIZATION_SERVERS:
       MCP_OAUTH_JWKS_TIMEOUT_MS:
       MCP_OAUTH_JWKS_URLS:

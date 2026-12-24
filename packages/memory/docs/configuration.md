@@ -424,8 +424,41 @@ See [docs/operations.md](operations.md) for the backup/restore workflow.
 | Variable | Default | Notes |
 |---|---|---|
 | `LOG_LEVEL` | `info` in production, `debug` otherwise | Case-insensitive pino log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, or `silent`. Logs go to stderr so MCP stdio JSON-RPC stays clean. |
-| `DEVELOPER_MEMORY_USER_ID` | derived from `git config user.email`, then OS username | Stable user-scope id used when a tool needs user memory and no explicit `userScopeId` is supplied. If set, it must contain non-whitespace text. |
+| `DEVELOPER_MEMORY_USER_ID` | see [User scopes](#user-scopes) | User scope for calls that name none. Set it only on a server that one person uses, because everyone who names none shares it. If set, it must contain non-whitespace text. |
 | `DMO_CWD` | `process.cwd()` | MCP stdio startup working directory override; mainly useful when launching the built CLI from another directory. If set, it must contain non-whitespace text. |
+
+### User scopes
+
+A memory or goal run with `scope: "user"` belongs to one person. The credential of
+the call decides whose it is:
+
+| Caller | Scope when the call names none | May name another `userScopeId` |
+|---|---|---|
+| OAuth token | The person's own: `oauth-` and a hash of issuer and subject | Only with `akasha:admin` |
+| Static token | `DEVELOPER_MEMORY_USER_ID`; if unset, the call fails with 400 | Yes, any in its organization |
+| No token (loopback server, MCP stdio) | `DEVELOPER_MEMORY_USER_ID`, then the Git email, then the OS username | Yes |
+
+A static token names no person. Whoever holds it can read every user scope of its
+organization, so use OAuth when several people keep private memories on one
+server. A search without a scope to use returns project memories only.
+
+This prints the scope of the OAuth user `alice`, without the prefix `oauth-`. Write
+the issuer without a final slash:
+
+```bash
+printf '%s\n%s' https://issuer.example alice | shasum -a 256 | cut -c1-32
+```
+
+Before this rule existed, a shared server put the user memories of everyone into the
+scope of the account it runs under. Find such scopes with:
+
+```sql
+SELECT scope_id, count(*) FROM memory_records WHERE scope_type = 'user' GROUP BY scope_id;
+```
+
+With static tokens, set `DEVELOPER_MEMORY_USER_ID` to that scope to keep using it.
+With OAuth, someone with `akasha:admin` can list it by `userScopeId`, and each person
+saves their own part again.
 
 ## Restore smoke
 

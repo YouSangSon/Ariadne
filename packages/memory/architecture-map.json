@@ -357,6 +357,10 @@
       "context": "memory",
       "target": "src/application/tools/tool-utils.ts"
     },
+    "src/application/tools/user-scope.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
     "src/application/tools/tool-utils.ts": {
       "layer": "application",
       "context": "memory"
@@ -829,6 +833,10 @@
       "layer": "interfaces",
       "context": "memory"
     },
+    "src/interfaces/http/middleware/tool-caller.ts": {
+      "layer": "interfaces",
+      "context": "memory"
+    },
     "src/interfaces/http/middleware/request-source.ts": {
       "layer": "interfaces",
       "context": "memory"
@@ -1059,6 +1067,10 @@
     },
     "src/domain/model/compaction.ts": {
       "layer": "domain",
+      "context": "memory"
+    },
+    "src/infrastructure/identity/tool-caller.ts": {
+      "layer": "infrastructure",
       "context": "memory"
     },
     "src/infrastructure/identity/user-scope.ts": {

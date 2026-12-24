@@ -17,6 +17,9 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 - `npm run db:migrate -- --dry-run` 이 옵션을 무시하고 스키마를 바꾸던 문제.
   이제 `db:migrate` 와 `backup:create` 는 인자를 거절합니다.
 - memory CLI가 사용법 오류에 stack trace 대신 한 줄과 종료 코드 2로 답합니다.
+- User 기억을 쓸 수 있는 호출마다 `git` 프로세스를 띄워 그동안 서버가 멈추던 문제.
+  이제 Git 이메일을 한 번만 읽습니다.
+- 없거나 이미 닫힌 goal run에 작업하면 500이 아니라 404로 답합니다.
 - `pg_dump` 가 실패해도 `backup:create` 가 정상 checksum을 가진 빈 dump를 쓰고
   exit 0으로 끝나던 문제. 이제 실패로 끝나며 아무것도 쓰지 않습니다. 이전
   dump는 `gunzip -t FILE` 이 통과하고 `gunzip -c FILE | tail -n 20` 에
@@ -47,6 +50,12 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 보안
 
+- 여러 사람이 쓰는 서버에서 각자의 `scope: "user"` 기억이 scope 하나에 섞여, 조직의
+  누구나 읽고 바꿀 수 있던 문제. 이제 OAuth 사용자는 자기 scope를 쓰고, 다른 사람의
+  scope에는 `akasha:admin` 이 필요합니다. Static token을 쓴다면 `userScopeId` 를 적거나
+  `DEVELOPER_MEMORY_USER_ID` 를 설정하세요. 둘 다 없는 user scope 호출은 이제 400으로
+  실패합니다. 전에 저장한 user 기억을 계속 쓰려면
+  [User scope](docs/configuration.ko.md#user-scope)를 보세요.
 - `/v1/*` 에는 `/mcp` 에 있던 Host·Origin 확인이 없어, 웹 페이지가 내 컴퓨터에서 도는
   서버의 기억을 읽고 쓸 수 있던 문제. 이제 loopback bind에서 `/v1/*` 는 `Host` 로
   loopback 이름만 받고, 토큰과 OAuth가 모두 없으면 외부 `Origin` 도 거절합니다. 같은

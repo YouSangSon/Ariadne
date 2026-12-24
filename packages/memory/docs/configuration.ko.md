@@ -404,8 +404,41 @@ row는 횟수를 쓰지 않는다. 백오프는 지수 증가:
 | 변수 | 기본값 | 메모 |
 |---|---|---|
 | `LOG_LEVEL` | production은 `info`, 그 외는 `debug` | 대소문자를 구분하지 않는 pino 로그 레벨: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`. MCP stdio JSON-RPC를 깨지 않도록 로그는 stderr로 출력. |
-| `DEVELOPER_MEMORY_USER_ID` | `git config user.email` 기반 해시, 없으면 OS username | 도구가 user memory를 필요로 하고 `userScopeId`가 명시되지 않았을 때 쓰는 안정적인 user-scope id. 설정한다면 non-whitespace text가 필요합니다. |
+| `DEVELOPER_MEMORY_USER_ID` | [User scope](#user-scope) 참고 | `userScopeId`를 적지 않은 호출이 쓰는 user scope. 적지 않은 모두가 함께 쓰게 되므로 한 사람만 쓰는 서버에서만 설정하세요. 설정한다면 non-whitespace text가 필요합니다. |
 | `DMO_CWD` | `process.cwd()` | MCP stdio 시작 작업 디렉토리 override. 빌드된 CLI를 다른 디렉토리에서 실행할 때 유용. 설정한다면 non-whitespace text가 필요합니다. |
+
+### User scope
+
+`scope: "user"` 인 기억과 goal run은 한 사람의 것입니다. 누구의 것인지는 호출한
+자격증명이 정합니다.
+
+| 호출자 | scope를 적지 않았을 때 | 다른 `userScopeId` 지정 |
+|---|---|---|
+| OAuth 토큰 | 본인 것: `oauth-` 와 issuer·subject의 해시 | `akasha:admin` 이 있을 때만 |
+| Static token | `DEVELOPER_MEMORY_USER_ID`. 없으면 400으로 실패 | 같은 조직 안에서 모두 가능 |
+| 토큰 없음 (loopback 서버, MCP stdio) | `DEVELOPER_MEMORY_USER_ID`, 없으면 Git 이메일, 그다음 OS username | 가능 |
+
+Static token은 사람을 가리키지 않습니다. 토큰을 가진 사람은 그 조직의 모든 user scope를
+읽을 수 있으므로, 한 서버에 여러 사람이 개인 기억을 둔다면 OAuth를 쓰세요. 쓸 scope가
+없는 검색은 project 기억만 돌려줍니다.
+
+아래 명령은 OAuth 사용자 `alice` 의 scope를 앞의 `oauth-` 없이 출력합니다. issuer는
+마지막 `/` 없이 적습니다.
+
+```bash
+printf '%s\n%s' https://issuer.example alice | shasum -a 256 | cut -c1-32
+```
+
+이 규칙이 생기기 전에는 여러 사람이 쓰는 서버가 모두의 user 기억을 서버를 실행한 계정의
+scope 하나에 넣었습니다. 그런 scope는 이렇게 찾습니다.
+
+```sql
+SELECT scope_id, count(*) FROM memory_records WHERE scope_type = 'user' GROUP BY scope_id;
+```
+
+Static token을 쓴다면 `DEVELOPER_MEMORY_USER_ID` 를 그 scope로 설정해 계속 쓸 수
+있습니다. OAuth를 쓴다면 `akasha:admin` 권한을 가진 사람이 `userScopeId` 로 목록을
+보고, 각자 자기 것을 다시 저장합니다.
 
 ## Restore smoke
 

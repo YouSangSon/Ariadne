@@ -49,6 +49,14 @@ OAuth scope는 tool 경계에서 강제됩니다:
 OAuth scope가 부족하면 HTTP 403과 함께 클라이언트가 요청해야 할 scope를 담은
 Bearer `insufficient_scope` `WWW-Authenticate` challenge를 반환합니다.
 
+### User 기억
+
+OAuth를 쓰면 각자 자기 user scope의 기억, archive된 기억, goal run만 읽고 바꿀 수
+있습니다. 호출에 scope를 적든 id를 적든 같습니다. `akasha:admin` 은 이 제한을 받지 않고
+`akasha:memory` 는 받습니다. Static token은 사람을 가리키지 않으므로, 토큰을 가진 사람은
+그 조직의 모든 user scope를 쓸 수 있습니다. Project 기억은 조직이 함께 씁니다.
+[User scope](configuration.ko.md#user-scope)를 보세요.
+
 ### HTTP attack surface
 
 `/mcp` 는 MCP Streamable HTTP 엔드포인트이며 로컬 MCP stdio가 아니라 `/v1/*`

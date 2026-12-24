@@ -53,6 +53,14 @@ Insufficient OAuth scopes return HTTP 403 with a Bearer
 `insufficient_scope` `WWW-Authenticate` challenge naming the scope the client
 should request.
 
+### User memories
+
+With OAuth, a person reads and changes only their own user-scope memories, archived
+memories and goal runs, whether a call names a scope or an id. `akasha:admin` lifts
+that limit; `akasha:memory` does not. A static token names no person, so whoever
+holds it can use every user scope of its organization. Project memories are shared
+by the organization. See [User scopes](configuration.md#user-scopes).
+
 ### HTTP attack surface
 
 `/mcp` is the MCP Streamable HTTP endpoint and must be treated like `/v1/*`,
