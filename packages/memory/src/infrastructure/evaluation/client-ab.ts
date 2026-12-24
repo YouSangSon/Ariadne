@@ -93,7 +93,8 @@ function signalOwnedChild(child: ReturnType<typeof spawn>, signal: NodeJS.Signal
   if (child.pid === undefined) return;
   if (process.platform !== "win32") {
     try { process.kill(-child.pid, signal); return; } catch (error: unknown) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      // macOS answers EPERM while only unreaped processes are left in the group.
+      if (!["ESRCH", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
     }
   }
   child.kill(signal);
