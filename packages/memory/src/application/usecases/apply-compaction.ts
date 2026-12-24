@@ -18,6 +18,7 @@
 // connection, then recheck the planning snapshot before archiving.
 
 import { randomUUID } from "node:crypto";
+import { CallerError } from "../../domain/errors.js";
 import type { CompactMemoryToolResult, DuplicateGroupView } from "../../domain/model/compaction.js";
 import type { SearchMemoryResult } from "../../domain/model/memory.js";
 import {
@@ -45,11 +46,12 @@ const DEFAULT_APPLY_RATE_LIMIT: ApplyRateLimitConfig = {
   maxRuns: 1,
 };
 
-export class CompactionRateLimitError extends Error {
+export class CompactionRateLimitError extends CallerError {
   readonly retryAfterMs: number;
   constructor(retryAfterMs: number) {
     super(
       `compaction apply is rate-limited; retry in ${Math.ceil(retryAfterMs / 1000)}s`,
+      "rate_limited",
     );
     this.name = "CompactionRateLimitError";
     this.retryAfterMs = retryAfterMs;

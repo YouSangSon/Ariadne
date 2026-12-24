@@ -22,6 +22,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Every call that could use user memories started a `git` process and blocked the
   server for that time. The Git email is now read once.
 - Work on a goal run that is missing or already closed answers 404, not 500.
+  Input that only the tool itself can check answers 400 with what to change.
 - `backup:create` failed silently: when `pg_dump` failed, it wrote an empty
   dump with a valid checksum and exited 0. It now fails and writes nothing.
   Check each older dump: `gunzip -t FILE` must pass, and
@@ -70,6 +71,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are not scanned again.
 - One 1 MB request with a repeated marker could hold the server for minutes in
   the secret filter.
+- MCP tools over HTTP and `/readyz`, which needs no token, showed driver messages
+  with the database account and internal addresses. The reason is now only in the
+  server log.
 
 ## [1.0.0]
 

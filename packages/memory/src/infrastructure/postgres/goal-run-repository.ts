@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import type { GoalRunRepository } from "../../application/ports/memory-repositories.js";
 import type { CloseGoalRunInput, GoalRun, GoalRunIteration, GoalRunIterationOutcome, GoalRunScopeType, GoalRunStatus, GoalRunWithIterations, ListGoalRunsInput, RecordIterationInput, StartGoalRunInput } from "../../domain/model/memory.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
@@ -8,11 +9,11 @@ import { requireSingleRow, toIsoString, toNumber } from "./db-utils.js";
 // caller's organization, or that has already been completed/abandoned. Callers
 // (tool handlers, HTTP routes) translate this into a not-found / conflict
 // response rather than a 500.
-export class GoalRunNotActiveError extends Error {
+export class GoalRunNotActiveError extends CallerError {
   readonly goalRunId: number;
 
   constructor(goalRunId: number) {
-    super(`Goal run ${goalRunId} is not an active run for this organization`);
+    super(`Goal run ${goalRunId} is not an active run for this organization`, "not_found");
     this.name = "GoalRunNotActiveError";
     this.goalRunId = goalRunId;
   }

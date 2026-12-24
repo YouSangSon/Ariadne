@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
+import { CallerError } from "../../domain/errors.js";
 import type { SearchMemoryResult } from "../../domain/model/memory.js";
 
-export class MemoryRecordConflictError extends Error {
- constructor() { super("memory record digest conflict; read the record again"); this.name = "MemoryRecordConflictError"; }
+export class MemoryRecordConflictError extends CallerError {
+ constructor() { super("memory record digest conflict; read the record again", "conflict"); this.name = "MemoryRecordConflictError"; }
 }
 
 function hash(value: unknown): string { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }

@@ -196,6 +196,7 @@ export function createOperatorServer(
   });
   const metrics = options.metrics ?? createMetricsRegistry();
   const backgroundQueueMetrics = options.backgroundQueueMetrics ?? null;
+  const failingChecks = new Map<string, string | undefined>();
 
   let rateLimiter: RateLimiter | null = options.rateLimiter ?? null;
   if (!rateLimiter) {
@@ -261,11 +262,22 @@ export function createOperatorServer(
           }
           const report = await checkDependencies(options.dependencyProbes);
           metrics.setDependencyReport(report);
+          for (const { name, message } of report.checks) {
+            if (message !== undefined && failingChecks.get(name) !== message) {
+              log.warn({ event: "readyz.failed", check: name, reason: message }, "dependency check failed");
+            }
+            failingChecks.set(name, message);
+          }
+          // Anyone can call this route, and a driver message names hosts and accounts.
+          const answer = {
+            status: report.status,
+            checks: report.checks.map(({ name, status, durationMs }) => ({ name, status, durationMs })),
+          };
           if (report.status === "ok") {
-            sendOk(res, 200, report);
+            sendOk(res, 200, answer);
           } else {
             res.writeHead(503, { "content-type": "application/json" });
-            res.end(JSON.stringify({ success: false, data: report }));
+            res.end(JSON.stringify({ success: false, data: answer }));
           }
           return;
         }

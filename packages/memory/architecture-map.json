@@ -10,6 +10,10 @@
       "layer": "domain",
       "context": "memory"
     },
+    "src/domain/errors.ts": {
+      "layer": "domain",
+      "context": "memory"
+    },
     "src/chunk/chunk-text.ts": {
       "layer": "compatibility",
       "context": "memory",
@@ -872,6 +876,10 @@
       "layer": "compatibility",
       "context": "memory",
       "target": "src/interfaces/http/middleware/json-body.ts"
+    },
+    "src/interfaces/http/middleware/internal-errors.ts": {
+      "layer": "interfaces",
+      "context": "memory"
     },
     "src/interfaces/http/middleware/json-body.ts": {
       "layer": "interfaces",

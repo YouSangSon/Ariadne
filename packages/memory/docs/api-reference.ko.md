@@ -55,9 +55,13 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 
 | 상태 | 이유 |
 |---|---|
+| 400 | 입력이 올바르지 않음. 메시지에 고칠 점이 나옴 |
 | 401 | `Authorization` 헤더 누락 / 알 수 없음 / 잘못된 형식 |
 | 403 | 토큰이 다른 org에 바인딩됨 (body / 헤더와 불일치), OAuth token에 필요한 scope 없음 (`insufficient_scope`), 또는 `userScopeId` 가 다른 사용자의 것 |
+| 404 | goal run이 없거나 이미 닫힘 |
+| 409 | `expectedRecordDigest` 를 읽은 뒤에 기억이 바뀜 |
 | 429 | 토큰별 rate limit 소진 |
+| 500 | 호출자가 고칠 수 없는 실패. 메시지는 항상 `internal server error` 이고 이유는 서버 로그에 남음. HTTP로 부른 MCP 도구도 같은 문구로 답함 |
 | 503 | `/readyz` 가 의존성 outage 감지 (아래 health 섹션 참조) |
 
 ## 응답 shape
@@ -949,7 +953,8 @@ candidate attempt를 embedding하고 같은 goal run의 이전 failed iteration�
 
 - **200** — 모든 프로브 통과 시 (각 상태 포함)
 - **503** — 의존성 하나라도 연결 불가 시 (load balancer drain 또는 Kubernetes
-  readiness 실패)
+  readiness 실패). 이 경로는 토큰 없이 부를 수 있으므로 이유는 서버 로그에
+  `readyz.failed` 로 남깁니다
 
 내장 프로덕션 서버(`startOperatorServer`)는 다음 프로브를 자동으로 연결합니다:
 

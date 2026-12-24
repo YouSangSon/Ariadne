@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import type { ToolRegistry, WithCanonicalServices } from "../contracts/tools.js";
 import { reindexCanonicalMemory } from "../indexing/canonical-indexing.js";
 import type { ToolRuntime } from "../ports/tool-runtime.js";
@@ -17,7 +18,7 @@ export function createStoreToolHandlers(input: {
     async reindex_memory(toolInput) {
       const organizationId = toolInput.organizationId?.trim();
       if (!organizationId) {
-        throw new Error(
+        throw new CallerError(
           "reindex_memory requires organizationId: omitting it would reindex chunks " +
             "across all tenants sharing the same scope, violating data isolation. " +
             "Pass the caller's organization identifier.",

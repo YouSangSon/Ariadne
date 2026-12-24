@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import type {
   EmbeddingChunkingTokenizer,
   EmbeddingProvider,
@@ -28,7 +29,7 @@ export type FeatureExtractor = ((
   };
 };
 
-export class EmbeddingInputTooLongError extends Error {
+export class EmbeddingInputTooLongError extends CallerError {
   constructor(
     readonly actualTokens: number,
     readonly maxInputTokens: number,

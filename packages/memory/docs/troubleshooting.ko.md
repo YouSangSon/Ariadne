@@ -109,6 +109,9 @@ org 요청. 둘 중 하나:
 { "success": false, "data": { "checks": [{"name":"qdrant","status":"fail",...}] } }
 ```
 
+연결 거부나 틀린 비밀번호 같은 이유는 서버 로그에 있습니다:
+`docker compose logs app | grep readyz.failed`.
+
 실패한 의존성 수정. 앱 프로세스 재시작 불필요 — 복구 후 다음 요청이 singleton
 재구축.
 

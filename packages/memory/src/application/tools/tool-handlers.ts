@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import { assertNoSecrets } from "../../domain/policies/secret-scrub.js";
 import { validateMemoryRevalidation } from "../../domain/policies/memory-revalidation.js";
 import { inspectMemoryImpact } from "./memory-revalidation.js";
@@ -181,7 +182,7 @@ export function createToolHandlers(input: {
 
       const scope = toolInput.scope ?? "project";
       const projectKey =
-        toolInput.projectKey === undefined
+        scope === "user" && toolInput.projectKey === undefined
           ? undefined
           : requireProjectKey(toolInput.projectKey, "project");
       const userScopeId =
@@ -418,11 +419,11 @@ export function createToolHandlers(input: {
         : { scopeType: "user" as const, scopeId: requireUserScopeId(findUserScopeId(toolInput.userScopeId)) };
       const ids = toolInput.changedMemoryIds ?? [];
       const refs = toolInput.changedSourceRefs ?? [];
-      if (!Array.isArray(ids) || ids.length > 64 || !Array.isArray(refs) || refs.length > 64 || ids.length + refs.length === 0) throw new Error("provide bounded changedMemoryIds or changedSourceRefs");
+      if (!Array.isArray(ids) || ids.length > 64 || !Array.isArray(refs) || refs.length > 64 || ids.length + refs.length === 0) throw new CallerError("provide bounded changedMemoryIds or changedSourceRefs");
       ids.forEach((id) => assertPositiveInteger(id, "changedMemoryIds"));
-      refs.forEach((ref) => { assertNonBlankText(ref, "changedSourceRefs"); assertNoSecrets(ref); if(ref.length > 1024) throw new Error("source ref too long"); });
+      refs.forEach((ref) => { assertNonBlankText(ref, "changedSourceRefs"); assertNoSecrets(ref); if(ref.length > 1024) throw new CallerError("source ref too long"); });
       const limit = toolInput.limit ?? 100;
-      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("limit must be 1..1000");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new CallerError("limit must be 1..1000");
       const snapshot = await withCanonicalRepository((repository) => {
         if (!repository.listMemoryRevalidationSnapshot) throw new Error("canonical revalidation snapshot unavailable");
         return repository.listMemoryRevalidationSnapshot(scopeRef, { organizationId, limit });
@@ -454,7 +455,7 @@ export function createToolHandlers(input: {
           : optionalNonBlankText(toolInput.summary);
 
       if (toolInput.revalidation !== undefined) {
-        if (!toolInput.expectedRecordDigest || !/^[a-f0-9]{64}$/.test(toolInput.expectedRecordDigest)) throw new Error("expectedRecordDigest required for revalidation write");
+        if (!toolInput.expectedRecordDigest || !/^[a-f0-9]{64}$/.test(toolInput.expectedRecordDigest)) throw new CallerError("expectedRecordDigest required for revalidation write");
         if (toolInput.revalidation !== null) validateMemoryRevalidation(toolInput.revalidation);
       }
       const organizationId = toolInput.organizationId?.trim() ?? "default";
@@ -634,7 +635,7 @@ function assertNonBlankTags(tags: readonly string[] | undefined): void {
     return;
   }
   if (!Array.isArray(tags)) {
-    throw new Error("tags must be an array");
+    throw new CallerError("tags must be an array");
   }
   for (const tag of tags) {
     assertNonBlankText(tag, "tag");

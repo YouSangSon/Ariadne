@@ -363,6 +363,8 @@ docker compose logs --since 1h app | jq 'select(.level >= 40)'  # warn+
 | `compact.sweep_giveup` | warn | 수동 조사 ("Stuck rows" 참고). |
 | `ingest.sweep_giveup` | warn | 수동 조사 (ingest failed rows 참고). |
 | `compact.unarchive_failed` | error | archive별 실패; 응답 outcome 확인. |
+| `readyz.failed` | warn | 의존성 확인 실패. `reason` 에 드라이버 메시지가 있음. 복구되거나 이유가 바뀔 때까지 한 번만 기록. |
+| `tool.error` | error | 도구 호출 실패. `err` 에 호출자에게 보이지 않는 이유가 있음. |
 | `http.unhandled` | error | HTTP 핸들러 예상 외 예외. |
 | `compact.sweep_tick_failed` | error | sweeper throw; 루프 계속. |
 | `ingest.sweep_tick_failed` | error | ingest sweeper throw; 루프 계속. |

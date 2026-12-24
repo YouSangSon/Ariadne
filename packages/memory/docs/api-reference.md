@@ -56,9 +56,13 @@ Failure modes:
 
 | Status | Reason |
 |---|---|
+| 400 | The input is not valid. The message says what to change |
 | 401 | Missing / unknown / wrong-format `Authorization` header |
 | 403 | Token bound to a different org than body / header asks for, OAuth token lacks the required scope (`insufficient_scope`), or `userScopeId` belongs to another user |
+| 404 | The goal run is missing or already closed |
+| 409 | The memory changed since you read its `expectedRecordDigest` |
 | 429 | Per-token rate limit exhausted |
+| 500 | A failure that you cannot correct. The message is always `internal server error`; the reason is in the server log. MCP tools over HTTP answer with the same text |
 | 503 | `/readyz` saw a dependency outage (see health section) |
 
 ## Response shapes
@@ -980,7 +984,8 @@ Unauthenticated. Probes live dependencies and returns:
 
 - **200** with each probe's status when all pass
 - **503** with the same envelope when any dependency is unreachable (drains a
-  load balancer or fails a Kubernetes readiness check)
+  load balancer or fails a Kubernetes readiness check). The reason is in the
+  server log as `readyz.failed`, because this route needs no token
 
 The built-in production server (`startOperatorServer`) wires the following
 probes automatically:

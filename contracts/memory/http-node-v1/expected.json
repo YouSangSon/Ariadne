@@ -4,10 +4,10 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
-      "packages/memory/src/interfaces/http/server.ts": "ca3627b67ca2f02d9773dd33459d50cf4b7b87bc89bb1de0f55a771682f7cdc1",
-      "packages/memory/src/interfaces/http/mcp-http.ts": "e7b52d892079b2793b862cb18fe822ec0ae7abe7b9b1d28b29542cc77f9d6358",
+      "packages/memory/src/interfaces/http/server.ts": "7fc072a8e03f4023024b4c442044b3e5e0faeb0802dbbaf559110f7232c01524",
+      "packages/memory/src/interfaces/http/mcp-http.ts": "81a2c244bea0edc083faf6b2c2296eaa4fab4bbdc4469ac5e2d8a0305e43bc2c",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
-      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "e88ff10ba87d40f29690a2939bd961a32ba421b0de7e8ff95e0513346d51d179",
+      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "df3ea049a5da7d0d13d70dd474decc40d72119fd55c31f5094fbecc20031baf7",
       "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "3f08e1d8fc60418dee4899d3e58466b9bcea5a789cf07cba964764a1c6f948bb",
       "packages/memory/src/interfaces/http/middleware/envelope.ts": "0f74e07bd21d21abcc5ddd24c8548e062c1884dab7b5a400a01fb8cb4d425cad",
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",

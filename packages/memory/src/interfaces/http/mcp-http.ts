@@ -13,6 +13,7 @@ import {
   type BearerToken,
   type OAuthTokenVerifier,
 } from "./middleware/bearer-auth.js";
+import { hideInternalErrors } from "./middleware/internal-errors.js";
 import { JsonBodyError, readJsonBody } from "./middleware/json-body.js";
 import {
   createMcpToolAuthorizer,
@@ -106,9 +107,12 @@ export async function handleMcpHttpRequest(
     }
   }
 
-  const guardedRegistry = matchedToken
-    ? withAuthenticatedRegistry(registry, matchedToken, oauthProtectedResource, res)
-    : registry;
+  const guardedRegistry = hideInternalErrors(
+    matchedToken
+      ? withAuthenticatedRegistry(registry, matchedToken, oauthProtectedResource, res)
+      : registry,
+    logger,
+  );
 
   const server = createMcpServer({
     registry: guardedRegistry,

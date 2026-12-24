@@ -1,11 +1,6 @@
-import { MemoryRecordConflictError } from "../../../application/tools/memory-revalidation.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ContextPackBudgetError } from "../../../application/tools/context-pack-result.js";
-import { UserScopeForbiddenError, UserScopeRequiredError } from "../../../application/tools/user-scope.js";
 import { CompactionRateLimitError } from "../../../application/usecases/apply-compaction.js";
-import { SecretDetectedError } from "../../../domain/policies/secret-scrub.js";
-import { EmbeddingInputTooLongError } from "../../../infrastructure/embedding/transformers-embedding.js";
-import { GoalRunNotActiveError } from "../../../infrastructure/postgres/goal-run-repository.js";
+import { CallerError, type CallerErrorReason } from "../../../domain/errors.js";
 import {
   type ServiceToolName,
   validateToolInput,
@@ -20,6 +15,14 @@ import {
 } from "../middleware/organization-resolution.js";
 import { setOAuthInsufficientScopeHeader } from "../oauth-protected-resource.js";
 import type { RouteContext } from "./types.js";
+
+const STATUS_BY_REASON: Record<CallerErrorReason, number> = {
+  invalid: 400,
+  forbidden: 403,
+  not_found: 404,
+  conflict: 409,
+  rate_limited: 429,
+};
 
 export function buildToolRouteHandler<K extends ServiceToolName>(
   toolName: K,
@@ -91,13 +94,6 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
       const result = await handler(validation.data);
       sendOk(res, 200, result);
     } catch (error: unknown) {
-      if (error instanceof SecretDetectedError || error instanceof ContextPackBudgetError || error instanceof EmbeddingInputTooLongError || error instanceof UserScopeRequiredError) {
-        sendError(res, 400, error.message);
-        return;
-      }
-      if (error instanceof UserScopeForbiddenError) { sendError(res, 403, error.message); return; }
-      if (error instanceof GoalRunNotActiveError) { sendError(res, 404, error.message); return; }
-      if (error instanceof MemoryRecordConflictError) { sendError(res, 409, error.message); return; }
       if (error instanceof JsonBodyError) {
         sendError(res, error.status, error.message);
         return;
@@ -106,6 +102,10 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
         const retryAfterSeconds = Math.ceil(error.retryAfterMs / 1000);
         res.setHeader("Retry-After", String(retryAfterSeconds));
         sendError(res, 429, "compaction rate limit exceeded; retry later");
+        return;
+      }
+      if (error instanceof CallerError) {
+        sendError(res, STATUS_BY_REASON[error.reason], error.message);
         return;
       }
 

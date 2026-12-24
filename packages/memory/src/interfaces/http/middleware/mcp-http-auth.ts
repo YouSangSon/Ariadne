@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import type { ToolRegistry } from "../../../application/contracts/tools.js";
+import { CallerError } from "../../../domain/errors.js";
 import type { McpToolAuthorizer } from "../../mcp/contracts.js";
 import type { ToolName } from "../../mcp/tool-schemas.js";
 import {
@@ -39,7 +40,7 @@ export function withAuthenticatedRegistry(
           oauthProtectedResource,
           scopeCheck.challengeScope,
         );
-        throw new Error("insufficient_scope");
+        throw new CallerError("insufficient_scope", "forbidden");
       }
 
       if (
@@ -47,7 +48,7 @@ export function withAuthenticatedRegistry(
         input.organizationId !== undefined &&
         input.organizationId.trim() !== auth.organizationId
       ) {
-        throw new Error(ORGANIZATION_MISMATCH_ERROR);
+        throw new CallerError(ORGANIZATION_MISMATCH_ERROR, "forbidden");
       }
       const enriched =
         auth.organizationId !== undefined
@@ -105,7 +106,7 @@ export function createMcpToolAuthorizer(
         oauthProtectedResource,
         scopeCheck.challengeScope,
       );
-      throw new Error("insufficient_scope");
+      throw new CallerError("insufficient_scope", "forbidden");
     }
 
     if (
@@ -113,7 +114,7 @@ export function createMcpToolAuthorizer(
       typeof input.organizationId === "string" &&
       input.organizationId.trim() !== auth.organizationId
     ) {
-      throw new Error(ORGANIZATION_MISMATCH_ERROR);
+      throw new CallerError(ORGANIZATION_MISMATCH_ERROR, "forbidden");
     }
   };
 }

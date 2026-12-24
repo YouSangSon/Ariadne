@@ -368,6 +368,8 @@ Key event names to monitor:
 | `compact.sweep_giveup` | warn | Manual investigation (see "Stuck rows"). |
 | `ingest.sweep_giveup` | warn | Manual investigation (see ingest failed rows). |
 | `compact.unarchive_failed` | error | Per-archive failure; check the response outcomes. |
+| `readyz.failed` | warn | A dependency check failed; `reason` has the driver message. Logged once until it recovers or the reason changes. |
+| `tool.error` | error | A tool call failed; `err` has the reason that the caller does not see. |
 | `http.unhandled` | error | Unexpected exception in an HTTP handler. |
 | `compact.sweep_tick_failed` | error | Sweeper threw; loop continues. |
 | `ingest.sweep_tick_failed` | error | Ingest sweeper threw; loop continues. |

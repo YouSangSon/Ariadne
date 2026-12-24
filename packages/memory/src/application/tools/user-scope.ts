@@ -1,15 +1,16 @@
+import { CallerError } from "../../domain/errors.js";
 import type { ToolCaller } from "../ports/tool-runtime.js";
 
-export class UserScopeRequiredError extends Error {
+export class UserScopeRequiredError extends CallerError {
   constructor() {
     super("userScopeId is required: pass it, or set DEVELOPER_MEMORY_USER_ID on a server that only one person uses");
     this.name = "UserScopeRequiredError";
   }
 }
 
-export class UserScopeForbiddenError extends Error {
+export class UserScopeForbiddenError extends CallerError {
   constructor() {
-    super("userScopeId belongs to another user");
+    super("userScopeId belongs to another user", "forbidden");
     this.name = "UserScopeForbiddenError";
   }
 }

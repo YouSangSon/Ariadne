@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import { buildCompactionPlan } from "../../domain/policies/compact-memory.js";
 import type {
   CreateToolRegistryOptions,
@@ -166,7 +167,7 @@ export function createCompactionToolHandlers(input: {
         );
       }
       if (!Array.isArray(toolInput.archiveIds)) {
-        throw new Error("archiveIds must be an array");
+        throw new CallerError("archiveIds must be an array");
       }
       assertPositiveIntegerArray(toolInput.archiveIds, "archiveIds");
       if (toolInput.archiveIds.length === 0) {

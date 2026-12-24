@@ -117,6 +117,9 @@ A dependency is unreachable. The response body lists which:
 { "success": false, "data": { "checks": [{"name":"qdrant","status":"fail",...}] } }
 ```
 
+The reason, such as a refused connection or a wrong password, is in the server
+log: `docker compose logs app | grep readyz.failed`.
+
 Fix the failing dependency. The app process doesn't need a restart —
 the next request after recovery rebuilds the singleton.
 

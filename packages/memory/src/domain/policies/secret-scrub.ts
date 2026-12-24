@@ -5,11 +5,13 @@
 // Detections never return the matched value, only the category, so error
 // messages and logs cannot leak the secret that was found.
 
+import { CallerError } from "../errors.js";
+
 export type SecretDetection = {
   category: string;
 };
 
-export class SecretDetectedError extends Error {
+export class SecretDetectedError extends CallerError {
   readonly categories: readonly string[];
 
   constructor(categories: readonly string[]) {

@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import type { ScopeType } from "../../domain/model/memory.js";
 import { buildGoalContextPack } from "../../domain/policies/build-goal-context.js";
 import {
@@ -289,7 +290,7 @@ function resolveRepeatThreshold(threshold: number | undefined): number {
     return DEFAULT_REPEAT_THRESHOLD;
   }
   if (!Number.isFinite(threshold) || threshold <= 0 || threshold > 1) {
-    throw new Error("threshold must be greater than 0 and at most 1");
+    throw new CallerError("threshold must be greater than 0 and at most 1");
   }
   return threshold;
 }
