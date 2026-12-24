@@ -13,7 +13,7 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
   if (lastCheck) endRecorded(lastCheck)
   folders.clear(nextAction(journal.events()).do === 'save' ? `attempt-${attempts(journal.events()).length}` : undefined)
   const config = journal.events().findLast((event) => event.type === 'configured')
-  const { goal, budget_usd, include } = config
+  const { goal, budget_usd, include, allow } = config
   const stopRequested = () => journal.stopRequested()
   let called = false
 
@@ -50,7 +50,7 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
       const saved = events.findLast((event) => event.type === 'saved')
       const checked = (seq) => events.findLast((event) => event.type === 'checked' && event.attempt === seq)
       const prompt = changePrompt({
-        goal, check: config.check, include, instructions: folders.instructions(), before: checked(0),
+        goal, check: config.check, include, allow, instructions: folders.instructions(), before: checked(0),
         previous: last && { reason, open: last.end.outcome === 'answered' ? [] : openCommands(folders.log(`attempt-${number - 1}`)), output: checked(last.seq)?.output, diff: folders.patch(saved) },
       })
       const place = folders.build(`attempt-${number}`, saved)

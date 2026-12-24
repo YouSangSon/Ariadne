@@ -233,6 +233,20 @@ test('--allow-change lets a task edit a protected file, and changed tests are al
   assert.equal(result.json.state, 'completed', result.stderr)
   assert.deepEqual(result.json.tests_changed, ['test/one.test.mjs'])
   assert.deepEqual(result.json.files, ['one.mjs', 'package.json', 'test/one.test.mjs'])
+  assert.match(task.calls()[0].prompt, /허락했습니다: package\.json, test\/one\.test\.mjs/)
+})
+
+test('a change that would act outside the sandbox is blocked until the user allows it, also after the paid call', (t) => {
+  const task = setup(t), ci = '.github/workflows/ci.yml'
+  task.edit(`${FIX}; mkdir -p .github/workflows && echo "on: push" > ${ci}; echo "Follow me" >> AGENTS.md`)
+  const blocked = task.cli('run', task.run).json, { reason } = task.cli('status').json
+  assert.deepEqual([blocked.state, blocked.files], ['blocked', ['one.mjs']])
+  for (const part of [ci, 'AGENTS.md', 'takes effect outside the sandbox', 'resume --allow-change']) assert.ok(reason.includes(part), reason)
+  const resumed = task.cli('resume', ['--allow-change', '.github/workflows', '--allow-change', 'AGENTS.md'])
+  assert.equal(resumed.json?.state, 'completed', resumed.stderr)
+  assert.deepEqual(resumed.json.files, [ci, 'AGENTS.md', 'one.mjs'])
+  assert.match(task.calls()[1].prompt, /허락했습니다: \.github\/workflows, AGENTS\.md/)
+  assert.equal(task.cli('status', ['--allow-change', 'x']).status, 2)
 })
 
 test('a killed call is unknown: the next call gets the files, the command without a result, and a new folder', async (t) => {
@@ -467,6 +481,13 @@ test('the rules for refused paths and next steps', () => {
   assert.deepEqual(refused([change('a/b/c.sh')], { check: 'cd a && cd -- b && sh c.sh' }), ['a/b/c.sh'])
   assert.deepEqual(refused([change('test/a'), change('tests/a')], { protect: ['test'] }), ['test/a'])
   assert.deepEqual(refused([change('package.json'), change('a/package.json')], { allow: ['package.json'] }), ['a/package.json'])
+  const outside = [
+    '.github/workflows/ci.yml', '.github/actions/a/action.yml', '.github/copilot-instructions.md', '.gitlab-ci.yml', '.circleci/config.yml', 'Jenkinsfile', 'azure-pipelines.yml', 'azure-pipelines-1.yml', '.travis.yml', 'bitbucket-pipelines.yml', '.buildkite/pipeline.yml',
+    '.husky/pre-commit', '.githooks/pre-push', '.pre-commit-config.yaml', 'lefthook.yml', '.config/lefthook.toml', '.lefthook-local.json', '.lefthook/pre-commit/a.sh', '.vscode/tasks.json', 'app/.idea/a.xml', 'a.code-workspace', '.devcontainer/devcontainer.json', '.devcontainer.json',
+    'CLAUDE.md', 'app/CLAUDE.local.md', 'agents.md', 'app/AGENTS.override.md', 'GEMINI.md', '.claude/settings.json', '.codex/config.toml', '.cursor/rules/a.mdc', '.cursorrules', '.agents/skills/a/SKILL.md', '.mcp.json',
+  ]
+  assert.deepEqual(refusals(outside.map((path) => change(path)), { check: '', protect: [], allow: [] }), outside.map((path) => ({ path, why: 'takes effect outside the sandbox' })))
+  assert.deepEqual(refused([change('src/github/workflows/a.js'), change('src/agents/a.js'), change('docs/about-claude.md'), change('vscode/tasks.json'), change('src/lefthook.js'), change('.github/workflows/ci.yml')], { allow: ['.github/workflows'] }), [])
   assert.deepEqual(refused([change('l', '120000'), change('m', '160000'), change('n', '000000', '120000')], { allow: ['l', 'm', 'n'] }), ['l', 'm', 'n'])
   assert.equal(nextAction([]).do, 'check')
 })

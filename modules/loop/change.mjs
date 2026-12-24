@@ -2,26 +2,37 @@ import { attempts } from './report.mjs'
 
 export const SRT_VERSION = '0.0.84'
 
-// Files that decide what the check runs. macOS opens PACKAGE.JSON and package.j\u017Fon as package.json, so names are folded first.
-const PROTECTED = new RegExp(`(^|/)(${[
+// macOS opens PACKAGE.JSON and package.j\u017Fon as package.json, so names are folded first.
+const files = (patterns) => new RegExp(`(^|/)(${patterns.join('|')})$`, 's')
+// Files that decide what the check runs.
+const PROTECTED = files([
   'package\\.json', 'package-lock\\.json', 'npm-shrinkwrap\\.json', 'yarn\\.lock', 'pnpm-lock\\.yaml', 'pnpm-workspace\\.yaml', 'bun\\.lockb?', 'bunfig\\.toml', '\\.npmrc', '\\.yarnrc(\\.yml)?', '\\.pnpmfile\\.c?js',
   '(jest|vitest|vite|eslint|playwright|ava|babel|karma|cypress)\\.(config|workspace|conf)\\.\\w+', '\\.mocharc\\.\\w+', '\\.babelrc(\\.\\w+)?', '[jt]sconfig[^/]*\\.json', '\\.eslintrc(\\.\\w+)?', 'biome\\.jsonc?', '(poetry|uv)\\.lock', 'gemfile(\\.lock)?', '(gnu)?makefile', '\\.?justfile', 'deno\\.(jsonc?|lock)', '\\.swcrc', '\\.rspec', 'rakefile',
   '\\.?pytest\\.(ini|toml)', 'noxfile\\.py', 'conftest\\.py', 'setup\\.(cfg|py)', 'tox\\.ini', 'pyproject\\.toml', 'go\\.(mod|sum|work|work\\.sum)', 'cargo\\.(toml|lock)', '\\.cargo/config(\\.toml)?', 'build\\.rs', 'rust-toolchain(\\.toml)?',
   'pom\\.xml', '(build|settings)\\.gradle(\\.kts)?', 'gradle\\.properties', 'gradlew(\\.bat)?', 'mvnw(\\.cmd)?', '(gradle|\\.mvn)/.*', '\\.env[^/]*', 'node_modules/.*',
-].join('|')})$`, 's')
+])
+// Files that CI, Git hooks, editors or agents follow once the patch is applied or pushed. The check does not run them, so it says nothing about them.
+const OUTSIDE = files([
+  '\\.git(hub|lab)/.*', '\\.gitlab-ci\\.yml', '\\.circleci/.*', '\\.buildkite/.*', 'jenkinsfile', 'azure-pipelines[^/]*\\.ya?ml', '\\.travis\\.yml', 'bitbucket-pipelines\\.yml',
+  '\\.(husky|githooks|lefthook(-local)?)/.*', '\\.?lefthook(-local)?\\.(ya?ml|toml|jsonc?)', '\\.pre-commit-config\\.yaml', '\\.(vscode|idea|devcontainer)/.*', '\\.devcontainer\\.json', '[^/]*\\.code-workspace',
+  '(claude(\\.local)?|agents(\\.override)?|gemini)\\.md', '\\.(claude|codex|cursor|gemini|agents)/.*', '\\.cursorrules', '\\.mcp\\.json',
+])
 export const fold = (path) => path.normalize('NFKC').toLowerCase()
 const TEST = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]*$/i
 const REGULAR = ['000000', '100644', '100755']
 const plain = (path) => path.split('/').reduce((parts, part) => part === '..' ? parts.slice(0, -1) : ['', '.'].includes(part) ? parts : [...parts, part], []).join('/')
 export const under = (path, entries) => entries.some((entry) => fold(`${path}/`).startsWith(fold(`${entry}/`)))
 
-/** What a patch must not hold: links and nested repositories always, files behind the check, or named in it, unless the user allowed them. */
+const LINK = 'a link or a nested repository'
+/** What a patch must not hold: links and nested repositories always, files behind the check, or named in it, and files that act outside the sandbox, unless the user allowed them. */
 export const refusals = (changes, { check, protect, allow }) => changes.flatMap(({ path, mode, old }) => {
   const words = check.split(/[\s'"=;&|()<>]+/), folders = ['.']
   for (const [index, word] of words.entries()) if (word === 'cd') folders.push(...folders.map((folder) => `${folder}/${words.slice(index + 1).find((next) => !next.startsWith('-'))}`))
   const named = words.flatMap((word) => folders.map((folder) => fold(plain(`${folder}/${word}`))))
-  if (!REGULAR.includes(mode) || !REGULAR.includes(old)) return { path, why: 'a link or a nested repository' }
-  return !under(path, allow) && (PROTECTED.test(fold(path)) || under(path, protect) || named.includes(fold(path))) ? { path, why: 'protected' } : []
+  if (!REGULAR.includes(mode) || !REGULAR.includes(old)) return { path, why: LINK }
+  if (under(path, allow)) return []
+  if (OUTSIDE.test(fold(path))) return { path, why: 'takes effect outside the sandbox' }
+  return PROTECTED.test(fold(path)) || under(path, protect) || named.includes(fold(path)) ? { path, why: 'protected' } : []
 })
 
 const ending = ({ end }) => end?.outcome === 'failed' ? `its last call failed: ${end.reason}` : end?.outcome === 'stopped' ? 'its last call was stopped' : 'its last call ended without a result'
@@ -36,7 +47,7 @@ export function nextAction(events) {
   if (!saved) return { do: 'save', attempt: attempt.seq }
   if (attempt.end.outcome !== 'answered') return call(ending(attempt))
   if (saved.failed) return call(`its files could not be saved: ${saved.failed}`)
-  if (saved.refused.length) return call(`it changed files that a patch must not change: ${saved.refused.map(({ path, why }) => `${path} (${why})`).join(', ')}`)
+  if (saved.refused.length) return call(`it changed files that a patch must not change: ${saved.refused.map(({ path, why }) => `${path} (${why})`).join(', ')}${saved.refused.some(({ why }) => why !== LINK) ? '. If the work needs one, allow its path with resume --allow-change' : ''}`)
   if (!saved.files.length) return call('it changed nothing')
   const check = events.findLast((event) => event.type === 'checked' && event.attempt === attempt.seq)
   if (!check) return { do: 'check', attempt: attempt.seq, saved }
@@ -77,13 +88,17 @@ export function openCommands(log) {
 const MAX_TEXT = 40_000
 const cut = (text) => text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n(뒤는 줄였습니다)` : text
 
-export const changePrompt = ({ goal, check, include, instructions, before, previous }) => `지금 폴더에 있는 코드를 고쳐 목표를 이루세요.
+export const changePrompt = ({ goal, check, include, allow, instructions, before, previous }) => `지금 폴더에 있는 코드를 고쳐 목표를 이루세요.
 
 목표: ${goal}
 
 - 이 폴더는 저장소의 사본입니다. 폴더 밖은 읽거나 쓸 수 없고 외부 네트워크는 막혀 있습니다. Git 저장소가 아니므로 git 명령은 쓰지 마세요.
 - 끝나면 프로그램이 바뀐 파일만 새 사본으로 옮겨 다음 검사를 실행합니다. 스스로 먼저 실행해 보세요: ${check}
-- 검사 방법을 정하는 파일(package.json, lockfile, 시험 설정 등)과 링크를 바꾸면 완료되지 않습니다. 꼭 바꿔야 한다면 바꾸지 말고 답변에 이유를 적으세요.
+- 다음을 바꾸면 완료되지 않습니다. 꼭 바꿔야 한다면 바꾸지 말고 답변에 이유를 적으세요.
+  - 검사 방법을 정하는 파일(package.json, lockfile, 시험 설정 등)
+  - 샌드박스 밖에서 쓰이는 파일(.github 같은 CI 설정, Git hook, 편집기 설정, AGENTS.md·CLAUDE.md 같은 에이전트 지침과 설정)
+  - 링크${allow.length ? `
+- 단, 사용자가 다음 경로는 바꿔도 된다고 허락했습니다: ${allow.join(', ')}` : ''}
 - .gitignore가 무시하는 파일${include.length ? `과 ${include.join(', ')}` : ''}의 변경은 옮겨지지 않습니다.
 - 목표를 다 이루지 못했으면 무엇이 남았는지 답변에 분명히 적으세요.
 

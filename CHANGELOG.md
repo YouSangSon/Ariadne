@@ -26,6 +26,7 @@ Ariadne 코어와 CLI의 주요 변경을 적는다. 메모리 서비스의 변�
 - `task`의 코드 수정에서 모델이 `--include` 경로 안에 만든 Git 저장소의 설정으로, 샌드박스 밖에서 명령을 실행할 수 있던 문제.
 - macOS에서 모델이 `--include` 폴더의 이름을 대소문자만 바꾸면, 그 안에서 고친 파일이 patch와 검사에 들어가던 문제.
 - Cargo·Gradle·Maven·Deno 등의 설정 파일도 검사 방법을 정하는 파일로 보고 patch에 넣지 않는다. 바꿔야 하면 `--allow-change`를 쓴다.
+- `task`의 코드 수정이 CI·Git hook·편집기 설정과 에이전트 지침의 변경을, 검사가 실행해 보지 않는데도 끝난 일로 넘겨주던 문제. 이제 `run`이나 `resume`에 `--allow-change`로 경로를 허락할 때까지 `blocked`로 끝난다.
 - 비밀값 필터가 지금 쓰이는 토큰 형식을 놓치던 문제. 2026년 10월부터 쓰는 GitHub Actions 토큰은 서명이 그대로 남았고, GitLab·PyPI·Hugging Face·Vault·Azure 토큰, AWS 임시 키, Basic 자격증명, 끝 줄이 잘린 private key는 가리지 못했다.
 
 ### 수정
@@ -43,3 +44,4 @@ Ariadne 코어와 CLI의 주요 변경을 적는다. 메모리 서비스의 변�
 - `task`의 코드 수정이 다 쓴 사본을 지우다가 강제로 끝나면 그 사본이 계속 남던 문제. 이제 `resume`이 지운다.
 - `task resume`이 `task run`에 준 `--timeout-seconds`를 잊고 기본값을 다시 쓰던 문제.
 - 보고서 `task`의 자료가 UTF-8이 아닐 때 어느 파일인지 오류에 나오지 않던 문제.
+- `--allow-change`로 허락해도 모델에게는 `package.json` 같은 파일을 바꾸지 말라고 알리던 문제.

@@ -96,7 +96,15 @@ git -C "$(git -C ../my-app rev-parse --show-toplevel)" apply "$PWD/fix/change.pa
 - **복사하는 것:** `HEAD` 커밋과 `--include`로 적은 경로뿐이다. 커밋하지 않은 변경은 들어가지 않으며, 있으면 개수를 알려 준다. 하위 모듈이 있는 저장소는 지원하지 않는다.
 - **저장소 맨 위가 아닌 폴더:** `--repo ../my-app/packages/app`처럼 적어도 저장소 전체를 복사한다. 검사는 저장소 맨 위에서 돌고, `--include`·`--protect`·`--allow-change` 경로도 맨 위를 기준으로 적는다.
 - **완료 조건:** 모델의 말이 아니라 새 사본에서 돌린 `--check`의 종료 코드로 정한다. `node_modules` 같은 `--include` 경로는 모델이 쓰던 것이 아니라 처음 복사한 것을 쓴다.
-- **patch에 넣지 않는 것:** `package.json`, lockfile, 시험 설정처럼 검사 방법을 정하는 파일, `--check`에 경로를 적은 파일, 링크, 안쪽 저장소다. 모델이 바꾸면 그 부분을 되돌리고 `blocked`로 끝낸다. 꼭 바꿔야 하는 작업이면 `--allow-change package.json`처럼 처음에 푼다. `--protect test`는 지킬 경로를 더한다.
+- **허락 없이는 patch에 넣지 않는 것:** `package.json`, lockfile, 시험 설정처럼 검사 방법을 정하는 파일과 `--check`에 경로를 적은 파일이다. patch를 적용하거나 push하면 샌드박스 밖에서 효과를 내는 파일도 넣지 않는다. 검사가 실행해 보지 않는 파일이기 때문이다.
+  - CI: `.github/`, `.gitlab-ci.yml`, `.circleci/`, `Jenkinsfile`, `azure-pipelines.yml`
+  - Git hook: `.husky/`, `.githooks/`, `.pre-commit-config.yaml`, `lefthook.yml`
+  - 편집기: `.vscode/`, `.idea/`, `.devcontainer/`
+  - 에이전트: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.cursor/`, `.mcp.json`
+
+  모델이 바꾸면 그 부분을 되돌리고, 경로를 이유로 적어 `blocked`로 끝낸다. 꼭 바꿔야 하는 작업이면 `--allow-change .github/workflows`처럼 경로를 허락한다. 처음에 줘도 되고 `resume`에 줘도 된다. `--protect test`는 지킬 경로를 더한다. 이런 목록은 완전할 수 없으므로 patch를 읽고 적용한다.
+- **절대 넣지 않는 것:** 링크와 안쪽 저장소다.
+- **`--allow-change`로도 열리지 않는 것:** Claude Code에는 따로 정해 둔 [보호 경로](https://code.claude.com/docs/en/permission-modes#protected-paths)가 있고, 여기서 허락해도 모델의 수정을 거절한다. `.husky/`, `.pre-commit-config.yaml`, `lefthook.yml`, `.npmrc`, `.vscode/`, `.claude/`, `.mcp.json`이 그 목록에 있다. 이런 파일은 직접 고친다.
 - **적용:** 결과와 `status`의 `apply`가 전체 경로를 적은 적용 명령이며, 어느 폴더에서나 실행된다. 저장소 맨 위가 아닌 폴더에서 `git apply`만 실행하지 않는다. Git은 [그 폴더 밖의 파일을](https://git-scm.com/docs/git-apply) 오류 없이 빼놓는다.
 - **재개:** `run`과 `resume`은 한 번에 모델을 최대 한 번 부른다. 중간에 죽었으면 `resume`이 남은 변경을 새 사본으로 옮기고, 결과를 모르는 명령의 목록을 모델에게 주어 이어서 할지 판단하게 한다. 검사 중에 죽었으면 모델을 부르지 않고 다시 검사한다. 단, 그 검사가 실패하면 모델을 부른다. 변경을 저장하지 못하면 모델이 쓰던 폴더를 지우지 않고 `blocked`로 끝내며, 원인을 고치고 그 폴더에서 나온 뒤 `resume`하면 모델을 부르지 않고 다시 저장한다. `status`의 `next_calls`에 이유가 나온다.
 - **비용:** 호출 한 번은 남은 예산의 절반까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산한다.

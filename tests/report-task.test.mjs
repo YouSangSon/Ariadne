@@ -138,6 +138,12 @@ test('a source that is not UTF-8 text is named', (t) => {
   assert.deepEqual(task.calls(), [])
 })
 
+test('resume cannot allow a change in a task that changes no files', (t) => {
+  const task = setup(t)
+  assert.equal(task.cli('run', task.run).status, 0)
+  assert.equal(task.cli('resume', ['--allow-change', 'a.md']).status, 2)
+})
+
 test('stop ends the running model process and resume continues', async (t) => {
   const task = setup(t)
   task.mode('hang b costs 1')

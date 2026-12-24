@@ -20,7 +20,7 @@ const USAGE = `Usage:
                    --model <id> --max-budget-usd <total> [--effort medium] [--timeout-seconds <n>]
                    [--include <path> ...] [--protect <path> ...] [--allow-change <path> ...]
   Ariadne task status|stop --workspace <dir>
-  Ariadne task resume --workspace <dir> [--max-budget-usd <total>] [--timeout-seconds <n>]
+  Ariadne task resume --workspace <dir> [--max-budget-usd <total>] [--timeout-seconds <n>] [--allow-change <path> ...]
 
 run and resume send the source files, or the repository files that the model opens, to the model provider and use paid calls.
 With --repo the result is change.patch. The model and the check work in sandboxed copies; the repository is not changed.
@@ -61,11 +61,13 @@ async function main() {
   const [action, ...rest] = positionals
   if (values.help || !action) { console.log(USAGE); return 0 }
   if (!['run', 'status', 'stop', 'resume'].includes(action) || rest.length || !values.workspace?.trim()) throw new Error(USAGE)
-  if (action !== 'run' && ['goal', 'source', 'repo', 'check', 'include', 'protect', 'allow-change', 'model', 'effort'].some((name) => values[name])) throw new Error('goal, sources, repository, check, model and effort are fixed by run; use a new workspace to change them')
+  if (action !== 'run' && ['goal', 'source', 'repo', 'check', 'include', 'protect', 'model', 'effort'].some((name) => values[name])) throw new Error('goal, sources, repository, check, model and effort are fixed by run; use a new workspace to change them')
   const budget = values['max-budget-usd'] === undefined ? undefined : Number(values['max-budget-usd'])
   if (budget !== undefined && !(budget > 0 && Number.isFinite(budget))) throw new Error('--max-budget-usd must be a positive number')
   const seconds = values['timeout-seconds'] === undefined ? undefined : Number(values['timeout-seconds'])
   if (seconds !== undefined && !(seconds > 0 && seconds <= 3600)) throw new Error('--timeout-seconds must be between 1 and 3600')
+  const allow = (values['allow-change'] ?? []).map(inside)
+  if (allow.length && !['run', 'resume'].includes(action)) throw new Error(USAGE)
   // The only settings that resume can change.
   const given = { ...(budget !== undefined && { budget_usd: budget }), ...(seconds !== undefined && { timeout_seconds: seconds }) }
 
@@ -78,7 +80,7 @@ async function main() {
   } else if (!existsSync(join(state, 'task.sqlite'))) throw new Error(`no task in ${workspace}`)
   if (values.repo) {
     const repo = realpathSync(repositoryRoot(resolve(values.repo)))
-    Object.assign(configured, { repo, check: values.check, include: (values.include ?? []).map(inside), protect: (values.protect ?? []).map(inside), allow: (values['allow-change'] ?? []).map(inside) })
+    Object.assign(configured, { repo, check: values.check, include: (values.include ?? []).map(inside), protect: (values.protect ?? []).map(inside), allow })
     if (contains(repo, workspace)) throw new Error('--workspace must be outside the repository')
   } else if (configured) {
     const sources = values.source.map((path) => resolve(path))
@@ -132,6 +134,10 @@ async function main() {
     if (action === 'run' && previous) throw new Error('this workspace already holds a task; use resume')
     if (action === 'resume' && !previous) throw new Error('the task was never configured; use run')
     if (action === 'resume' && previous.folder !== folder()) throw new Error(MOVED)
+    if (action === 'resume' && allow.length) {
+      if (!previous.repo) throw new Error('--allow-change needs a task with --repo')
+      given.allow = [...previous.allow, ...allow]
+    }
     const task = { ...previous, ...configured, ...given, folder: folder() }, { model, effort, repo } = task, output = outputOf(task)
     const report = (line) => console.error(scrub(line).text)
     const timeout = (task.timeout_seconds ?? (repo ? 1800 : 300)) * 1000
