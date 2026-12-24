@@ -3,7 +3,7 @@ import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, re
 import path from "node:path";
 import { languageIdForPath } from "../../domain/indexing/entity-classification.js";
 import type { ScanResult, SkippedFile } from "../../domain/indexing/index-model.js";
-import { ignoredDirs, skippedFileContentSampleBytes } from "../../domain/indexing/index-policy.js";
+import { ignoredDirs, sizeLimitReason, skippedFileContentSampleBytes, unreadableReason } from "../../domain/indexing/index-policy.js";
 import type { IndexScanReads, ScannedFile } from "../../domain/model.js";
 
 export function scanFiles(repoRoot: string, maxFileBytes: number): ScanResult {
@@ -36,7 +36,7 @@ export function scanFiles(repoRoot: string, maxFileBytes: number): ScanResult {
         skipped.push({
           relativePath,
           language,
-          reason: `file exceeds maxFileBytes (${size} > ${maxFileBytes})`,
+          reason: `${sizeLimitReason} (${size} > ${maxFileBytes})`,
           ...(contentSample
             ? { contentSample: contentSample.content, contentSampleHash: contentSample.hash }
             : {})
@@ -76,7 +76,7 @@ export function scanFiles(repoRoot: string, maxFileBytes: number): ScanResult {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch (error) {
       if (dir === repoRoot) throw error;
-      skipped.push({ relativePath: path.relative(repoRoot, dir).split(path.sep).join('/'), reason: unreadableReason('directory', error) });
+      skipped.push({ relativePath: path.relative(repoRoot, dir).split(path.sep).join('/'), reason: refusalReason('directory', error) });
       return;
     }
     for (const entry of entries) {
@@ -94,7 +94,7 @@ export function scanFiles(repoRoot: string, maxFileBytes: number): ScanResult {
       try {
         scanFile(absolutePath, relativePath, language);
       } catch (error) {
-        skipped.push({ relativePath, language, reason: unreadableReason('file', error) });
+        skipped.push({ relativePath, language, reason: refusalReason('file', error) });
       }
     }
   };
@@ -108,10 +108,10 @@ export function scanFiles(repoRoot: string, maxFileBytes: number): ScanResult {
 
 // Only an OS refusal is a coverage gap. A file swapped for a symlink (ELOOP) or changed
 // mid-scan has no error code or a hostile one, and still aborts the run.
-function unreadableReason(kind: string, error: unknown): string {
+function refusalReason(kind: string, error: unknown): string {
   const { code } = error as NodeJS.ErrnoException;
   if (code === undefined || code === 'ELOOP') throw error;
-  return `${kind} could not be read (${code})`;
+  return unreadableReason(kind, code);
 }
 
 export function readContentSample(

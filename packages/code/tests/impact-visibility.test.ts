@@ -112,6 +112,51 @@ test('repo-map and context packs accept a deleted file', async () => {
   });
 });
 
+test('the gate fails when a file that could import the change was not read', { skip: process.getuid?.() === 0 }, async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER, 'src/deep.ts': 'export const d = 1;\n' }, async (root) => {
+    const gate = (failOn: string) => cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', failOn);
+    rmSync(path.join(root, 'src/b.ts'));
+    writeFileSync(path.join(root, 'src/deep.ts'), `import { a } from './a.js';\nexport const d = ${'['.repeat(20_000)}a${']'.repeat(20_000)};\n`);
+    await indexProject({ repoRoot: root });
+    const deep = gate('proven');
+    assert.equal(deep.status, 1, deep.stdout + deep.stderr);
+    assert.match(deep.stderr, /Impact unknown: src\/deep\.ts .*nested too deeply/);
+
+    writeFileSync(path.join(root, 'src/deep.ts'), 'export const d = 1;\n');
+    writeFileSync(path.join(root, 'src/b.ts'), IMPORTER);
+    chmodSync(path.join(root, 'src/b.ts'), 0);
+    await indexProject({ repoRoot: root });
+    const locked = gate('proven');
+    assert.equal(locked.status, 1, locked.stdout + locked.stderr);
+    assert.match(locked.stderr, /Impact unknown: src\/b\.ts file could not be read/);
+    const report = await analyzeDiff({ repoRoot: root, changedFiles: ['src/a.ts'] });
+    assert.match(report.warnings!.join('\n'), /src\/b\.ts file could not be read/);
+    assert.equal(gate('none').status, 0);
+  });
+});
+
+test('a file over the size limit or deleted before it was ever indexed is reported but does not fail the gate', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'package-lock.json': '{}\n' }, async (root) => {
+    writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({ x: 'y'.repeat(1_100_000) }));
+    await indexProject({ repoRoot: root });
+    for (const failOn of [['--fail-on', 'proven'], []]) {
+      const run = cli(root, 'analyze', '--changed', 'package-lock.json,src/never.ts', ...failOn);
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.match(run.stderr, /Not checked: package-lock\.json file exceeds maxFileBytes/);
+      assert.match(run.stderr, /Not checked: src\/never\.ts/);
+    }
+  });
+});
+
+test('dependents of a deleted file are followed to the full depth in the current index', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER, 'src/c.ts': "import { b } from './b.js';\nexport const c = b;\n" }, async (root) => {
+    rmSync(path.join(root, 'src/a.ts'));
+    await indexProject({ repoRoot: root });
+    const report = await analyzeDiff({ repoRoot: root, changedFiles: ['src/a.ts'] });
+    assert.deepEqual(report.affectedFiles.map((file) => [file.path, file.depth]), [['src/b.ts', 1], ['src/c.ts', 2]]);
+  });
+});
+
 function reportText(root: string, stdout: string): string {
   const report = /^Report: (.+)$/m.exec(stdout)?.[1];
   assert.ok(report, stdout);

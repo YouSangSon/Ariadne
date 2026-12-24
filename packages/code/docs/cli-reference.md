@@ -39,8 +39,9 @@ Flags:
 
 - `--changed` — comma-separated changed files (mutually exclusive with `--base`/`--head`).
 - `--changed-from` — a file of NUL-separated changed paths, as written by `git diff --name-only -z`. Use it when names can contain commas or newlines.
-- A deleted or renamed file is analyzed against the last index run that contained it. In CI, run `parallax index` on the base revision first, then on the head revision.
-- If a changed source file is missing from the index, its impact is unknown and the command exits non-zero unless `--fail-on none` is set.
+- A deleted or renamed file is analyzed against the last index run that contained it. In CI, run `parallax index` on the base revision first, then on the head revision: a deleted file that was never indexed is listed as `Not checked` and does not fail the gate.
+- The command exits non-zero, unless `--fail-on none` is set, when impact is unknown: a changed source file is missing from the index, or any file or directory could not be read or was nested too deeply to parse, because it may import the changed file. These appear as `Impact unknown` on stderr and in the report's `unchecked` list.
+- A changed file over `--max-file-bytes` (often a lockfile) is listed as `Not checked` and does not fail the gate.
 - `--base` / `--head` — Git refs; `--head` requires `--base`. Without `--base`/`--head`/`--changed`, positional file paths are accepted.
 - `--depth` — maximum traversal depth for ripple computation.
 - `--max-fanout` — maximum fan-out per node during traversal.
@@ -82,12 +83,12 @@ When the changed file is an indexed provider contract and the workspace already 
 | `parallax profile --entity <id> [--branch <name>] [--k <n>] [--as-of-tx <tx-id>]` | Aggregate an entity's facts into static / dynamic / summary buckets |
 | `parallax trace --fact-id <id> [--depth <n>]` | Walk a fact's provenance/evidence chain |
 | `parallax branch --name <name> [--from <name>]` | Create a new branch forking from an existing one (default `main`) |
-| `parallax branch --abandon <name>` | Mark a branch as abandoned |
+| `parallax branch --abandon <name>` | Mark a branch as abandoned; writes to it are refused until it is restored |
 | `parallax branch --restore <name>` | Restore an abandoned branch to active |
 | `parallax merge --target <branch> --source <branch> [--agent <id>]` | Merge a source branch into a target |
 | `parallax reflect [--branch <name>] [--older-than-days <n>] [--max-calls <n>] [--entity <id>] [--model <provider:id>] [--agent <id>] [--dry-run]` | Summarize older remembered facts into new summary facts with the configured model. Indexer facts are excluded. Each run makes at most `--max-calls` model calls (default 20) and saves each summary as it finishes; run again to continue. `--dry-run` lists the entities without calling a model |
 | `parallax reflect --repair [--branch <name>] [--dry-run]` | Restore lost provenance for orphan reflection facts |
-| `parallax gc-branches [--dry-run] [--max-age <days>]` | Archive transactions of abandoned branches; `--max-age` auto-abandons stale active branches first |
+| `parallax gc-branches [--dry-run] [--max-age <days>]` | Archive transactions of abandoned branches; `--max-age` first auto-abandons active branches created and last written before that age |
 | `parallax import-session --file <path> --format codex\|claude [--branch <name>] [--agent <id>]` | Import an agent session transcript into memory |
 
 The `remember`/`recall` value passed via `--value` is parsed as JSON when possible and otherwise treated as a string. The `--op` flag accepts `assert` or `retract`; `retract` is shorthand for `remember --op retract`.

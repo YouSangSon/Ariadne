@@ -39,8 +39,9 @@
 
 - `--changed` — 쉼표로 구분된 변경 파일(`--base`/`--head`와 상호 배타).
 - `--changed-from` — `git diff --name-only -z`가 쓴 것처럼 NUL로 구분한 변경 경로 파일. 이름에 쉼표나 줄바꿈이 있을 수 있으면 사용한다.
-- 삭제되거나 이름이 바뀐 파일은 그 파일이 있던 마지막 index run을 기준으로 분석한다. CI에서는 base revision에서 먼저 `parallax index`를 실행하고, 이어서 head revision에서 실행한다.
-- 변경된 소스 파일이 index에 없으면 영향을 알 수 없으므로, `--fail-on none`이 아니면 0이 아닌 코드로 종료한다.
+- 삭제되거나 이름이 바뀐 파일은 그 파일이 있던 마지막 index run을 기준으로 분석한다. CI에서는 base revision에서 먼저 `parallax index`를 실행하고, 이어서 head revision에서 실행한다. 한 번도 index되지 않은 채 삭제된 파일은 `Not checked`로 표시되고 gate를 실패시키지 않는다.
+- 영향을 알 수 없으면 `--fail-on none`이 아닌 한 0이 아닌 코드로 종료한다. 변경된 소스 파일이 index에 없거나, 읽을 수 없는 파일·디렉터리 또는 너무 깊게 중첩돼 파싱하지 못한 파일이 하나라도 있는 경우다. 그런 파일이 변경 파일을 import할 수 있기 때문이다. stderr의 `Impact unknown`과 report의 `unchecked` 목록에 나온다.
+- `--max-file-bytes`를 넘는 변경 파일(주로 lockfile)은 `Not checked`로 표시되고 gate를 실패시키지 않는다.
 - `--base` / `--head` — Git ref; `--head`는 `--base`를 요구한다. `--base`/`--head`/`--changed`가 없으면 positional 파일 경로를 받는다.
 - `--depth` — ripple 계산의 최대 traversal 깊이.
 - `--max-fanout` — traversal 중 노드당 최대 fan-out.
@@ -82,12 +83,12 @@ parallax pr triage --base origin/main --head HEAD --fail-on proven
 | `parallax profile --entity <id> [--branch <name>] [--k <n>] [--as-of-tx <tx-id>]` | entity의 fact를 static / dynamic / summary 버킷으로 집계 |
 | `parallax trace --fact-id <id> [--depth <n>]` | fact의 provenance/evidence chain을 걷는다 |
 | `parallax branch --name <name> [--from <name>]` | 기존 branch(기본 `main`)에서 새 branch를 분기 |
-| `parallax branch --abandon <name>` | branch를 abandoned로 표시 |
+| `parallax branch --abandon <name>` | branch를 abandoned로 표시; 복원하기 전까지 쓰기를 거부 |
 | `parallax branch --restore <name>` | abandoned branch를 active로 복원 |
 | `parallax merge --target <branch> --source <branch> [--agent <id>]` | source branch를 target에 merge |
 | `parallax reflect [--branch <name>] [--older-than-days <n>] [--max-calls <n>] [--entity <id>] [--model <provider:id>] [--agent <id>] [--dry-run]` | 설정한 모델로 오래된 기억 fact를 새 summary fact로 요약. 인덱서가 만든 fact는 제외. 한 번에 모델을 최대 `--max-calls`회(기본 20) 호출하고 요약이 끝날 때마다 저장하며, 다시 실행하면 이어서 진행. `--dry-run`은 모델을 호출하지 않고 대상 entity만 표시 |
 | `parallax reflect --repair [--branch <name>] [--dry-run]` | orphan reflection fact의 잃어버린 provenance를 복구 |
-| `parallax gc-branches [--dry-run] [--max-age <days>]` | abandoned branch의 transaction을 archive; `--max-age`는 오래된 active branch를 먼저 auto-abandon |
+| `parallax gc-branches [--dry-run] [--max-age <days>]` | abandoned branch의 transaction을 archive; `--max-age`는 생성과 마지막 쓰기가 모두 그 기간보다 오래된 active branch를 먼저 auto-abandon |
 | `parallax import-session --file <path> --format codex\|claude [--branch <name>] [--agent <id>]` | agent 세션 transcript를 memory로 가져오기 |
 
 `--value`로 넘기는 `remember`/`recall` 값은 가능하면 JSON으로 파싱되고 아니면 문자열로 취급된다. `--op` 플래그는 `assert` 또는 `retract`를 받으며, `retract`는 `remember --op retract`의 단축형이다.

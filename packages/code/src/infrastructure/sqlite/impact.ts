@@ -2,6 +2,7 @@ import type { AnalysisSession, AnalysisView } from "../../application/impact/ana
 import { entityForPath, evidenceFromContextRow, reasonForLegacyRelation } from "../../domain/impact/analysis.js";
 import type { CanonicalContextEvidenceRow, CanonicalImpactRow, ImpactRow } from "../../domain/impact/analysis.js";
 import { asConfidence } from "../../domain/impact/confidence.js";
+import { pathBeforeDiagnosticMarker } from "../../domain/indexing/index-policy.js";
 import type { AdapterRunInsight, EntityRef, Evidence } from "../../domain/model.js";
 import { redactSecrets } from "../../domain/security/redaction.js";
 import { makeEvidence } from "../filesystem/impact-sources.js";
@@ -344,6 +345,9 @@ export function openAnalysisSession(repoRoot: string, readOnly: boolean): Analys
       // Publication updates files.index_run_id, so a deleted file keeps the last run that saw it.
       lastRunWithFile: (file) => (db.prepare('SELECT index_run_id FROM files WHERE repo_id = ? AND path = ?')
         .get(repoId, file) as { index_run_id: number } | undefined)?.index_run_id,
+      skippedFiles: () => (db.prepare("SELECT path, reason FROM index_coverage WHERE index_run_id = ? AND status = 'skipped' ORDER BY path")
+        .all(indexRunId) as Array<{ path: string; reason: string }>)
+        .map((row) => ({ path: pathBeforeDiagnosticMarker(row.path), reason: row.reason })),
       gitWarnings() {
         const warnings: string[] = [];
         if (features.gitSnapshotColumns) appendGitSnapshotWarnings(db, repoId, indexRunId, repoRoot, warnings);

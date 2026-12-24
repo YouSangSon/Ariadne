@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, normalizeBoundedInteger, shellQuote, traverseImpact, UNINDEXED_CHANGED_FILE_REASON } from "../../domain/impact/analysis.js";
+import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, normalizeBoundedInteger, shellQuote, traverseImpact } from "../../domain/impact/analysis.js";
+import { hidesDependencies, isScannablePath, sizeLimitReason } from "../../domain/indexing/index-policy.js";
 import type { ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
-import type { AdapterRunInsight, AnalyzeOptions, Confidence, CrossRepoImpact, EntityRef, Evidence, ImpactAction, ImpactReport, ImpactTarget } from "../../domain/model.js";
+import type { AdapterRunInsight, AnalyzeOptions, Confidence, CrossRepoImpact, EntityRef, Evidence, ImpactAction, ImpactReport, ImpactTarget, UncheckedFile } from "../../domain/model.js";
 import type { CrossRepoImpactLoadResult } from "../../domain/workspace/cross-repo-impact.js";
 
 export interface AnalysisView extends ImpactNeighborReader {
@@ -13,6 +14,7 @@ export interface AnalysisSession extends AnalysisView {
   readonly indexRunId: number;
   viewAt(indexRunId: number): AnalysisView;
   lastRunWithFile(file: string): number | undefined;
+  skippedFiles(): Array<{ path: string; reason: string }>;
   gitWarnings(): string[];
   adapterInsights(): AdapterRunInsight[];
   changedFile(file: string): { canonical: boolean; indexed: { contentHash: string } | null };
@@ -55,6 +57,10 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
     const crossRepoImpacts: CrossRepoImpact[] = [];
     warnings.push(...session.gitWarnings());
     const adapterInsights = session.adapterInsights();
+    const skippedFiles = session.skippedFiles();
+    const unchecked: UncheckedFile[] = skippedFiles
+      .filter((file) => hidesDependencies(file.reason))
+      .map((file) => ({ ...file, blocksGate: true }));
 
     for (const changedFile of changedFiles) {
       const changedEntityId = `file:${changedFile}`;
@@ -63,7 +69,12 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       const liveHash = liveHashes.get(changedFile);
       // The latest index no longer links to a deleted file, so its dependents come from the last run that saw it.
       const deletedAtRun = !liveHash && !indexedFileRow ? session.lastRunWithFile(changedFile) : undefined;
-      const view = deletedAtRun === undefined ? session : session.viewAt(deletedAtRun);
+      const lastView = deletedAtRun === undefined ? session : session.viewAt(deletedAtRun);
+      // Only its direct dependents: relations between surviving files moved on to the current run.
+      const view: AnalysisView = {
+        ...lastView,
+        inboundRelations: (entityId, limit) => (entityId === changedEntityId ? lastView : session).inboundRelations(entityId, limit)
+      };
 
       if (deletedAtRun !== undefined) {
         warnings.push(`deleted file: ${changedFile} is not in index run ${indexRunId}; its dependents are from index run ${deletedAtRun}`);
@@ -78,9 +89,16 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       }
 
       if (!changedEntityRow && !indexedFileRow && deletedAtRun === undefined) {
+        if (unchecked.some((file) => file.path === changedFile)) continue;
+        const tooLarge = skippedFiles.find((file) => file.path === changedFile && file.reason.startsWith(sizeLimitReason));
+        if (tooLarge || !liveHash) {
+          unchecked.push({ path: changedFile, reason: tooLarge?.reason ?? 'is deleted and was never indexed', blocksGate: false });
+          continue;
+        }
+        if (isScannablePath(changedFile)) unchecked.push({ path: changedFile, reason: 'not in the index', blocksGate: true });
         affected.set(changedFile, {
           path: changedFile,
-          reason: UNINDEXED_CHANGED_FILE_REASON,
+          reason: 'changed file not in index',
           confidence: 'unknown',
           target: entityForPath(changedFile),
           depth: 0,
@@ -147,6 +165,9 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       evidence.push(ports.sourceEvidence(repoRoot, changedFile, 'changed-file', 'proven'));
     }
 
+    for (const file of unchecked) {
+      warnings.push(`${file.blocksGate ? 'impact unknown' : 'not checked'}: ${file.path} ${file.reason}`);
+    }
     const affectedFiles = [...affected.values()].sort((a, b) => {
       const byConfidence = confidenceRank(b.confidence) - confidenceRank(a.confidence);
       if (byConfidence !== 0) return byConfidence;
@@ -186,6 +207,7 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       evidence: dedupeEvidence(evidence),
       ...(crossRepoImpacts.length > 0 ? { crossRepoImpacts } : {}),
       ...(adapterInsights.length > 0 ? { adapterInsights } : {}),
+      ...(unchecked.length > 0 ? { unchecked } : {}),
       ...(warnings.length > 0 ? { warnings: [...new Set(warnings)].sort() } : {})
     };
 

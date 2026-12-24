@@ -4,10 +4,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { PACKAGE_NAME, PRODUCT_NAME } from "../domain/branding.js";
-import { unseenChangedFiles } from "../domain/impact/analysis.js";
 import { failsImpactGate } from "../domain/impact/confidence.js";
 import { GraphPaginationInputError, paginateGraph } from "../domain/impact/graph-pagination.js";
-import type { Confidence } from "../domain/model.js";
+import type { ImpactReport } from "../domain/model.js";
 import { envValue } from "../infrastructure/config/branding.js";
 
 async function main(): Promise<void> {
@@ -119,7 +118,7 @@ async function main(): Promise<void> {
       console.log(`SARIF: ${sarifOutput}`);
       if (report.reportPath) console.log(`Report: ${report.reportPath}`);
       printRepoMap(map);
-      process.exitCode = impactGateExitCode(report.affectedFiles, failOn);
+      process.exitCode = impactGateExitCode(report, failOn);
       return;
     }
     throw new Error('pr requires triage');
@@ -409,7 +408,7 @@ async function main(): Promise<void> {
       if (sarifOutput !== undefined) console.log(`SARIF: ${sarifOutput}`);
       if (report.reportPath) console.log(`Report: ${report.reportPath}`);
     }
-    process.exitCode = impactGateExitCode(report.affectedFiles, failOn);
+    process.exitCode = impactGateExitCode(report, failOn);
     return;
   }
 
@@ -805,16 +804,12 @@ function splitNul(value: string): string[] {
   return [...new Set(value.split('\0').filter(Boolean))];
 }
 
-function impactGateExitCode(
-  affectedFiles: ReadonlyArray<{ path: string; reason: string; confidence: Confidence }>,
-  failOn: string | undefined
-): number {
-  if (failsImpactGate(affectedFiles.map((file) => file.confidence), failOn)) return 1;
-  const unseen = failOn === 'none' ? [] : unseenChangedFiles(affectedFiles);
-  if (unseen.length === 0) return 0;
-  console.error(
-    `Impact unknown: ${unseen.join(', ')} not in the index. Run \`${PACKAGE_NAME} index\`; for a deleted file, index the base revision first. Use --fail-on none to only report.`
-  );
+function impactGateExitCode(report: Pick<ImpactReport, 'affectedFiles' | 'unchecked'>, failOn: string | undefined): number {
+  const unchecked = report.unchecked ?? [];
+  for (const file of unchecked) console.error(`${file.blocksGate ? 'Impact unknown' : 'Not checked'}: ${file.path} ${file.reason}`);
+  if (failsImpactGate(report.affectedFiles.map((file) => file.confidence), failOn)) return 1;
+  if (failOn === 'none' || !unchecked.some((file) => file.blocksGate)) return 0;
+  console.error(`Run \`${PACKAGE_NAME} index\` after fixing the files above. Use --fail-on none to only report.`);
   return 1;
 }
 

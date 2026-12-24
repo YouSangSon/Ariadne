@@ -3,7 +3,7 @@ import type { AdapterOutputOwnership, ExtractCtx, SemanticAdapter } from "../../
 import { computeIndexDelta } from "../../domain/indexing/index-delta.js";
 import type { IndexDelta } from "../../domain/indexing/index-delta.js";
 import type { AdapterGroup, CollectedIndexEvent, CollectedIndexRun, ScanResult } from "../../domain/indexing/index-model.js";
-import { adapterGroupsInRegistryOrder, adapterIdForSkippedFile, defaultMaxFileBytes, extractorVersionFor, hashIndexInputs, immutableIndexedFilesSnapshot, languageIdsForSkippedAndUnsupported, validateOutputOwnership } from "../../domain/indexing/index-policy.js";
+import { adapterGroupsInRegistryOrder, adapterIdForSkippedFile, defaultMaxFileBytes, extractorVersionFor, hashIndexInputs, immutableIndexedFilesSnapshot, languageIdsForSkippedAndUnsupported, nestedTooDeeplyReason, validateOutputOwnership } from "../../domain/indexing/index-policy.js";
 import type { IndexOptions, IndexResult, ScannedFile } from "../../domain/model.js";
 import { redactSecrets } from "../../domain/security/redaction.js";
 import type { ExtractionAudit, IndexingPorts } from "./ports.js";
@@ -216,7 +216,7 @@ export async function collectAdapterEvents(input: {
             if (!(error instanceof RangeError) || !error.message.includes('call stack')) throw error;
             input.audit.diagnostic({
               kind: 'diagnostic', level: 'error', file: file.relativePath,
-              message: 'nested too deeply to parse; extracted relations are incomplete'
+              message: nestedTooDeeplyReason
             }, file, adapter.id, adapterRunId);
           }
           completedFilePaths.add(file.relativePath);

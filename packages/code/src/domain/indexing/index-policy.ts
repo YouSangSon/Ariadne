@@ -168,6 +168,17 @@ export function pathBeforeDiagnosticMarker(filePath: string): string {
   return filePath.split('#diagnostic:')[0] ?? filePath;
 }
 
+export const sizeLimitReason = 'file exceeds maxFileBytes';
+
+export const nestedTooDeeplyReason = 'nested too deeply to parse; extracted relations are incomplete';
+
+export const unreadableReason = (kind: string, code: string): string => `${kind} could not be read (${code})`;
+
+/** Skipped content whose imports are unknown, so it may depend on any changed file. */
+export function hidesDependencies(skipReason: string): boolean {
+  return skipReason.endsWith(nestedTooDeeplyReason) || /^(?:file|directory) could not be read \(/.test(skipReason);
+}
+
 export function isScannablePath(relativePath: string): boolean {
   if (relativePath.split('/').some((part) => ignoredDirs.has(part))) return false;
   return languageIdForPath(relativePath) !== undefined;

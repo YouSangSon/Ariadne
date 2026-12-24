@@ -11,15 +11,19 @@
 | 경로 | [`schemas/impact-report.schema.json`](../schemas/impact-report.schema.json) |
 | Dialect | JSON Schema draft 2020-12 |
 | `$id` | `https://raw.githubusercontent.com/YouSangSon/Parallax/main/schemas/impact-report.schema.json` |
-| `version` | 리포트 형태의 시맨틱 버전(현재 `1.3.0`) |
+| `version` | 리포트 형태의 시맨틱 버전(현재 `1.4.0`) |
 
-이 스키마는 `parallax analyze --json`이 내보내는 객체(`ImpactReport`)를 기술한다: `id`, `indexRunId`, `changedFiles`, `affectedFiles`, `changed`, `affected`, `actions`, `evidence`, 그리고 선택적 `adapterInsights`, `crossRepoImpacts`, `warnings`. `--json`은 리포트를 저장하지 않으므로 선택 필드 `reportPath`는 이 출력에서 빠진다.
+이 스키마는 `parallax analyze --json`이 내보내는 객체(`ImpactReport`)를 기술한다: `id`, `indexRunId`, `changedFiles`, `affectedFiles`, `changed`, `affected`, `actions`, `evidence`, 그리고 선택적 `adapterInsights`, `crossRepoImpacts`, `unchecked`, `warnings`. `--json`은 리포트를 저장하지 않으므로 선택 필드 `reportPath`는 이 출력에서 빠진다.
 
 Ariadne 체크아웃에서는 `packages/code/schemas/impact-report.schema.json`에 스키마가 있다. `$id`는 스키마를 식별하는 URI일 뿐 검증기가 내려받을 필요가 없으므로, 위 경로의 파일을 불러와 쓰면 된다.
 
 ## SARIF projection
 
 `parallax analyze --sarif-output <path>`는 affected-file finding, index coverage-gap warning, cross-repo contract-break warning, recommended verification-action note, adapter known-gap note를 포함한 GitHub Code Scanning용 SARIF 2.1.0을 쓰지만, SARIF는 `ImpactReport`에서 만든 순수 projection이다. 이 report schema를 bump하지 않고, `analyze --json`에 필드를 추가하지 않으며, 저장된 report 형태도 바꾸지 않는다. Parallax의 전체 데이터 계약이 필요한 consumer는 계속 `analyze --json`을 검증하고, GitHub annotation이 필요한 consumer는 SARIF 파일을 upload하면 된다.
+
+### `unchecked`
+
+선택, `1.4.0`부터. 영향을 확인하지 못한 파일 목록이며 항목마다 `path`, `reason`, `blocksGate`가 있다. `blocksGate: true`인 항목이 있으면 `--fail-on none`이 아닌 한 `analyze`가 0이 아닌 코드로 종료한다.
 
 ### `crossRepoImpacts`
 

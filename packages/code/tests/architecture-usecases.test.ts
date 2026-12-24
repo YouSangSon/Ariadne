@@ -29,7 +29,7 @@ test('analysis coordinates semantic readers, report persistence and cleanup with
   const saved: ImpactReport[] = [];
   let closed = 0;
   const session: AnalysisSession = {
-    indexRunId: 17, viewAt: () => session, lastRunWithFile: () => undefined,
+    indexRunId: 17, viewAt: () => session, lastRunWithFile: () => undefined, skippedFiles: () => [],
     gitWarnings: () => [], adapterInsights: () => [],
     changedFile: () => ({ canonical: true, indexed: { contentHash: 'same' } }),
     inboundRelations(id, limit) {

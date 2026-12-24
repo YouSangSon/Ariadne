@@ -11,15 +11,19 @@
 | Path | [`schemas/impact-report.schema.json`](../schemas/impact-report.schema.json) |
 | Dialect | JSON Schema draft 2020-12 |
 | `$id` | `https://raw.githubusercontent.com/YouSangSon/Parallax/main/schemas/impact-report.schema.json` |
-| `version` | semantic version of the report shape (currently `1.3.0`) |
+| `version` | semantic version of the report shape (currently `1.4.0`) |
 
-The schema describes the object emitted by `parallax analyze --json` (the `ImpactReport`): `id`, `indexRunId`, `changedFiles`, `affectedFiles`, `changed`, `affected`, `actions`, `evidence`, and the optional `adapterInsights`, `crossRepoImpacts`, and `warnings`. Note that `--json` does not persist the report, so the optional `reportPath` field is absent from that output.
+The schema describes the object emitted by `parallax analyze --json` (the `ImpactReport`): `id`, `indexRunId`, `changedFiles`, `affectedFiles`, `changed`, `affected`, `actions`, `evidence`, and the optional `adapterInsights`, `crossRepoImpacts`, `unchecked`, and `warnings`. Note that `--json` does not persist the report, so the optional `reportPath` field is absent from that output.
 
 In an Ariadne checkout the schema is at `packages/code/schemas/impact-report.schema.json`. The `$id` is the schema's identifier URI; validators do not need to fetch it, so load the file from that path.
 
 ## SARIF projection
 
 `parallax analyze --sarif-output <path>` writes SARIF 2.1.0 for GitHub Code Scanning, including affected-file findings, index coverage-gap warnings, cross-repo contract-break warnings, recommended verification-action notes, and adapter known-gap notes, but SARIF is a pure projection from `ImpactReport`. It does not bump this report schema, add fields to `analyze --json`, or change the persisted report shape. Consumers that need Parallax's full data contract should keep validating `analyze --json`; consumers that need GitHub annotations should upload the SARIF file.
+
+### `unchecked`
+
+Optional, since `1.4.0`. Files whose impact the report could not establish, each with `path`, `reason`, and `blocksGate`. Entries with `blocksGate: true` make `analyze` exit non-zero unless `--fail-on none` is set.
 
 ### `crossRepoImpacts`
 
