@@ -82,7 +82,7 @@ parallax pr triage --base origin/main --head HEAD --fail-on proven
 | `parallax branch --abandon <name>` | branch를 abandoned로 표시 |
 | `parallax branch --restore <name>` | abandoned branch를 active로 복원 |
 | `parallax merge --target <branch> --source <branch> [--agent <id>]` | source branch를 target에 merge |
-| `parallax reflect [--branch <name>] [--older-than-days <n>] [--entity <id>] [--model <provider:id>] [--agent <id>] [--dry-run]` | 오래된 fact를 새 summary fact로 요약 |
+| `parallax reflect [--branch <name>] [--older-than-days <n>] [--max-calls <n>] [--entity <id>] [--model <provider:id>] [--agent <id>] [--dry-run]` | 설정한 모델로 오래된 기억 fact를 새 summary fact로 요약. 인덱서가 만든 fact는 제외. 한 번에 모델을 최대 `--max-calls`회(기본 20) 호출하고 요약이 끝날 때마다 저장하며, 다시 실행하면 이어서 진행. `--dry-run`은 모델을 호출하지 않고 대상 entity만 표시 |
 | `parallax reflect --repair [--branch <name>] [--dry-run]` | orphan reflection fact의 잃어버린 provenance를 복구 |
 | `parallax gc-branches [--dry-run] [--max-age <days>]` | abandoned branch의 transaction을 archive; `--max-age`는 오래된 active branch를 먼저 auto-abandon |
 | `parallax import-session --file <path> --format codex\|claude [--branch <name>] [--agent <id>]` | agent 세션 transcript를 memory로 가져오기 |

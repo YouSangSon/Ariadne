@@ -138,6 +138,7 @@ export const MCP_OUTPUT_SCHEMAS = {
     model: z.string(),
     summarized: z.number(),
     skippedEntities: z.number(),
+    deferredEntities: z.number(),
     reflections: z.array(z.unknown())
   }).passthrough(),
   parallax_abandon_branch: z.object({

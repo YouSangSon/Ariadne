@@ -82,7 +82,7 @@ When the changed file is an indexed provider contract and the workspace already 
 | `parallax branch --abandon <name>` | Mark a branch as abandoned |
 | `parallax branch --restore <name>` | Restore an abandoned branch to active |
 | `parallax merge --target <branch> --source <branch> [--agent <id>]` | Merge a source branch into a target |
-| `parallax reflect [--branch <name>] [--older-than-days <n>] [--entity <id>] [--model <provider:id>] [--agent <id>] [--dry-run]` | Summarize older facts into new summary facts |
+| `parallax reflect [--branch <name>] [--older-than-days <n>] [--max-calls <n>] [--entity <id>] [--model <provider:id>] [--agent <id>] [--dry-run]` | Summarize older remembered facts into new summary facts with the configured model. Indexer facts are excluded. Each run makes at most `--max-calls` model calls (default 20) and saves each summary as it finishes; run again to continue. `--dry-run` lists the entities without calling a model |
 | `parallax reflect --repair [--branch <name>] [--dry-run]` | Restore lost provenance for orphan reflection facts |
 | `parallax gc-branches [--dry-run] [--max-age <days>]` | Archive transactions of abandoned branches; `--max-age` auto-abandons stale active branches first |
 | `parallax import-session --file <path> --format codex\|claude [--branch <name>] [--agent <id>]` | Import an agent session transcript into memory |

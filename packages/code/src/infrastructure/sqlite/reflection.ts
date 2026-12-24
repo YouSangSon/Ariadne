@@ -14,6 +14,7 @@ function collectCandidates(
   const conditions = [
     't.branch_id = ?',
     't.archived = 0',
+    't.index_run_id IS NULL', // indexer facts are re-derived from code, not observed history
     't.ts < ?',
     'f.redacted = 0',
     "f.op = 'assert'",
@@ -53,6 +54,13 @@ function collectCandidates(
     entry.totalCount += 1;
     if (entry.facts.length < factCap) {
       entry.facts.push(row);
+    }
+  }
+  // Without this, a run capped by the call limit would redo the same entities next time.
+  if (!entityFilter) {
+    const summarized = db.prepare("SELECT 1 FROM fact_provenance WHERE source_fact_id = ? AND kind = 'summary'");
+    for (const [entity, entry] of grouped) {
+      if (entry.facts.every((fact) => summarized.get(fact.id))) grouped.delete(entity);
     }
   }
   return grouped;

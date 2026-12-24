@@ -603,6 +603,7 @@ async function main(): Promise<void> {
     const { reflectFacts } = await import('../composition/public-api.js');
     const branch = parseOptionalArg(args, '--branch');
     const olderThanDays = parseIntegerArg(args, '--older-than-days');
+    const maxCalls = parseIntegerArg(args, '--max-calls');
     const entity = parseOptionalArg(args, '--entity');
     const agent = parseOptionalArg(args, '--agent');
     const model = parseOptionalArg(args, '--model');
@@ -615,6 +616,7 @@ async function main(): Promise<void> {
       const result = await reflectFacts(repoRoot, {
         ...(branch !== undefined ? { branch } : {}),
         ...(olderThanDays !== undefined ? { olderThanDays } : {}),
+        ...(maxCalls !== undefined ? { maxCalls } : {}),
         ...(entity !== undefined ? { entity } : {}),
         ...(agent !== undefined ? { agent } : {}),
         ...(dryRun !== undefined ? { dryRun } : {})
@@ -972,7 +974,7 @@ function parsePositionals(args: string[]): string[] {
     '--entity', '--attribute', '--value', '--branch', '--agent', '--evidence-fact-ids',
     '--name', '--from', '--fact-id', '--k', '--op', '--as-of-tx',
     '--target', '--source', '--query', '--model', '--budget', '--hook', '--command',
-    '--older-than-days', '--abandon', '--restore', '--max-age', '--limit', '--cursor'
+    '--older-than-days', '--max-calls', '--abandon', '--restore', '--max-age', '--limit', '--cursor'
   ]);
   const positionals: string[] = [];
   for (let index = 0; index < args.length; index++) {
@@ -1049,7 +1051,7 @@ Agent memory:
   ${PACKAGE_NAME} branch   --restore <name>
   ${PACKAGE_NAME} merge    --target <branch> --source <branch> [--agent <id>]
   ${PACKAGE_NAME} reembed  [--model <hf-model>] [--all]
-  ${PACKAGE_NAME} reflect  [--branch <name>] [--older-than-days 30] [--entity <id>]
+  ${PACKAGE_NAME} reflect  [--branch <name>] [--older-than-days 30] [--entity <id>] [--max-calls 20]
                         [--model <provider:id>] [--agent <id>] [--dry-run]
   ${PACKAGE_NAME} reflect  --repair [--branch <name>] [--dry-run]
   ${PACKAGE_NAME} gc-branches [--dry-run] [--max-age <days>]

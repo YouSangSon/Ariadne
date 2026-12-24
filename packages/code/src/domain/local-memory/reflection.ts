@@ -7,6 +7,7 @@ export interface ReflectOptions {
   entity?: string;
   agent?: string;
   dryRun?: boolean;
+  maxCalls?: number;
 }
 
 export interface ReflectedEntity {
@@ -20,7 +21,10 @@ export interface ReflectResult {
   model: string;
   summarized: number;
   skippedEntities: number;
+  /** Entities left for the next run because the model call limit was reached. */
+  deferredEntities: number;
   reflections: ReflectedEntity[];
+  warnings?: string[];
 }
 
 export interface RepairOptions {
@@ -49,6 +53,8 @@ export const REFLECTION_ATTRIBUTE = 'reflection';
 export const MIN_FACTS_PER_ENTITY = 2;
 
 export const DEFAULT_MAX_FACTS_PER_ENTITY = 50;
+
+export const DEFAULT_MAX_REFLECT_CALLS = 20;
 
 export const SYSTEM_PROMPT =
   'You summarize an entity\'s observed history into one or two sentences.\n' +

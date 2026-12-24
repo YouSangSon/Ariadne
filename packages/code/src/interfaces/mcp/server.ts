@@ -581,13 +581,14 @@ export function createMcpServer(context: McpContext): McpServer {
     {
       title: 'Reflect facts into a summary',
       description:
-        'Group older facts on a branch by entity and ask the configured LLM to summarize each group. Original facts are preserved; a new summary fact is added with provenance edges marked kind=summary.',
+        'Group older facts on a branch by entity and ask the configured LLM to summarize each group. Facts written by the indexer are excluded, and one run makes at most maxCalls model calls (default 20); run it again to continue. Original facts are preserved; a new summary fact is added with provenance edges marked kind=summary.',
       inputSchema: {
         branch: z.string().optional(),
         olderThanDays: z.number().int().min(1).max(3_650).optional(),
         entity: z.string().optional(),
         agent: z.string().optional(),
-        dryRun: z.boolean().optional()
+        dryRun: z.boolean().optional(),
+        maxCalls: z.number().int().min(1).max(1_000).optional()
       },
       outputSchema: MCP_OUTPUT_SCHEMAS.parallax_reflect,
       annotations: {
@@ -598,8 +599,9 @@ export function createMcpServer(context: McpContext): McpServer {
         openWorldHint: true
       }
     },
-    async ({ branch, olderThanDays, entity, agent, dryRun }) => {
+    async ({ branch, olderThanDays, entity, agent, dryRun, maxCalls }) => {
       const result = await reflectFacts(context.repoRoot, {
+        ...(maxCalls !== undefined ? { maxCalls } : {}),
         ...(branch !== undefined ? { branch } : {}),
         ...(olderThanDays !== undefined ? { olderThanDays } : {}),
         ...(entity !== undefined ? { entity } : {}),
