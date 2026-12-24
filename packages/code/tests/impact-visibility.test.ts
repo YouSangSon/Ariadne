@@ -135,16 +135,64 @@ test('the gate fails when a file that could import the change was not read', { s
   });
 });
 
-test('a file over the size limit or deleted before it was ever indexed is reported but does not fail the gate', async () => {
-  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'package-lock.json': '{}\n' }, async (root) => {
-    writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({ x: 'y'.repeat(1_100_000) }));
+test('an oversized source file fails the gate, an oversized lockfile only when something imports it', async () => {
+  const big = 'y'.repeat(1_100_000);
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'package-lock.json': '{}\n', 'src/data.json': '{}\n' }, async (root) => {
+    writeFileSync(path.join(root, 'src/a.ts'), `export const a = '${big}';\n`);
+    writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({ x: big }));
     await indexProject({ repoRoot: root });
-    for (const failOn of [['--fail-on', 'proven'], []]) {
-      const run = cli(root, 'analyze', '--changed', 'package-lock.json,src/never.ts', ...failOn);
-      assert.equal(run.status, 0, run.stdout + run.stderr);
-      assert.match(run.stderr, /Not checked: package-lock\.json file exceeds maxFileBytes/);
-      assert.match(run.stderr, /Not checked: src\/never\.ts/);
-    }
+
+    const lockfile = cli(root, 'analyze', '--changed', 'package-lock.json');
+    assert.equal(lockfile.status, 0, lockfile.stdout + lockfile.stderr);
+    assert.match(lockfile.stderr, /Not checked: package-lock\.json file exceeds maxFileBytes.*--max-file-bytes/);
+
+    const source = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'proven');
+    assert.equal(source.status, 1, source.stdout + source.stderr);
+    assert.match(source.stderr, /Impact unknown: src\/a\.ts file exceeds maxFileBytes.*--max-file-bytes/);
+    const reported = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'none');
+    assert.equal(reported.status, 0, reported.stdout + reported.stderr);
+    assert.match(reported.stderr, /Impact unknown: src\/a\.ts/);
+
+    writeFileSync(path.join(root, 'src/data.json'), JSON.stringify({ x: big }));
+    writeFileSync(path.join(root, 'src/b.ts'), "import data from './data.json';\nexport const b = data;\n");
+    await indexProject({ repoRoot: root });
+    const imported = await analyzeDiff({ repoRoot: root, changedFiles: ['src/data.json'] });
+    assert.deepEqual(imported.affectedFiles.map((file) => [file.path, file.confidence]), [['src/b.ts', 'proven']]);
+  });
+});
+
+test('a changed file that cannot be read fails the gate even though it was indexed', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n' }, async (root) => {
+    chmodSync(path.join(root, 'src/a.ts'), 0o000);
+    const run = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'proven');
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stderr, /Impact unknown: src\/a\.ts file could not be read \(EACCES\)/);
+    const reported = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'none');
+    assert.equal(reported.status, 0, reported.stdout + reported.stderr);
+    assert.match(reported.stderr, /Impact unknown: src\/a\.ts/);
+  });
+});
+
+test('a deleted file that was never indexed is gated by the imports that still point to it', async () => {
+  await withRepo({
+    'tsconfig.json': '{ "compilerOptions": { "paths": { "#lib/*": ["./lib/*"] } } }\n',
+    'src/b.ts': IMPORTER,
+    'src/c.ts': "import { b } from './b.js';\nexport const c = b;\n",
+    'other/x.ts': "import { a } from './a.js';\nexport const x = a;\n",
+    'src/d.ts': "import { util } from '#lib/util';\nexport const d = util;\n",
+    'app/main.py': 'from pkg.gone import thing\n'
+  }, async (root) => {
+    const affected = async (file: string) =>
+      (await analyzeDiff({ repoRoot: root, changedFiles: [file] })).affectedFiles.map((item) => [item.path, item.depth, item.confidence]);
+    assert.deepEqual(await affected('src/a.ts'), [['src/b.ts', 1, 'proven'], ['src/c.ts', 2, 'proven']]);
+    assert.deepEqual(await affected('lib/util.ts'), [['src/d.ts', 1, 'proven']]);
+    assert.deepEqual(await affected('pkg/gone.py'), [['app/main.py', 1, 'proven']]);
+    assert.equal(cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'proven').status, 1);
+    assert.equal(cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'none').status, 0);
+
+    const unused = cli(root, 'analyze', '--changed', 'src/never.ts', '--fail-on', 'proven');
+    assert.equal(unused.status, 0, unused.stdout + unused.stderr);
+    assert.match(unused.stderr, /Not checked: src\/never\.ts .*not checked against earlier versions/);
   });
 });
 

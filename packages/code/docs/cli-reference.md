@@ -39,9 +39,9 @@ Flags:
 
 - `--changed` — comma-separated changed files (mutually exclusive with `--base`/`--head`).
 - `--changed-from` — a file of NUL-separated changed paths, as written by `git diff --name-only -z`. Use it when names can contain commas or newlines.
-- A deleted or renamed file is analyzed against the last index run that contained it. In CI, run `parallax index` on the base revision first, then on the head revision: a deleted file that was never indexed is listed as `Not checked` and does not fail the gate.
-- The command exits non-zero, unless `--fail-on none` is set, when impact is unknown: a changed source file is missing from the index, or any file or directory could not be read or was nested too deeply to parse, because it may import the changed file. These appear as `Impact unknown` on stderr and in the report's `unchecked` list.
-- A changed file over `--max-file-bytes` (often a lockfile) is listed as `Not checked` and does not fail the gate.
+- A deleted or renamed file is analyzed against the last index run that contained it. In CI, run `parallax index` on the base revision first, then on the head revision. For a deleted file that was never indexed, the imports in the current index that would resolve to it are used instead; if there are none, it is listed as `Not checked` and does not fail the gate.
+- The command exits non-zero, unless `--fail-on none` is set, when impact is unknown: a changed source file is missing from the index, over `--max-file-bytes`, or unreadable, or any other file or directory could not be read or was nested too deeply to parse, because it may import the changed file. These appear as `Impact unknown` on stderr and in the report's `unchecked` list.
+- A changed data file over `--max-file-bytes`, such as a lockfile, is listed as `Not checked` and does not fail the gate unless an indexed file imports it.
 - `--base` / `--head` — Git refs; `--head` requires `--base`. Without `--base`/`--head`/`--changed`, positional file paths are accepted.
 - `--depth` — maximum traversal depth for ripple computation.
 - `--max-fanout` — maximum fan-out per node during traversal.

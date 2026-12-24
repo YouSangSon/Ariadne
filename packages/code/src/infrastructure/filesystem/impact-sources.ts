@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { CurrentFile } from "../../application/impact/analyze.js";
+import { unreadableReason } from "../../domain/indexing/index-policy.js";
 import { entityForPath } from "../../domain/impact/analysis.js";
 import type { EntityRef, Evidence, ImpactReport } from "../../domain/model.js";
 import { redactSecrets } from "../../domain/security/redaction.js";
@@ -8,12 +10,15 @@ import { renderMarkdown } from "../reporting/markdown.js";
 import { impactDir } from "../sqlite/store.js";
 import { resolveInsideRoot } from "./security.js";
 
-export function currentFileHash(repoRoot: string, relativePath: string): string | undefined {
+export function currentFile(repoRoot: string, relativePath: string): CurrentFile {
   try {
     const absolutePath = resolveInsideRoot(repoRoot, relativePath);
-    return createHash('sha256').update(readFileSync(absolutePath)).digest('hex');
-  } catch {
-    return undefined;
+    // A directory, such as a submodule or one that replaced the file, holds no file at this path.
+    if (statSync(absolutePath).isDirectory()) return {};
+    return { hash: createHash('sha256').update(readFileSync(absolutePath)).digest('hex') };
+  } catch (error: unknown) {
+    const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
+    return code === 'ENOENT' || code === 'ENOTDIR' ? {} : { unreadable: unreadableReason('file', code) };
   }
 }
 

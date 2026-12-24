@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { AnalysisSession, AnalysisView } from "../../application/impact/analyze.js";
 import { entityForPath, evidenceFromContextRow, reasonForLegacyRelation } from "../../domain/impact/analysis.js";
 import type { CanonicalContextEvidenceRow, CanonicalImpactRow, ImpactRow } from "../../domain/impact/analysis.js";
@@ -5,7 +6,9 @@ import { asConfidence } from "../../domain/impact/confidence.js";
 import { pathBeforeDiagnosticMarker } from "../../domain/indexing/index-policy.js";
 import type { AdapterRunInsight, EntityRef, Evidence } from "../../domain/model.js";
 import { redactSecrets } from "../../domain/security/redaction.js";
+import { createImportResolver, importPathCandidates } from "../extractors/multi-language-regex.js";
 import { makeEvidence } from "../filesystem/impact-sources.js";
+import { resolveInsideRoot } from "../filesystem/security.js";
 import { readGitSnapshot } from "../git/snapshot.js";
 import { loadCrossRepoImpactsForChangedContract } from "./cross-repo-impact.js";
 import { ensureRepo, getRepoId, latestCompletedIndexRun, openDatabase } from "./store.js";
@@ -327,6 +330,53 @@ function loadLegacyImpactRows(
   });
 }
 
+function loadUnresolvedImporters(
+  db: ReturnType<typeof openDatabase>,
+  repoRoot: string,
+  repoId: number,
+  indexRunId: number,
+  files: readonly string[],
+  features: AnalyzerSchemaFeatures
+): Map<string, CanonicalImpactRow[]> {
+  const configs = db.prepare("SELECT path FROM files WHERE repo_id = ? AND index_run_id = ? AND (path = 'tsconfig.json' OR path LIKE '%/tsconfig.json') ORDER BY path")
+    .all(repoId, indexRunId) as Array<{ path: string }>;
+  const resolver = createImportResolver(configs.flatMap(({ path }) => {
+    try {
+      return [{ relativePath: path, content: readFileSync(resolveInsideRoot(repoRoot, path), 'utf8') }];
+    } catch {
+      return []; // Without the file its aliases no longer resolve anything.
+    }
+  }));
+  const imports = db.prepare(`
+    SELECT r.source_entity_id AS source, source.path AS source_path, r.target_entity_id AS target, r.provenance AS specifier
+    FROM relations r
+    JOIN entities source ON source.id = r.source_entity_id
+    JOIN entities target ON target.id = r.target_entity_id
+    WHERE r.repo_id = ? AND r.index_run_id = ? AND r.kind = 'DEPENDS_ON'
+      AND source.path IS NOT NULL AND target.kind = 'external_entity'
+  `).all(repoId, indexRunId) as Array<{ source: string; source_path: string; target: string; specifier: string }>;
+  const wanted = new Set(files);
+  const importers = new Map<string, CanonicalImpactRow[]>();
+  const rowsByTarget = new Map<string, CanonicalImpactRow[]>();
+  for (const item of imports) {
+    const file = importPathCandidates(item.source_path, item.specifier, resolver.resolve).find((candidate) => wanted.has(candidate));
+    if (!file) continue;
+    const targetRows = rowsByTarget.get(item.target) ?? loadCanonicalReverseRows(db, repoId, indexRunId, item.target, -1, features);
+    rowsByTarget.set(item.target, targetRows);
+    const rows = targetRows
+      .filter((row) => row.source_entity_id === item.source && row.relation_kind === 'DEPENDS_ON')
+      // The index calls every import that resolves proven, so this one was too while the file existed.
+      .map((row) => ({
+        ...row, relation_confidence: 'proven', evidence_confidence: 'proven', target_entity_id: `file:${file}`,
+        target_kind: 'file', target_path: file, target_symbol: null, target_display_name: file
+      }));
+    const known = importers.get(file);
+    if (known) known.push(...rows);
+    else importers.set(file, rows);
+  }
+  return importers;
+}
+
 export function openAnalysisSession(repoRoot: string, readOnly: boolean): AnalysisSession {
   const db = openDatabase(repoRoot, readOnly ? { readOnly: true } : {});
   try {
@@ -348,6 +398,7 @@ export function openAnalysisSession(repoRoot: string, readOnly: boolean): Analys
       skippedFiles: () => (db.prepare("SELECT path, reason FROM index_coverage WHERE index_run_id = ? AND status = 'skipped' ORDER BY path")
         .all(indexRunId) as Array<{ path: string; reason: string }>)
         .map((row) => ({ path: pathBeforeDiagnosticMarker(row.path), reason: row.reason })),
+      unresolvedImporters: (files) => loadUnresolvedImporters(db, repoRoot, repoId, indexRunId, files, features),
       gitWarnings() {
         const warnings: string[] = [];
         if (features.gitSnapshotColumns) appendGitSnapshotWarnings(db, repoId, indexRunId, repoRoot, warnings);

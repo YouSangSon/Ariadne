@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, normalizeBoundedInteger, shellQuote, traverseImpact } from "../../domain/impact/analysis.js";
+import { isImportableSourcePath } from "../../domain/indexing/entity-classification.js";
 import { hidesDependencies, isScannablePath, sizeLimitReason } from "../../domain/indexing/index-policy.js";
-import type { ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
+import type { CanonicalImpactRow, ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
 import type { AdapterRunInsight, AnalyzeOptions, Confidence, CrossRepoImpact, EntityRef, Evidence, ImpactAction, ImpactReport, ImpactTarget, UncheckedFile } from "../../domain/model.js";
 import type { CrossRepoImpactLoadResult } from "../../domain/workspace/cross-repo-impact.js";
 
@@ -15,6 +16,8 @@ export interface AnalysisSession extends AnalysisView {
   viewAt(indexRunId: number): AnalysisView;
   lastRunWithFile(file: string): number | undefined;
   skippedFiles(): Array<{ path: string; reason: string }>;
+  /** For each of these paths, the current imports that resolve to no indexed file and would resolve to it. */
+  unresolvedImporters(files: readonly string[]): Map<string, CanonicalImpactRow[]>;
   gitWarnings(): string[];
   adapterInsights(): AdapterRunInsight[];
   changedFile(file: string): { canonical: boolean; indexed: { contentHash: string } | null };
@@ -23,11 +26,14 @@ export interface AnalysisSession extends AnalysisView {
   close(): void;
 }
 
+/** `hash` when the file was read, `unreadable` when it exists but was not, neither when it is gone. */
+export type CurrentFile = { hash?: string; unreadable?: string };
+
 export interface AnalysisPorts {
   normalizeRoot(root: string): string;
   changedPath(root: string, file: string): string;
   openSession(root: string, readOnly: boolean): AnalysisSession;
-  currentFileHash(root: string, file: string): string | undefined;
+  currentFile(root: string, file: string): CurrentFile;
   sourceEvidence(root: string, file: string, kind: string, confidence: Confidence, target?: EntityRef): Evidence;
   writeReport(root: string, report: ImpactReport): string;
 }
@@ -42,7 +48,8 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
     const changedFiles = options.changedFiles.map((file) => {
       return ports.changedPath(repoRoot, file);
     }).sort();
-    const liveHashes = new Map(changedFiles.map((file) => [file, ports.currentFileHash(repoRoot, file)]));
+    const liveFiles = new Map(changedFiles.map((file) => [file, ports.currentFile(repoRoot, file)]));
+    const isGone = (file: CurrentFile | undefined): boolean => file !== undefined && !file.hash && !file.unreadable;
 
     const affected = new Map<string, {
       path: string;
@@ -57,6 +64,8 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
     const crossRepoImpacts: CrossRepoImpact[] = [];
     warnings.push(...session.gitWarnings());
     const adapterInsights = session.adapterInsights();
+    let importers: Map<string, CanonicalImpactRow[]> | undefined;
+    const importersOf = (file: string) => (importers ??= session.unresolvedImporters(changedFiles)).get(file) ?? [];
     const skippedFiles = session.skippedFiles();
     const unchecked: UncheckedFile[] = skippedFiles
       .filter((file) => hidesDependencies(file.reason))
@@ -66,14 +75,22 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       const changedEntityId = `file:${changedFile}`;
       const { canonical: changedEntityRow, indexed: indexedFileRow } = session.changedFile(changedFile);
 
-      const liveHash = liveHashes.get(changedFile);
+      const live = liveFiles.get(changedFile)!;
+      const liveHash = live.hash;
+      if (live.unreadable && !unchecked.some((file) => file.path === changedFile)) {
+        unchecked.push({ path: changedFile, reason: live.unreadable, blocksGate: true });
+      }
       // The latest index no longer links to a deleted file, so its dependents come from the last run that saw it.
-      const deletedAtRun = !liveHash && !indexedFileRow ? session.lastRunWithFile(changedFile) : undefined;
+      const deletedAtRun = isGone(live) && !indexedFileRow ? session.lastRunWithFile(changedFile) : undefined;
+      const neverIndexed = !changedEntityRow && !indexedFileRow && deletedAtRun === undefined;
       const lastView = deletedAtRun === undefined ? session : session.viewAt(deletedAtRun);
       // Only its direct dependents: relations between surviving files moved on to the current run.
       const view: AnalysisView = {
         ...lastView,
-        inboundRelations: (entityId, limit) => (entityId === changedEntityId ? lastView : session).inboundRelations(entityId, limit)
+        inboundRelations: (entityId, limit) => {
+          if (entityId !== changedEntityId) return session.inboundRelations(entityId, limit);
+          return neverIndexed ? importersOf(changedFile) : lastView.inboundRelations(entityId, limit);
+        }
       };
 
       if (deletedAtRun !== undefined) {
@@ -88,33 +105,42 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
         }
       }
 
-      if (!changedEntityRow && !indexedFileRow && deletedAtRun === undefined) {
+      if (neverIndexed) {
         if (unchecked.some((file) => file.path === changedFile)) continue;
-        const tooLarge = skippedFiles.find((file) => file.path === changedFile && file.reason.startsWith(sizeLimitReason));
-        if (tooLarge || !liveHash) {
-          unchecked.push({ path: changedFile, reason: tooLarge?.reason ?? 'is deleted and was never indexed', blocksGate: false });
+        const tooLarge = liveHash && skippedFiles.find((file) => file.path === changedFile && file.reason.startsWith(sizeLimitReason));
+        if (tooLarge && isImportableSourcePath(changedFile)) {
+          unchecked.push({ path: changedFile, reason: `${tooLarge.reason}; index it with a higher --max-file-bytes`, blocksGate: true });
           continue;
         }
-        if (isScannablePath(changedFile)) unchecked.push({ path: changedFile, reason: 'not in the index', blocksGate: true });
-        affected.set(changedFile, {
-          path: changedFile,
-          reason: 'changed file not in index',
-          confidence: 'unknown',
-          target: entityForPath(changedFile),
-          depth: 0,
-          relationPath: []
-        });
-        warnings.push(`coverage gap: changed file is not present in index run ${indexRunId}: ${changedFile}`);
-        continue;
+        if ((tooLarge || !liveHash) && importersOf(changedFile).length === 0) {
+          const reason = tooLarge
+            ? `${tooLarge.reason}; use a higher --max-file-bytes to index it`
+            : 'is gone and was never indexed; no indexed file imports it, but it was not checked against earlier versions';
+          unchecked.push({ path: changedFile, reason, blocksGate: false });
+          continue;
+        }
+        if (liveHash && !tooLarge) {
+          if (isScannablePath(changedFile)) unchecked.push({ path: changedFile, reason: 'not in the index', blocksGate: true });
+          affected.set(changedFile, {
+            path: changedFile,
+            reason: 'changed file not in index',
+            confidence: 'unknown',
+            target: entityForPath(changedFile),
+            depth: 0,
+            relationPath: []
+          });
+          warnings.push(`coverage gap: changed file is not present in index run ${indexRunId}: ${changedFile}`);
+          continue;
+        }
       }
 
-      const impactRows = changedEntityRow || deletedAtRun !== undefined
+      const impactRows = changedEntityRow || neverIndexed || deletedAtRun !== undefined
         ? traverseImpact(view, changedEntityId, changedFile, maxDepth, maxFanout, warnings)
         : [];
       const rows = (impactRows.length > 0
         ? impactRows
         : view.legacyImpacts(changedFile)
-      ).filter((row) => !liveHashes.has(row.sourcePath) || liveHashes.get(row.sourcePath)); // a dependent deleted in the same change is not affected
+      ).filter((row) => !isGone(liveFiles.get(row.sourcePath))); // a dependent deleted in the same change is not affected
 
       if (changedEntityRow) {
         evidence.push(

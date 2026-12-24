@@ -29,7 +29,7 @@ test('analysis coordinates semantic readers, report persistence and cleanup with
   const saved: ImpactReport[] = [];
   let closed = 0;
   const session: AnalysisSession = {
-    indexRunId: 17, viewAt: () => session, lastRunWithFile: () => undefined, skippedFiles: () => [],
+    indexRunId: 17, viewAt: () => session, lastRunWithFile: () => undefined, skippedFiles: () => [], unresolvedImporters: () => new Map(),
     gitWarnings: () => [], adapterInsights: () => [],
     changedFile: () => ({ canonical: true, indexed: { contentHash: 'same' } }),
     inboundRelations(id, limit) {
@@ -43,7 +43,7 @@ test('analysis coordinates semantic readers, report persistence and cleanup with
   };
   const ports: AnalysisPorts = {
     normalizeRoot: () => '/virtual', changedPath: (_root, file) => file,
-    openSession: () => session, currentFileHash: () => 'same',
+    openSession: () => session, currentFile: () => ({ hash: 'same' }),
     sourceEvidence: (_root, file) => ({ id: 'changed', file, kind: 'changed-file', snippet: '', confidence: 'proven' }),
     writeReport: () => '.parallax/reports/report.md'
   };
