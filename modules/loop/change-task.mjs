@@ -30,13 +30,14 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
     async check({ attempt, saved }, events) {
       // A new name for every run: a check that outlived its run can still write to its own folder.
       const checking = journal.add('checking', { attempt }), name = `check-${checking}`
-      report(attempt ? 'checking the change in a new copy' : 'checking the unchanged code')
+      const before = events.findLast((event) => event.type === 'blocked')
+      report(attempt ? 'checking the change in a new copy' : `checking the unchanged code${before ? ` again (${before.reason})` : ''}`)
       const { ended, error, code, output } = await check({ ...folders.build(name, saved), command: config.check, onStart: (child) => journal.update(checking, child), stopped: stopRequested })
       folders.remove(name)
       if (ended?.outcome === 'stopped') throw stopped()
       const problem = ended?.reason ?? error?.message ?? (code === undefined ? 'it ended without an exit code' : undefined)
       if (problem && !attempt) throw failure(`the check gave no result on the unchanged code: ${problem}`)
-      journal.add('checked', { attempt, passed: !problem && code === 0, output: [output, problem].filter(Boolean).join('\n') })
+      journal.add('checked', { attempt, passed: !problem && code === 0, problem, output })
       report(`the check ${!problem && code === 0 ? 'passed' : 'failed'}`)
     },
     async call({ reason }, events) {

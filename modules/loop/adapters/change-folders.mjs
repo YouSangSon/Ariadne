@@ -16,7 +16,7 @@ function git(args, { cwd, env = {}, input, refuse } = {}) {
   const { status, error, stdout, stderr } = spawnSync('git', [...QUIET, ...args], {
     cwd, input, maxBuffer: 256 * 1024 * 1024, env: { PATH: absolutePath(), HOME: process.env.HOME, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env },
   })
-  if (error || status !== 0 || refuse?.test(stderr)) throw Object.assign(new Error(`git ${args[0]}: ${error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
+  if (error || status !== 0 || refuse?.test(stderr)) throw Object.assign(new Error(`git ${args[0]}: ${error?.code === 'ENOBUFS' ? 'its output is larger than 256 MiB' : error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
   return stdout
 }
 const text = (...args) => git(...args).toString().trim()

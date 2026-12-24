@@ -40,7 +40,7 @@ export function nextAction(events) {
   if (!saved.files.length) return call('it changed nothing')
   const check = events.findLast((event) => event.type === 'checked' && event.attempt === attempt.seq)
   if (!check) return { do: 'check', attempt: attempt.seq, saved }
-  return check.passed ? { do: 'publish', saved } : call('the check failed on its change')
+  return check.passed ? { do: 'publish', saved } : call(`the check failed on its change${check.problem ? `: ${check.problem}` : ''}`)
 }
 
 /** The paid call that the next run can make. One run makes at most one. */
