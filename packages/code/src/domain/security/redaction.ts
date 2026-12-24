@@ -26,11 +26,17 @@ export const secretPatterns: Array<[RegExp, string]> = [
   [/-----BEGIN (?:RSA |OPENSSH |EC |DSA |)?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |OPENSSH |EC |DSA |)?PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]']
 ];
 
-export function redactSecrets(input: string, maxLength = 500): string {
+export function redactSecretPatterns(input: string): string {
   let output = input;
   for (const [pattern, replacement] of secretPatterns) {
     output = output.replace(pattern, replacement);
   }
+  return output;
+}
+
+// Bounded snippets only: a shortened result does not mean a secret was found.
+export function redactSecrets(input: string, maxLength = 500): string {
+  const output = redactSecretPatterns(input);
   if (output.length > maxLength) {
     let snippet = output.slice(0, maxLength);
     const redactionStart = snippet.lastIndexOf('[REDACTED_');

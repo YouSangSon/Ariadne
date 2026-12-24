@@ -1,5 +1,5 @@
 import { contentHash } from "../identity.js";
-import { redactSecrets } from "../security/redaction.js";
+import { redactSecretPatterns } from "../security/redaction.js";
 import type { EmbeddingResult } from "./embedding.js";
 import type { FactRow, FactWithEmbeddingRow, RecalledFact, RecallResult, RememberInput, RememberValue, TraceEdge, TraceResult, TraceSourceRow } from "./model.js";
 
@@ -60,7 +60,7 @@ export function prepareRemember(input: RememberInput) {
   if (overlap) throw new Error(`fact cannot be both evidence and superseded source: ${overlap}`);
   if (op === 'retract' && supersedesFactIds.length > 0) throw new Error('retract facts cannot supersede other facts');
   const valueStr = JSON.stringify(input.value);
-  const isRedacted = redactSecrets(valueStr) !== valueStr;
+  const isRedacted = redactSecretPatterns(valueStr) !== valueStr;
   const finalValue = isRedacted ? '[REDACTED]' : valueStr;
   const factId = contentHash(input.entity, input.attribute, finalValue, op);
   if (supersedesFactIds.includes(factId)) throw new Error(`fact cannot supersede itself: ${factId}`);

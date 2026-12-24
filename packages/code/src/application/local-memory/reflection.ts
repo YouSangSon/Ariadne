@@ -2,7 +2,7 @@ import type { EmbeddingResult } from "../../domain/local-memory/embedding.js";
 import { DEFAULT_OLDER_THAN_DAYS, MIN_FACTS_PER_ENTITY, REFLECTION_ATTRIBUTE, SYSTEM_PROMPT, renderUserPrompt } from "../../domain/local-memory/reflection.js";
 import type { ReflectOptions, ReflectResult, ReflectionDraft } from "../../domain/local-memory/reflection.js";
 import type { ReflectionResult } from "../../domain/local-memory/summarizer.js";
-import { redactSecrets } from "../../domain/security/redaction.js";
+import { redactSecretPatterns } from "../../domain/security/redaction.js";
 import type { ReflectionPorts } from "./reflection-ports.js";
 
 export async function reflectFacts(
@@ -37,7 +37,7 @@ export async function reflectFacts(
         `summarize failed for ${entity}: ${error instanceof Error ? error.message : String(error)}`
       );
     }
-    const safeSummary = redactSecrets(summaryResult.summary).trim();
+    const safeSummary = redactSecretPatterns(summaryResult.summary).trim();
     if (!safeSummary) {
       skippedEntities += 1;
       continue;

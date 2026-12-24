@@ -1,6 +1,6 @@
 import type { EmbeddingResult } from "../../domain/local-memory/embedding.js";
 import type { RecallInput, RecallResult, ReembedOptions, ReembedResult, RememberInput, RememberResult } from "../../domain/local-memory/model.js";
-import { redactSecrets } from "../../domain/security/redaction.js";
+import { redactSecretPatterns } from "../../domain/security/redaction.js";
 import type { LocalMemoryPorts } from "./ports.js";
 
 export async function reembedFacts(
@@ -46,7 +46,7 @@ export async function rememberOnRepo(
 ): Promise<RememberResult> {
   let providedEmbedding: EmbeddingResult | null = null;
   const valueStr = JSON.stringify(input.value);
-  const isRedacted = redactSecrets(valueStr) !== valueStr;
+  const isRedacted = redactSecretPatterns(valueStr) !== valueStr;
   const op = input.op ?? 'assert';
   if (!isRedacted && op === 'assert') {
     providedEmbedding = await ports.embed(

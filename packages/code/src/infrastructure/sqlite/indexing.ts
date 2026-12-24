@@ -10,7 +10,7 @@ import type { IndexDelta } from "../../domain/indexing/index-delta.js";
 import type { AdapterGroup, AdapterRunStatus, CollectedIndexRun, PriorIndexRun, RelationEvidenceInput, ScanResult } from "../../domain/indexing/index-model.js";
 import { adapterConfidence, adapterKnownGaps, compatibilityJsonForContractVersion, contractFileMetadata, contractMetadataForPersistence, defaultMaxFileBytes, diagnosticCoveragePath, diagnosticLanguageId, diagnosticReason, displayNameForEntityDescriptor, entityIdFromDescriptor, entityLocationJson, entityVersionContentHash, evidenceId, fileEntityId, hashIndexInputs, isScannablePath, legacyEdgeKindFor, pathBeforeDiagnosticMarker, relationEvidenceForPersistence, relationEvidenceId, relationId, relationKindToAttribute, stableJson, stringMetadata, unsupportedAdapterId } from "../../domain/indexing/index-policy.js";
 import type { AdapterUsage, Confidence, EntityKind, IndexOptions, IndexResult, ScannedFile } from "../../domain/model.js";
-import { redactSecrets } from "../../domain/security/redaction.js";
+import { redactSecretPatterns, redactSecrets } from "../../domain/security/redaction.js";
 import { scanFiles } from "../filesystem/index-scan.js";
 import { readCommitHistory } from "../git/co-change.js";
 import { readIgnoredGitPaths, readTrackedGitPaths } from "../git/snapshot.js";
@@ -1077,7 +1077,7 @@ function insertCanonicalRelation(input: {
   input.upsertTextAttribute.run('evidence_snippet');
   input.evidence.forEach((evidence) => {
     const redactedSnippet = redactSecrets(evidence.snippet);
-    const isSnippetRedacted = redactedSnippet !== evidence.snippet;
+    const isSnippetRedacted = redactSecretPatterns(evidence.snippet) !== evidence.snippet;
     const relationEvidenceIdValue = relationEvidenceId(id, evidence, redactedSnippet);
     input.insertRelationEvidence.run(
       relationEvidenceIdValue,

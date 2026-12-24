@@ -1,5 +1,5 @@
 import type { ReflectionResult, SummarizeInput } from "../../domain/local-memory/summarizer.js";
-import { redactSecrets } from "../../domain/security/redaction.js";
+import { redactSecretPatterns } from "../../domain/security/redaction.js";
 import { envValue } from "../config/branding.js";
 
 export const STUB_LLM_MODEL = 'stub';
@@ -40,22 +40,22 @@ function selectedReflectionModel(): string {
  *   anthropic:<model>     -> POST https://api.anthropic.com/v1/messages
  *   openai:<model>        -> POST https://api.openai.com/v1/chat/completions
  *
- * Both system and user prompts are run through redactSecrets before any
+ * Both system and user prompts are run through redactSecretPatterns before any
  * outbound network call, mirroring the redact-then-embed gate from
  * Phase 2. Output is also redacted before return so the caller never
  * sees an echoed secret.
  */
 export async function summarize(input: SummarizeInput): Promise<ReflectionResult> {
   const safeInput: SummarizeInput = {
-    systemPrompt: redactSecrets(input.systemPrompt),
-    userPrompt: redactSecrets(input.userPrompt),
+    systemPrompt: redactSecretPatterns(input.systemPrompt),
+    userPrompt: redactSecretPatterns(input.userPrompt),
     maxTokens: input.maxTokens ?? DEFAULT_MAX_TOKENS,
     temperature: input.temperature ?? DEFAULT_TEMPERATURE
   };
 
   const modelSpec = selectedReflectionModel();
   const raw = await callProvider(modelSpec, safeInput);
-  const safeOutput = redactSecrets(raw.summary);
+  const safeOutput = redactSecretPatterns(raw.summary);
   return { ...raw, summary: safeOutput };
 }
 
