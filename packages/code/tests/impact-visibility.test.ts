@@ -1,51 +1,14 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { installParallaxGitHooks } from '../src/git_hooks.js';
 import { changedFileContentHash } from '../src/infrastructure/filesystem/context-sources.js';
-import { analyzeDiff, buildRepoMap, indexProject, initProject } from '../src/index.js';
-
-const NODE_ARGS = ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('../src/cli.ts', import.meta.url))];
-const ENV = { ...process.env, TSX_TSCONFIG_PATH: fileURLToPath(new URL('../tsconfig.json', import.meta.url)) };
-for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete (ENV as NodeJS.ProcessEnv)[name];
-
-async function withRepo(files: Record<string, string>, callback: (root: string) => Promise<void>): Promise<void> {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'parallax-visibility-')));
-  try {
-    git(root, 'init', '-q', '-b', 'main');
-    writeFileSync(path.join(root, '.gitignore'), '.parallax\n');
-    for (const [name, content] of Object.entries(files)) {
-      mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
-      writeFileSync(path.join(root, name), content);
-    }
-    commit(root, 'base');
-    await initProject({ repoRoot: root });
-    await indexProject({ repoRoot: root });
-    await callback(root);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-function git(root: string, ...args: string[]): string {
-  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, encoding: 'utf8', env: ENV });
-}
-
-function commit(root: string, message: string): void {
-  git(root, 'add', '-A');
-  git(root, 'commit', '-q', '-m', message);
-}
-
-function cli(root: string, ...args: string[]) {
-  return spawnSync(process.execPath, [...NODE_ARGS, ...args], { cwd: root, encoding: 'utf8', env: ENV, timeout: 60_000 });
-}
-
-const IMPORTER = "import { a } from './a.js';\nexport const b = a;\n";
+import { analyzeDiff, buildRepoMap, indexProject } from '../src/index.js';
+import { cli, commit, ENV, git, IMPORTER, NODE_ARGS, withRepo } from './impact-repo.js';
 
 test('analyze --base gates a deleted file that is still imported', async () => {
   await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER }, async (root) => {

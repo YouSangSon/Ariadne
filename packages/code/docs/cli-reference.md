@@ -45,7 +45,7 @@ Flags:
 - The index skips directories such as `build`, `dist`, `vendor`, `target` and `coverage`. A changed file there, or a changed symlink that leads outside the repository, affects the indexed files that import it; if there are none, it is listed as `Not checked`. Unchanged files inside skipped directories are never seen, so importers there are not reported.
 - `--base` / `--head` — Git refs; `--head` requires `--base`. Without `--base`/`--head`/`--changed`, positional file paths are accepted.
 - `--depth` — maximum traversal depth for ripple computation.
-- `--max-fanout` — maximum fan-out per node during traversal.
+- `--max-fanout` — maximum number of relations followed into each node (default 200, at most 2000). When there are more, `proven` relations are kept before `inferred` and `heuristic` ones. If one that was left out is more certain than every file listed, the node is listed as `Impact unknown`.
 - `--json` — print the full report JSON instead of the summary, and skip writing the report to the store. The output validates against the published [report JSON Schema](report-schema.md).
 - `--sarif-output <path>` — write a pretty-printed SARIF 2.1.0 projection to a file for GitHub Code Scanning upload. The projection includes affected-file findings, index coverage gaps (warnings for `Impact unknown`, notes for `Not checked`), cross-repo contract-break warnings, recommended verification-action notes, and adapter known-gap notes. Parent directories are created. This keeps the normal human summary on stdout and is mutually exclusive with `--json`.
 - `--sarif-category <category>` — set the SARIF run automation id / GitHub Code Scanning category. Defaults to no category unless supplied by a wrapper such as the GitHub Action.

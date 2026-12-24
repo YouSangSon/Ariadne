@@ -235,7 +235,8 @@ function loadCanonicalReverseRows(
           AND r.target_entity_id = ?
           AND r.index_run_id = ?
           AND source.path IS NOT NULL
-        ORDER BY source.path, r.kind, r.id
+        ORDER BY CASE r.confidence WHEN 'proven' THEN 0 WHEN 'inferred' THEN 1 WHEN 'heuristic' THEN 2 ELSE 3 END,
+          source.path, r.kind, r.id
         LIMIT ?
       )
       SELECT
@@ -354,6 +355,7 @@ function loadUnresolvedImporters(
     JOIN entities target ON target.id = r.target_entity_id
     WHERE r.repo_id = ? AND r.index_run_id = ? AND r.kind = 'DEPENDS_ON'
       AND source.path IS NOT NULL AND target.kind = 'external_entity'
+    ORDER BY source.path, r.id
   `).all(repoId, indexRunId) as Array<{ source: string; source_path: string; target: string; specifier: string }>;
   const wanted = new Set(files);
   const importers = new Map<string, CanonicalImpactRow[]>();

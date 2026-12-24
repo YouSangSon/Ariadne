@@ -45,7 +45,7 @@
 - index는 `build`, `dist`, `vendor`, `target`, `coverage` 같은 디렉터리를 건너뛴다. 그 안의 파일이나 저장소 밖을 가리키는 symlink가 변경되면 그것을 import하는 index된 파일을 영향으로 판정하고, 없으면 `Not checked`로 표시한다. 건너뛴 디렉터리의 변경되지 않은 파일은 보지 못하므로, 그 안에 있는 importer는 보고되지 않는다.
 - `--base` / `--head` — Git ref; `--head`는 `--base`를 요구한다. `--base`/`--head`/`--changed`가 없으면 positional 파일 경로를 받는다.
 - `--depth` — ripple 계산의 최대 traversal 깊이.
-- `--max-fanout` — traversal 중 노드당 최대 fan-out.
+- `--max-fanout` — 노드마다 따라갈 관계의 최대 개수(기본 200, 최대 2000). 더 많으면 `proven` 관계를 `inferred`, `heuristic`보다 먼저 남긴다. 제외된 관계의 confidence가 표시된 모든 파일보다 높으면 그 노드를 `Impact unknown`으로 표시한다.
 - `--json` — 요약 대신 전체 report JSON을 출력하고, report를 저장소에 쓰지 않는다. 출력은 발행된 [report JSON Schema](report-schema.ko.md)에 대해 검증된다.
 - `--sarif-output <path>` — GitHub Code Scanning upload용 SARIF 2.1.0 projection을 예쁘게 포맷한 JSON 파일로 쓴다. projection에는 affected-file finding, index coverage gap(`Impact unknown`은 warning, `Not checked`는 note), cross-repo contract-break warning, recommended verification-action note, adapter known-gap note가 포함된다. 부모 디렉터리는 생성된다. stdout에는 일반 human summary를 유지하며 `--json`과 함께 쓸 수 없다.
 - `--sarif-category <category>` — SARIF run automation id / GitHub Code Scanning category를 설정한다. GitHub Action 같은 wrapper가 넘기지 않으면 category는 비워 둔다.

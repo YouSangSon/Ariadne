@@ -94,8 +94,12 @@ export function uncheckedLine(file: UncheckedFile): string {
 }
 
 export interface ImpactNeighborReader {
+  /** When there are more than `limit` relations, the most certain ones must be among those returned. */
   inboundRelations(targetEntityId: string, limit: number): CanonicalImpactRow[];
 }
+
+/** An entity with more dependents than the fan-out limit, and the confidence of the most certain one that was cut. */
+export type FanoutCut = { path: string; confidence: Confidence };
 
 export function traverseImpact(
   reader: ImpactNeighborReader,
@@ -103,7 +107,8 @@ export function traverseImpact(
   changedFile: string,
   maxDepth: number,
   maxFanout: number,
-  warnings: string[]
+  warnings: string[],
+  cuts: FanoutCut[]
 ): ImpactRow[] {
   const out: ImpactRow[] = [];
   const visitedRelations = new Set<string>();
@@ -119,12 +124,17 @@ export function traverseImpact(
     const nextFrontier: TraversalNode[] = [];
     for (const node of frontier) {
       const rows = reader.inboundRelations(node.entityId, maxFanout + 1);
-      if (rows.length > maxFanout) {
+      const byConfidence = [...rows].sort((a, b) =>
+        confidenceRank(asConfidence(b.relation_confidence)) - confidenceRank(asConfidence(a.relation_confidence)));
+      const kept = new Set(byConfidence.slice(0, maxFanout));
+      const cut = byConfidence[maxFanout];
+      if (cut) {
         warnings.push(`fanout limit: ${node.label} has more than ${maxFanout} inbound relations; analysis truncated at depth ${depth}`);
+        cuts.push({ path: cut.target_path ?? node.label, confidence: asConfidence(cut.relation_confidence) });
       }
 
-      for (const row of rows.slice(0, maxFanout)) {
-        if (visitedRelations.has(row.relation_id)) continue;
+      for (const row of rows) {
+        if (!kept.has(row) || visitedRelations.has(row.relation_id)) continue;
         visitedRelations.add(row.relation_id);
         const confidence = asConfidence(row.relation_confidence);
         const sourceEntity = entityFromCanonicalRow(row);

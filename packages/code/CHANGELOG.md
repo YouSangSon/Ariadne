@@ -32,6 +32,7 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 
 ### Fixed
 
+- The impact gate passed when many documents mentioned the name of a changed module. The mentions used up the fan-out limit, and the files that import the module were left out. Importers are now kept first.
 - Memories longer than 500 characters, or with a name such as `task-queue-worker-processor`, were taken for secrets and stored as `[REDACTED]`. Values already stored that way cannot be recovered. Reports damaged such names too.
 - Recall missed facts from merged and forked-from branches, facts remembered again, and facts remembered while a session import ran.
 - Branch GC hid facts that an active branch still used, and branches that were just forked.

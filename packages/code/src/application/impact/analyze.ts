@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, mayImport, normalizeBoundedInteger, shellQuote, traverseImpact } from "../../domain/impact/analysis.js";
 import { isImportableSourcePath } from "../../domain/indexing/entity-classification.js";
 import { hidesDependencies, isInIgnoredDir, isScannablePath, nestedTooDeeplyReason, sizeLimitReason } from "../../domain/indexing/index-policy.js";
-import type { CanonicalImpactRow, ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
+import type { CanonicalImpactRow, FanoutCut, ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
 import type { AdapterRunInsight, AnalyzeOptions, Confidence, CrossRepoImpact, EntityRef, Evidence, ImpactAction, ImpactReport, ImpactTarget, UncheckedFile } from "../../domain/model.js";
 import type { CrossRepoImpactLoadResult } from "../../domain/workspace/cross-repo-impact.js";
 
@@ -83,6 +83,7 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       }
       return { ...file, blocksGate: true };
     });
+    const cuts: FanoutCut[] = [];
 
     for (const changedFile of changedFiles) {
       const changedEntityId = `file:${changedFile}`;
@@ -102,7 +103,10 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
         ...lastView,
         inboundRelations: (entityId, limit) => {
           if (entityId !== changedEntityId) return session.inboundRelations(entityId, limit);
-          return neverIndexed ? importersOf(changedFile) : lastView.inboundRelations(entityId, limit);
+          if (neverIndexed) return importersOf(changedFile);
+          if (deletedAtRun === undefined) return session.inboundRelations(entityId, limit);
+          // That run still has the dependents deleted in the same change. They must not use up the limit.
+          return lastView.inboundRelations(entityId, -1).filter((row) => !isGone(liveFiles.get(row.source_path!)));
         }
       };
 
@@ -151,7 +155,7 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       }
 
       const impactRows = changedEntityRow || neverIndexed || deletedAtRun !== undefined
-        ? traverseImpact(view, changedEntityId, changedFile, maxDepth, maxFanout, warnings)
+        ? traverseImpact(view, changedEntityId, changedFile, maxDepth, maxFanout, warnings, cuts)
         : [];
       const rows = (impactRows.length > 0
         ? impactRows
@@ -207,6 +211,12 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       evidence.push(ports.sourceEvidence(repoRoot, changedFile, 'changed-file', 'proven'));
     }
 
+    // A cut dependent is never more certain than those kept, so it can only change the answer when those are not listed.
+    for (const cut of cuts) {
+      if ([...affected.values()].some((file) => confidenceRank(file.confidence) >= confidenceRank(cut.confidence))) continue;
+      if (unchecked.some((file) => file.path === cut.path)) continue;
+      unchecked.push({ path: cut.path, reason: `has more than ${maxFanout} dependents, and one that was left out is more certain than every file listed; use a higher --max-fanout`, blocksGate: true });
+    }
     for (const file of unchecked) {
       warnings.push(`${file.blocksGate ? 'impact unknown' : 'not checked'}: ${file.path} ${file.reason}`);
     }
