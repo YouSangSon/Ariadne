@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { scrub } from '../../lib/scrub.mjs'
 import { changeFolders, repositoryRoot, uncommitted } from './adapters/change-folders.mjs'
-import { claudeEdit, sandboxedCheck, SHARED } from './adapters/change-sandbox.mjs'
+import { claudeEdit, quoted, sandboxedCheck, SHARED } from './adapters/change-sandbox.mjs'
 import { claudeText } from './adapters/claude-text.mjs'
 import { alive, endRecorded } from './adapters/process.mjs'
 import { changeResult, nextChangeCalls, SRT_VERSION } from './change.mjs'
@@ -82,6 +82,8 @@ async function main() {
     configured.sources = sources
   }
   const outputOf = (config) => join(workspace, config?.repo ? 'change.patch' : 'report.md')
+  // From the top: in a folder below it, Git leaves out the files of a patch that lie outside that folder and still reports success.
+  const applyOf = (config) => `git -C ${quoted(config.repo)} apply ${quoted(outputOf(config))}`
   if (configured && existsSync(outputOf(configured))) throw new Error(`${outputOf(configured)} already exists; choose another workspace`)
 
   const journal = openJournal(state)
@@ -117,7 +119,7 @@ async function main() {
         if (orphan) return { next_blocked: `the model process of an earlier run is still alive (pid ${orphan.pid})` }
         try { return { next_calls: nextCalls(events, { goal: config.goal, sources: config.sources.map(readSource), hash }) } } catch (error) { return { next_blocked: `cannot read a source: ${error.message}` } }
       }
-      console.log(JSON.stringify({ state: task, reason: ['blocked', 'stopped'].includes(last?.type) ? last.reason : undefined, ...(config?.repo ? { patch: shown, ...changeResult(events) } : { report: shown }), ...next(), ...usage(events) }, null, 2))
+      console.log(JSON.stringify({ state: task, reason: ['blocked', 'stopped'].includes(last?.type) ? last.reason : undefined, ...(config?.repo ? { patch: shown, apply: task === 'completed' ? applyOf(config) : undefined, ...changeResult(events) } : { report: shown }), ...next(), ...usage(events) }, null, 2))
       return 0
     }
     if (!lock) throw new Error('another process is running this task')
@@ -158,7 +160,7 @@ async function main() {
       })
     }
     const result = finished === 'completed' && !current() ? 'stale' : finished
-    console.log(JSON.stringify({ state: result, ...(repo ? { patch: finished === 'completed' ? output : undefined, ...changeResult(journal.events()) } : { report: finished === 'completed' ? output : undefined }), ...usage(journal.events()) }, null, 2))
+    console.log(JSON.stringify({ state: result, ...(repo ? { patch: finished === 'completed' ? output : undefined, apply: result === 'completed' ? applyOf(configured ?? previous) : undefined, ...changeResult(journal.events()) } : { report: finished === 'completed' ? output : undefined }), ...usage(journal.events()) }, null, 2))
     return result === 'completed' ? 0 : 1
   } finally { lock?.release(); journal.close() }
 }

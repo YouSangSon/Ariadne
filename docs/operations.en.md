@@ -90,12 +90,14 @@ npm install -g @anthropic-ai/sandbox-runtime@0.0.84
 node /path/to/Ariadne/bin/Ariadne.mjs task run --workspace ./fix --repo ../my-app \
   --goal "Return an error for an empty name" --check "npm test" --include node_modules \
   --model claude-opus-5-6 --max-budget-usd 2
-git -C ../my-app apply "$PWD/fix/change.patch"
+git -C "$(git -C ../my-app rev-parse --show-toplevel)" apply "$PWD/fix/change.patch"
 ```
 
 - **What is copied:** only the `HEAD` commit and the paths given with `--include`. Uncommitted changes are left out, and their number is shown. A repository with submodules is not supported.
+- **A folder below the top:** `--repo ../my-app/packages/app` still copies the whole repository. The check runs at the top, and the paths of `--include`, `--protect` and `--allow-change` start there.
 - **When it completes:** the exit code of `--check` in the new copy decides, not what the model says. `--include` paths such as `node_modules` come from the first copy, not from the one the model used.
 - **What a patch never holds:** files that decide what the check runs, such as `package.json`, lockfiles and test settings, files whose path is written in `--check`, links and nested repositories. If the model changes one, that part is undone and the task ends as `blocked`. If the work needs such a change, open it at the start with `--allow-change package.json`. `--protect test` adds a path to protect.
+- **Applying:** `apply` in the result and in `status` is the command with full paths. It works from any folder. Do not run a plain `git apply` in a folder below the top of the repository: Git [leaves out the files outside that folder](https://git-scm.com/docs/git-apply) without an error.
 - **Resuming:** `run` and `resume` call the model at most once each. After a crash, `resume` moves the remaining change to a new copy and gives the model the commands whose result is unknown, so that it can judge how to go on. After a crash during the check, only the check is repeated, and the model is called only if that check fails. If a change cannot be saved, the folder that the model used is kept and the task ends as `blocked`; fix the cause, leave that folder, and `resume` saves it again without a call. `next_calls` in `status` gives the reason.
 - **Cost:** one call may use at most half of the remaining budget. A call whose cost was not observed is charged its full share.
 - **Time:** a model call and a check may take 30 minutes each. Change it with `--timeout-seconds` (at most 3600).

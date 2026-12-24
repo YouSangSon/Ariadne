@@ -110,6 +110,25 @@ test('run fixes the code in a copy, checks the patch in a new copy, and leaves t
   assert.equal(task.cli('status').json.state, 'stale')
 })
 
+test('the command to apply the patch leaves out nothing when --repo is a folder below the top', (t) => {
+  const task = setup(t), app = join(task.repo, "the app's"), here = join(task.dir, 'here')
+  mkdirSync(app); writeFileSync(join(app, 'two.mjs'), 'export const two = 1\n'); task.git('add', '-A'); task.git('commit', '-qm', 'app')
+  task.edit(`${FIX}; echo "export const two = 2" > "the app's/two.mjs"`)
+  const result = task.cli('run', task.run.map((value) => value === task.repo ? app : value))
+  assert.deepEqual(result.json.files, ['one.mjs', "the app's/two.mjs"], result.stderr)
+  // The documents name these two paths, and their command runs here as it is written.
+  mkdirSync(here); symlinkSync(app, join(task.dir, 'my-app')); symlinkSync(task.work, join(here, 'fix'))
+  const documented = ['', '.en'].map((language) => /^git .*change\.patch.*$/m.exec(readFileSync(new URL(`../docs/operations${language}.md`, import.meta.url), 'utf8'))[0])
+  for (const command of [...documented, result.json.apply, task.cli('status').json.apply]) {
+    const applied = spawnSync('sh', ['-c', command], { cwd: here, encoding: 'utf8' })
+    assert.equal(applied.status, 0, `${command}: ${applied.stderr}`)
+    assert.deepEqual(task.git('diff', '--name-only').split('\n'), ['one.mjs', "the app's/two.mjs"], command)
+    task.git('checkout', '-q', '.')
+  }
+  writeFileSync(task.patch, 'edited')
+  assert.equal(task.cli('status').json.apply, undefined)
+})
+
 test('both sandboxes confine reads and writes to one attempt', (t) => {
   const task = setup(t)
   task.cli('run', task.run)

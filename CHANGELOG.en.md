@@ -37,3 +37,4 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 - `adapt` lost its own block in a project whose `CLAUDE.md` is a link to `AGENTS.md`.
 - Model login and usage errors were shown as the reason `success`. The message of the model program is shown instead.
 - `task stop` could stop a running task and still say that none was active.
+- When `task run --repo` named a folder below the top of the repository, the documented `git apply` command left out the files outside that folder and still ended as a success. The result and `task status` now show the command that applies the whole patch, in `apply`.

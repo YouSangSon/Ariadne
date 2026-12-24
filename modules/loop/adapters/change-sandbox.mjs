@@ -17,6 +17,8 @@ function limits({ workspace, repo, folder, tmp }) {
   const runtime = [NODE, join(dirname(NODE), 'lib/node_modules')].filter(existsSync)
   return { denyRead: [homedir(), workspace, repo], allowRead: [folder, tmp, ...runtime], allowWrite: [folder, tmp], denyWrite: SHARED }
 }
+/** One word for a shell. */
+export const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`
 const env = (tmp) => ({ ...cleanEnv(), PATH: `${NODE}:${absolutePath()}`, TMPDIR: tmp })
 
 export function claudeEdit({ command, model, effort, timeout, workspace, repo }) {
@@ -56,7 +58,7 @@ export function sandboxedCheck({ command, version, timeout, workspace, repo, scr
       // srt replaces TMPDIR with a shared folder, so the command sets it again. srt also exits 0 when its command is ended by a signal,
       // so only an exit code printed after the check, behind a mark, counts. The mark comes through stdin: arguments are visible to the check.
       const mark = `ariadne-${randomUUID()}`
-      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR='${tmp.replaceAll("'", "'\\''")}'\nIFS= read -r mark\n(\n${check}\n) < /dev/null\nprintf '\\n%s %s\\n' "$mark" "$?"`], { input: `${mark}\n`, cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, stopped, onStart })
+      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR=${quoted(tmp)}\nIFS= read -r mark\n(\n${check}\n) < /dev/null\nprintf '\\n%s %s\\n' "$mark" "$?"`], { input: `${mark}\n`, cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, stopped, onStart })
       const [output, code] = tail(out).split(`\n${mark} `)
       return { ...run, code: code === undefined ? undefined : parseInt(code, 10), output: scrub(output) }
     } finally { closeSync(out) }
