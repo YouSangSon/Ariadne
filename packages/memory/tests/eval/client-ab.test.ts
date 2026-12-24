@@ -21,7 +21,6 @@ it('passes script paths containing shell metacharacters as literal argv', async 
   await expect(readFile(path.join(root, 'injected'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-vi.setConfig({ testTimeout: 15_000 });
 
 afterAll(() => {
   vi.resetConfig();

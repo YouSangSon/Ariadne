@@ -21,7 +21,6 @@ import {
 const tempDirs: string[] = [];
 const execFileAsync = promisify(execFile);
 
-vi.setConfig({ testTimeout: 15_000 });
 afterAll(() => vi.resetConfig());
 
 afterEach(async () => {
