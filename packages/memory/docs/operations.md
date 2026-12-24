@@ -35,7 +35,8 @@ Cron example (daily at 03:00):
 
 Cron does not read `.env`, so the command loads it. Backups run on the host:
 set `DATABASE_URL` there, with `127.0.0.1:5432` as its host. The `pg_dump` on the host
-must be the server's major version or newer.
+must have the server's major version (16): an older one refuses to run, and a dump
+from a newer one may not restore.
 
 systemd timer alternative — see [docs/self-hosted-operations.md](self-hosted-operations.md)
 for a working unit file.
@@ -99,33 +100,40 @@ BACKUP=/var/lib/developer-memory-os/backups
 set -a; . ./.env; set +a
 # With pgvector: export COMPOSE_FILE=compose.yaml:compose.pgvector.yaml
 
-# 1. Stop traffic, and check the dump before touching any data.
-docker compose stop app
-#    Its last lines say that pg_dump finished. An empty or cut dump stops here.
-gunzip -c "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz" | tail -n 20 \
-  | grep "PostgreSQL database dump complete"
+DB=${POSTGRES_DB:-memory_os}
+DUMP="$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz"
+sql() { docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-memory}" "$@"; }
 
-# 2. Replace only the Postgres volume. This deletes the current database.
-#    `docker compose down -v` would delete the Qdrant and backup volumes too.
-VOLUME=$(docker compose config --format json | jq -r .volumes.postgres_data.name)
-docker compose rm -sf postgres
-docker volume rm "$VOLUME"
-docker compose up -d --wait postgres
-gunzip -c "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz" \
-  | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 --single-transaction \
-      -U "${POSTGRES_USER:-memory}" -d "${POSTGRES_DB:-memory_os}"
+# 1. Stop traffic, and restore into a new database next to the current one.
+#    A damaged or incompatible dump fails here, and the current data stays as it is.
+docker compose stop app
+gunzip -t "$DUMP"
+gunzip -c "$DUMP" | tail -n 20 | grep "PostgreSQL database dump complete"
+sql -d postgres -c "DROP DATABASE IF EXISTS \"${DB}_restored\"" -c "CREATE DATABASE \"${DB}_restored\""
+gunzip -c "$DUMP" | sql --single-transaction -d "${DB}_restored"
+
+# 2. Swap the names. The previous database stays as ${DB}_old.
+sql -d postgres --single-transaction \
+  -c "ALTER DATABASE \"${DB}\" RENAME TO \"${DB}_old\"" \
+  -c "ALTER DATABASE \"${DB}_restored\" RENAME TO \"${DB}\""
 
 # 3. Restore the Qdrant snapshot when VECTOR_BACKEND=qdrant.
 #    With pgvector the vectors are in the Postgres dump; skip this step.
 QDRANT_COLLECTION_NAME=${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
 curl -fsS -H "api-key: ${QDRANT_API_KEY:-local-qdrant-key}" -X POST \
-  "http://127.0.0.1:6333/collections/${QDRANT_COLLECTION_NAME}/snapshots/upload?priority=snapshot" \
+  "${QDRANT_URL:-http://127.0.0.1:6333}/collections/${QDRANT_COLLECTION_NAME}/snapshots/upload?priority=snapshot" \
   -F "snapshot=@$BACKUP/qdrant-YYYYMMDD-HHMM.snapshot"
 
 # 4. Resume traffic and verify.
 docker compose up -d --wait app
 curl -fsS http://localhost:8787/readyz
 ```
+
+This needs free disk space for a second copy of the database. Step 2 fails without
+changing anything while another client, such as a separate worker, is connected, or
+when a `_old` database from an earlier restore still exists. When you no longer need
+the previous data, drop the `_old` database. If Postgres itself cannot start, use the
+disaster recovery steps.
 
 For complete recovery from a destroyed host, follow [deployment.md
 §Disaster recovery](deployment.md#disaster-recovery).

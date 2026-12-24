@@ -12,7 +12,7 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 - `pg_dump` 가 실패해도 `backup:create` 가 정상 checksum을 가진 빈 dump를 쓰고
   exit 0으로 끝나던 문제. 이제 실패로 끝나며 아무것도 쓰지 않습니다. 이전
-  dump는 `gunzip -c FILE | tail -n 20` 에
+  dump는 `gunzip -t FILE` 이 통과하고 `gunzip -c FILE | tail -n 20` 에
   `PostgreSQL database dump complete` 가 나오는지 하나씩 확인하세요.
 - 백업 파일을 소유자만 읽을 수 있습니다.
 - Postgres 연결이 끊겨도 서버가 종료되지 않습니다.
@@ -23,13 +23,14 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   그대로 동작합니다.
 - OAuth와 `PG_*` 설정이 컨테이너에 전달됩니다. `.env` 의 빈 `MCP_OAUTH_*` 줄은
   전에는 무시됐지만 이제 시작을 막습니다.
-- 종료할 때 열린 MCP 이벤트 스트림을 바로 닫고, 다른 요청에는 25초를 줍니다.
+- 종료할 때 열린 MCP 이벤트 스트림을 바로 닫고, 다른 요청에는 20초를 줍니다.
   이전에는 스트림이 열려 있으면 종료가 끝나지 않았습니다.
 - 시작할 때 Postgres나 Qdrant가 준비되지 않으면 background sweeper가 꺼진 채로
   남지 않고 준비될 때까지 다시 시도합니다.
 - 바뀌지 않은 스키마를 시작할 때마다 다시 적용하지 않아, 재시작이 실행 중인
   백업을 기다리지 않습니다. `npm run db:migrate` 는 항상 적용합니다.
-- production 복원 절차가 첫 오류에서 멈추고 Postgres 볼륨만 교체합니다.
+- production 복원 절차가 첫 오류에서 멈춥니다. 새 DB에 복원한 뒤 이름을 바꾸므로,
+  dump에 문제가 있어도 현재 데이터가 남습니다.
 
 ### 변경
 

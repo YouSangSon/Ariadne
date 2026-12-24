@@ -183,18 +183,25 @@ describe("startOperatorServer background worker startup", () => {
       probePool: buildProbePool(),
     });
     if (!server.address()) await once(server, "listening");
-    const saved = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/memory`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ projectKey: "p", kind: "decision", content: "c" }),
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    const send = (method: string, path: string, body?: object) => new Promise<number | undefined>((resolve, reject) => {
+      const request = http.request({
+        agent, method, path, host: "127.0.0.1", port: (server.address() as AddressInfo).port,
+        headers: { "content-type": "application/json", accept: "text/event-stream" },
+      }, (response) => { response.resume().on("end", () => resolve(response.statusCode)); });
+      request.on("error", reject).end(body && JSON.stringify(body));
     });
+    const saved = send("POST", "/v1/memory", { projectKey: "p", kind: "decision", content: "c" });
     await running;
+    const stream = send("GET", "/mcp"); // waits for the only connection, so it arrives during the shutdown
 
     const closed = closeOperatorServer(server);
-    setTimeout(() => finish({ ok: true }), 5_500); // longer than an event stream gets
-    expect((await saved).status).toBe(200);
+    setTimeout(() => finish({ ok: true }), 500);
+    expect(await saved).toBe(200);
+    expect(await stream).toBe(503);
     await closed;
-  }, 20_000);
+    agent.destroy();
+  }, 15_000);
 
   it("stops workers when probe pool cleanup throws synchronously", async () => {
     const stopWorkers = vi.fn().mockResolvedValue(undefined);

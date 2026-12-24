@@ -477,6 +477,7 @@ HOST=0.0.0.0
 PORT=8787
 DATABASE_URL=postgres://memory:STRONG_PW@db.internal:5432/memory_os
 QDRANT_URL=https://qdrant.internal:6333
+COMPOSE_QDRANT_URL=https://qdrant.internal:6333
 QDRANT_API_KEY=STRONG_QDRANT_KEY
 EMBEDDING_PROVIDER=openai
 OPENAI_API_KEY=sk-prod-...

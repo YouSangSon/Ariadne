@@ -219,6 +219,9 @@ export function createOperatorServer(
       observeRequestMetrics(req, res, metrics, requestPath === null
         ? "unknown"
         : routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }));
+      // A kept-alive connection still delivers requests after close(), and each one would delay the exit.
+      const stopping = !server.listening;
+      if (stopping) res.setHeader("connection", "close");
       if (requestPath === null) {
         sendError(res, 400, "invalid request target");
         return;
@@ -289,6 +292,10 @@ export function createOperatorServer(
 
         if (req.url === "/mcp") {
           if (req.method === "GET") {
+            if (stopping) {
+              sendError(res, 503, "server is shutting down");
+              return;
+            }
             const streams = openMcpStreams.get(server);
             streams?.add(res);
             res.on("close", () => streams?.delete(res));
@@ -606,8 +613,8 @@ export function startOperatorServer(
   return server;
 }
 
-// compose.yaml gives the container 30 seconds before SIGKILL.
-const SHUTDOWN_GRACE_MS = 25_000;
+// compose.yaml gives the container 30 seconds before SIGKILL; the rest is for the workers.
+const SHUTDOWN_GRACE_MS = 20_000;
 
 export async function closeOperatorServer(server: HttpServer): Promise<void> {
   await closeHttpServer(server);

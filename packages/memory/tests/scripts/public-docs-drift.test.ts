@@ -1035,7 +1035,7 @@ describe("public documentation drift checks", () => {
     ]) {
       const text = read(path);
       expect(text).toContain("${QDRANT_COLLECTION_NAME}");
-      expect(text).toContain("http://127.0.0.1:6333/collections/");
+      expect(text).toContain("${QDRANT_URL:-http://127.0.0.1:6333}/collections/");
       expect(text).toContain(
         "/collections/${QDRANT_COLLECTION_NAME}/snapshots/upload?priority=snapshot",
       );
