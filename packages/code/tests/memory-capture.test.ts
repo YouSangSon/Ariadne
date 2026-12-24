@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { recallOnRepo, reembedFacts, rememberOnRepo, withAgentMemoryDb } from '../src/agent_memory.js';
 import { rememberOnRepo as rememberWithPorts } from '../src/application/local-memory/operations.js';
+import { redactSecretPatterns } from '../src/domain/security/redaction.js';
 import { remember as rememberRow } from '../src/infrastructure/sqlite/local-memory.js';
 import { initProject } from '../src/index.js';
 
@@ -47,6 +48,7 @@ test('private keys and AWS secrets are refused in every common spelling, at any 
   const secrets = [
     pem('ENCRYPTED PRIVATE KEY'), pem('RSA PRIVATE KEY'), pem('PGP PRIVATE KEY BLOCK'),
     `AWS_SECRET_ACCESS_KEY="${key}"`, `export AWS_SECRET_ACCESS_KEY='${key}'`, `aws_secret_access_key = ${key}`,
+    `SecretAccessKey: ${key}`, JSON.stringify({ secretAccessKey: key }), `<SecretAccessKey>${key}</SecretAccessKey>`,
     JSON.stringify({ aws_secret_access_key: key }), JSON.stringify(`AWS_SECRET_ACCESS_KEY="${key}"`)
   ];
   for (const [index, secret] of secrets.entries()) {
@@ -58,6 +60,24 @@ test('private keys and AWS secrets are refused in every common spelling, at any 
   const harmless = 'set AWS_SECRET_ACCESS_KEY in the environment; the PRIVATE KEY lives in the vault';
   await rememberOnRepo(root, { entity: E, attribute: 'note', value: harmless });
   assert.equal((await recallOnRepo(root, { entity: E })).facts[0]?.value, harmless);
+});
+
+test('redaction stays linear on 1 MB of repeated or unterminated markers', () => {
+  const begin = `-----${'BEGIN'} PRIVATE KEY-----`;
+  const fill = (unit: string) => unit.repeat(Math.ceil(1_000_000 / unit.length));
+  const inputs = [
+    begin, `${begin}\n`, `-----${'BEGIN'} `, `-----${'BEGIN'} A PRIVATE `, 'PRIVATE KEY ', '-----END ', '-', 'A ',
+    'aws_secret_access_key', 'aws_secret_access_key"', 'aws_secret_access_key= ', 'secretAccessKey'
+  ].flatMap((unit) => [fill(unit), `-----${'BEGIN'} ${fill(unit)}`, `${begin}${fill(unit)}`, `aws_secret_access_key${fill(unit)}`]);
+  for (const space of [' ', '"', '\\', '=']) inputs.push(`aws_secret_access_key${fill(space)}`);
+  const started = performance.now();
+  for (const input of inputs) redactSecretPatterns(input);
+  assert.ok(performance.now() - started < 30_000, `${Math.round(performance.now() - started)} ms`);
+
+  const body = 'MIIsecret';
+  const end = `-----${'END'} PRIVATE KEY-----`;
+  assert.doesNotMatch(redactSecretPatterns(`${begin}\n${body}\n${begin}\n${body}\n${end}`), /MIIsecret/);
+  assert.equal(redactSecretPatterns(`grep for ${begin} in the logs`), `grep for ${begin} in the logs`);
 });
 
 test('remember keeps the fact when the embedding model cannot load, and reembed fills it in', async () => {
