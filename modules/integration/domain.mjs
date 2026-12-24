@@ -40,6 +40,10 @@ function adaptBody(lineCounts, verifyCommand) {
   ].join('\n')
 }
 
+export function savedVerifyCommand(agents) {
+  return agents?.match(BLOCK_RE)?.[0].match(/^- 프로젝트 검증: `(.+)`$/m)?.[1]
+}
+
 export function markedText(current, body) {
   const block = [BLOCK_BEGIN, body, BLOCK_END].join('\n')
   if (current === null) return { content: block + '\n', backup: false, state: 'created' }

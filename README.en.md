@@ -23,7 +23,7 @@ Ariadne is **an integrated agent harness that connects user goals to execution a
 
 It focuses on cutting waste: explaining the same goal again, searching for the same material again, or repeating calls without knowing why the last attempt failed. The measure is the **total model usage needed to reach the desired result**, while keeping the necessary information and verification.
 
-Today Ariadne provides the foundations: requirements, context, memory, code analysis and tool connections. An executor that completes general tasks end to end does not exist yet. The direction ahead is in [product direction](docs/product-direction.en.md).
+Today Ariadne provides the foundations: requirements, context, memory, code analysis and tool connections. Two kinds of task (`task`) call a model: writing a report from source files, and fixing code in a copy of a repository. An executor that completes general tasks end to end does not exist yet. The direction ahead is in [product direction](docs/product-direction.en.md).
 
 <a id="features"></a>
 
@@ -33,6 +33,7 @@ Today Ariadne provides the foundations: requirements, context, memory, code anal
 | --- | --- |
 | **REQ-based work** | Keeps goals, acceptance criteria, constraints and verification commands in one requirements document (`.harness/reqs/<slug>.yaml`) |
 | **Mandatory context first** | Preserves confirmed facts and verification conditions first, and fails without output when mandatory information exceeds the budget |
+| **Model tasks (`task`)** | Writes a report with numbered evidence from source files, or fixes code in a copy of a repository and hands over only a patch that passed your check. Progress is recorded in a local SQLite file, so `task resume` continues a stopped task |
 | **Selectable skills** | Selects skills as `name@sha256`, adds only those bodies to the context and rejects changed content |
 | **Durable memory** | PostgreSQL as the source of truth, Qdrant or pgvector retrieval, per-organization authorization, HTTP and MCP tools |
 | **Code impact analysis** | Computes change impact, verification targets and evidence from a local SQLite graph, with MCP and a web UI |
@@ -42,7 +43,7 @@ Today Ariadne provides the foundations: requirements, context, memory, code anal
 | **Recorded-run evaluation** | Pairs recorded runs under matching conditions and compares results, failures and retry costs |
 | **Execution foundations** | Contract hashes, source fingerprints, guarded file tools, a Chat Completions-compatible transport and manual handoff packets |
 
-> **Not implemented:** a task database, dispatcher, automatic resume, execution pool, completion sealing and user-extension execution. The API transport module does not mean general tasks complete automatically or that native CLIs run unattended.
+> **Not implemented:** a shared database that manages many tasks, a dispatcher, automatic resume (a person runs `task resume`), an execution pool, completion sealing and user-extension execution. The API transport module does not mean general tasks complete automatically or that native CLIs run unattended.
 
 ## Tech stack and structure
 

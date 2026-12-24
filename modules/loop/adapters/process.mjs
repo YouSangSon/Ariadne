@@ -46,8 +46,8 @@ export function runProcess(command, args, { cwd, env, input = '', stdout = 'pipe
   return new Promise((resolve) => {
     let child
     try { child = spawn(command, args, { cwd, env, stdio: ['pipe', stdout, stderr], detached: true }) } catch (error) { return resolve({ error, output: '' }) }
-    let output = '', ended
-    const end = (outcome, reason) => { ended ??= { outcome, reason }; if (child.pid) endGroup(child); child.stdout?.destroy() }
+    let output = '', errors = '', ended
+    const end = (outcome, reason) => { ended ??= { outcome, reason }; if (child.pid) endGroup(child); child.stdout?.destroy(); child.stderr?.destroy() }
     const interrupt = () => end('stopped', 'interrupted')
     for (const signal of SIGNALS) process.on(signal, interrupt)
     const timer = setTimeout(() => end('failed', `no answer within ${timeout / 1000}s`), timeout)
@@ -58,10 +58,12 @@ export function runProcess(command, args, { cwd, env, input = '', stdout = 'pipe
       settled = true
       clearTimeout(timer); clearInterval(poll); for (const signal of SIGNALS) process.off(signal, interrupt)
       if (child.pid) endGroup(child)
-      resolve({ ended, error, code, output, pid: child.pid })
+      resolve({ ended, error, code, output, errors, pid: child.pid })
     }
     child.stdout?.setEncoding('utf8')
     child.stdout?.on('data', (chunk) => { output += chunk })
+    child.stderr?.setEncoding('utf8')
+    child.stderr?.on('data', (chunk) => { errors = (errors + chunk).slice(-2000) })
     child.stdin.on('error', () => {})
     child.once('error', (error) => settle(error))
     child.once('close', (code) => settle(undefined, code))

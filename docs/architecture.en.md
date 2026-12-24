@@ -89,4 +89,4 @@ The context area owns a subset of local skill metadata and explicit `name@sha256
 
 ## Not implemented
 
-A task database, dispatcher, automatic resume, execution pool, completion sealing and user-extension execution are not implemented. The experimental Go and Rust code does not replace the Node product. Do not cite this architecture as evidence that those features exist.
+A shared database that manages many tasks, a dispatcher, automatic resume, an execution pool, completion sealing and user-extension execution are not implemented. `task` keeps one SQLite record per task folder and continues only when a person runs `resume`. The experimental Go and Rust code does not replace the Node product. Do not cite this architecture as evidence that those features exist.

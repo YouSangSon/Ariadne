@@ -23,6 +23,7 @@ export function integrationFiles({ root, target = root, home }) {
     listFiles: () => files(target),
     listSourceFiles: (area) => files(join(root, area)).map((path) => `${area}/${path}`),
     hash: (text) => createHash('sha256').update(text).digest('hex'),
+    hashFile: (path) => createHash('sha256').update(readFileSync(join(target, path))).digest('hex'),
     write: (path, content) => write(join(target, path), content),
     copy(source, destination) { mkdirSync(dirname(join(target, destination)), { recursive: true }); copyFileSync(join(target, source), join(target, destination)) },
     exists: (path) => existsSync(join(target, path)),
@@ -40,7 +41,8 @@ export function integrationFiles({ root, target = root, home }) {
       { id: 'claude-CLAUDE.md', kind: 'claude', path: join(home, '.claude', 'CLAUDE.md') },
       { id: 'codex-AGENTS.md', kind: 'codex', path: join(home, '.codex', 'AGENTS.md') },
     ].map((entry) => ({ ...entry, current: readIf(entry.path), backupExists: existsSync(join(target, 'backup', `${entry.id}.bak`)) })),
-    backupPointer: (path, backup) => { mkdirSync(dirname(join(target, backup)), { recursive: true }); copyFileSync(path, join(target, backup)) },
+    // 읽기 전용 원본의 사본은 덮어쓸 수 없으므로 앞선 시도의 사본을 먼저 지운다
+    backupPointer: (path, backup) => { mkdirSync(dirname(join(target, backup)), { recursive: true }); rmSync(join(target, backup), { force: true }); copyFileSync(path, join(target, backup)) },
     writePointer: write,
     readPointer: readIf,
     restorePointer: (path, backup) => writeFileSync(path, readFileSync(join(target, backup))),

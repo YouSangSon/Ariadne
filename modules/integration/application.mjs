@@ -1,4 +1,4 @@
-import { INSTALL_AREAS, INSTALL_RUNTIME_FILES, MIRROR_DIRS, VERSION, capSource, countPlans, mirrorErrors, planAdapt, planGlobalPointer, planInstallFile, renderMirrorSource, undoClaudeImport, undoMarkedText } from './domain.mjs'
+import { BLOCK_RE, INSTALL_AREAS, INSTALL_RUNTIME_FILES, MIRROR_DIRS, VERSION, capSource, countPlans, mirrorErrors, planAdapt, planGlobalPointer, planInstallFile, renderMirrorSource, undoClaudeImport, undoMarkedText, savedVerifyCommand } from './domain.mjs'
 
 export function renderMirror(store, name) {
   const relative = `skills/${name}/SKILL.md`
@@ -35,7 +35,8 @@ export function checkMirrors(store) {
   return mirrorErrors(store.readSourceIf('core/AGENTS.core.md'), mirrors)
 }
 
-export function applyAdapt(store, verifyCommand) {
+export function applyAdapt(store, requestedCommand) {
+  const verifyCommand = requestedCommand ?? savedVerifyCommand(store.read('AGENTS.md')) ?? '(미확정 — adapt 스킬이 사용자에게 확인)'
   const manifest = store.readManifest('.harness/adapt-manifest.json') ?? { version: VERSION, created: [], modified: [] }
   const lineCounts = store.listFiles().filter(capSource).map((path) => store.read(path).split('\n').length)
   const result = planAdapt({ agents: store.read('AGENTS.md'), claude: store.read('CLAUDE.md'), manifest, lineCounts, verifyCommand })
@@ -66,31 +67,39 @@ export function removeAdapt(store) {
   return result
 }
 
+// 해시가 없는 옛 manifest는 고친 파일과 옛 버전을 구분할 수 없어, 목록에 있으면 설치한 그대로로 본다
+const asInstalled = (store, manifest, path) => manifest.files.includes(path) && (!manifest.hashes || store.hashFile(path) === manifest.hashes[path])
+
 export function installRules(store, globalPointer) {
   const files = [...new Set([...INSTALL_AREAS.flatMap((area) => store.listSourceFiles(area)), ...(store.sourceExists('lib/context-pack.mjs') ? INSTALL_RUNTIME_FILES : [])])].sort()
+  const previous = store.readManifest('manifest.json') ?? { files: [] }
   const plans = files.map((path) => planInstallFile(store.installFile(path)))
+  const foreign = plans.filter((plan) => plan.state === 'updated' && !asInstalled(store, previous, plan.path)).map((plan) => plan.path)
+  if (foreign.length) throw new Error(`설치하지 않았거나 설치 뒤 고친 파일이라 덮어쓰지 않는다. 옮기거나 다른 --prefix를 쓴다:\n${foreign.map((path) => `  ${path}`).join('\n')}`)
   for (const plan of plans) if (plan.state !== 'skipped') store.write(plan.path, plan.content)
+  for (const path of previous.files) if (!files.includes(path) && store.exists(path) && asInstalled(store, previous, path)) { store.remove(path); store.pruneParents(path) }
   store.ensureRoot()
-  const pointers = []
-  if (globalPointer) {
-    const previous = new Map((store.readManifest('manifest.json')?.globalPointer ?? []).map((entry) => [entry.path, entry]))
-    const core = store.installedCore()
-    for (const target of store.pointerTargets()) {
-      const plan = planGlobalPointer(target, previous.get(target.path), core)
-      if (plan.backupPath) store.backupPointer(plan.path, plan.backupPath)
-      if (plan.state !== 'skipped') store.writePointer(plan.path, plan.content)
-      pointers.push(plan.record)
-      plans.push(plan)
-    }
+  const records = new Map((previous.globalPointer ?? []).map((entry) => [entry.path, entry]))
+  const core = store.installedCore()
+  // 플래그 없이 갱신해도 이미 넣은 블록은 함께 갱신한다. 사용자가 지운 블록은 되살리지 않는다
+  const pointers = store.pointerTargets()
+    .filter((target) => globalPointer || (records.has(target.path) && BLOCK_RE.test(target.current ?? '')))
+    .map((target) => planGlobalPointer(target, records.get(target.path), core))
+  for (const plan of pointers) records.set(plan.path, plan.record)
+  // 전역 파일을 고치기 전에 기록한다. 중간에 멈춰도 uninstall이 되돌릴 수 있다
+  store.write('manifest.json', JSON.stringify({ version: VERSION, files, hashes: Object.fromEntries(files.map((path) => [path, store.hashFile(path)])), globalPointer: [...records.values()] }, null, 2) + '\n')
+  for (const plan of pointers) {
+    if (plan.backupPath) store.backupPointer(plan.path, plan.backupPath)
+    if (plan.state !== 'skipped') store.writePointer(plan.path, plan.content)
   }
-  store.write('manifest.json', JSON.stringify({ version: VERSION, files, globalPointer: pointers }, null, 2) + '\n')
-  return countPlans(plans)
+  return countPlans([...plans, ...pointers])
 }
 
 export function uninstallRules(store) {
   const manifest = store.readManifest('manifest.json')
   if (!manifest) return null
   let removed = 0
+  const kept = []
   for (const entry of manifest.globalPointer ?? []) {
     const plan = undoMarkedText(store.readPointer(entry.path), entry.backup ? store.read(entry.backup) : null)
     if (plan.state === 'removed') store.removePointer(entry.path)
@@ -101,9 +110,11 @@ export function uninstallRules(store) {
   }
   store.prune('backup')
   for (const path of manifest.files) {
-    if (store.exists(path)) { store.remove(path); removed++ }
+    if (store.exists(path)) {
+      if (asInstalled(store, manifest, path)) { store.remove(path); removed++ } else kept.push(path)
+    }
     store.pruneParents(path)
   }
   store.remove('manifest.json')
-  return { removed }
+  return { removed, kept }
 }

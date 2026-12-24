@@ -1,13 +1,13 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { installRules } from '../modules/integration/application.mjs'
 import { integrationFiles } from '../modules/integration/files.mjs'
-import { repoRootFromArgs } from './mirror-lib.mjs'
+import { options, repoRootFromArgs } from './mirror-lib.mjs'
 
-const index = process.argv.indexOf('--prefix')
-const prefix = index !== -1 && process.argv[index + 1] ? process.argv[index + 1] : join(homedir(), '.harness')
 try {
-  const { created, updated, skipped } = installRules(integrationFiles({ root: repoRootFromArgs(process.argv), target: prefix, home: homedir() }), process.argv.includes('--global-pointer'))
+  const values = options('install.mjs [--prefix path] [--global-pointer]', { root: { type: 'string' }, prefix: { type: 'string' }, 'global-pointer': { type: 'boolean' } })
+  const prefix = resolve(values.prefix ?? join(homedir(), '.harness'))
+  const { created, updated, skipped } = installRules(integrationFiles({ root: repoRootFromArgs(process.argv), target: prefix, home: homedir() }), values['global-pointer'])
   console.log(`install: prefix=${prefix} created=${created} updated=${updated} skipped=${skipped}`)
 } catch (error) {
   console.error(`install: ${error.message}`)

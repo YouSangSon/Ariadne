@@ -23,7 +23,9 @@ appendFileSync(dir + '/calls', JSON.stringify({ step, pid: process.pid, args, se
 const answer = (result) => console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.01, modelUsage: { m: { inputTokens: 10, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 5 } } }))
 if (mode === 'change c' && source === 'a costs 1') writeFileSync(dir + '/c.md', 'c costs 7\\n')
 if (mode === 'change a' && !source) writeFileSync(dir + '/a.md', 'a costs 7\\n')
-if (mode === 'hang ' + step) setInterval(() => {}, 1000)
+if (mode === 'limit') console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: 'usage limit reached, resets at 3pm' }))
+else if (mode === 'crash') { console.error('error: unknown option --effort'); process.exitCode = 1 }
+else if (mode === 'hang ' + step) setInterval(() => {}, 1000)
 else if (mode === 'split' && !source) {
   const bytes = Buffer.from(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '요금은 1달러 [1.1]', total_cost_usd: 0.01 })), at = bytes.indexOf(Buffer.from('요')) + 1
   process.stdout.write(bytes.subarray(0, at)); setTimeout(() => process.stdout.write(bytes.subarray(at)), 200)
@@ -99,12 +101,23 @@ test('after a kill the run is unknown, is not retried while its model process li
   assert.ok(Math.abs(resumed.json.charged_usd - 1.04) < 1e-9)
 })
 
+test('a failed call reports what the model program said', (t) => {
+  for (const [mode, said] of [['limit', /usage limit reached, resets at 3pm/], ['crash', /unknown option --effort/]]) {
+    const task = setup(t)
+    task.mode(mode)
+    assert.equal(task.cli('run', task.run).status, 1)
+    assert.match(task.cli('status').json.reason, said)
+  }
+})
+
 test('stop ends the running model process and resume continues', async (t) => {
   const task = setup(t)
   task.mode('hang b costs 1')
   const child = task.start('run', task.run)
   await task.until(() => task.calls().length === 2)
-  assert.equal(task.cli('stop').status, 0)
+  const stop = task.cli('stop')
+  assert.equal(stop.status, 0)
+  assert.match(stop.stdout, /^stop requested/)
   assert.equal(await exited(child), 1)
   assert.throws(() => process.kill(task.calls()[1].pid, 0))
   assert.equal(task.cli('status').json.state, 'stopped')

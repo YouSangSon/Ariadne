@@ -1,0 +1,28 @@
+# 변경 기록
+
+[English](CHANGELOG.en.md)
+
+Ariadne 코어와 CLI의 주요 변경을 적는다. 메모리 서비스의 변경은 [메모리 변경 기록](packages/memory/CHANGELOG.ko.md)에 있다.
+
+## 출시 전
+
+### 추가
+
+- `task run|status|stop|resume`: 자료로 보고서를 쓰거나, 저장소 사본에서 코드를 고쳐 검사를 통과한 patch를 만든다.
+- `--version`, 그리고 `setup`·`verify`·`context`·`skills`·`eval`·`knowledge`의 `--help`.
+- 보안 신고 방법(`SECURITY.md`).
+
+### 변경
+
+- `install-rules`는 설치하지 않았거나 설치 뒤 고친 파일을 덮어쓰지 않는다. 그런 파일이 있으면 목록을 보여 주고 아무것도 바꾸지 않는다.
+- `install-rules`를 `--global-pointer` 없이 실행해도 전에 넣은 전역 블록을 갱신한다.
+- 설치·제거·적용 스크립트가 모르는 옵션, 빈 값, 없는 폴더를 거절한다.
+- `context`와 `skills`가 없는 `--root`를 거절한다. 전에는 빈 결과를 성공으로 출력했다.
+- 지원하지 않는 Node.js 버전에서는 이유를 알리고 끝낸다.
+
+### 수정
+
+- `uninstall`이 설치 뒤 고친 파일을 지우던 문제. 이제 남기고 알린다.
+- 설치가 중간에 멈추면 전역 파일에 넣은 블록을 되돌릴 수 없던 문제.
+- 모델 로그인·사용량 오류를 `success`라는 이유로 표시하던 문제. 모델 프로그램이 알린 내용을 보여 준다.
+- `task stop`이 실행 중인 작업을 멈추고도 실행 중인 작업이 없다고 말하던 문제.
