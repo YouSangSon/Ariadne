@@ -22,9 +22,13 @@ const help = `Ariadne — integrated agent harness
   Ariadne eval memory-ablation --file path [--root path]  Compare with/without one memory
   Ariadne code <command>               Code impact, local facts, MCP and UI (--help)
   Ariadne ontology <command>           Ontology operations (--help)
-  Ariadne memory init|pack|remember|reindex <options>
-  Ariadne memory serve|worker|mcp|migrate
-  Ariadne memory backup-create|backup-verify|restore-smoke
+  Ariadne memory init --project key [--task text] [--out-dir path] [--force] [scope]
+  Ariadne memory pack --project key --task text [--max-output-bytes n] [scope]
+  Ariadne memory remember --project key --kind kind (--content text | --content-file path) [scope]
+  Ariadne memory reindex --project key [scope]
+                                     [scope] is [--user id] [--organization-id id]
+  Ariadne memory serve|worker|mcp|migrate|backup-create|backup-verify|restore-smoke
+                                     No options; settings come from environment variables
   Ariadne knowledge promote|index --vault path --project name
   Ariadne install-rules [--prefix path] [--global-pointer]
   Ariadne --version

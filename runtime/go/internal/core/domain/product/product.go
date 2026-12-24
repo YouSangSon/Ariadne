@@ -78,19 +78,29 @@ func CommandPlan(command string, args []string, codeCommand string) (Plan, error
 		plan.Module = "code"
 		return plan, nil
 	case "memory":
-		if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		if len(args) == 0 {
 			return Plan{Kind: "help"}, nil
+		}
+		for i, arg := range args {
+			// --content accepts any text, so a flag right after it is a value.
+			if (arg == "--help" || arg == "-h") && (i == 0 || args[i-1] != "--content") {
+				return Plan{Kind: "help"}, nil
+			}
 		}
 		if args[0] == "init" {
 			return Plan{Kind: "memory-init", Path: "packages/memory/dist/src/cli.js", Args: args, Module: "memory"}, nil
 		}
+		services := map[string]string{"serve": "src/app/server.js", "worker": "src/app/worker.js", "mcp": "src/mcp/server.js", "migrate": "src/db/migrate.js", "backup-verify": "scripts/backup-verify.js", "restore-smoke": "scripts/restore-smoke.js"}
+		service, ok := services[args[0]]
+		if (ok || args[0] == "backup-create") && len(args) > 1 {
+			return Plan{}, fmt.Errorf("memory %s takes no arguments; it reads its settings from environment variables", args[0])
+		}
 		if args[0] == "backup-create" {
 			cwd := "packages/memory"
-			return Plan{Kind: "process", Command: "sh", Path: "packages/memory/scripts/create-backup.sh", Args: args[1:], CWD: &cwd}, nil
+			return Plan{Kind: "process", Command: "sh", Path: "packages/memory/scripts/create-backup.sh", Args: []string{}, CWD: &cwd}, nil
 		}
-		services := map[string]string{"serve": "src/app/server.js", "worker": "src/app/worker.js", "mcp": "src/mcp/server.js", "migrate": "src/db/migrate.js", "backup-verify": "scripts/backup-verify.js", "restore-smoke": "scripts/restore-smoke.js"}
-		if service, ok := services[args[0]]; ok {
-			plan := node("packages/memory/dist/"+service, args[1:])
+		if ok {
+			plan := node("packages/memory/dist/"+service, []string{})
 			plan.Module = "memory"
 			if args[0] == "restore-smoke" {
 				cwd := "packages/memory"

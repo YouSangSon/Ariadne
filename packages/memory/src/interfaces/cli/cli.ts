@@ -162,12 +162,23 @@ async function readContentFile(filePath: string, cwd: string): Promise<string> {
 }
 
 if (process.argv[1] && [import.meta.url, new URL(import.meta.url.endsWith(".ts") ? "../../cli.ts" : "../../cli.js", import.meta.url).href].includes(pathToFileURL(process.argv[1]).href)) {
-  runCli()
-    .then((output) => {
-      console.log(output);
-    })
-    .catch((error: unknown) => {
-      console.error(error);
-      process.exitCode = 1;
-    });
+  let usageError: string | undefined;
+  try {
+    parseCliArgs(process.argv.slice(2));
+  } catch (error: unknown) {
+    usageError = (error as Error).message;
+  }
+  if (usageError !== undefined) {
+    console.error(usageError);
+    process.exitCode = 2;
+  } else {
+    runCli()
+      .then((output) => {
+        console.log(output);
+      })
+      .catch((error: unknown) => {
+        console.error(error);
+        process.exitCode = 1;
+      });
+  }
 }

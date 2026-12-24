@@ -10,6 +10,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `npm run db:migrate -- --dry-run` ignored the flag and changed the schema.
+  `db:migrate` and `backup:create` now refuse arguments.
+- The memory CLI answers a usage error in one line with exit code 2 instead of
+  a stack trace.
 - `backup:create` failed silently: when `pg_dump` failed, it wrote an empty
   dump with a valid checksum and exited 0. It now fails and writes nothing.
   Check each older dump: `gunzip -t FILE` must pass, and

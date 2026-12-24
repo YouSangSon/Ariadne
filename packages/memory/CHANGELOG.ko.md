@@ -10,6 +10,9 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 수정
 
+- `npm run db:migrate -- --dry-run` 이 옵션을 무시하고 스키마를 바꾸던 문제.
+  이제 `db:migrate` 와 `backup:create` 는 인자를 거절합니다.
+- memory CLI가 사용법 오류에 stack trace 대신 한 줄과 종료 코드 2로 답합니다.
 - `pg_dump` 가 실패해도 `backup:create` 가 정상 checksum을 가진 빈 dump를 쓰고
   exit 0으로 끝나던 문제. 이제 실패로 끝나며 아무것도 쓰지 않습니다. 이전
   dump는 `gunzip -t FILE` 이 통과하고 `gunzip -c FILE | tail -n 20` 에

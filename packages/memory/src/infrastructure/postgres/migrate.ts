@@ -606,6 +606,11 @@ function isDirectExecution() {
 }
 
 if (isDirectExecution()) {
+  if (process.argv.length > 2) {
+    // Ignoring --dry-run would change the schema of someone who only wanted to look.
+    console.error("migrate takes no arguments; it reads its settings from environment variables");
+    process.exit(2);
+  }
   migrateFromEnv().catch((error: unknown) => {
     console.error(error);
     process.exit(1);

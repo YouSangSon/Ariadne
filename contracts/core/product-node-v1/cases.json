@@ -529,6 +529,102 @@
       "codeCommand": "/checkout/bin/code.mjs"
     },
     {
+      "id": "plan-memory-serve-bare",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "serve"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-worker-bare",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "worker"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-mcp-bare",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "mcp"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-migrate-bare",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "migrate"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-backup-create-bare",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "backup-create"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-backup-verify-bare",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "backup-verify"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-restore-smoke-bare",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "restore-smoke"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-migrate-help",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "migrate",
+        "--help"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-remember-late-help",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "remember",
+        "--project",
+        "p",
+        "-h"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
+      "id": "plan-memory-remember-help-as-content",
+      "op": "plan",
+      "command": "memory",
+      "args": [
+        "remember",
+        "--content",
+        "--help"
+      ],
+      "codeCommand": "/checkout/bin/code.mjs"
+    },
+    {
       "id": "select-all",
       "op": "select",
       "args": [],

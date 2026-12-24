@@ -68,6 +68,30 @@ for (const name of ['toString', 'constructor', '__proto__']) {
   })
 }
 
+const operatorCommands = ['serve', 'worker', 'mcp', 'migrate', 'backup-create', 'backup-verify', 'restore-smoke']
+
+test('a help flag on a memory command never runs the command', (t) => {
+  for (const command of [...operatorCommands, 'init', 'pack', 'remember', 'reindex']) for (const flag of ['--help', '-h']) {
+    assert.deepEqual(commandPlan('memory', [command, flag]), { kind: 'help' }, `${command} ${flag}`)
+  }
+  assert.deepEqual(commandPlan('memory', ['remember', '--project', 'p', '--help']), { kind: 'help' })
+  assert.deepEqual(commandPlan('memory', ['remember', '--content', '--help']).args, ['remember', '--content', '--help'])
+  const dir = fixture(t)
+  const help = run(dir, 'memory', 'migrate', '--help')
+  assert.equal(help.status, 0, help.stderr)
+  for (const name of [...operatorCommands, '--content-file', '--max-output-bytes', '--out-dir']) assert.match(help.stdout, new RegExp(name))
+})
+
+test('an operator command refuses arguments it would otherwise ignore', (t) => {
+  for (const command of operatorCommands) {
+    assert.throws(() => commandPlan('memory', [command, '--dry-run']), { message: `memory ${command} takes no arguments; it reads its settings from environment variables` })
+    assert.equal(commandPlan('memory', [command]).kind, 'process')
+  }
+  const refused = run(fixture(t), 'memory', 'migrate', '--dry-run')
+  assert.equal(refused.status, 2)
+  assert.match(refused.stderr, /^Ariadne: memory migrate takes no arguments/)
+})
+
 test('the version, help of every command and a wrong folder are answered plainly', (t) => {
   const dir = fixture(t)
   assert.equal(run(dir, '--version').stdout.trim(), JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)

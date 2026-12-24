@@ -30,6 +30,7 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 
 ### Fixed
 
+- `memory migrate --help` and `memory migrate --dry-run` ignored the flag and ran the migration, and `memory backup-create --help` started a backup. A help flag now only prints help on every `memory` command, and the server, migration and backup commands refuse arguments.
 - `uninstall` deleted files edited after install. It now keeps and lists them.
 - An install that stopped halfway left global blocks that could not be removed. Files are now replaced whole, so an interrupted write cannot cut a global file short.
 - `adapt` followed a link that leads outside the repository and changed that file. It now refuses.
