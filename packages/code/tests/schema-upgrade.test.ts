@@ -74,6 +74,37 @@ test('a v17 database stays readable without being upgraded', () => {
   });
 });
 
+// The v17 session import could move the head past a concurrent remember, which then had no child.
+function strandFact(dbPath: string): void {
+  raw(dbPath, (db) => db.exec(`
+    INSERT INTO transactions (id, parent_tx_id, branch_id, ts, agent)
+      SELECT 'tx:raced', t.parent_tx_id, b.id, t.ts, 'test' FROM branches b JOIN transactions t ON t.id = b.head_tx_id WHERE b.name = 'main';
+    INSERT INTO transaction_parents (tx_id, parent_tx_id)
+      SELECT id, parent_tx_id FROM transactions WHERE id = 'tx:raced' AND parent_tx_id IS NOT NULL;
+    INSERT INTO transactions (id, parent_tx_id, branch_id, ts, agent)
+      SELECT 'tx:next', id, branch_id, ts, 'test' FROM transactions WHERE id = 'tx:raced';
+    INSERT INTO transaction_parents (tx_id, parent_tx_id) VALUES ('tx:next', 'tx:raced');
+    INSERT INTO attribute_defs (name, value_type, is_code_relation, description) VALUES ('raced', 'json', 0, '');
+    INSERT INTO facts (id, entity_id, attribute, value_blob, op, tx_id, redacted)
+      VALUES ('fact:lost', 'decision:cache', 'raced', '"kept"', 'assert', 'tx:raced', 0);
+  `));
+}
+
+test('a v17 fact stranded outside the branch head stays visible, read-only and upgraded', () => {
+  withV17((root, dbPath) => {
+    strandFact(dbPath);
+    assert.deepEqual(current(root), ['raced=kept', 'ttl=60s']);
+    assert.equal(raw(dbPath, (db) => db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v), 17);
+    openDatabase(root).close();
+    assert.deepEqual(current(root), ['owner=platform team', 'raced=kept', 'ttl=60s']);
+    const parents = () => raw(dbPath, (db) => db.prepare('SELECT * FROM transaction_parents ORDER BY 1, 2').all());
+    const linked = parents();
+    assert.equal(linked.filter((row) => String(row.parent_tx_id).startsWith('tx:')).length, 2);
+    openDatabase(root).close();
+    assert.deepEqual(parents(), linked);
+  });
+});
+
 test('an upgrade that fails part-way leaves the database as it was', () => {
   withV17((root, dbPath) => {
     const snapshot = () => raw(dbPath, (db) => [

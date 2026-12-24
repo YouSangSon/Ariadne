@@ -75,6 +75,7 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
     }
   } else if (!tableExists(db, 'fact_reassertions')) {
     db.exec(`CREATE TEMP VIEW fact_reassertions AS ${LEGACY_REASSERTIONS_SQL}`);
+    if (tableExists(db, 'transaction_parents')) linkStrandedTransactionsForReading(db);
   }
   // Phase 4 P5 / ADR D-018: try to load sqlite-vec for ANN-accelerated
   // semantic recall. On failure (extension missing / arch mismatch),
@@ -175,6 +176,28 @@ const LEGACY_REASSERTIONS_SQL = `
   FROM fact_provenance fp
   INNER JOIN facts f ON f.id = fp.fact_id
   WHERE fp.kind = 'supersedes' AND fp.tx_id IS NOT NULL AND fp.tx_id <> f.tx_id`;
+
+// The v17 session import read the branch head before its transaction, so a write that
+// committed in between ended up outside the head's history. Every write chains to its
+// branch, so a stranded chain ends in a non-head transaction without a child on its own
+// branch; making that a parent of the head restores the whole chain.
+const STRANDED_PARENTS_SQL = `
+  SELECT b.head_tx_id AS tx_id, t.id AS parent_tx_id
+  FROM transactions t INNER JOIN branches b ON b.id = t.branch_id
+  WHERE t.id <> b.head_tx_id AND (t.id, t.branch_id) NOT IN (
+    SELECT tp.parent_tx_id, child.branch_id
+    FROM main.transaction_parents tp INNER JOIN transactions child ON child.id = tp.tx_id
+  )`;
+
+// A temp table shadows the real one on this connection only, so the file is not written.
+function linkStrandedTransactionsForReading(db: Db): void {
+  if (!db.prepare(`SELECT 1 FROM (${STRANDED_PARENTS_SQL}) LIMIT 1`).get()) return;
+  db.exec(`
+    CREATE TEMP TABLE transaction_parents (tx_id TEXT, parent_tx_id TEXT, PRIMARY KEY (tx_id, parent_tx_id));
+    INSERT INTO temp.transaction_parents SELECT tx_id, parent_tx_id FROM main.transaction_parents;
+    INSERT OR IGNORE INTO temp.transaction_parents ${STRANDED_PARENTS_SQL};
+  `);
+}
 
 type MigrateOptions = {
   skipProjectionRepair: boolean;
@@ -768,6 +791,7 @@ function migrate(db: Db, options: MigrateOptions): void {
         FOREIGN KEY(tx_id) REFERENCES transactions(id)
       );
       INSERT OR IGNORE INTO fact_reassertions (fact_id, tx_id) ${LEGACY_REASSERTIONS_SQL};
+      INSERT OR IGNORE INTO transaction_parents (tx_id, parent_tx_id) ${STRANDED_PARENTS_SQL};
 
       WITH RECURSIVE reachable(id) AS (
         SELECT head_tx_id FROM branches WHERE state <> 'abandoned' AND head_tx_id IS NOT NULL
