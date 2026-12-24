@@ -129,6 +129,6 @@ follow [SECURITY.md](SECURITY.md) — don't open a public issue.
 
 ## License
 
-The source is available for inspection under [LICENSE](LICENSE). Obtain the
-repository owner's written permission and agree on contribution terms before
-modifying or submitting code.
+The project uses the [Apache License 2.0](LICENSE). Under section 5 of the
+license, code that you submit is licensed under the same terms unless you state
+otherwise.

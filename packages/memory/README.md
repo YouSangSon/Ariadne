@@ -9,7 +9,7 @@
 Keep decisions, constraints, and summaries across sessions.<br/>
 Self-hosted storage, local embeddings, and MCP access for your coding workflow.
 
-[![Source inspection only](https://img.shields.io/badge/License-Permission_required-lightgrey)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
 [![MCP](https://img.shields.io/badge/MCP-compatible-blue.svg)](https://modelcontextprotocol.io/)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org/)
 
@@ -322,4 +322,4 @@ AES-256-GCM before any off-host copy.
 
 ## License
 
-The source is public for inspection. Use, copying, modification, and redistribution require prior written permission from the copyright holder. Rights under applicable law, platform terms, earlier licenses, and third-party licenses remain unchanged. See [LICENSE](LICENSE).
+Copyright 2026 YouSangSon. Licensed under the Apache License 2.0: you may use, change and redistribute the software under the terms in [LICENSE](LICENSE). Third-party material keeps its own license.

@@ -14,6 +14,7 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 
 ### Changed
 
+- The whole repository is now under the Apache License 2.0. Using it used to require written permission.
 - `install-rules` does not overwrite a file it did not install or one you edited after install. It lists such files and changes nothing. It also refuses a folder with another tool's `manifest.json`, an Ariadne checkout, and a folder whose links lead outside the prefix.
 - `install-rules` without `--global-pointer` also updates the global blocks it added earlier. It leaves and lists a block you edited.
 - The install, uninstall and adapt scripts reject unknown options, empty values and missing folders.

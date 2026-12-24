@@ -170,7 +170,7 @@ const DISALLOWED_PACKAGE_LIFECYCLE_SCRIPTS = [
 ] as const;
 
 const EXPECTED_PACKAGE_IDENTITY = {
-  license: "UNLICENSED",
+  license: "Apache-2.0",
   name: "akasha-mcp",
 } as const;
 
