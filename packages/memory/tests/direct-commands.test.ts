@@ -11,7 +11,7 @@ function run(command: string, args: string[]) {
     encoding: "utf8",
     env: {
       PATH: process.env.PATH,
-      DATABASE_URL: "postgres://nobody:nobody@127.0.0.1:9/none",
+      DATABASE_URL: "postgres://user:pass@127.0.0.1:9/none",
       BACKUP_DIR: "/nonexistent",
     },
   });
