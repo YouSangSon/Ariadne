@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { entityKindForPath, isTestPath as isSharedTestPath, languageIdForPath } from "../indexing/entity-classification.js";
-import type { Confidence, EntityKind, EntityRef, Evidence } from "../model.js";
+import type { Confidence, EntityKind, EntityRef, Evidence, UncheckedFile } from "../model.js";
 import { asConfidence } from "./confidence.js";
 
 export type ImpactRow = {
@@ -70,6 +70,28 @@ export type TraversalNode = {
   relationPath: string[];
   trail: string[];
 };
+
+/** Whether a file that could not be parsed may import the changed file, judged by the name an import would use. */
+export function mayImport(text: string, sourcePath: string, changedPath: string): boolean {
+  const directory = path.posix.dirname(changedPath);
+  const basename = path.posix.basename(changedPath);
+  const stem = basename.split('.')[0] || basename;
+  if (basename.endsWith('.go')) return path.posix.dirname(sourcePath) === directory || containsWord(text, path.posix.basename(directory));
+  if (!['index', '__init__', 'mod'].includes(stem)) return containsWord(text, stem);
+  // Such a file stands for its directory, and files beneath that can reach it without naming it: './index.js', '..'.
+  const beneath = directory === '.' || sourcePath.startsWith(`${directory}/`);
+  return containsWord(text, path.posix.basename(directory)) ||
+    (beneath && (containsWord(text, stem) || /(["'])\.\.?(?:\/\.\.)*\/?\1|\bfrom\s+\.+\s+import\b|\bsuper::/.test(text)));
+}
+
+function containsWord(text: string, word: string): boolean {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'u').test(text);
+}
+
+export function uncheckedLine(file: UncheckedFile): string {
+  return `${file.blocksGate ? 'Impact unknown' : 'Not checked'}: ${file.path} ${file.reason}`;
+}
 
 export interface ImpactNeighborReader {
   inboundRelations(targetEntityId: string, limit: number): CanonicalImpactRow[];

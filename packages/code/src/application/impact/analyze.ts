@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, normalizeBoundedInteger, shellQuote, traverseImpact } from "../../domain/impact/analysis.js";
+import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, mayImport, normalizeBoundedInteger, shellQuote, traverseImpact } from "../../domain/impact/analysis.js";
 import { isImportableSourcePath } from "../../domain/indexing/entity-classification.js";
-import { hidesDependencies, isScannablePath, sizeLimitReason } from "../../domain/indexing/index-policy.js";
+import { hidesDependencies, isInIgnoredDir, isScannablePath, nestedTooDeeplyReason, sizeLimitReason } from "../../domain/indexing/index-policy.js";
 import type { CanonicalImpactRow, ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
 import type { AdapterRunInsight, AnalyzeOptions, Confidence, CrossRepoImpact, EntityRef, Evidence, ImpactAction, ImpactReport, ImpactTarget, UncheckedFile } from "../../domain/model.js";
 import type { CrossRepoImpactLoadResult } from "../../domain/workspace/cross-repo-impact.js";
@@ -34,6 +34,7 @@ export interface AnalysisPorts {
   changedPath(root: string, file: string): string;
   openSession(root: string, readOnly: boolean): AnalysisSession;
   currentFile(root: string, file: string): CurrentFile;
+  readText(root: string, file: string): string | undefined;
   gitIgnoredPaths(root: string, paths: readonly string[]): Set<string>;
   sourceEvidence(root: string, file: string, kind: string, confidence: Confidence, target?: EntityRef): Evidence;
   writeReport(root: string, report: ImpactReport): string;
@@ -72,9 +73,16 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
     const unreadUnchanged = unread.map((file) => file.path).filter((file) => !liveFiles.has(file));
     // Nothing git ignores is part of the change's repository, such as a database volume owned by another user.
     const ignored = unreadUnchanged.length > 0 ? ports.gitIgnoredPaths(repoRoot, unreadUnchanged) : new Set<string>();
-    const unchecked: UncheckedFile[] = unread.map((file) => ignored.has(file.path)
-      ? { path: file.path, reason: `${file.reason}; git ignores it`, blocksGate: false }
-      : { ...file, blocksGate: true });
+    const unchecked: UncheckedFile[] = unread.map((file) => {
+      if (ignored.has(file.path)) return { path: file.path, reason: `${file.reason}; git ignores it`, blocksGate: false };
+      if (!liveFiles.has(file.path) && file.reason.endsWith(nestedTooDeeplyReason)) {
+        const text = ports.readText(repoRoot, file.path);
+        if (text !== undefined && !changedFiles.some((changed) => mayImport(text, file.path, changed))) {
+          return { path: file.path, reason: `${file.reason}; it does not mention a changed file`, blocksGate: false };
+        }
+      }
+      return { ...file, blocksGate: true };
+    });
 
     for (const changedFile of changedFiles) {
       const changedEntityId = `file:${changedFile}`;
@@ -114,17 +122,20 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
         if (unchecked.some((file) => file.path === changedFile)) continue;
         const tooLarge = liveHash && skippedFiles.find((file) => file.path === changedFile && file.reason.startsWith(sizeLimitReason));
         if (tooLarge && isImportableSourcePath(changedFile)) {
-          unchecked.push({ path: changedFile, reason: `${tooLarge.reason}; index it with a higher --max-file-bytes`, blocksGate: true });
+          unchecked.push({ path: changedFile, reason: `${tooLarge.reason}; index it with a higher --max-file-bytes (PARALLAX_MAX_FILE_BYTES in the Git hooks)`, blocksGate: true });
           continue;
         }
-        if ((tooLarge || !liveHash) && importersOf(changedFile).length === 0) {
+        const skippedDir = liveHash && isInIgnoredDir(changedFile);
+        if ((tooLarge || skippedDir || !liveHash) && importersOf(changedFile).length === 0) {
           const reason = tooLarge
             ? `${tooLarge.reason}; use a higher --max-file-bytes to index it`
-            : 'is gone and was never indexed; no indexed file imports it, but it was not checked against earlier versions';
+            : skippedDir
+              ? 'is in a directory the index skips; no indexed file imports it'
+              : 'has no file in the repository now and was never indexed; no indexed file imports it, but it was not checked against earlier versions';
           unchecked.push({ path: changedFile, reason, blocksGate: false });
           continue;
         }
-        if (liveHash && !tooLarge) {
+        if (liveHash && !tooLarge && !skippedDir) {
           if (isScannablePath(changedFile)) unchecked.push({ path: changedFile, reason: 'not in the index', blocksGate: true });
           affected.set(changedFile, {
             path: changedFile,

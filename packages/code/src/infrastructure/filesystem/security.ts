@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 export function normalizeRepoRoot(repoRoot: string): string {
@@ -31,14 +31,23 @@ export function resolveInsideRoot(root: string, inputPath: string): string {
 export function toRelativePath(repoRoot: string, absolutePath: string): string {
   return path.relative(normalizeRepoRoot(repoRoot), realpathSync(absolutePath)).split(path.sep).join('/');
 }
+
+export function isSymlink(root: string, inputPath: string): boolean {
+  try {
+    return lstatSync(path.resolve(root, inputPath)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 /** Repo-relative name of a changed file, which may no longer exist on disk. */
 export function changedPathInsideRoot(root: string, inputPath: string): string {
   try {
     return toRelativePath(root, resolveInsideRoot(root, inputPath));
   } catch (error: unknown) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
-    // Resolve the nearest existing directory, so a symlinked parent cannot escape the root.
+    if (code !== 'ENOENT' && code !== 'ENOTDIR' && !isSymlink(root, inputPath)) throw error;
+    // A link that leads outside keeps its own name. Resolve the nearest existing directory, so a symlinked parent cannot escape the root.
     const candidate = path.resolve(normalizeRepoRoot(root), inputPath);
     return path.posix.join(changedPathInsideRoot(root, path.dirname(candidate)), path.basename(candidate));
   }

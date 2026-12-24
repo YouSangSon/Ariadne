@@ -65,7 +65,7 @@ fi
 
 echo "Parallax: indexing staged impact context..."
 "$PARALLAX_BIN" init >/dev/null
-"$PARALLAX_BIN" index >/dev/null
+"$PARALLAX_BIN" index \${PARALLAX_MAX_FILE_BYTES:+--max-file-bytes "$PARALLAX_MAX_FILE_BYTES"} >/dev/null
 "$PARALLAX_BIN" analyze --changed-from "$tmp_file" --fail-on "$PARALLAX_FAIL_ON"
 `;
 }
@@ -93,7 +93,7 @@ check_new_commits() {
   if [ -n "$base_ref" ]; then
     git diff --name-only -z --no-renames "$base_ref...HEAD" >> "$tmp_file"
   elif [ -n "$(git for-each-ref --count=1 refs/remotes)" ]; then
-    echo "Parallax: no remote-tracking branch shares history with HEAD, so its impact is unknown; set PARALLAX_BASE to the commit to compare with." >&2
+    echo "Parallax: no remote-tracking branch shares history with HEAD, so its impact is unknown; set PARALLAX_BASE to the commit to compare with, or push an orphan branch unchecked with PARALLAX_SKIP_HOOK=1." >&2
     exit 1
   else
     echo "Parallax: no push base found, so new commits were not checked; set PARALLAX_BASE to enable pre-push impact gating." >&2
@@ -126,7 +126,7 @@ fi
 
 echo "Parallax: indexing push impact context..."
 "$PARALLAX_BIN" init >/dev/null
-"$PARALLAX_BIN" index >/dev/null
+"$PARALLAX_BIN" index \${PARALLAX_MAX_FILE_BYTES:+--max-file-bytes "$PARALLAX_MAX_FILE_BYTES"} >/dev/null
 "$PARALLAX_BIN" analyze --changed-from "$tmp_file" --fail-on "$PARALLAX_FAIL_ON"
 `;
 }

@@ -8,7 +8,7 @@ import type { EntityRef, Evidence, ImpactReport } from "../../domain/model.js";
 import { redactSecrets } from "../../domain/security/redaction.js";
 import { renderMarkdown } from "../reporting/markdown.js";
 import { impactDir } from "../sqlite/store.js";
-import { resolveInsideRoot } from "./security.js";
+import { isSymlink, resolveInsideRoot } from "./security.js";
 
 export function currentFile(repoRoot: string, relativePath: string): CurrentFile {
   try {
@@ -17,8 +17,19 @@ export function currentFile(repoRoot: string, relativePath: string): CurrentFile
     if (statSync(absolutePath).isDirectory()) return {};
     return { hash: createHash('sha256').update(readFileSync(absolutePath)).digest('hex') };
   } catch (error: unknown) {
-    const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
-    return code === 'ENOENT' || code === 'ENOTDIR' ? {} : { unreadable: unreadableReason('file', code) };
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return {};
+    // Without a code the path resolves outside the repository: a link there holds no file of this one.
+    if (code === undefined && isSymlink(repoRoot, relativePath)) return {};
+    return { unreadable: unreadableReason('file', code ?? 'unknown error') };
+  }
+}
+
+export function readText(repoRoot: string, relativePath: string): string | undefined {
+  try {
+    return readFileSync(resolveInsideRoot(repoRoot, relativePath), 'utf8');
+  } catch {
+    return undefined;
   }
 }
 

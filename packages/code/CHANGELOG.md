@@ -12,12 +12,13 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 
 - `analyze --changed-from <file>` reads NUL-separated changed paths.
 - `reflect --max-calls` limits the model calls of one run. The default is 20.
-- The report's `unchecked` list (report schema 1.4.0) names the files whose impact is not known, with the reason.
+- The report's `unchecked` list (report schema 1.4.0) names the files whose impact is not known, with the reason. The command output, `pr triage` and SARIF show them too.
+- `PARALLAX_MAX_FILE_BYTES` sets the file size limit that the Git hooks index with.
 - Steps to back up and restore remembered facts.
 
 ### Changed
 
-- The impact gate fails instead of passing when impact is unknown: a changed source file is not in the index, too large or unreadable, or another file that was not read may import a changed one. Use `--fail-on none` to only report.
+- The impact gate fails instead of passing when impact is unknown: a changed source file is not in the index, too large or unreadable, or another file that could not be read or parsed may import a changed one. Use `--fail-on none` to only report.
 - The `pre-push` hook compares the pushed commit with the remote. It says so when it did not check a commit that is not checked out.
 - `reflect --dry-run` calls no model, and `reflect` does not summarize facts the indexer made.
 - An abandoned branch refuses writes until it is restored. An unknown `--op` is rejected.
@@ -25,7 +26,7 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 ### Security
 
 - The local UI server rejects foreign `Host` headers. A web page could point its own domain at 127.0.0.1 and read local reports.
-- Every `PRIVATE KEY` block and quoted or lowercase AWS secret keys are redacted.
+- Every `PRIVATE KEY` block and AWS secret keys in quoted, lowercase and `SecretAccessKey` form are redacted.
 
 ### Fixed
 
@@ -35,7 +36,8 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 - Retracted and superseded facts came back after the clock stepped back.
 - A memory was not saved when the embedding model could not load. It is now saved, and the result points to `reembed`.
 - When `reflect` failed midway it lost finished summaries, and the next run summarized the same facts again.
-- Impact analysis missed deleted, renamed and non-ASCII files.
+- Impact analysis missed deleted, renamed and non-ASCII files, and files in directories the index skips, such as `build`.
+- A changed symlink that leads outside the repository stopped the analysis.
 - One unreadable or too deeply nested file stopped the whole index.
 
 ## [0.1.0] - Initial release

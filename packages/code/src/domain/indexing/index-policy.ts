@@ -179,8 +179,12 @@ export function hidesDependencies(skipReason: string): boolean {
   return skipReason.endsWith(nestedTooDeeplyReason) || /^(?:file|directory) could not be read \(/.test(skipReason);
 }
 
+export function isInIgnoredDir(relativePath: string): boolean {
+  return relativePath.split('/').some((part) => ignoredDirs.has(part));
+}
+
 export function isScannablePath(relativePath: string): boolean {
-  if (relativePath.split('/').some((part) => ignoredDirs.has(part))) return false;
+  if (isInIgnoredDir(relativePath)) return false;
   return languageIdForPath(relativePath) !== undefined;
 }
 

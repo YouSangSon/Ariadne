@@ -69,6 +69,8 @@ Fix:
 parallax index --max-file-bytes 2000000
 ```
 
+For the Git hooks, set `PARALLAX_MAX_FILE_BYTES=2000000` in the environment instead.
+
 Do not raise the limit blindly for vendored or generated files. Add them to ignore rules or keep them outside the indexed tree when possible.
 
 ## Adapter failure

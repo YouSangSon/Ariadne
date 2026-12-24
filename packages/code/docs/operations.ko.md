@@ -69,6 +69,8 @@ parallax analyze --base main --head HEAD --json
 parallax index --max-file-bytes 2000000
 ```
 
+Git hook에는 환경 변수 `PARALLAX_MAX_FILE_BYTES=2000000`을 설정한다.
+
 Vendored file이나 generated file에 limit을 무작정 올리지 않는다. 가능하면 ignore rule에 넣거나 indexed tree 밖에 둔다.
 
 ## Adapter가 실패할 때

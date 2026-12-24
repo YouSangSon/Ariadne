@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { PACKAGE_NAME, PRODUCT_NAME } from "../domain/branding.js";
+import { uncheckedLine } from "../domain/impact/analysis.js";
 import { failsImpactGate } from "../domain/impact/confidence.js";
 import { GraphPaginationInputError, paginateGraph } from "../domain/impact/graph-pagination.js";
 import type { ImpactReport } from "../domain/model.js";
@@ -117,6 +118,7 @@ async function main(): Promise<void> {
       console.log(`Affected files: ${report.affectedFiles.length}`);
       console.log(`SARIF: ${sarifOutput}`);
       if (report.reportPath) console.log(`Report: ${report.reportPath}`);
+      for (const file of report.unchecked ?? []) console.log(uncheckedLine(file));
       printRepoMap(map);
       process.exitCode = impactGateExitCode(report, failOn);
       return;
@@ -402,11 +404,13 @@ async function main(): Promise<void> {
     }
     if (json) {
       console.log(JSON.stringify(report, null, 2));
+      for (const file of report.unchecked ?? []) console.error(uncheckedLine(file));
     } else {
       console.log(`Impact report ${report.id}`);
       console.log(`Affected files: ${report.affectedFiles.length}`);
       if (sarifOutput !== undefined) console.log(`SARIF: ${sarifOutput}`);
       if (report.reportPath) console.log(`Report: ${report.reportPath}`);
+      for (const file of report.unchecked ?? []) console.log(uncheckedLine(file));
     }
     process.exitCode = impactGateExitCode(report, failOn);
     return;
@@ -805,11 +809,9 @@ function splitNul(value: string): string[] {
 }
 
 function impactGateExitCode(report: Pick<ImpactReport, 'affectedFiles' | 'unchecked'>, failOn: string | undefined): number {
-  const unchecked = report.unchecked ?? [];
-  for (const file of unchecked) console.error(`${file.blocksGate ? 'Impact unknown' : 'Not checked'}: ${file.path} ${file.reason}`);
   if (failsImpactGate(report.affectedFiles.map((file) => file.confidence), failOn)) return 1;
-  if (failOn === 'none' || !unchecked.some((file) => file.blocksGate)) return 0;
-  console.error(`Run \`${PACKAGE_NAME} index\` after fixing the files above. Use --fail-on none to only report.`);
+  if (failOn === 'none' || !report.unchecked?.some((file) => file.blocksGate)) return 0;
+  console.error(`Run \`${PACKAGE_NAME} index\` after fixing the files reported as "Impact unknown". Use --fail-on none to only report.`);
   return 1;
 }
 

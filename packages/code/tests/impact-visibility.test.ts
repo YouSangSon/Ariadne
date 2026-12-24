@@ -89,7 +89,7 @@ test('the gate fails when a changed source file is missing from the index', asyn
     writeFileSync(path.join(root, 'src/new.ts'), 'export const n = 1;\n');
     const run = cli(root, 'analyze', '--changed', 'src/new.ts', '--fail-on', 'proven');
     assert.equal(run.status, 1);
-    assert.match(run.stderr, /Impact unknown: src\/new\.ts not in the index/);
+    assert.match(run.stdout, /Impact unknown: src\/new\.ts not in the index/);
     assert.equal(cli(root, 'analyze', '--changed', 'src/new.ts', '--fail-on', 'none').status, 0);
   });
 });
@@ -120,7 +120,7 @@ test('the gate fails when a file that could import the change was not read', { s
     await indexProject({ repoRoot: root });
     const deep = gate('proven');
     assert.equal(deep.status, 1, deep.stdout + deep.stderr);
-    assert.match(deep.stderr, /Impact unknown: src\/deep\.ts .*nested too deeply/);
+    assert.match(deep.stdout, /Impact unknown: src\/deep\.ts .*nested too deeply/);
 
     writeFileSync(path.join(root, 'src/deep.ts'), 'export const d = 1;\n');
     writeFileSync(path.join(root, 'src/b.ts'), IMPORTER);
@@ -128,7 +128,7 @@ test('the gate fails when a file that could import the change was not read', { s
     await indexProject({ repoRoot: root });
     const locked = gate('proven');
     assert.equal(locked.status, 1, locked.stdout + locked.stderr);
-    assert.match(locked.stderr, /Impact unknown: src\/b\.ts file could not be read/);
+    assert.match(locked.stdout, /Impact unknown: src\/b\.ts file could not be read/);
     const report = await analyzeDiff({ repoRoot: root, changedFiles: ['src/a.ts'] });
     assert.match(report.warnings!.join('\n'), /src\/b\.ts file could not be read/);
     assert.equal(gate('none').status, 0);
@@ -148,7 +148,7 @@ test('an unread path that git ignores does not fail the gate, an untracked or tr
         await indexProject({ repoRoot: root });
         const run = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'heuristic');
         assert.equal(run.status, status, run.stdout + run.stderr);
-        assert.match(run.stderr, expected);
+        assert.match(run.stdout, expected);
       } finally {
         chmodSync(target, 0o755);
       }
@@ -168,6 +168,71 @@ test('an unread path that git ignores does not fail the gate, an untracked or tr
   });
 });
 
+test('a changed file in a directory the index skips is judged by its importers', async () => {
+  await withRepo({ 'src/b.ts': "import { a } from '../build/a.js';\nexport const b = a;\n", 'build/a.ts': 'export const a = 1;\n', 'vendor/x.ts': 'export const x = 1;\n' }, async (root) => {
+    const used = await analyzeDiff({ repoRoot: root, changedFiles: ['build/a.ts'] });
+    assert.deepEqual(used.affectedFiles.map((file) => [file.path, file.confidence]), [['src/b.ts', 'proven']]);
+    const unused = cli(root, 'analyze', '--changed', 'vendor/x.ts', '--fail-on', 'any');
+    assert.equal(unused.status, 0, unused.stdout + unused.stderr);
+    assert.match(unused.stdout, /Not checked: vendor\/x\.ts .*directory the index skips/);
+  });
+});
+
+test('an unchanged file nested too deeply to parse blocks only changes it may import', async () => {
+  const deep = `[${'['.repeat(20_000)}${']'.repeat(20_000)}]`;
+  await withRepo({
+    'src/a.ts': 'export const a = 1;\n', 'src/ab.ts': 'export const ab = 1;\n', 'lib/index.ts': 'export const l = 1;\n', 'gen/index.ts': 'export const g = 1;\n',
+    'gen/deep.ts': `import { a } from '../src/a.js';\nimport { g } from './index.js';\nexport const d = ${deep};\n`
+  }, async (root) => {
+    const deepRow = async (file: string) =>
+      (await analyzeDiff({ repoRoot: root, changedFiles: [file] })).unchecked?.map((item) => [item.path, item.blocksGate]);
+    assert.deepEqual(await deepRow('src/a.ts'), [['gen/deep.ts', true]]);
+    assert.deepEqual(await deepRow('src/ab.ts'), [['gen/deep.ts', false]]);
+    assert.deepEqual(await deepRow('lib/index.ts'), [['gen/deep.ts', false]]);
+    assert.deepEqual(await deepRow('gen/index.ts'), [['gen/deep.ts', true]]);
+    writeFileSync(path.join(root, 'gen/deep.ts'), `import { l } from '../lib';\nexport const d = ${deep};\n`);
+    await indexProject({ repoRoot: root });
+    assert.deepEqual(await deepRow('lib/index.ts'), [['gen/deep.ts', true]]);
+  });
+});
+
+test('a changed symlink that points outside the repository is judged by its importers and never read', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER }, async (root) => {
+    const outside = path.join(root, '..', `${path.basename(root)}-outside.ts`);
+    writeFileSync(outside, 'export const a = "outside-content";\n');
+    try {
+      rmSync(path.join(root, 'src/a.ts'));
+      symlinkSync(outside, path.join(root, 'src/a.ts'));
+      symlinkSync(outside, path.join(root, 'unused.ts'));
+      await indexProject({ repoRoot: root });
+      const run = cli(root, 'pr', 'triage', '--changed', 'src/a.ts,unused.ts', '--fail-on', 'none');
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.match(run.stdout, /Not checked: unused\.ts/);
+      const report = await analyzeDiff({ repoRoot: root, changedFiles: ['src/a.ts', 'unused.ts'] });
+      assert.deepEqual(report.changedFiles, ['src/a.ts', 'unused.ts']);
+      assert.deepEqual(report.affectedFiles.map((file) => file.path), ['src/b.ts']);
+      assert.doesNotMatch(JSON.stringify(report), /outside-content/);
+      await assert.rejects(analyzeDiff({ repoRoot: root, changedFiles: [`../${path.basename(outside)}`] }), /outside repo root/);
+    } finally {
+      rmSync(outside);
+    }
+  });
+});
+
+test('an installed hook indexes with PARALLAX_MAX_FILE_BYTES', async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n' }, async (root) => {
+    const hook = installHooks(root)['pre-commit']!;
+    writeFileSync(path.join(root, 'src/a.ts'), `export const a = '${'y'.repeat(1_100_000)}';\n`);
+    git(root, 'add', '-A');
+    const run = (env: Record<string, string>) => spawnSync('sh', [hook], { cwd: root, encoding: 'utf8', env: { ...ENV, ...env } });
+    const blocked = run({});
+    assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr);
+    assert.match(blocked.stdout, /Impact unknown: src\/a\.ts .*PARALLAX_MAX_FILE_BYTES/);
+    const raised = run({ PARALLAX_MAX_FILE_BYTES: '2000000' });
+    assert.equal(raised.status, 0, raised.stdout + raised.stderr);
+  });
+});
+
 test('an oversized source file fails the gate, an oversized lockfile only when something imports it', async () => {
   const big = 'y'.repeat(1_100_000);
   await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'package-lock.json': '{}\n', 'src/data.json': '{}\n' }, async (root) => {
@@ -177,14 +242,14 @@ test('an oversized source file fails the gate, an oversized lockfile only when s
 
     const lockfile = cli(root, 'analyze', '--changed', 'package-lock.json');
     assert.equal(lockfile.status, 0, lockfile.stdout + lockfile.stderr);
-    assert.match(lockfile.stderr, /Not checked: package-lock\.json file exceeds maxFileBytes.*--max-file-bytes/);
+    assert.match(lockfile.stdout, /Not checked: package-lock\.json file exceeds maxFileBytes.*--max-file-bytes/);
 
     const source = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'proven');
     assert.equal(source.status, 1, source.stdout + source.stderr);
-    assert.match(source.stderr, /Impact unknown: src\/a\.ts file exceeds maxFileBytes.*--max-file-bytes/);
+    assert.match(source.stdout, /Impact unknown: src\/a\.ts file exceeds maxFileBytes.*--max-file-bytes/);
     const reported = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'none');
     assert.equal(reported.status, 0, reported.stdout + reported.stderr);
-    assert.match(reported.stderr, /Impact unknown: src\/a\.ts/);
+    assert.match(reported.stdout, /Impact unknown: src\/a\.ts/);
 
     writeFileSync(path.join(root, 'src/data.json'), JSON.stringify({ x: big }));
     writeFileSync(path.join(root, 'src/b.ts'), "import data from './data.json';\nexport const b = data;\n");
@@ -199,10 +264,10 @@ test('a changed file that cannot be read fails the gate even though it was index
     chmodSync(path.join(root, 'src/a.ts'), 0o000);
     const run = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'proven');
     assert.equal(run.status, 1, run.stdout + run.stderr);
-    assert.match(run.stderr, /Impact unknown: src\/a\.ts file could not be read \(EACCES\)/);
+    assert.match(run.stdout, /Impact unknown: src\/a\.ts file could not be read \(EACCES\)/);
     const reported = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'none');
     assert.equal(reported.status, 0, reported.stdout + reported.stderr);
-    assert.match(reported.stderr, /Impact unknown: src\/a\.ts/);
+    assert.match(reported.stdout, /Impact unknown: src\/a\.ts/);
   });
 });
 
@@ -225,7 +290,7 @@ test('a deleted file that was never indexed is gated by the imports that still p
 
     const unused = cli(root, 'analyze', '--changed', 'src/never.ts', '--fail-on', 'proven');
     assert.equal(unused.status, 0, unused.stdout + unused.stderr);
-    assert.match(unused.stderr, /Not checked: src\/never\.ts .*not checked against earlier versions/);
+    assert.match(unused.stdout, /Not checked: src\/never\.ts .*not checked against earlier versions/);
   });
 });
 
@@ -336,7 +401,7 @@ test('installed pre-push hook finds a base from any remote-tracking branch and f
     git(root, 'update-ref', 'refs/remotes/fork/trunk', unrelated);
     const none = push(root, hook, newBranch);
     assert.equal(none.status, 1);
-    assert.match(none.stderr, /set PARALLAX_BASE/);
+    assert.match(none.stderr, /set PARALLAX_BASE.*PARALLAX_SKIP_HOOK=1/);
     assert.equal(none.stdout, '');
   });
 });

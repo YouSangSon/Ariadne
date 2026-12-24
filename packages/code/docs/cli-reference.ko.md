@@ -40,13 +40,14 @@
 - `--changed` — 쉼표로 구분된 변경 파일(`--base`/`--head`와 상호 배타).
 - `--changed-from` — `git diff --name-only -z`가 쓴 것처럼 NUL로 구분한 변경 경로 파일. 이름에 쉼표나 줄바꿈이 있을 수 있으면 사용한다.
 - 삭제되거나 이름이 바뀐 파일은 그 파일이 있던 마지막 index run을 기준으로 분석한다. CI에서는 base revision에서 먼저 `parallax index`를 실행하고, 이어서 head revision에서 실행한다. 한 번도 index되지 않은 채 삭제된 파일은 현재 index에서 그 경로를 가리키는 import로 판단한다. 그런 import가 없으면 `Not checked`로 표시되고 gate를 실패시키지 않는다.
-- 영향을 알 수 없으면 `--fail-on none`이 아닌 한 0이 아닌 코드로 종료한다. 변경된 소스 파일이 index에 없거나 `--max-file-bytes`를 넘거나 읽을 수 없는 경우, 또는 읽을 수 없는 다른 파일·디렉터리나 너무 깊게 중첩돼 파싱하지 못한 파일이 하나라도 있는 경우다. 그런 파일이 변경 파일을 import할 수 있기 때문이다. git이 무시하는 경로는 읽지 못해도 `Not checked`로만 표시한다. stderr의 `Impact unknown`과 report의 `unchecked` 목록에 나온다.
+- 영향을 알 수 없으면 `--fail-on none`이 아닌 한 0이 아닌 코드로 종료한다. 변경된 소스 파일이 index에 없거나 `--max-file-bytes`를 넘거나 읽을 수 없는 경우, 또는 변경 파일을 import할 수 있는 다른 파일을 읽지 못한 경우다. 읽었지만 너무 깊게 중첩돼 파싱하지 못한, 변경되지 않은 파일은 import에 쓰일 이름이 본문에 있을 때만 해당한다. 그 이름은 확장자를 뺀 변경 파일 이름이고, `index`, `__init__`, `mod`와 Go 파일은 디렉터리 이름이다. 그 이름이 드러나지 않는 alias로 import하면 놓친다. git이 무시하는 경로는 읽지 못해도 해당하지 않는다. gate를 실패시키는 파일은 `Impact unknown`, 나머지는 `Not checked`로 표시하며, stdout(`--json`이면 stderr), report의 `unchecked` 목록, SARIF에 나온다.
 - `--max-file-bytes`를 넘는 lockfile 같은 데이터 파일이 변경되면 `Not checked`로 표시되고, index된 파일이 import하지 않는 한 gate를 실패시키지 않는다.
+- index는 `build`, `dist`, `vendor`, `target`, `coverage` 같은 디렉터리를 건너뛴다. 그 안의 파일이나 저장소 밖을 가리키는 symlink가 변경되면 그것을 import하는 index된 파일을 영향으로 판정하고, 없으면 `Not checked`로 표시한다. 건너뛴 디렉터리의 변경되지 않은 파일은 보지 못하므로, 그 안에 있는 importer는 보고되지 않는다.
 - `--base` / `--head` — Git ref; `--head`는 `--base`를 요구한다. `--base`/`--head`/`--changed`가 없으면 positional 파일 경로를 받는다.
 - `--depth` — ripple 계산의 최대 traversal 깊이.
 - `--max-fanout` — traversal 중 노드당 최대 fan-out.
 - `--json` — 요약 대신 전체 report JSON을 출력하고, report를 저장소에 쓰지 않는다. 출력은 발행된 [report JSON Schema](report-schema.ko.md)에 대해 검증된다.
-- `--sarif-output <path>` — GitHub Code Scanning upload용 SARIF 2.1.0 projection을 예쁘게 포맷한 JSON 파일로 쓴다. projection에는 affected-file finding, index coverage-gap warning, cross-repo contract-break warning, recommended verification-action note, adapter known-gap note가 포함된다. 부모 디렉터리는 생성된다. stdout에는 일반 human summary를 유지하며 `--json`과 함께 쓸 수 없다.
+- `--sarif-output <path>` — GitHub Code Scanning upload용 SARIF 2.1.0 projection을 예쁘게 포맷한 JSON 파일로 쓴다. projection에는 affected-file finding, index coverage gap(`Impact unknown`은 warning, `Not checked`는 note), cross-repo contract-break warning, recommended verification-action note, adapter known-gap note가 포함된다. 부모 디렉터리는 생성된다. stdout에는 일반 human summary를 유지하며 `--json`과 함께 쓸 수 없다.
 - `--sarif-category <category>` — SARIF run automation id / GitHub Code Scanning category를 설정한다. GitHub Action 같은 wrapper가 넘기지 않으면 category는 비워 둔다.
 - `--fail-on <level>` — 종료 코드를 confidence로 제어: `proven` / `inferred` / `heuristic`는 영향 파일이 해당 confidence 이상일 때만 실패; `any`(기본)는 영향 파일이 있으면 실패; `none`은 절대 실패하지 않음. CI에서 고신뢰 영향만 게이트할 때 사용.
 
@@ -61,7 +62,7 @@ parallax index
 parallax pr triage --base origin/main --head HEAD --fail-on proven
 ```
 
-`install-hook`은 opt-in 로컬 installer다. 실행 가능한 `pre-commit` 또는 `pre-push` hook 파일을 활성 Git hooks 디렉터리에 쓰며, `core.hooksPath`를 쓰는 저장소도 지원한다. 생성된 `pre-commit` hook은 `git diff --cached`의 staged changed-file 목록을 gate하고, `pre-push` hook은 push하는 ref마다 원격 commit과 비교해 gate한다. 새 branch는 `PARALLAX_BASE`, upstream, `origin/HEAD`, `origin/main`, 그 밖의 remote-tracking branch 순서로 비교 기준을 찾는다. remote-tracking branch가 있는데 이력을 공유하는 것이 없으면 push가 실패하고, 빈 원격에 처음 push하면 메시지를 남기고 통과한다. index는 working tree를 나타내므로, checkout한 commit이 아닌 ref는 검사하지 않았다고 알린다. 기존 non-Parallax hook은 `--force`가 없으면 건너뛰며, `--dry-run`은 쓰지 않고 계획만 출력한다. hook은 복사본이므로 Parallax를 업그레이드한 뒤 `install-hook`을 다시 실행한다. 이전 버전이 쓴 hook은 삭제된 파일과 비ASCII 파일 이름을 보지 못한다. 의도적으로 우회할 때는 `PARALLAX_SKIP_HOOK=1` 또는 Git의 `--no-verify`를 사용한다.
+`install-hook`은 opt-in 로컬 installer다. 실행 가능한 `pre-commit` 또는 `pre-push` hook 파일을 활성 Git hooks 디렉터리에 쓰며, `core.hooksPath`를 쓰는 저장소도 지원한다. 생성된 `pre-commit` hook은 `git diff --cached`의 staged changed-file 목록을 gate하고, `pre-push` hook은 push하는 ref마다 원격 commit과 비교해 gate한다. 새 branch는 `PARALLAX_BASE`, upstream, `origin/HEAD`, `origin/main`, 그 밖의 remote-tracking branch 순서로 비교 기준을 찾는다. remote-tracking branch가 있는데 이력을 공유하는 것이 없으면 push가 실패하고(orphan branch는 `PARALLAX_SKIP_HOOK=1`로 push한다), 빈 원격에 처음 push하면 메시지를 남기고 통과한다. index는 working tree를 나타내므로, checkout한 commit이 아닌 ref는 검사하지 않았다고 알린다. 두 hook의 `index`에 더 큰 `--max-file-bytes`를 주려면 `PARALLAX_MAX_FILE_BYTES`를 설정한다. 기존 non-Parallax hook은 `--force`가 없으면 건너뛰며, `--dry-run`은 쓰지 않고 계획만 출력한다. hook은 복사본이므로 Parallax를 업그레이드한 뒤 `install-hook`을 다시 실행한다. 이전 버전이 쓴 hook은 삭제된 파일과 비ASCII 파일 이름을 보지 못한다. 의도적으로 우회할 때는 `PARALLAX_SKIP_HOOK=1` 또는 Git의 `--no-verify`를 사용한다.
 
 변경 파일이 인덱싱된 provider contract이고 workspace에 저장된 `BREAKS_COMPATIBILITY_WITH` link가 이미 있으면, `analyze`는 `crossRepoImpacts`도 포함한다. 각 항목은 consumer service, consumer file, provider contract, breaking change, confidence, evidence snippet, workspace resource URI를 식별한다. `analyze`는 contract diff를 자동 실행하지 않는다. workspace가 오래됐으면 먼저 `parallax workspace contract-diff`로 link를 갱신한다.
 
