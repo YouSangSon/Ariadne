@@ -125,7 +125,7 @@ func TestCheckoutLauncher(t *testing.T) {
 	for _, dir := range []string{"cmd", "internal"} {
 		checkoutMust(t, os.CopyFS(filepath.Join(root, "runtime/go", dir), os.DirFS(filepath.Join(source, "runtime/go", dir))))
 	}
-	for _, name := range []string{"bin/Ariadne.mjs", "core/domain/product.mjs", "core/application/product.mjs", "lib/command.mjs", "lib/module-selection.mjs", "lib/scrub.mjs", "scripts/product.mjs", "scripts/build-go-checkout.mjs"} {
+	for _, name := range []string{"package.json", "bin/Ariadne.mjs", "core/domain/product.mjs", "core/application/product.mjs", "lib/command.mjs", "lib/module-selection.mjs", "lib/scrub.mjs", "scripts/product.mjs", "scripts/build-go-checkout.mjs"} {
 		checkoutCopy(t, filepath.Join(source, name), filepath.Join(root, name))
 	}
 	nodeOutput, err := exec.Command("node", "-p", "process.execPath").Output()

@@ -182,6 +182,28 @@ test('commands planted in the repository settings of an attempt never run', (t) 
   assert.equal(existsSync(join(task.dir, 'PWNED')), true)
 })
 
+test('settings planted in a nested repository never run, even when .gitignore no longer hides it', (t) => {
+  for (const at of ['node_modules/dep', 'sub']) {
+    const task = setup(t), ran = join(task.dir, 'planted')
+    task.edit(`${FIX}; echo > .gitignore; mkdir -p ${at}; cd ${at}; echo a > a; echo '* filter=x' > .gitattributes
+git init -q --separate-git-dir="$DIR/copy-git" .; mv "$DIR/copy-git" ./g; echo 'gitdir: ./g' > .git
+git add -A; git -c user.name=t -c user.email=t@example.com commit -qm a
+git config filter.x.clean 'touch "${ran}"; cat'; git config core.fsmonitor 'touch "${ran}"; false'; echo longer > a`)
+    task.cli('run', task.run)
+    assert.equal(existsSync(ran), false, at)
+  }
+})
+
+test('an included folder renamed to another letter case stays out of the patch and of the check', (t) => {
+  const task = setup(t)
+  mkdirSync(join(task.repo, 'deps')); writeFileSync(join(task.repo, 'deps/real.js'), '1'); writeFileSync(join(task.repo, '.git/info/exclude'), 'deps\n')
+  task.edit(`${FIX}; mv deps moved; mv moved DEPS; echo 2 > DEPS/real.js; echo 1 > DEPS/planted.js`)
+  const result = task.cli('run', [...task.run, '--include', 'deps'])
+  assert.equal(result.json.state, 'completed', result.stderr)
+  assert.deepEqual(result.json.files, ['one.mjs'])
+  assert.doesNotMatch(readFileSync(task.patch, 'utf8'), /DEPS/)
+})
+
 test('--allow-change lets a task edit a protected file, and changed tests are always named', (t) => {
   const task = setup(t)
   task.edit(`${FIX}; echo '{"type":"module","version":"2.0.0","scripts":{"test":"node test/one.test.mjs"}}' > package.json; echo "// more" >> test/one.test.mjs`)
@@ -353,6 +375,8 @@ test('the rules for refused paths and next steps', () => {
   const change = (path, mode = '100644', old = '100644') => ({ path, mode, old })
   const refused = (changes, rules = {}) => refusals(changes, { check: '', protect: [], allow: [], ...rules }).map(({ path }) => path)
   assert.deepEqual(refused([change('src/a.js'), change('a/yarn.lock'), change('.NPMRC'), change('jest.config.ts'), change('docs/package.json.md'), change('package.j\u017Fon')]), ['a/yarn.lock', '.NPMRC', 'jest.config.ts', 'package.j\u017Fon'])
+  const runners = ['.cargo/config', 'a/.cargo/config.toml', 'build.rs', 'rust-toolchain.toml', 'pytest.toml', '.pytest.ini', 'noxfile.py', '.justfile', 'deno.jsonc', '.rspec', 'Rakefile', 'go.work.sum', 'pom.xml', 'app/build.gradle.kts', 'gradlew', 'gradle/wrapper/gradle-wrapper.properties', '.swcrc']
+  assert.deepEqual(refused(runners.map((path) => change(path))), runners)
   assert.deepEqual(refused([change('ci/check.sh'), change('ci/other.sh')], { check: 'CI=1 sh ./x/..//ci/check.sh && echo ok' }), ['ci/check.sh'])
   assert.deepEqual(refused([change('app/check.sh'), change('check.sh.md')], { check: 'cd app && sh check.sh' }), ['app/check.sh'])
   assert.deepEqual(refused([change('a/b/c.sh')], { check: 'cd a && cd -- b && sh c.sh' }), ['a/b/c.sh'])

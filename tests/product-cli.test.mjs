@@ -67,3 +67,18 @@ for (const name of ['toString', 'constructor', '__proto__']) {
     })
   })
 }
+
+test('the version, help of every command and a wrong folder are answered plainly', (t) => {
+  const dir = fixture(t)
+  assert.equal(run(dir, '--version').stdout.trim(), JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)
+  for (const args of [['setup'], ['verify'], ['context'], ['skills'], ['eval'], ['eval', 'compare'], ['knowledge'], ['knowledge', 'index']]) {
+    const help = run(dir, ...args, '--help')
+    assert.equal(help.status, 0, `${args}: ${help.stderr}`)
+    assert.match(help.stdout, /Ariadne --version/)
+  }
+  for (const command of ['context', 'skills']) {
+    const wrong = run(dir, command, '--root', join(dir, 'missing'))
+    assert.equal(wrong.status, 2)
+    assert.match(wrong.stderr, /not a folder/)
+  }
+})

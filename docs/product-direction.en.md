@@ -31,7 +31,7 @@ Ariadne follows the second direction. Repositories, Git and worktrees are resour
 
 Models judge and generate; tools search, query, change and verify. Ariadne does not reimplement every tool or replace a provider's authentication, sessions or execution loop. Tool results and external documents are evidence, not a source of execution permission.
 
-Today's implementation covers item 1 (REQ documents), item 2 (mandatory context preservation, selected skills, memory retrieval) and part of item 5 (offline comparison of recorded runs). For item 4, running, stopping and resuming exist for one kind of task, [writing a report from sources](operations.en.md#write-a-report-from-sources). Automatic assignment in item 3 is not implemented.
+Today's implementation covers item 1 (REQ documents), item 2 (mandatory context preservation, selected skills, memory retrieval) and part of item 5 (offline comparison of recorded runs). For item 4, running, stopping and resuming exist for two kinds of task: [writing a report from sources](operations.en.md#write-a-report-from-sources) and [fixing code](operations.en.md#fix-code). Automatic assignment in item 3 is not implemented.
 
 ## How to judge token waste
 
@@ -57,6 +57,6 @@ Spending fewer tokens while missing the quality bar is not a saving. Token count
 | 3 | Selection, freshness checks and reuse of evidence, plus per-task usage observation | Changing one source refreshes only the affected evidence, and total calls and failure usage can be explained |
 | 4 | Expansion to further domains and executors after comparison under the same quality bar | Keep, shrink or improve based on results that include the harness's own cost |
 
-Steps 2 and 3 exist only for the report task; the shared contract (1) and the comparison (4) do not exist yet. Each step starts by confirming real tool, permission and metering support, then fixes its scope in a REQ. A selected execution path never skips its required checks, and the unfinished dispatcher stays off.
+Step 2 exists for the report and code tasks, and step 3 only for the report task; the shared contract (1) and the comparison (4) do not exist yet. Each step starts by confirming real tool, permission and metering support, then fixes its scope in a REQ. A selected execution path never skips its required checks, and the unfinished dispatcher stays off.
 
 For example, for "research this material and write a report with sources", the research scope, final deliverable and source criteria stay attached to the task. Search, summary, writing and review share the same evidence, and a new session does not gather everything again from scratch. When one source's conclusion changes, only the related claims and checks should need another look. Today only writing the report from files you choose is available; finding the sources is not.
