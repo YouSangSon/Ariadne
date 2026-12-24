@@ -15,15 +15,16 @@ import { openJournal } from './task-journal.mjs'
 
 const USAGE = `Usage:
   Ariadne task run --workspace <dir> --goal <text> --source <file> [--source <file> ...]
-                   --model <id> --max-budget-usd <total> [--effort medium]
+                   --model <id> --max-budget-usd <total> [--effort medium] [--timeout-seconds <n>]
   Ariadne task run --workspace <dir> --goal <text> --repo <dir> --check <command>
-                   --model <id> --max-budget-usd <total> [--effort medium]
+                   --model <id> --max-budget-usd <total> [--effort medium] [--timeout-seconds <n>]
                    [--include <path> ...] [--protect <path> ...] [--allow-change <path> ...]
   Ariadne task status|stop --workspace <dir>
-  Ariadne task resume --workspace <dir> [--max-budget-usd <total>]
+  Ariadne task resume --workspace <dir> [--max-budget-usd <total>] [--timeout-seconds <n>]
 
 run and resume send the source files, or the repository files that the model opens, to the model provider and use paid calls.
-With --repo the result is change.patch. The model and the check work in sandboxed copies; the repository is not changed.`
+With --repo the result is change.patch. The model and the check work in sandboxed copies; the repository is not changed.
+--timeout-seconds limits each model call and each check: 300 for a report, 1800 with --repo, at most 3600. resume keeps it.`
 const MOVED = 'this task was created in another folder; start a new one with run'
 const MAX_SOURCE = 256 * 1024
 const hash = (text) => createHash('sha256').update(text).digest('hex')
@@ -36,7 +37,9 @@ function readSource(path) {
     if (stat.isFile() && stat.size <= MAX_SOURCE) raw = readFileSync(fd)
   } finally { closeSync(fd) }
   if (!raw || raw.length > MAX_SOURCE) throw new Error(`${path} must be a file of at most 256 KiB`)
-  return { name: basename(path), sha256: hash(raw), text: scrub(new TextDecoder('utf-8', { fatal: true }).decode(raw)).text }
+  let text
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(raw) } catch { throw new Error(`${path} must be UTF-8 text`) }
+  return { name: basename(path), sha256: hash(raw), text: scrub(text).text }
 }
 
 // Paths below the repository, as Git names them.
@@ -61,15 +64,17 @@ async function main() {
   if (action !== 'run' && ['goal', 'source', 'repo', 'check', 'include', 'protect', 'allow-change', 'model', 'effort'].some((name) => values[name])) throw new Error('goal, sources, repository, check, model and effort are fixed by run; use a new workspace to change them')
   const budget = values['max-budget-usd'] === undefined ? undefined : Number(values['max-budget-usd'])
   if (budget !== undefined && !(budget > 0 && Number.isFinite(budget))) throw new Error('--max-budget-usd must be a positive number')
-  const asked = values['timeout-seconds'] === undefined ? undefined : Number(values['timeout-seconds']) * 1000
-  if (asked !== undefined && !(asked > 0 && asked <= 3_600_000)) throw new Error('--timeout-seconds must be between 1 and 3600')
+  const seconds = values['timeout-seconds'] === undefined ? undefined : Number(values['timeout-seconds'])
+  if (seconds !== undefined && !(seconds > 0 && seconds <= 3600)) throw new Error('--timeout-seconds must be between 1 and 3600')
+  // The only settings that resume can change.
+  const given = { ...(budget !== undefined && { budget_usd: budget }), ...(seconds !== undefined && { timeout_seconds: seconds }) }
 
   const workspace = resolve(values.workspace), state = join(workspace, '.ariadne-task')
   let configured
   if (action === 'run') {
     if (!values.goal?.trim() || !values.model || budget === undefined || !values.source?.length === !values.repo) throw new Error(USAGE)
     if (values.repo ? !values.check?.trim() : ['check', 'include', 'protect', 'allow-change'].some((name) => values[name])) throw new Error(USAGE)
-    configured = { goal: values.goal, model: values.model, effort: values.effort ?? 'medium', budget_usd: budget }
+    configured = { goal: values.goal, model: values.model, effort: values.effort ?? 'medium' }
   } else if (!existsSync(join(state, 'task.sqlite'))) throw new Error(`no task in ${workspace}`)
   if (values.repo) {
     const repo = realpathSync(repositoryRoot(resolve(values.repo)))
@@ -127,28 +132,28 @@ async function main() {
     if (action === 'run' && previous) throw new Error('this workspace already holds a task; use resume')
     if (action === 'resume' && !previous) throw new Error('the task was never configured; use run')
     if (action === 'resume' && previous.folder !== folder()) throw new Error(MOVED)
-    const { model, effort, repo } = configured ?? previous, output = outputOf(configured ?? previous)
+    const task = { ...previous, ...configured, ...given, folder: folder() }, { model, effort, repo } = task, output = outputOf(task)
     const report = (line) => console.error(scrub(line).text)
-    const timeout = asked ?? (repo ? 1_800_000 : 300_000)
+    const timeout = (task.timeout_seconds ?? (repo ? 1800 : 300)) * 1000
     const start = () => {
-      if (configured || budget !== undefined) journal.add('configured', configured ? { ...configured, folder: folder() } : { ...previous, budget_usd: budget })
+      if (configured || Object.keys(given).length) journal.add('configured', task)
       journal.add('opened')
     }
     let finished
     if (repo) {
-      const real = realpathSync(workspace), place = { workspace: real, state: join(real, '.ariadne-task'), include: (configured ?? previous).include }
+      const real = realpathSync(workspace), place = { workspace: real, state: join(real, '.ariadne-task'), include: task.include }
       if (SHARED.some((path) => contains(path, real))) throw new Error(`the sandboxes close ${real}; choose a --workspace outside the shared temporary folders`)
       if (contains(repo, real)) throw new Error('--workspace must be outside the repository')
       const ask = claudeEdit({ command: program(values.claude), model, effort, timeout, workspace: real, repo })
       const check = sandboxedCheck({ command: program(values.srt), version: SRT_VERSION, timeout, workspace: real, repo, scrub: (text) => scrub(text).text })
       if (configured) {
-        configured.base = changeFolders(place).prepare(repo)
+        task.base = changeFolders(place).prepare(repo)
         const count = uncommitted(repo)
         if (count) report(`${count} changes are not committed, so they are not in the copy`)
       }
       report('the model\'s commands and the check have no outside network, but they can reach local services on this computer, such as a database without a password')
       start()
-      finished = await runChange({ journal, folders: changeFolders({ ...place, base: (configured ?? previous).base }), ask, check, endRecorded, report })
+      finished = await runChange({ journal, folders: changeFolders({ ...place, base: task.base }), ask, check, endRecorded, report })
     } else {
       start()
       finished = await runReport({
@@ -160,7 +165,7 @@ async function main() {
       })
     }
     const result = finished === 'completed' && !current() ? 'stale' : finished
-    console.log(JSON.stringify({ state: result, ...(repo ? { patch: finished === 'completed' ? output : undefined, apply: result === 'completed' ? applyOf(configured ?? previous) : undefined, ...changeResult(journal.events()) } : { report: finished === 'completed' ? output : undefined }), ...usage(journal.events()) }, null, 2))
+    console.log(JSON.stringify({ state: result, ...(repo ? { patch: finished === 'completed' ? output : undefined, apply: result === 'completed' ? applyOf(task) : undefined, ...changeResult(journal.events()) } : { report: finished === 'completed' ? output : undefined }), ...usage(journal.events()) }, null, 2))
     return result === 'completed' ? 0 : 1
   } finally { lock?.release(); journal.close() }
 }

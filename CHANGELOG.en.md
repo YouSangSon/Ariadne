@@ -41,3 +41,5 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 - In a code `task`, a loop that never stops printing could fill the disk, and `resume` filled it again. A model call or a check is now stopped after 64 MiB of output, or when less than 1 GiB is free on the disk of the workspace, and `task status` shows the reason. A report `task` crashed on such an output.
 - On macOS, a repository with a file name in decomposed Unicode form (NFD) blocked a code `task` after the paid call, and `resume` could not go on.
 - A code `task` that was killed while it removed a used copy left the copy for good. `resume` now removes it.
+- `task resume` forgot the `--timeout-seconds` of `task run` and used the default again.
+- When a source of a report `task` was not UTF-8 text, the error did not say which file it was.

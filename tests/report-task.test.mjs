@@ -119,6 +119,25 @@ test('a model that never stops printing is stopped with that reason', (t) => {
   assert.throws(() => process.kill(task.calls()[0].pid, 0))
 })
 
+test('resume keeps the time limit of run until it gets another one', { timeout: 120_000 }, async (t) => {
+  const task = setup(t)
+  task.mode('hang a costs 1')
+  const reason = async (action, extra) => { await exited(task.start(action, extra)); return task.cli('status').json.reason }
+  assert.equal(await reason('run', [...task.run, '--timeout-seconds', '2']), 'source 1: no answer within 2s')
+  assert.equal(await reason('resume'), 'source 1: no answer within 2s')
+  assert.equal(await reason('resume', ['--timeout-seconds', '3']), 'source 1: no answer within 3s')
+  assert.equal(await reason('resume', ['--max-budget-usd', '5']), 'source 1: no answer within 3s')
+})
+
+test('a source that is not UTF-8 text is named', (t) => {
+  const task = setup(t)
+  writeFileSync(join(task.dir, 'b.md'), Buffer.from([0xb0, 0xa1]))
+  const refused = task.cli('run', task.run)
+  assert.equal(refused.status, 2)
+  assert.match(refused.stderr, /b\.md must be UTF-8 text/)
+  assert.deepEqual(task.calls(), [])
+})
+
 test('stop ends the running model process and resume continues', async (t) => {
   const task = setup(t)
   task.mode('hang b costs 1')
