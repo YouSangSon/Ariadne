@@ -8,7 +8,27 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ## [Unreleased]
 
-아직 변경 사항이 없습니다.
+### 수정
+
+- `pg_dump` 가 실패해도 `backup:create` 가 정상 checksum을 가진 빈 dump를 쓰고
+  exit 0으로 끝나던 문제. 이제 실패로 끝나며 아무것도 쓰지 않습니다. 이전
+  백업은 `npm run restore:smoke` 로 확인하세요.
+- 백업 파일을 소유자만 읽을 수 있습니다.
+- Postgres 연결이 끊겨도 서버가 종료되지 않습니다.
+- embedding 모델 다운로드에 실패하면 다음 호출에서 다시 시도합니다.
+- compose의 `app` 컨테이너가 `.env` 의 `QDRANT_URL` 을 쓰지 않습니다. 예시 값이
+  호스트를 가리켜 연결에 실패했습니다. 외부 Qdrant는 `COMPOSE_QDRANT_URL` 로
+  지정합니다. OAuth와 `PG_*` 설정도 컨테이너에 전달됩니다.
+- 종료할 때 열린 MCP 스트림을 5초 뒤 닫습니다. 이전에는 끝나지 않았습니다.
+- 시작할 때 Postgres나 Qdrant가 준비되지 않으면 background sweeper가 꺼진 채로
+  남지 않고 준비될 때까지 다시 시도합니다.
+- 바뀌지 않은 스키마를 시작할 때마다 다시 적용하지 않아, 재시작이 실행 중인
+  백업을 기다리지 않습니다.
+- production 복원 절차가 첫 오류에서 멈추고 Postgres 볼륨만 교체합니다.
+
+### 변경
+
+- Qdrant와 OpenAI embeddings API 호출은 30초 뒤 시간 초과로 끝납니다.
 
 ## [1.0.0]
 

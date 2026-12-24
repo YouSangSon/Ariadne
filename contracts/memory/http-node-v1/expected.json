@@ -4,7 +4,7 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "700b83dee79c54f19ef5eee43a59b29ca33478eb1ab6e80f55c611b120481c22",
-      "packages/memory/src/interfaces/http/server.ts": "a735a59ffda1fca11137b44665cc41d0ae05a816cb39aa008a4a471016bd127e",
+      "packages/memory/src/interfaces/http/server.ts": "28482d9b0b9ebf81b1ddd567c5d4e38f4e88bf9c14c9cac7701d409de9154be7",
       "packages/memory/src/interfaces/http/mcp-http.ts": "59077292ef52bd51f2ba44249e840fb1ccc5cc39b2b03bae10aa3dccc7d10d61",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
       "packages/memory/src/interfaces/http/routes/tool-handler.ts": "552c8b90419fb23ebd31bf2e1dc947389aad8422cff5cfa1cc0b5b5566ee104c",

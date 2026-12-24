@@ -93,7 +93,8 @@ Qdrant 변수는 `VECTOR_BACKEND=qdrant` (기본값) 일 때만 필요합니다.
 
 | 변수 | 기본값 | 메모 |
 |---|---|---|
-| `QDRANT_URL` | `http://localhost:6333` | compose 내부: `http://qdrant:6333`. |
+| `QDRANT_URL` | `http://localhost:6333` | 호스트에서 실행하는 명령이 쓰는 주소. compose의 `app` 컨테이너는 이 값을 쓰지 않습니다. |
+| `COMPOSE_QDRANT_URL` | `http://qdrant:6333` | compose의 `app` 컨테이너가 쓰는 주소. 외부 Qdrant를 쓸 때만 설정합니다. |
 | `QDRANT_API_KEY` | `local-qdrant-key` | 개발 전용 기본값. production 에서는 강한 값으로 생성해서 교체. |
 | `QDRANT_COLLECTION_NAME` | `memory_chunks_v1` | 버전 bump 시 reindex 필요. |
 

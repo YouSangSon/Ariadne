@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
 set -eu
+umask 077
 
 timestamp="${BACKUP_TIMESTAMP:-$(date -u +%Y%m%d-%H%M)}"
 vector_backend="${VECTOR_BACKEND:-qdrant}"

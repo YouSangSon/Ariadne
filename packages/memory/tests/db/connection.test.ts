@@ -1,3 +1,4 @@
+import net from "node:net";
 import { describe, expect, it } from "vitest";
 import {
   createPgPool,
@@ -15,6 +16,37 @@ type InspectablePgPool = {
 };
 
 describe("createPgPool", () => {
+  it.each(["idle", "checked out"])("survives a server that drops an %s connection", async (state) => {
+    const sockets: net.Socket[] = [];
+    const server = net.createServer((socket) => {
+      sockets.push(socket);
+      // AuthenticationOk, then ReadyForQuery.
+      socket.once("data", () => socket.write(Buffer.from("520000000800000000" + "5a0000000549", "hex")));
+      socket.on("error", () => {});
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as net.AddressInfo;
+    const pool = createPgPool({ connectionString: `postgres://user:pass@127.0.0.1:${port}/db` });
+
+    try {
+      const client = await pool.connect();
+      if (state === "idle") client.release();
+      // "end", because an "error" listener here would hide a missing one in the pool.
+      const lost = new Promise((resolve) => (client as unknown as NodeJS.EventEmitter).once("end", resolve));
+      sockets[0].destroy();
+      await lost;
+      await new Promise((resolve) => setImmediate(resolve));
+      if (state !== "idle") client.release(true);
+
+      const next = await pool.connect();
+      next.release();
+      expect(sockets).toHaveLength(2);
+    } finally {
+      await pool.end();
+      server.close();
+    }
+  });
+
   it.each([
     {
       input: null,

@@ -102,6 +102,18 @@ describe("createTransformersEmbeddingClient", () => {
     expect(factory).toHaveBeenCalledTimes(1);
   });
 
+  it("loads the model again after a failed load", async () => {
+    const factory = vi
+      .fn(async (): Promise<FeatureExtractor> => async () => ({ data: [1] }))
+      .mockRejectedValueOnce(new Error("download failed"));
+    const client = createTransformersEmbeddingClient({ model: "test", createExtractor: factory });
+
+    await expect(client.embed("first")).rejects.toThrow("download failed");
+    await expect(client.embed("second")).resolves.toEqual([1]);
+    await client.embed("third");
+    expect(factory).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the extractor tokenizer for chunking and rejects oversized direct inputs before inference", async () => {
     const encode = vi.fn((text: string, options: { add_special_tokens: boolean }) =>
       Array.from({ length: Array.from(text).length + (options.add_special_tokens ? 2 : 0) }, () => 1),

@@ -17,7 +17,7 @@
 #   The pgvector/pgvector:pg16 image ships the `vector` extension but does
 #   NOT create it automatically. Run once after first `docker compose up`:
 #
-#     docker compose exec postgres psql -U postgres -c "CREATE EXTENSION IF NOT EXISTS vector;"
+#     docker compose exec postgres psql -U memory -d memory_os -c "CREATE EXTENSION IF NOT EXISTS vector;"
 #
 #   (The app checks for the extension at boot and throws a clear error if
 #   absent — it does not create it itself, as that requires superuser.)

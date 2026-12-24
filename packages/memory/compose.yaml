@@ -58,22 +58,39 @@ services:
       INGEST_SWEEP_INTERVAL_MS: ${INGEST_SWEEP_INTERVAL_MS:-30000}
       LEGACY_ANONYMOUS_SEARCH: ${LEGACY_ANONYMOUS_SEARCH:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # No value: passed through only when set, because a blank OAuth setting is rejected.
+      MCP_OAUTH_AUTHORIZATION_SERVERS:
+      MCP_OAUTH_JWKS_TIMEOUT_MS:
+      MCP_OAUTH_JWKS_URLS:
+      MCP_OAUTH_JWT_ALGORITHMS:
+      MCP_OAUTH_JWT_CLOCK_TOLERANCE_SECONDS:
+      MCP_OAUTH_JWT_TYPE:
+      MCP_OAUTH_ORGANIZATION_CLAIM:
+      MCP_OAUTH_RESOURCE_DOCUMENTATION_URL:
+      MCP_OAUTH_RESOURCE_NAME:
+      MCP_OAUTH_RESOURCE_URL:
+      MCP_OAUTH_SCOPES:
       MEMORY_API_TOKENS: ${MEMORY_API_TOKENS:-}
       NODE_ENV: ${NODE_ENV:-production}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      PG_CONNECT_TIMEOUT_MS:
+      PG_IDLE_TIMEOUT_MS:
+      PG_POOL_MAX:
       PORT: ${PORT:-8787}
       POSTGRES_DB: ${POSTGRES_DB:-memory_os}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-memory}
       POSTGRES_USER: ${POSTGRES_USER:-memory}
       QDRANT_API_KEY: ${QDRANT_API_KEY:-local-qdrant-key}
       QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
-      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+      # QDRANT_URL in .env is the address host commands use; localhost is wrong inside this container.
+      QDRANT_URL: ${COMPOSE_QDRANT_URL:-http://qdrant:6333}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
       TRANSFORMERS_EMBEDDING_MODEL: ${TRANSFORMERS_EMBEDDING_MODEL:-Xenova/all-MiniLM-L6-v2}
       VECTOR_BACKEND: ${VECTOR_BACKEND:-qdrant}
     volumes:
       - backup_data:/var/lib/developer-memory-os/backups
+      - model_cache:/app/node_modules/@huggingface/transformers/.cache
     ports:
       - "127.0.0.1:${PORT:-8787}:${PORT:-8787}"
     healthcheck:
@@ -89,5 +106,6 @@ services:
 
 volumes:
   backup_data:
+  model_cache:
   postgres_data:
   qdrant_storage:

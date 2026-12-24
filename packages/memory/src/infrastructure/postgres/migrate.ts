@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -500,10 +501,28 @@ const MIGRATION_LOCK_ID = 0x4d494752;
 export async function runMigrations(pool: PgPool): Promise<void> {
   assertMigrationPool(pool);
 
+  const sql = readPostgresMigrationSql();
+  const sha256 = createHash("sha256").update(sql).digest("hex");
+  if (await isApplied(pool, sha256)) return;
+
   // One simple-query message keeps lock + DDL atomic; migrations must not control transactions.
   await pool.query(
-    `SELECT pg_catalog.pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID});\n${readPostgresMigrationSql()}`,
+    `SELECT pg_catalog.pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID});
+${sql}
+CREATE TABLE IF NOT EXISTS applied_schema (only_row BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (only_row), sha256 TEXT NOT NULL);
+INSERT INTO applied_schema (sha256) VALUES ('${sha256}') ON CONFLICT (only_row) DO UPDATE SET sha256 = EXCLUDED.sha256;`,
   );
+}
+
+// ALTER TABLE takes an exclusive lock even when it changes nothing, so a start during pg_dump would block every query.
+async function isApplied(pool: PgPool, sha256: string): Promise<boolean> {
+  try {
+    const { rows } = await pool.query("SELECT 1 FROM applied_schema WHERE sha256 = $1", [sha256]);
+    return rows.length > 0;
+  } catch (error: unknown) {
+    if ((error as { code?: string }).code === "42P01") return false; // undefined_table
+    throw error;
+  }
 }
 
 export function resolveMigrationDatabaseUrl(env: NodeJS.ProcessEnv): string {

@@ -136,7 +136,7 @@ async function overlapMigrations(failAfterDdl: boolean) {
     await observer.query(`SELECT pg_advisory_lock(${barrier}::bigint)`);
     // Only injection is synthetic: real PostgreSQL executes the whole batch.
     const pausedPool = {
-      query: (sql: string) => first.query(`${sql}
+      query: (sql: string, values?: unknown[]) => values ? first.query(sql, values) : first.query(`${sql}
         CREATE TABLE migration_rollback_probe (id integer);
         SELECT pg_advisory_xact_lock(${barrier}::bigint);
         ${failAfterDdl ? "SELECT 1 / 0;" : ""}`),
@@ -452,6 +452,28 @@ describe.skipIf(!process.env.POSTGRES_HOST)("runMigrations", () => {
       expect(result.rows.map((row) => row.column_name)).toEqual(["close_note"]);
     } finally {
       await pool.end();
+    }
+  });
+
+  it("starts without waiting for a backup when the schema is already current", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+    const backup = createPgPool({ connectionString: testConnectionString });
+
+    try {
+      await runMigrations(pool);
+      const reader = await backup.connect();
+      await reader.query("BEGIN; LOCK TABLE memory_records IN ACCESS SHARE MODE"); // what pg_dump holds
+      const start = pool.query("SET statement_timeout = 3000").then(() => runMigrations(pool));
+      await expect(start).resolves.toBeUndefined();
+      await reader.query("ROLLBACK");
+      reader.release();
+
+      await pool.query("UPDATE applied_schema SET sha256 = 'older'; ALTER TABLE memory_records DROP COLUMN revalidation");
+      await runMigrations(pool);
+      await pool.query("SELECT revalidation FROM memory_records");
+    } finally {
+      await pool.end();
+      await backup.end();
     }
   });
 

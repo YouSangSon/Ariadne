@@ -92,12 +92,13 @@ function snippetsAround(text: string, needle: string, radius = 120): string[] {
 
 function changelogSection(path: string, version: string): string {
   const text = read(path);
-  const headingMatch = new RegExp(`^## \\[${version.replace(/\./g, "\\.")}]\\s*$`, "m").exec(text);
-  if (!headingMatch || headingMatch.index === undefined) {
+  const heading = `\n## [${version}]`;
+  const headingStart = text.indexOf(heading);
+  if (headingStart === -1) {
     throw new Error(`${path} does not contain a ${version} section`);
   }
 
-  const sectionStart = headingMatch.index + headingMatch[0].length;
+  const sectionStart = headingStart + heading.length;
   const nextReleaseStart = text.indexOf("\n## [", sectionStart);
   return text.slice(
     sectionStart,

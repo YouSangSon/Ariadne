@@ -136,7 +136,7 @@ node dist/src/cli.js reindex --project my-project --organization-id default
 
 # Or via the HTTP route:
 curl -fsS -X POST \
-  -H "Authorization: Bearer ${MEMORY_API_TOKENS}" \
+  -H "Authorization: Bearer ${MEMORY_API_TOKENS%%[:,]*}" \
   -H "Content-Type: application/json" \
   -d '{"projectKey":"my-project","organizationId":"default"}' \
   "http://localhost:${PORT:-8787}/v1/memory/reindex"
@@ -152,7 +152,7 @@ transformers/384-dim), and upserts fresh points into the active vector backend
 ```bash
 # Should return search results with non-empty score:
 curl -fsS -X POST \
-  -H "Authorization: Bearer ${MEMORY_API_TOKENS}" \
+  -H "Authorization: Bearer ${MEMORY_API_TOKENS%%[:,]*}" \
   -H "Content-Type: application/json" \
   -d '{"projectKey":"my-project","organizationId":"default","query":"any text from a known memory"}' \
   "http://localhost:${PORT:-8787}/v1/memory/search"

@@ -40,7 +40,7 @@ export class EmbeddingInputTooLongError extends Error {
 
 export type TransformersEmbeddingClientInput = {
   model: string;
-  // Lazy factory called once on first embed(). Allows test injection without
+  // Lazy factory called on first embed(), and again after a failure. Allows test injection without
   // loading @huggingface/transformers and returns a feature-extraction pipeline.
   createExtractor?: () => Promise<FeatureExtractor>;
 };
@@ -55,7 +55,10 @@ export function createTransformersEmbeddingClient(
   const factory = input.createExtractor ?? defaultFactory(input.model);
 
   function getExtractor(): Promise<LoadedExtractor> {
-    extractorPromise ??= loadExtractor(factory, input.createExtractor === undefined);
+    extractorPromise ??= loadExtractor(factory, input.createExtractor === undefined).catch((err: unknown) => {
+      extractorPromise = null; // a failed download must not disable embeddings until restart
+      throw err;
+    });
     return extractorPromise;
   }
 

@@ -30,8 +30,12 @@ manifest에서 `scripts/snapshot-qdrant.sh` 를 건너뛰므로 pgvector backup�
 cron 예시 (매일 03:00):
 
 ```cron
-0 3 * * * cd /opt/akasha && /usr/bin/npm run backup:create >>/var/log/akasha-backup.log 2>&1
+0 3 * * * cd /opt/akasha && set -a && . ./.env && set +a && /usr/bin/npm run backup:create >>/var/log/akasha-backup.log 2>&1
 ```
+
+cron은 `.env` 를 읽지 않으므로 명령에서 직접 불러옵니다. 백업은 호스트에서
+실행되므로 `.env` 의 `DATABASE_URL` 은 호스트가 `127.0.0.1:5432` 인 주소로
+설정하세요. 호스트의 `pg_dump` 는 서버와 같거나 더 높은 major 버전이어야 합니다.
 
 systemd timer 대안 — 동작하는 unit 파일은
 [docs/self-hosted-operations.ko.md](self-hosted-operations.ko.md) 참고.
@@ -57,7 +61,17 @@ checksum이 맞는지, `BACKUP_TARGET_HOST` 의 off-host 복사본도 같은 che
 검증합니다. 매 백업 사이클 끝에 실행:
 
 ```cron
-5 3 * * * cd /opt/akasha && /usr/bin/npm run backup:verify
+5 3 * * * cd /opt/akasha && set -a && . ./.env && set +a && /usr/bin/npm run backup:verify
+```
+
+## 테이블 증가
+
+`audit_log` 와 `context_pack_runs` 는 호출할 때마다 늘어나며 자동으로 지워지지
+않습니다. 보관 기간을 정하고, 백업한 뒤 오래된 행을 지우세요:
+
+```sql
+DELETE FROM audit_log WHERE created_at < now() - interval '180 days';
+DELETE FROM context_pack_runs WHERE created_at < now() - interval '180 days';
 ```
 
 ## 복원
@@ -77,26 +91,33 @@ npm run restore:smoke
 ### Production 복원
 
 ```bash
-# 1. 망가진 인스턴스 트래픽 중단.
-docker compose stop app
+set -eu
+BACKUP=/var/lib/developer-memory-os/backups
+set -a; . ./.env; set +a
 
-# 2. Postgres 데이터 디렉토리 drop + gzip SQL dump 복원.
-docker compose down -v postgres
-docker compose up -d postgres
-gunzip -c /var/lib/developer-memory-os/backups/postgres-YYYYMMDD-HHMM.sql.gz \
-  | docker compose exec -T postgres psql -U memory -d memory_os
+# 1. 트래픽을 멈추고, 데이터를 건드리기 전에 dump부터 확인.
+docker compose stop app
+gunzip -t "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz"
+
+# 2. Postgres 볼륨만 교체. 현재 데이터베이스가 삭제됨.
+#    `docker compose down -v` 는 Qdrant와 백업 볼륨까지 지우므로 쓰지 않음.
+VOLUME=$(docker compose config --format json | jq -r .volumes.postgres_data.name)
+docker compose rm -sf postgres
+docker volume rm "$VOLUME"
+docker compose up -d --wait postgres
+gunzip -c "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz" \
+  | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 --single-transaction \
+      -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 
 # 3. VECTOR_BACKEND=qdrant 인 경우 Qdrant 스냅샷 복원.
-QDRANT_COLLECTION_NAME=${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
-curl -X POST \
+#    pgvector 에서는 벡터가 Postgres dump 안에 있으므로 이 단계 생략.
+curl -fsS -H "api-key: $QDRANT_API_KEY" -X POST \
   "http://127.0.0.1:6333/collections/${QDRANT_COLLECTION_NAME}/snapshots/upload?priority=snapshot" \
-  -F snapshot=@/var/lib/developer-memory-os/backups/qdrant-YYYYMMDD-HHMM.snapshot
+  -F "snapshot=@$BACKUP/qdrant-YYYYMMDD-HHMM.snapshot"
 
-#    VECTOR_BACKEND=pgvector 에서는 벡터가 Postgres dump 안에 있으므로 이 단계 생략.
-
-# 4. 검증 + 트래픽 재개.
-docker compose start app
-curl http://localhost:8787/readyz
+# 4. 트래픽 재개 후 검증.
+docker compose up -d --wait app
+curl -fsS http://localhost:8787/readyz
 ```
 
 호스트 완전 손실 시 복구는 [deployment.ko.md §재해 복구](deployment.ko.md#재해-복구)
@@ -108,10 +129,17 @@ curl http://localhost:8787/readyz
 
 ### 일상 compaction (수동 검토)
 
+아래 예시는 토큰 하나를 보냅니다. `MEMORY_API_TOKENS` 의 첫 항목에서 `:org` 를
+뺀 값으로 설정하세요:
+
+```bash
+TOKEN=${MEMORY_API_TOKENS%%[:,]*}
+```
+
 ```bash
 # Dry-run 으로 archive 될 것 확인.
 curl -X POST http://localhost:8787/v1/memory/compact \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"projectKey": "my-project"}' | jq
 
@@ -119,7 +147,7 @@ curl -X POST http://localhost:8787/v1/memory/compact \
 
 # 만족 시 apply.
 curl -X POST http://localhost:8787/v1/memory/compact \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"projectKey": "my-project", "dryRun": false}' | jq
 ```
@@ -249,25 +277,25 @@ CLI 대응 명령:
 ```bash
 # 레코드 검토. tag 또는 archived 상태로 필터 가능.
 curl -X POST http://localhost:8787/v1/memory/list \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"projectKey": "my-project", "tag": "ops", "limit": 50}' | jq
 
 # content 또는 metadata 수정. entity와 vector 상태를 갱신.
 curl -X POST http://localhost:8787/v1/memory/update \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memoryId": 42, "summary": "Updated operational summary"}' | jq
 
 # governance tag 교체.
 curl -X POST http://localhost:8787/v1/memory/tag \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memoryId": 42, "tags": ["ops", "reviewed"]}' | jq
 
 # 복구 가능한 archive 경로로 레코드 1개 보관.
 curl -X POST http://localhost:8787/v1/memory/delete \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memoryId": 42}' | jq
 ```
@@ -292,7 +320,7 @@ psql -c "SELECT id, source_record_id, archive_reason, archived_at
 
 # 복원:
 curl -X POST http://localhost:8787/v1/memory/unarchive \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"archiveIds": [42, 43, 44]}' | jq
 ```
 
@@ -416,7 +444,7 @@ SELECT qdrant_status, COUNT(*) FROM memory_archive GROUP BY 1;
 
 ```bash
 curl -X POST http://localhost:8787/v1/memory/reindex \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"organizationId": "default", "projectKey": "my-project"}' | jq
 ```
 

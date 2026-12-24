@@ -45,6 +45,15 @@ describe("compose app service contract", () => {
     }
   });
 
+  it("does not point the app container at the host's own Qdrant address", () => {
+    expect(read("compose.yaml")).toContain("QDRANT_URL: ${COMPOSE_QDRANT_URL:-http://qdrant:6333}");
+  });
+
+  it("replaces the production ports in the restore drill", () => {
+    const ports = read("compose.restore-smoke.yaml").match(/ports:.*/g);
+    expect(ports).toEqual(Array(3).fill("ports: !override"));
+  });
+
   it("defines an unauthenticated readiness healthcheck for the app container", () => {
     const compose = read("compose.yaml");
 

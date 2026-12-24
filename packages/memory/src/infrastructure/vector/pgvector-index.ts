@@ -110,7 +110,7 @@ export function createPgVectorIndex(
           "The pgvector extension is required but not installed. " +
           "Have a database admin run: CREATE EXTENSION vector; " +
           "(On the Docker image pgvector/pgvector:pg16 this is done once with " +
-          "`psql -U postgres -c \"CREATE EXTENSION IF NOT EXISTS vector;\"`. " +
+          "`psql -U memory -d memory_os -c \"CREATE EXTENSION IF NOT EXISTS vector;\"`. " +
           "On RDS/Cloud SQL/Supabase, use the managed extension panel or a " +
           "superuser migration.)",
         );

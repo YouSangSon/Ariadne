@@ -11,6 +11,7 @@ import {
   assertObject,
 } from "../../application/tools/tool-registry-validation.js";
 import {
+  bootstrapWithRetry,
   startBackgroundWorkers,
   type BackgroundWorkersHandle,
 } from "../../composition/runtime/background-workers.js";
@@ -520,6 +521,7 @@ export function startOperatorServer(
     backgroundQueueMetrics,
   });
 
+  const stopping = new AbortController();
   let backgroundWorkers: BackgroundWorkersHandle | null = null;
   let backgroundWorkerStartup: Promise<BackgroundWorkersHandle | null> =
     Promise.resolve(null);
@@ -530,6 +532,7 @@ export function startOperatorServer(
           logger: log,
           metrics,
           failFast: false,
+          bootstrapServices: () => bootstrapWithRetry(log, stopping.signal),
         }),
       )
       .then((handle) => {
@@ -547,6 +550,7 @@ export function startOperatorServer(
   let cleanupPromise: Promise<void> | null = null;
   const cleanup = (): Promise<void> => {
     if (!cleanupPromise) {
+      stopping.abort();
       cleanupPromise = settleCleanup([
         Promise.resolve().then(() => probePool.end()),
         backgroundWorkerStartup.then(async (handle) =>
@@ -594,6 +598,9 @@ export function startOperatorServer(
   return server;
 }
 
+// Below the 10 seconds Docker waits before SIGKILL.
+const SHUTDOWN_GRACE_MS = 5_000;
+
 export async function closeOperatorServer(server: HttpServer): Promise<void> {
   await closeHttpServer(server);
   await operatorServerCleanup.get(server)?.();
@@ -601,7 +608,10 @@ export async function closeOperatorServer(server: HttpServer): Promise<void> {
 
 function closeHttpServer(server: HttpServer): Promise<void> {
   return new Promise((resolve, reject) => {
+    // MCP clients keep a GET stream open, so close() alone would wait until the orchestrator kills the process.
+    const force = setTimeout(() => server.closeAllConnections(), SHUTDOWN_GRACE_MS);
     server.close((err?: Error) => {
+      clearTimeout(force);
       if (!err || isServerNotRunningError(err)) {
         resolve();
         return;

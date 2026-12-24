@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { CanonicalServices } from "../../application/contracts/tools.js";
 import type { SweeperMetricsRecorder } from "../../application/ports/sweeper-metrics.js";
 import type { Logger } from "../../infrastructure/observability/logger.js";
@@ -53,6 +55,27 @@ type StartedWorker = {
   name: BackgroundWorkerName;
   handle: BackgroundSweeperHandle | IngestSweeperHandle;
 };
+
+// A database or vector store that is late at boot must not leave the sweepers off until the next restart.
+export async function bootstrapWithRetry(
+  logger: Logger,
+  signal: AbortSignal,
+  bootstrap: () => Promise<BackgroundWorkerServices> = bootstrapCanonicalServices,
+  retryMs = 30_000,
+): Promise<BackgroundWorkerServices> {
+  for (;;) {
+    try {
+      return await bootstrap();
+    } catch (err: unknown) {
+      signal.throwIfAborted();
+      logger.error(
+        { event: "background_workers.bootstrap_retry", err, retryMs },
+        "background workers are waiting for their dependencies",
+      );
+      await delay(retryMs, undefined, { signal });
+    }
+  }
+}
 
 export async function startBackgroundWorkers(
   options: Readonly<StartBackgroundWorkersOptions>,

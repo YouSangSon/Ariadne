@@ -131,6 +131,39 @@ describe("startOperatorServer background worker startup", () => {
     servers.pop();
   });
 
+  it("shuts down while an MCP client keeps its event stream open", async () => {
+    const probeEnd = vi.fn().mockResolvedValue(undefined);
+    const server = startOperatorServer({
+      config: buildTestConfig(),
+      registry: {} as ToolRegistry,
+      logger: buildLogger(),
+      bearerTokens: [],
+      dependencyProbes: {},
+      backgroundQueueMetrics: null,
+      oauthProtectedResource: null,
+      oauthTokenVerifier: null,
+      backgroundWorkerStarter: vi.fn().mockResolvedValue({ startedWorkers: [], stop: async () => {} }),
+      probePool: buildProbePool(probeEnd),
+    });
+    servers.push(server);
+    if (!server.address()) await once(server, "listening");
+
+    const request = http.get({
+      port: (server.address() as AddressInfo).port,
+      host: "127.0.0.1",
+      path: "/mcp",
+      headers: { accept: "text/event-stream" },
+    });
+    request.on("error", () => {});
+    const [response] = await once(request, "response");
+    response.on("error", () => {});
+    expect(response.statusCode).toBe(200);
+
+    await closeOperatorServer(server);
+    expect(probeEnd).toHaveBeenCalledOnce();
+    servers.pop();
+  }, 9_000);
+
   it("stops workers when probe pool cleanup throws synchronously", async () => {
     const stopWorkers = vi.fn().mockResolvedValue(undefined);
     const probeEnd = vi.fn(() => {

@@ -75,7 +75,7 @@ restore_compose() {
 cleanup() {
   status=$?
   trap - EXIT HUP INT TERM
-  restore_compose down -v --remove-orphans >/dev/null 2>&1 || true
+  restore_compose down -v --remove-orphans --rmi local >/dev/null 2>&1 || true
   source_compose down -v --remove-orphans >/dev/null 2>&1 || true
   case "$backup_dir" in
     */akasha-backup-restore.*) rm -rf -- "$backup_dir" ;;
@@ -227,16 +227,13 @@ curl --max-time 30 -fsS -H "api-key: $QDRANT_API_KEY" -H "content-type: applicat
   "$QDRANT_URL/collections/$collection_name/points/scroll" > "$backup_dir/source-points.json"
 npm run backup:create:qdrant
 
-# compose.restore-smoke.yaml adds its host ports to compose.yaml rather than
-# replacing them. Stop only our source project before the restore project binds
-# the base Qdrant port, then align the duplicate Postgres mapping.
+# The restore must not be able to read the source: remove it first.
 source_compose down -v --remove-orphans
 
 export RESTORE_SMOKE_PROJECT="$restore_project"
 export RESTORE_POSTGRES_PORT="$restore_postgres_port"
 export RESTORE_QDRANT_PORT="$restore_qdrant_port"
 export RESTORE_APP_PORT="$restore_app_port"
-export POSTGRES_PORT="$restore_postgres_port"
 export RESTORE_POSTGRES_URL="postgres://memory:memory@127.0.0.1:${restore_postgres_port}/memory_os"
 export RESTORE_QDRANT_URL="http://127.0.0.1:${restore_qdrant_port}"
 export RESTORE_SMOKE_PROJECT_KEY="$project_key"

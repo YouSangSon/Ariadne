@@ -133,7 +133,7 @@ node dist/src/cli.js reindex --project my-project --organization-id default
 
 # 또는 HTTP 라우트로:
 curl -fsS -X POST \
-  -H "Authorization: Bearer ${MEMORY_API_TOKENS}" \
+  -H "Authorization: Bearer ${MEMORY_API_TOKENS%%[:,]*}" \
   -H "Content-Type: application/json" \
   -d '{"projectKey":"my-project","organizationId":"default"}' \
   "http://localhost:${PORT:-8787}/v1/memory/reindex"
@@ -149,7 +149,7 @@ Idempotent — 재실행 안전.
 ```bash
 # 빈 결과가 아니라 score가 있는 결과가 와야 함:
 curl -fsS -X POST \
-  -H "Authorization: Bearer ${MEMORY_API_TOKENS}" \
+  -H "Authorization: Bearer ${MEMORY_API_TOKENS%%[:,]*}" \
   -H "Content-Type: application/json" \
   -d '{"projectKey":"my-project","organizationId":"default","query":"이미 저장된 메모리에 있는 텍스트"}' \
   "http://localhost:${PORT:-8787}/v1/memory/search"
