@@ -20,6 +20,11 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 - `context` and `skills` reject a missing `--root`. They used to print an empty result as a success.
 - The `Ariadne` command stops with the reason on an unsupported Node.js version.
 
+### Security
+
+- In a code `task`, the settings of a Git repository that the model made under an `--include` path could run a command outside the sandbox.
+- Settings files of Cargo, Gradle, Maven, Deno and others also count as files that decide what the check runs, and a patch does not hold them. Use `--allow-change` for a task that must change one.
+
 ### Fixed
 
 - `uninstall` deleted files edited after install. It now keeps and lists them.

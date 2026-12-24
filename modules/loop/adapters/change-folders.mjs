@@ -111,7 +111,8 @@ export function changeFolders({ workspace, state, include, base }) {
         }
         if (!nested.length) throw error
       }
-      if (include.length) git(['--literal-pathspecs', 'rm', '-rq', '--cached', '--ignore-unmatch', '--', ...include], at)
+      // Not git rm: it looks into a nested repository, and there git runs the commands that its settings name.
+      if (include.length) git(['update-index', '--force-remove', '-z', '--stdin'], { ...at, input: git(['--literal-pathspecs', 'ls-files', '--cached', '-z', '--', ...include], at) })
       const refused = refuse(changes())
       if (refused.length) git(['--literal-pathspecs', 'restore', '--staged', `--source=${base}`, '--pathspec-from-file=-', '--pathspec-file-nul'], { ...at, input: refused.map(({ path }) => path).join('\0') })
       const patch = git(['diff', '--cached', '--binary', '--full-index', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', base], at), patch_sha256 = hash(patch)
