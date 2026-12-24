@@ -1,7 +1,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs'
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -145,4 +145,28 @@ test('블록에 캡 수치가 들어간다 (lib/caps 재사용)', () => {
   const dir = makeBrownfield()
   run('adapt-apply.mjs', ['--target', dir, '--verify-cmd', 'npm test'])
   assert.match(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), /기존 파일 \d+줄 \/ 신규 314줄/)
+})
+
+test('CLAUDE.md가 AGENTS.md의 링크면 블록만 넣고 되돌린다', () => {
+  const dir = makeBrownfield()
+  rmSync(join(dir, 'CLAUDE.md'))
+  symlinkSync('AGENTS.md', join(dir, 'CLAUDE.md'))
+  for (const args of [['--verify-cmd', 'npm test'], []]) {
+    assert.equal(run('adapt-apply.mjs', ['--target', dir, ...args]).status, 0)
+    const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8')
+    assert.ok(agents.startsWith(USER_AGENTS))
+    assert.match(agents, /프로젝트 검증: `npm test`/)
+  }
+  assert.equal(run('adapt-remove.mjs', ['--target', dir]).status, 0)
+  assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), USER_AGENTS)
+})
+
+test('파일을 쓰다 멈춘 apply도 remove가 되돌린다', { skip: process.getuid?.() === 0 }, () => {
+  const dir = makeBrownfield()
+  chmodSync(join(dir, 'CLAUDE.md'), 0o444)
+  assert.notEqual(run('adapt-apply.mjs', ['--target', dir]).status, 0)
+  assert.match(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), /harness:begin/)
+  assert.equal(run('adapt-remove.mjs', ['--target', dir]).status, 0)
+  assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), USER_AGENTS)
+  assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), USER_CLAUDE)
 })

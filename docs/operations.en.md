@@ -234,7 +234,7 @@ node scripts/verify.mjs
 node scripts/install.mjs
 ```
 
-The installed version is recorded in `manifest.json` and in the project `AGENTS.md` marker (`<!-- harness:begin v0.1.0 -->`). Even without `--global-pointer`, `install.mjs` updates the global marker blocks it added earlier and removes files that the new version no longer has. It does not bring back a block you deleted. The first update of an installation that did not record file hashes cannot recognize edited files and overwrites them, so move edited files first.
+The installed version is recorded in `manifest.json` and in the project `AGENTS.md` marker (`<!-- harness:begin v0.1.0 -->`). Even without `--global-pointer`, `install.mjs` updates the global marker blocks it added earlier and removes files that the new version no longer has. It does not bring back a block you deleted, and it leaves and lists a block you edited. Write your own global rules outside the block. The first update of an installation that did not record file hashes cannot recognize edited files and blocks and overwrites them, so move your edits first. With more than one install prefix, the Codex global block has the same text for each, so an installation cannot tell whose block it is.
 
 Run `adapt-apply.mjs --target <project>` again for each project to move its marker block to the new version. Without `--verify-cmd` it keeps the saved verification command.
 
@@ -242,7 +242,7 @@ Run `adapt-apply.mjs --target <project>` again for each project to move its mark
 
 | Scope | Command | Result |
 | --- | --- | --- |
-| Install prefix | `node scripts/uninstall.mjs` | Removes the files recorded in the manifest. Keeps and lists files you edited after install. Strips only the marker blocks `--global-pointer` added and keeps edits made after install. A backup is restored only when everything outside the block is unchanged |
+| Install prefix | `node scripts/uninstall.mjs` | Removes the files recorded in the manifest. Keeps and lists files you edited after install. Strips only the marker blocks `--global-pointer` added and keeps what you wrote outside them. A block you edited stays and is listed. A backup is restored only when everything outside the block is unchanged. An older installation without file hashes also loses edited files |
 | Project | `node scripts/adapt-remove.mjs --target /path/to/project` | Removes the marker block, the `@AGENTS.md` line in `CLAUDE.md` and generated files. Keeps edits made after install, and restores a backup only when everything outside the block is unchanged. User files and `.harness/reqs/` stay |
 
 After a project removal, a clean `git status` is the expected result.

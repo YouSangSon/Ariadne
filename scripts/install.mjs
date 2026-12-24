@@ -7,8 +7,9 @@ import { options, repoRootFromArgs } from './mirror-lib.mjs'
 try {
   const values = options('install.mjs [--prefix path] [--global-pointer]', { root: { type: 'string' }, prefix: { type: 'string' }, 'global-pointer': { type: 'boolean' } })
   const prefix = resolve(values.prefix ?? join(homedir(), '.harness'))
-  const { created, updated, skipped } = installRules(integrationFiles({ root: repoRootFromArgs(process.argv), target: prefix, home: homedir() }), values['global-pointer'])
+  const { created, updated, skipped, kept } = installRules(integrationFiles({ root: values.root ?? repoRootFromArgs([]), target: prefix, home: homedir() }), values['global-pointer'])
   console.log(`install: prefix=${prefix} created=${created} updated=${updated} skipped=${skipped}`)
+  if (kept.length) console.log(`마커 블록 안을 고쳤거나 다른 설치본의 블록이라 갱신하지 않았다. 새 블록을 넣으려면 그 블록을 지우고 --global-pointer로 다시 설치한다:\n${kept.map((path) => `  ${path}`).join('\n')}`)
 } catch (error) {
   console.error(`install: ${error.message}`)
   process.exit(1)

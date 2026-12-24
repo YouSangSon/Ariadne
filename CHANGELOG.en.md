@@ -14,15 +14,16 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 
 ### Changed
 
-- `install-rules` does not overwrite a file it did not install or one you edited after install. It lists such files and changes nothing.
-- `install-rules` without `--global-pointer` also updates the global blocks it added earlier.
+- `install-rules` does not overwrite a file it did not install or one you edited after install. It lists such files and changes nothing. It also refuses a folder with another tool's `manifest.json`, an Ariadne checkout, and a folder whose links lead outside the prefix.
+- `install-rules` without `--global-pointer` also updates the global blocks it added earlier. It leaves and lists a block you edited.
 - The install, uninstall and adapt scripts reject unknown options, empty values and missing folders.
 - `context` and `skills` reject a missing `--root`. They used to print an empty result as a success.
-- An unsupported Node.js version stops with the reason.
+- The `Ariadne` command stops with the reason on an unsupported Node.js version.
 
 ### Fixed
 
 - `uninstall` deleted files edited after install. It now keeps and lists them.
-- An install that stopped halfway left global blocks that could not be removed.
+- An install that stopped halfway left global blocks that could not be removed. Files are now replaced whole, so an interrupted write cannot cut a global file short.
+- `adapt` lost its own block in a project whose `CLAUDE.md` is a link to `AGENTS.md`.
 - Model login and usage errors were shown as the reason `success`. The message of the model program is shown instead.
 - `task stop` could stop a running task and still say that none was active.

@@ -3,7 +3,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync } from 'node:fs'
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, cpSync, lstatSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -89,6 +89,8 @@ test('uninstall: 백업 기록이 없는 기존 파일을 통째로 지우지 �
   const home = makeHome()
   const claude = join(home, '.claude', 'CLAUDE.md')
   writeFileSync(claude, USER_CLAUDE_GLOBAL + '\n<!-- harness:begin v0.0.1 -->\n옛 포인터\n<!-- harness:end -->\n')
+  mkdirSync(join(home, '.harness'))
+  writeFileSync(join(home, '.harness/manifest.json'), JSON.stringify({ version: '0.0.1', files: [], globalPointer: [{ path: claude, backup: null }] }))
   run('install.mjs', ['--global-pointer'], home)
   const r = run('uninstall.mjs', [], home)
   assert.equal(r.status, 0, r.stderr)
@@ -146,6 +148,10 @@ test('문서의 갱신 명령처럼 플래그 없이 다시 설치해도 전역 
   run('install.mjs', ['--global-pointer'], home)
   const codex = join(home, '.codex/AGENTS.md')
   writeFileSync(codex, readFileSync(codex, 'utf8').replace(/begin v[^ ]+ -->\n[^\n]+/, 'begin v0.0.1 -->\n옛 규칙'))
+  // 해시를 적지 않고, 플래그 없이 갱신하면 블록 기록까지 비우던 옛 설치본
+  const manifest = join(home, '.harness/manifest.json')
+  const { hashes, ...old } = JSON.parse(readFileSync(manifest, 'utf8'))
+  writeFileSync(manifest, JSON.stringify({ ...old, globalPointer: [] }))
   assert.equal(run('install.mjs', [], home).status, 0)
   assert.ok(!readFileSync(codex, 'utf8').includes('옛 규칙'), 'codex 사본이 갱신되지 않음')
   assert.equal(run('uninstall.mjs', [], home).status, 0)
@@ -243,4 +249,99 @@ test('검증 명령을 생략한 adapt 갱신은 저장한 명령을 유지한�
   run('adapt-apply.mjs', ['--target', home, '--verify-cmd', 'npm test'], home)
   assert.equal(run('adapt-apply.mjs', ['--target', home], home).status, 0)
   assert.match(readFileSync(join(home, 'AGENTS.md'), 'utf8'), /프로젝트 검증: `npm test`/)
+})
+
+test('블록 안을 고쳤으면 갱신·제거·재설치가 덮어쓰지 않고 알린다', () => {
+  const home = makeHome()
+  run('install.mjs', ['--global-pointer'], home)
+  const codex = join(home, '.codex/AGENTS.md')
+  const edited = readFileSync(codex, 'utf8').replace('<!-- harness:end -->', '내가 더한 규칙\n<!-- harness:end -->')
+  writeFileSync(codex, edited)
+  for (const [script, args] of [['install.mjs', []], ['install.mjs', ['--global-pointer']], ['uninstall.mjs', []], ['install.mjs', ['--global-pointer']]]) {
+    const r = run(script, args, home)
+    assert.equal(r.status, 0, r.stderr)
+    assert.ok(r.stdout.includes(codex), `${script} ${args}`)
+    assert.equal(readFileSync(codex, 'utf8'), edited)
+  }
+})
+
+test('두 설치본은 서로의 전역 포인터를 건드리지 않는다', () => {
+  const home = makeHome()
+  const claude = join(home, '.claude/CLAUDE.md')
+  const a = ['--prefix', join(home, 'a')], b = ['--prefix', join(home, 'b')]
+  run('install.mjs', [...a, '--global-pointer'], home)
+  writeFileSync(claude, USER_CLAUDE_GLOBAL)
+  run('install.mjs', [...b, '--global-pointer'], home)
+  const pointsToB = readFileSync(claude, 'utf8')
+  assert.ok(pointsToB.includes(join(home, 'b')))
+  assert.equal(run('install.mjs', a, home).status, 0)
+  assert.equal(run('uninstall.mjs', a, home).status, 0)
+  assert.equal(readFileSync(claude, 'utf8'), pointsToB)
+})
+
+test('다른 도구의 manifest.json이 있는 폴더는 건드리지 않는다', () => {
+  const home = makeHome()
+  const site = join(home, 'site')
+  mkdirSync(site)
+  writeFileSync(join(site, 'index.html'), '내 페이지')
+  for (const manifest of [{ name: 'site', files: ['index.html'] }, { name: 'ext' }]) {
+    writeFileSync(join(site, 'manifest.json'), JSON.stringify(manifest))
+    for (const script of ['install.mjs', 'uninstall.mjs']) assert.equal(run(script, ['--prefix', site], home).status, 1)
+    assert.deepEqual(readdirSync(site).sort(), ['index.html', 'manifest.json'])
+    assert.deepEqual(JSON.parse(readFileSync(join(site, 'manifest.json'), 'utf8')), manifest)
+  }
+})
+
+test('체크아웃 자체나 링크로 이어진 폴더에는 설치하지 않는다', () => {
+  const home = makeHome()
+  const source = join(home, 'source')
+  cpSync(join(ROOT, 'core'), join(source, 'core'), { recursive: true })
+  assert.equal(run('install.mjs', ['--root', source, '--prefix', source], home).status, 1)
+  assert.deepEqual(readdirSync(source), ['core'])
+
+  const mine = join(home, 'my-skills')
+  mkdirSync(mine)
+  mkdirSync(join(home, '.harness'))
+  symlinkSync(mine, join(home, '.harness/skills'))
+  const r = run('install.mjs', [], home)
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /skills\//)
+  assert.deepEqual(readdirSync(mine), [])
+})
+
+test('파일을 쓰다 멈춘 갱신은 다시 설치하거나 제거할 수 있다', { skip: process.getuid?.() === 0 }, () => {
+  const home = makeHome()
+  const source = join(home, 'source')
+  cpSync(join(ROOT, 'core'), join(source, 'core'), { recursive: true })
+  cpSync(join(ROOT, 'templates'), join(source, 'templates'), { recursive: true })
+  const install = () => run('install.mjs', ['--root', source], home)
+  assert.equal(install().status, 0)
+  const core = join(source, 'core/AGENTS.core.md')
+  const [template] = JSON.parse(readFileSync(join(home, '.harness/manifest.json'), 'utf8')).files.filter((path) => path.startsWith('templates/'))
+  for (const path of [core, join(source, template)]) writeFileSync(path, readFileSync(path, 'utf8') + '\n새 버전\n')
+  chmodSync(join(home, '.harness', template), 0o444)
+  assert.equal(install().status, 1)
+  assert.match(readFileSync(join(home, '.harness/core/AGENTS.core.md'), 'utf8'), /새 버전/)
+  chmodSync(join(home, '.harness', template), 0o644)
+  writeFileSync(core, readFileSync(core, 'utf8') + '그다음 버전\n')
+  const retried = install()
+  assert.equal(retried.status, 0, retried.stderr)
+  assert.equal(run('uninstall.mjs', [], home).status, 0)
+  assert.ok(!existsSync(join(home, '.harness/core')))
+})
+
+test('전역 파일이 링크면 링크를 유지하고 원본의 권한도 지킨다', () => {
+  const home = makeHome()
+  const claude = join(home, '.claude/CLAUDE.md'), real = join(home, 'dotfiles.md')
+  writeFileSync(real, USER_CLAUDE_GLOBAL)
+  chmodSync(real, 0o600)
+  rmSync(claude)
+  symlinkSync(real, claude)
+  assert.equal(run('install.mjs', ['--global-pointer'], home).status, 0)
+  assert.ok(lstatSync(claude).isSymbolicLink())
+  assert.equal(lstatSync(real).mode & 0o777, 0o600)
+  assert.match(readFileSync(real, 'utf8'), /harness:begin/)
+  assert.equal(run('uninstall.mjs', [], home).status, 0)
+  assert.equal(readFileSync(real, 'utf8'), USER_CLAUDE_GLOBAL)
+  assert.deepEqual(readdirSync(join(home, '.claude')), ['CLAUDE.md'])
 })

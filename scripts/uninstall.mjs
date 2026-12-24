@@ -10,7 +10,7 @@ try {
   const result = uninstallRules(integrationFiles({ root: prefix, home: homedir() }))
   if (!result) { console.error(`uninstall: ${join(prefix, 'manifest.json')} — manifest.json이 없다. 설치본이 아니거나 이미 제거됨`); process.exit(1) }
   console.log(`uninstall: prefix=${prefix} removed=${result.removed}`)
-  if (result.kept.length) console.log(`설치 뒤 고친 파일은 남겼다:\n${result.kept.map((path) => `  ${path}`).join('\n')}`)
+  if (result.kept.length) console.log(`설치 뒤 고친 파일과 마커 블록은 남겼다:\n${result.kept.map((path) => `  ${path}`).join('\n')}`)
 } catch (error) {
   console.error(`uninstall: ${error.message}`)
   process.exit(1)

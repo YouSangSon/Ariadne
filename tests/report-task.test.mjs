@@ -223,6 +223,15 @@ test('stop and an interrupt end a model that runs behind a wrapper', async (t) =
   }
 })
 
+test('a process left behind by a wrapper does not hide a finished answer', (t) => {
+  const task = setup(t), wrapper = join(task.dir, 'wrapper')
+  writeFileSync(wrapper, `#!/bin/sh\nsleep 20 >/dev/null </dev/null &\n"${join(task.dir, 'claude')}" "$@"\n`)
+  chmodSync(wrapper, 0o755)
+  const started = Date.now(), result = task.cli('run', [...task.run, '--claude', wrapper])
+  assert.equal(result.status, 0, result.stderr)
+  assert.ok(Date.now() - started < 20_000, 'waited for the process that was left behind')
+})
+
 test('a stop written before the run opens its session is honoured', (t) => {
   const { dir } = setup(t)
   const runner = openJournal(join(dir, 'j')), other = openJournal(join(dir, 'j'))

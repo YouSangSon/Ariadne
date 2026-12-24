@@ -102,7 +102,7 @@ async function main() {
       const idle = journal.lock()
       if (idle) { try { if (taskState(journal.events(), { running: false, current: true }) !== 'completed') journal.add('stopped', { reason: 'stop requested' }) } finally { idle.release() } }
       const orphan = idle && openAttempts(journal.events()).find((attempt) => attempt.pid && alive(attempt))
-      console.log(orphan ? `no run is active, but its model process is still alive (pid ${orphan.pid})` : before ? 'no run is active; nothing was interrupted' : 'stop requested')
+      console.log(orphan ? `no run is active, but its model process is still alive (pid ${orphan.pid})` : before && idle ? 'no run is active; nothing was interrupted' : 'stop requested')
       return 0
     }
     if (action === 'status') {

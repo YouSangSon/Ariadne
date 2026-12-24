@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scrub } from '../../../lib/scrub.mjs'
 import { cleanEnv, runProcess, startedAt } from './process.mjs'
 
 /** Turns the last result event of the CLI into an outcome. A cost that was not observed stays undefined. */
-export function claudeAnswer({ ended, error, errors, pid }, events) {
+export function claudeAnswer({ ended, error, pid }, events, errors) {
   const result = events.findLast((event) => event?.type === 'result')
   const models = Object.values(result?.modelUsage ?? {})
   const sum = (pick) => models.length ? models.reduce((total, usage) => total + pick(usage), 0) : undefined
@@ -27,12 +27,14 @@ export function claudeText({ command, model, effort, timeout }) {
   startedAt(process.pid)
   return async ({ prompt, allowance_usd, onStart, stopped }) => {
     const cwd = mkdtempSync(join(tmpdir(), 'ariadne-task-'))
+    // A file, not a pipe: a process left behind by a wrapper would hold a pipe open and hide a finished answer.
+    const errors = join(cwd, 'stderr'), stderr = openSync(errors, 'w')
     try {
       const run = await runProcess(command, ['-p', '--model', model, '--effort', effort, '--output-format', 'json', '--tools', '', '--setting-sources', 'project', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk', '--max-budget-usd', String(allowance_usd)],
-        { cwd, env: { ...cleanEnv(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stderr: 'pipe', timeout, stopped, onStart })
+        { cwd, env: { ...cleanEnv(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stderr, timeout, stopped, onStart })
       let events = []
       try { events = [JSON.parse(run.output)].flat() } catch { /* no result: usage stays unknown */ }
-      return claudeAnswer(run, events)
-    } finally { rmSync(cwd, { recursive: true, force: true }) }
+      return claudeAnswer(run, events, readFileSync(errors, 'utf8'))
+    } finally { closeSync(stderr); rmSync(cwd, { recursive: true, force: true }) }
   }
 }

@@ -44,6 +44,7 @@ async function main() {
   if (['--version', '-v'].includes(command)) { console.log(version); return 0 }
   // These commands have no usage text of their own.
   if (['setup', 'verify', 'context', 'skills', 'eval', 'knowledge'].includes(command) && args.some((arg) => ['--help', '-h'].includes(arg))) { console.log(help); return 0 }
+  if (command === 'install-rules' && args.some((arg) => /^--root(=|$)/.test(arg))) throw new Error('install-rules always installs from this checkout; --root is not accepted')
   const target = ['context', 'skills'].includes(command) && args[args.indexOf('--root') + 1]
   if (target && args.includes('--root') && !statSync(target, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`--root is not a folder: ${target}`)
   const plan = commandPlan(command, args, join(root, 'bin/code.mjs'))

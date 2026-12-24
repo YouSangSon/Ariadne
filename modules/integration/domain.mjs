@@ -77,11 +77,12 @@ export function undoClaudeImport(current, backup) {
   return { state: 'updated', content }
 }
 
-export function planAdapt({ agents, claude, manifest, lineCounts, verifyCommand }) {
+export function planAdapt({ agents, claude, sameFile, manifest, lineCounts, verifyCommand }) {
   const nextManifest = { ...manifest, created: [...manifest.created], modified: [...manifest.modified] }
   const plans = [{ path: 'AGENTS.md', ...markedText(agents, adaptBody(lineCounts, verifyCommand)) }]
   const content = claude === null ? '@AGENTS.md\n' : claude.split('\n')[0] === '@AGENTS.md' ? claude : '@AGENTS.md\n\n' + claude
-  plans.push({ path: 'CLAUDE.md', content, backup: claude !== null && content !== claude, state: claude === null ? 'created' : content === claude ? 'skipped' : 'updated' })
+  // CLAUDE.md가 AGENTS.md의 링크면 이미 같은 내용을 읽는다
+  if (!sameFile) plans.push({ path: 'CLAUDE.md', content, backup: claude !== null && content !== claude, state: claude === null ? 'created' : content === claude ? 'skipped' : 'updated' })
   for (const plan of plans) {
     if (plan.state === 'created' && !nextManifest.created.includes(plan.path)) nextManifest.created.push(plan.path)
     if (plan.backup && !nextManifest.modified.includes(plan.path)) nextManifest.modified.push(plan.path)

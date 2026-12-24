@@ -234,7 +234,7 @@ node scripts/verify.mjs
 node scripts/install.mjs
 ```
 
-설치 버전은 `manifest.json`과 프로젝트 `AGENTS.md`의 마커(`<!-- harness:begin v0.1.0 -->`)에 기록된다. `install.mjs`는 `--global-pointer` 없이 실행해도 전에 넣은 전역 마커 블록을 함께 갱신하고, 새 버전에서 빠진 파일을 지운다. 사용자가 지운 블록은 되살리지 않는다. 파일 해시를 기록하지 않던 이전 설치본에서 처음 갱신할 때는 고친 파일을 구분하지 못하고 덮어쓴다. 고친 파일이 있으면 먼저 옮긴다.
+설치 버전은 `manifest.json`과 프로젝트 `AGENTS.md`의 마커(`<!-- harness:begin v0.1.0 -->`)에 기록된다. `install.mjs`는 `--global-pointer` 없이 실행해도 전에 넣은 전역 마커 블록을 함께 갱신하고, 새 버전에서 빠진 파일을 지운다. 사용자가 지운 블록은 되살리지 않고, 블록 안을 고쳤으면 갱신하지 않고 알린다. 전역 규칙은 블록 밖에 쓴다. 파일 해시를 기록하지 않던 이전 설치본에서 처음 갱신할 때는 고친 파일과 블록을 구분하지 못하고 덮어쓴다. 고친 내용이 있으면 먼저 옮긴다. 설치 경로를 둘 이상 쓰면 Codex 전역 블록은 내용이 같아 어느 설치본의 것인지 구분하지 못한다.
 
 각 프로젝트에서 `adapt-apply.mjs --target <프로젝트>`를 다시 실행하면 마커 블록이 새 버전으로 바뀐다. `--verify-cmd`를 생략하면 저장된 검증 명령을 유지한다.
 
@@ -242,7 +242,7 @@ node scripts/install.mjs
 
 | 범위 | 명령 | 결과 |
 | --- | --- | --- |
-| 설치 경로 | `node scripts/uninstall.mjs` | manifest에 기록한 파일을 지운다. 설치 뒤 고친 파일은 남기고 목록을 보여 준다. `--global-pointer`가 넣은 마커 블록만 걷어내며, 설치 뒤 사용자가 고친 내용은 남긴다. 백업은 블록 밖이 그대로일 때만 되돌린다 |
+| 설치 경로 | `node scripts/uninstall.mjs` | manifest에 기록한 파일을 지운다. 설치 뒤 고친 파일은 남기고 목록을 보여 준다. `--global-pointer`가 넣은 마커 블록만 걷어내며, 블록 밖에 쓴 내용은 남긴다. 블록 안을 고쳤으면 블록도 남기고 알린다. 백업은 블록 밖이 그대로일 때만 되돌린다. 파일 해시가 없는 이전 설치본에서는 고친 파일도 지운다 |
 | 프로젝트 | `node scripts/adapt-remove.mjs --target /path/to/project` | 마커 블록, `CLAUDE.md`의 `@AGENTS.md` 줄, 생성 파일을 지운다. 설치 뒤 고친 내용은 남기고, 백업은 블록 밖이 그대로일 때만 되돌린다. 사용자 파일과 `.harness/reqs/`는 남는다 |
 
 프로젝트 제거 뒤 `git status`가 깨끗하면 정상이다.
