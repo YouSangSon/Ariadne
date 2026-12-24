@@ -77,7 +77,7 @@ test('relation endpoints advance freshness once per run without repeated search 
       assert.equal(entity?.created_index_run_id, first.indexRunId);
       assert.equal(entity?.updated_index_run_id, second.indexRunId);
       assert.equal(entity?.display_name, 'Persistent marker');
-      assert.deepEqual(db.prepare('SELECT index_run_id FROM entity_versions WHERE entity_id = ? ORDER BY index_run_id').all(targetId).map(row => row.index_run_id), [first.indexRunId, second.indexRunId]);
+      assert.deepEqual(db.prepare('SELECT index_run_id FROM entity_versions WHERE entity_id = ?').all(targetId).map(row => row.index_run_id), [second.indexRunId]);
       const search = db.prepare("SELECT entity_id, display_name, CAST(updated_index_run_id AS INTEGER) AS run FROM search_entities_fts WHERE search_entities_fts MATCH 'Persistent'").all();
       assert.deepEqual(search.map(row => ({ ...row })), [{ entity_id: targetId, display_name: 'Persistent marker', run: second.indexRunId }]);
       assert.equal(db.prepare('SELECT count(*) AS count FROM relations WHERE index_run_id = ?').get(second.indexRunId)?.count, 3);

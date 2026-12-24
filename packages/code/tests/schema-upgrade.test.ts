@@ -58,7 +58,7 @@ test('upgrading a v17 database keeps every row and restores hidden memory', () =
     raw(dbPath, (db) => {
       assert.deepEqual(rows(db), before);
       assert.equal(db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
-      assert.equal(db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v, 18);
+      assert.equal(db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v, 19);
       for (const [table, id] of [['entities', 'entity_id'], ['relation_evidence', 'evidence_id'], ['facts', 'fact_id']]) {
         const fts = db.prepare(`SELECT rowid, ${id} AS id FROM search_${table}_fts ORDER BY rowid`).all();
         assert.ok(fts.length > 0);

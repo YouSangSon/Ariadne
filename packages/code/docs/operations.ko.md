@@ -197,6 +197,17 @@ node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec(\
 
 이전 버전으로 돌아가려면 데이터베이스를 쓰는 프로세스를 모두 멈춘다. `impact.db`, `impact.db-wal`, `impact.db-shm`을 `.parallax` 밖으로 옮긴 뒤(뒤의 두 파일은 없을 수 있다) `impact.v17.db`를 `impact.db`로 복사한다. 업그레이드한 뒤에 기억한 fact는 새 데이터베이스에만 있다.
 
+## 데이터베이스 크기
+
+index run은 직전 run의 행을 대체하므로 `impact.db`의 크기는 run 횟수가 아니라 저장소와 메모리의 크기를 따른다. 두 가지는 남는다. 삭제된 파일을 분석할 때 필요한, 그 파일이 있던 마지막 run과 기억한 fact의 이력이다.
+
+지운 행의 공간은 다시 쓰지만 파일이 저절로 작아지지는 않는다. 이전 버전에서 커진 데이터베이스는 줄일 수 있다. 데이터베이스를 쓰는 프로세스를 모두 멈춘 뒤 실행한다.
+
+```bash
+node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec('VACUUM')"
+parallax index
+```
+
 ## 복구 규칙
 
 확신이 없으면 새로 index하되 기존 디렉터리를 보관한다. 백업이 없다면 그 안의 fact가 유일한 사본이다.

@@ -6,7 +6,7 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 
 ## [Unreleased]
 
-The first write moves the database to schema v18. Before that, a [copy of the old database](docs/operations.md#copy-before-a-schema-upgrade) stays next to it as `.parallax/impact.v17.db`, so you need free disk space of the same size. Delete the copy when you no longer need it. Installed Git hooks are copies, so run `parallax install-hook` again.
+The first write moves the database to schema v19. Before that, a [copy of the old database](docs/operations.md#copy-before-a-schema-upgrade) stays next to it as `.parallax/impact.v17.db`, so you need free disk space of the same size. Delete the copy when you no longer need it. Installed Git hooks are copies, so run `parallax install-hook` again.
 
 ### Added
 
@@ -42,6 +42,7 @@ The first write moves the database to schema v18. Before that, a [copy of the ol
 - Impact analysis missed deleted, renamed and non-ASCII files, and files in directories the index skips, such as `build`.
 - A changed symlink that leads outside the repository stopped the analysis.
 - One unreadable or too deeply nested file stopped the whole index.
+- An index run after a small change took several times longer than the first run, and longer still with many remembered facts. The database also grew with every run. A file that is already large keeps its size until you [shrink it](docs/operations.md#database-size).
 
 ## [0.1.0] - Initial release
 

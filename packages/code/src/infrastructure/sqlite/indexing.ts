@@ -291,6 +291,7 @@ function persistCollectedIndexRun(input: {
       }
     }
 
+    deleteOldRunRows(input.db, input.repoId, input.indexRunId);
     input.db
       .prepare(`UPDATE index_runs SET status = ?, finished_at = datetime('now'),
         input_snapshot_hash = ? WHERE id = ?`)
@@ -672,6 +673,27 @@ function carryForwardUnchanged(
     WHERE index_run_id = ?`).run(newRunId, priorRunId);
 }
 
+// Publication moves every row that is still true to the new run, so older runs keep only what
+// is gone. Of that, analysis of a deleted file needs the last run that contained the file.
+// Facts, transactions and index_runs are history and stay.
+function deleteOldRunRows(db: Db, repoId: number, indexRunId: number): void {
+  const isOld = 'index_run_id IN (SELECT id FROM index_runs WHERE repo_id = :repo AND id < :run)';
+  const isUnused = `${isOld} AND index_run_id NOT IN (SELECT index_run_id FROM files WHERE repo_id = :repo)`;
+  for (const sql of [
+    `DELETE FROM index_coverage WHERE ${isOld}`,
+    `DELETE FROM entity_versions WHERE ${isOld}`,
+    `DELETE FROM symbols WHERE ${isOld}`,
+    `DELETE FROM evidence WHERE ${isOld}`,
+    `DELETE FROM contract_versions WHERE ${isOld} AND NOT EXISTS (
+      SELECT 1 FROM contracts c JOIN files f ON f.repo_id = c.repo_id AND f.path = c.path
+      WHERE c.id = contract_versions.contract_id AND f.index_run_id = contract_versions.index_run_id)`,
+    `DELETE FROM edges WHERE ${isUnused}`,
+    `DELETE FROM relation_evidence WHERE relation_id IN (SELECT id FROM relations WHERE ${isUnused})
+      OR (${isOld} AND index_run_id <> (SELECT r.index_run_id FROM relations r WHERE r.id = relation_id))`,
+    `DELETE FROM relations WHERE ${isUnused}`
+  ]) db.prepare(sql).run({ repo: repoId, run: indexRunId });
+}
+
 function prepareStatements(db: Db): PreparedStatements {
   return {
     upsertAttributeDef: db.prepare(
@@ -687,14 +709,15 @@ function prepareStatements(db: Db): PreparedStatements {
     insertFact: db.prepare(
       'INSERT OR IGNORE INTO facts (id, entity_id, attribute, value_blob, op, tx_id, redacted) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ),
-    // Only when no assertion on main exists yet, so repeated runs add no rows.
+    // Only when no assertion on main exists yet, so repeated runs add no rows. Unary + keeps
+    // the planner on the primary key: by branch it would read the whole history for each fact.
     insertReassertion: db.prepare(`
       INSERT OR IGNORE INTO fact_reassertions (fact_id, tx_id)
       SELECT f.id, main_tx.id
       FROM facts f, transactions main_tx
       WHERE f.id = ? AND main_tx.id = ? AND NOT EXISTS (
         SELECT 1 FROM transactions t
-        WHERE t.branch_id = main_tx.branch_id AND t.id IN (
+        WHERE +t.branch_id = main_tx.branch_id AND t.id IN (
           SELECT f.tx_id UNION ALL SELECT fr.tx_id FROM fact_reassertions fr WHERE fr.fact_id = f.id
         )
       )`

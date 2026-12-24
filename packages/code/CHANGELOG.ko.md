@@ -6,7 +6,7 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 
 ## [Unreleased]
 
-처음 쓸 때 데이터베이스가 schema v18로 바뀝니다. 그 전에 [이전 데이터베이스의 복사본](docs/operations.ko.md#스키마-업그레이드-전-복사본)을 `.parallax/impact.v17.db`로 남기므로 같은 크기의 디스크 여유 공간이 필요합니다. 필요 없어지면 직접 삭제하세요. 설치한 Git hook은 복사본이므로 `parallax install-hook`을 다시 실행하세요.
+처음 쓸 때 데이터베이스가 schema v19로 바뀝니다. 그 전에 [이전 데이터베이스의 복사본](docs/operations.ko.md#스키마-업그레이드-전-복사본)을 `.parallax/impact.v17.db`로 남기므로 같은 크기의 디스크 여유 공간이 필요합니다. 필요 없어지면 직접 삭제하세요. 설치한 Git hook은 복사본이므로 `parallax install-hook`을 다시 실행하세요.
 
 ### 추가
 
@@ -42,6 +42,7 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 - impact 분석이 삭제되거나 이름이 바뀐 파일과 비ASCII 이름의 파일, `build`처럼 인덱스가 건너뛰는 디렉터리의 파일을 놓치던 문제.
 - 저장소 밖을 가리키는 symlink가 변경되면 분석이 중단되던 문제.
 - 읽을 수 없거나 너무 깊게 중첩된 파일 하나 때문에 인덱싱 전체가 멈추던 문제.
+- 조금만 바꿔도 다시 인덱싱하는 데 처음보다 몇 배 오래 걸리고, 기억한 fact가 많을수록 더 느려지던 문제. 인덱싱할 때마다 데이터베이스도 커졌습니다. 이미 커진 파일은 [직접 줄이기](docs/operations.ko.md#데이터베이스-크기) 전까지 크기가 그대로입니다.
 
 ## [0.1.0] - 첫 릴리스
 

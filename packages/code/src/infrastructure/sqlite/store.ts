@@ -5,7 +5,7 @@ import * as sqliteVec from "sqlite-vec";
 import { DATA_DIR, PACKAGE_NAME, PRODUCT_NAME } from "../../domain/branding.js";
 
 export type Db = DatabaseSync;
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 // Read APIs do not consume the private v17 index-input receipt, and v18 re-assertions
 // have a read-only fallback view.
 const READ_API_SCHEMA_VERSION = 16;
@@ -857,6 +857,15 @@ function migrate(db: Db, options: MigrateOptions): void {
       VALUES (18, datetime('now'));
     `);
   }
+
+  // Schema v19: every relation that an index run replaces checks this foreign key,
+  // which scanned the whole evidence table.
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_relation_evidence_relation ON relation_evidence(relation_id);
+
+    INSERT OR IGNORE INTO schema_versions (version, applied_at)
+    VALUES (19, datetime('now'));
+  `);
 
   // Schema v11/v14: persistent FTS projections for context search. These
   // projections make entities, relation evidence, and selected memory facts

@@ -197,6 +197,17 @@ The first write with a newer version can move the database to a newer schema. Be
 
 To go back to the older version, stop every process that uses the database. Move `impact.db`, `impact.db-wal` and `impact.db-shm` out of `.parallax` (the last two may not exist), then copy `impact.v17.db` to `impact.db`. Facts remembered after the upgrade are only in the newer database.
 
+## Database size
+
+An index run replaces the rows of the run before it, so the size of `impact.db` follows the repository and its memory, not the number of runs. Two things stay: the last run that contained a file that is now deleted, which analysis of that file needs, and the history of remembered facts.
+
+The space of deleted rows is used again, but the file does not get smaller by itself. A database that grew with an older version can be shrunk. Stop every process that uses it, then run:
+
+```bash
+node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec('VACUUM')"
+parallax index
+```
+
 ## Recovery rule
 
 When unsure, start from a fresh index, but keep the old directory. It is the only copy of your remembered facts unless you have a backup:

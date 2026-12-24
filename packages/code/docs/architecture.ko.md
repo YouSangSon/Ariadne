@@ -56,6 +56,7 @@ Code는 Ariadne 안의 단일 경계 컨텍스트다. 영향 분석, 인덱싱, 
 5. 각 adapter는 `entity`, `relation`, `diagnostic` event를 yield한다.
 6. indexer는 file entity, adapter entity, relation, relation evidence, coverage row, canonical scan evidence를 저장한다.
 7. adapter가 실패하면 현재 run은 failed가 되고, 직전 completed current-state snapshot이 복구된다.
+8. publication은 여전히 유효한 행을 모두 새 run으로 옮기고, 이전 run에만 있던 행을 지운다. 지금은 삭제된 파일이 있던 마지막 run은 그 파일을 분석할 때 읽으므로 남긴다. fact, transaction, `index_runs`, `adapter_runs`는 이력이므로 지우지 않는다.
 
 ## Adapter 확장 계약
 

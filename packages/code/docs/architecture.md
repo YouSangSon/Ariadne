@@ -56,6 +56,7 @@ The complete ownership list is [`architecture-map.json`](../architecture-map.jso
 5. Each adapter yields `entity`, `relation`, or `diagnostic` events.
 6. The indexer persists file entities, adapter entities, relations, relation evidence, coverage rows, and canonical scan evidence.
 7. If an adapter fails, the current run is marked failed and the previous completed current-state snapshot is restored.
+8. Publication moves every row that is still true to the new run and deletes what only older runs contained. It keeps the last run that contained a file that is now deleted, because analysis of that file reads it. Facts, transactions, `index_runs` and `adapter_runs` are history and are never deleted.
 
 ## Adapter extension contract
 
