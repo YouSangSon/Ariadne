@@ -369,6 +369,19 @@ test('files whose committed line ends differ from .gitattributes are not a chang
   assert.deepEqual(task.cli('run', task.run).json.files, ['one.mjs'])
 })
 
+test('a file name in the decomposed Unicode form that macOS tools write does not block the task', (t) => {
+  const task = setup(t), folder = '문서'.normalize('NFD'), edited = `${folder}/${'한글.txt'.normalize('NFD')}`
+  mkdirSync(join(task.repo, folder))
+  for (const name of [edited, `${folder}/${'그대로.txt'.normalize('NFD')}`]) writeFileSync(join(task.repo, name), 'old\n')
+  task.git('-c', 'core.precomposeunicode=false', 'add', '-A'); task.git('commit', '-qm', 'names')
+  task.edit(`${FIX}; echo new >> ${edited}; echo new > ${folder}/new.txt`)
+  const result = task.cli('run', task.run)
+  assert.equal(result.json?.state, 'completed', result.stderr)
+  assert.ok(result.json.files.includes(edited))
+  assert.deepEqual(result.json.files.map((name) => name.normalize('NFC')).sort(), ['one.mjs', '문서/new.txt', '문서/한글.txt'])
+  assert.ok(task.works())
+})
+
 test('programs in the folder of the model are never used, and folders of the user stay', (t) => {
   const task = setup(t)
   mkdirSync(join(task.work, 'attempt-1'), { recursive: true }); writeFileSync(join(task.work, 'attempt-1/mine'), '')

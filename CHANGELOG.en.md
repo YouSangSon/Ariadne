@@ -39,3 +39,4 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 - `task stop` could stop a running task and still say that none was active.
 - When `task run --repo` named a folder below the top of the repository, the documented `git apply` command left out the files outside that folder and still ended as a success. The result and `task status` now show the command that applies the whole patch, in `apply`.
 - In a code `task`, a loop that never stops printing could fill the disk, and `resume` filled it again. A model call or a check is now stopped after 64 MiB of output, or when less than 1 GiB is free on the disk of the workspace, and `task status` shows the reason. A report `task` crashed on such an output.
+- On macOS, a repository with a file name in decomposed Unicode form (NFD) blocked a code `task` after the paid call, and `resume` could not go on.

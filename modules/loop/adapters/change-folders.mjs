@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { under } from '../change.mjs'
+import { fold, under } from '../change.mjs'
 import { absolutePath, endInside } from './process.mjs'
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -112,9 +112,14 @@ export function changeFolders({ workspace, state, include, base }) {
         }
         if (!nested.length) throw error
       }
+      const paths = git(['ls-files', '--cached', '-z'], at).toString().split('\0').filter(Boolean)
+      // On macOS every Unicode form of a name opens the same file, and git adds a file of the commit with a decomposed name once more under the composed one.
+      const added = new Set(changes().filter(({ old }) => old === '000000').map(({ path }) => path)), file = (path) => lstatSync(join(folder, path)).ino
+      const known = new Map(paths.filter((path) => !added.has(path)).map((path) => [fold(path), path]))
+      const again = [...added].filter((path) => known.has(fold(path)) && file(path) === file(known.get(fold(path))))
+      const left = [...paths.filter((path) => under(path, include)), ...again]
       // Not git rm: it looks into a nested repository, and there git runs the commands that its settings name.
-      const included = git(['ls-files', '--cached', '-z'], at).toString().split('\0').filter((path) => path && under(path, include))
-      if (included.length) git(['update-index', '--force-remove', '-z', '--stdin'], { ...at, input: included.join('\0') })
+      if (left.length) git(['update-index', '--force-remove', '-z', '--stdin'], { ...at, input: left.join('\0') })
       const refused = refuse(changes())
       if (refused.length) git(['--literal-pathspecs', 'restore', '--staged', `--source=${base}`, '--pathspec-from-file=-', '--pathspec-file-nul'], { ...at, input: refused.map(({ path }) => path).join('\0') })
       const patch = git(['diff', '--cached', '--binary', '--full-index', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', base], at), patch_sha256 = hash(patch)

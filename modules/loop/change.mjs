@@ -9,7 +9,7 @@ const PROTECTED = new RegExp(`(^|/)(${[
   '\\.?pytest\\.(ini|toml)', 'noxfile\\.py', 'conftest\\.py', 'setup\\.(cfg|py)', 'tox\\.ini', 'pyproject\\.toml', 'go\\.(mod|sum|work|work\\.sum)', 'cargo\\.(toml|lock)', '\\.cargo/config(\\.toml)?', 'build\\.rs', 'rust-toolchain(\\.toml)?',
   'pom\\.xml', '(build|settings)\\.gradle(\\.kts)?', 'gradle\\.properties', 'gradlew(\\.bat)?', 'mvnw(\\.cmd)?', '(gradle|\\.mvn)/.*', '\\.env[^/]*', 'node_modules/.*',
 ].join('|')})$`, 's')
-const fold = (path) => path.normalize('NFKC').toLowerCase()
+export const fold = (path) => path.normalize('NFKC').toLowerCase()
 const TEST = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]*$/i
 const REGULAR = ['000000', '100644', '100755']
 const plain = (path) => path.split('/').reduce((parts, part) => part === '..' ? parts.slice(0, -1) : ['', '.'].includes(part) ? parts : [...parts, part], []).join('/')
