@@ -1,7 +1,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, symlinkSync } from 'node:fs'
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -169,4 +169,23 @@ test('파일을 쓰다 멈춘 apply도 remove가 되돌린다', { skip: process.
   assert.equal(run('adapt-remove.mjs', ['--target', dir]).status, 0)
   assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), USER_AGENTS)
   assert.equal(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), USER_CLAUDE)
+})
+
+test('저장소 밖을 가리키는 링크가 있으면 아무것도 고치지 않는다', () => {
+  for (const link of ['CLAUDE.md', '.harness']) {
+    const dir = makeBrownfield(), outside = makeBrownfield()
+    rmSync(join(dir, link), { force: true })
+    symlinkSync(link === '.harness' ? outside : join(outside, link), join(dir, link))
+    const before = snapshot(outside)
+    for (const script of ['adapt-apply.mjs', 'adapt-remove.mjs']) assert.notEqual(run(script, ['--target', dir]).status, 0, `${script} ${link}`)
+    assert.equal(snapshot(outside), before)
+    assert.equal(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), USER_AGENTS)
+  }
+})
+
+test('백업과 고친 파일은 원본의 권한을 지킨다', () => {
+  const dir = makeBrownfield()
+  chmodSync(join(dir, 'CLAUDE.md'), 0o600)
+  assert.equal(run('adapt-apply.mjs', ['--target', dir]).status, 0)
+  for (const path of ['CLAUDE.md', '.harness/backup/CLAUDE.md.bak']) assert.equal(statSync(join(dir, path)).mode & 0o777, 0o600, path)
 })

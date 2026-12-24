@@ -24,6 +24,7 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 
 - `uninstall` deleted files edited after install. It now keeps and lists them.
 - An install that stopped halfway left global blocks that could not be removed. Files are now replaced whole, so an interrupted write cannot cut a global file short.
+- `adapt` followed a link that leads outside the repository and changed that file. It now refuses.
 - `adapt` lost its own block in a project whose `CLAUDE.md` is a link to `AGENTS.md`.
 - Model login and usage errors were shown as the reason `success`. The message of the model program is shown instead.
 - `task stop` could stop a running task and still say that none was active.

@@ -5,16 +5,17 @@ import { dirname, join, relative, sep } from 'node:path'
 export function integrationFiles({ root, target = root, home }) {
   const readIf = (path) => existsSync(path) ? readFileSync(path, 'utf8') : null
   // 옆에 다 쓴 뒤 이름을 바꾼다. 쓰다가 멈춰도 원래 파일이 잘리지 않는다
-  const write = (path, content) => {
+  const write = (path, content, mode) => {
     mkdirSync(dirname(path), { recursive: true })
     const present = existsSync(path)
     if (!present && lstatSync(path, { throwIfNoEntry: false })) throw new Error(`끊어진 링크라 쓰지 않는다: ${path}`)
     const real = present ? realpathSync(path) : path
     if (present) accessSync(real, constants.W_OK)
+    if (present) mode = statSync(real).mode
     const temporary = `${real}.ariadne-${process.pid}`
     try {
-      writeFileSync(temporary, content, { flag: 'wx' })
-      if (present) chmodSync(temporary, statSync(real).mode)
+      writeFileSync(temporary, content, { flag: 'wx', mode })
+      if (mode !== undefined) chmodSync(temporary, mode) // umask가 뺀 권한
       renameSync(temporary, real)
     } finally { rmSync(temporary, { force: true }) }
   }
@@ -38,14 +39,14 @@ export function integrationFiles({ root, target = root, home }) {
     hash: (text) => createHash('sha256').update(text).digest('hex'),
     hashFile: (path) => createHash('sha256').update(readFileSync(join(target, path))).digest('hex'),
     write: (path, content) => write(join(target, path), content),
-    copy: (source, destination) => write(join(target, destination), readFileSync(join(target, source))),
+    copy: (source, destination) => write(join(target, destination), readFileSync(join(target, source)), statSync(join(target, source)).mode),
     exists: (path) => existsSync(join(target, path)),
     remove: (path, options = {}) => { if (existsSync(join(target, path))) rmSync(join(target, path), options) },
     prune: (path) => prune(join(target, path)),
     pruneParents: (path) => pruneParents(dirname(join(target, path))),
     isSource: () => existsSync(target) && realpathSync(target) === realpathSync(root),
     sameFile: (a, b) => existsSync(join(target, a)) && existsSync(join(target, b)) && realpathSync(join(target, a)) === realpathSync(join(target, b)),
-    // 링크를 따라가면 설치 경로 밖에 닿는 파일
+    // 링크를 따라가면 대상 폴더 밖에 닿는 파일
     outside(path) {
       if (!existsSync(target)) return false
       let existing = join(target, path)
@@ -64,7 +65,7 @@ export function integrationFiles({ root, target = root, home }) {
     ].map((entry) => ({ ...entry, current: readIf(entry.path), backupExists: existsSync(join(target, 'backup', `${entry.id}.bak`)) })),
     // 읽기 전용 원본의 사본은 덮어쓸 수 없으므로 앞선 시도의 사본을 먼저 지운다
     backupPointer: (path, backup) => { mkdirSync(dirname(join(target, backup)), { recursive: true }); rmSync(join(target, backup), { force: true }); copyFileSync(path, join(target, backup)) },
-    writePointer: write,
+    writePointer: (path, content) => write(path, content),
     readPointer: readIf,
     restorePointer: (path, backup) => write(path, readFileSync(join(target, backup))),
     removePointer(path) { if (existsSync(path)) { rmSync(path); prune(dirname(path)) } },

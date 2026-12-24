@@ -35,7 +35,15 @@ export function checkMirrors(store) {
   return mirrorErrors(store.readSourceIf('core/AGENTS.core.md'), mirrors)
 }
 
+function assertInside(store, paths) {
+  const outside = paths.filter(store.outside)
+  if (outside.length) throw new Error(`링크 때문에 대상 폴더 밖을 고치게 되어 멈춘다:\n${outside.map((path) => `  ${path}`).join('\n')}`)
+}
+// 받은 저장소의 링크가 저장소 밖 파일을 가리킬 수 있다
+const ADAPT_PATHS = ['AGENTS.md', 'CLAUDE.md', '.harness/adapt-manifest.json', '.harness/backup/AGENTS.md.bak', '.harness/backup/CLAUDE.md.bak']
+
 export function applyAdapt(store, requestedCommand) {
+  assertInside(store, ADAPT_PATHS)
   const verifyCommand = requestedCommand ?? savedVerifyCommand(store.read('AGENTS.md')) ?? '(미확정 — adapt 스킬이 사용자에게 확인)'
   const manifest = store.readManifest('.harness/adapt-manifest.json') ?? { version: VERSION, created: [], modified: [] }
   const lineCounts = store.listFiles().filter(capSource).map((path) => store.read(path).split('\n').length)
@@ -50,6 +58,7 @@ export function applyAdapt(store, requestedCommand) {
 const ADAPT_UNDO = { 'AGENTS.md': undoMarkedText, 'CLAUDE.md': undoClaudeImport }
 
 export function removeAdapt(store) {
+  assertInside(store, ADAPT_PATHS)
   const manifest = store.readManifest('.harness/adapt-manifest.json')
   if (!manifest) return null
   const result = { restored: 0, removed: 0, kept: 0 }
@@ -70,10 +79,6 @@ function installManifest(store) {
   const manifest = store.readManifest('manifest.json')
   if (manifest && !(Array.isArray(manifest.files) && Array.isArray(manifest.globalPointer))) throw new Error('manifest.json이 Ariadne 설치 기록이 아니다. 다른 --prefix를 쓴다')
   return manifest
-}
-function assertInside(store, paths) {
-  const outside = paths.filter(store.outside)
-  if (outside.length) throw new Error(`링크 때문에 설치 경로 밖을 고치게 되어 멈춘다:\n${outside.map((path) => `  ${path}`).join('\n')}`)
 }
 // 해시가 없는 옛 manifest는 고친 파일과 옛 버전을 구분할 수 없어, 목록에 있으면 설치한 그대로로 본다
 const knownHashes = (store, manifest, path) => !manifest.files.includes(path) ? [] : manifest.hashes ? [manifest.hashes[path]].flat() : store.exists(path) ? [store.hashFile(path)] : []
