@@ -12,18 +12,23 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 - `pg_dump` 가 실패해도 `backup:create` 가 정상 checksum을 가진 빈 dump를 쓰고
   exit 0으로 끝나던 문제. 이제 실패로 끝나며 아무것도 쓰지 않습니다. 이전
-  백업은 `npm run restore:smoke` 로 확인하세요.
+  dump는 `gunzip -c FILE | tail -n 20` 에
+  `PostgreSQL database dump complete` 가 나오는지 하나씩 확인하세요.
 - 백업 파일을 소유자만 읽을 수 있습니다.
 - Postgres 연결이 끊겨도 서버가 종료되지 않습니다.
 - embedding 모델 다운로드에 실패하면 다음 호출에서 다시 시도합니다.
-- compose의 `app` 컨테이너가 `.env` 의 `QDRANT_URL` 을 쓰지 않습니다. 예시 값이
-  호스트를 가리켜 연결에 실패했습니다. 외부 Qdrant는 `COMPOSE_QDRANT_URL` 로
-  지정합니다. OAuth와 `PG_*` 설정도 컨테이너에 전달됩니다.
-- 종료할 때 열린 MCP 스트림을 5초 뒤 닫습니다. 이전에는 끝나지 않았습니다.
+- 예시 `.env` 를 쓰면 compose의 `app` 컨테이너가 Qdrant 대신 자기 자신에게
+  연결하던 문제. `.env` 에 `QDRANT_URL=http://localhost:6333` 이 있으면
+  `COMPOSE_QDRANT_URL=http://qdrant:6333` 을 추가하세요. 외부 `QDRANT_URL` 은
+  그대로 동작합니다.
+- OAuth와 `PG_*` 설정이 컨테이너에 전달됩니다. `.env` 의 빈 `MCP_OAUTH_*` 줄은
+  전에는 무시됐지만 이제 시작을 막습니다.
+- 종료할 때 열린 MCP 이벤트 스트림을 바로 닫고, 다른 요청에는 25초를 줍니다.
+  이전에는 스트림이 열려 있으면 종료가 끝나지 않았습니다.
 - 시작할 때 Postgres나 Qdrant가 준비되지 않으면 background sweeper가 꺼진 채로
   남지 않고 준비될 때까지 다시 시도합니다.
 - 바뀌지 않은 스키마를 시작할 때마다 다시 적용하지 않아, 재시작이 실행 중인
-  백업을 기다리지 않습니다.
+  백업을 기다리지 않습니다. `npm run db:migrate` 는 항상 적용합니다.
 - production 복원 절차가 첫 오류에서 멈추고 Postgres 볼륨만 교체합니다.
 
 ### 변경

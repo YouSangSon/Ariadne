@@ -162,7 +162,39 @@ describe("startOperatorServer background worker startup", () => {
     await closeOperatorServer(server);
     expect(probeEnd).toHaveBeenCalledOnce();
     servers.pop();
-  }, 9_000);
+  }, 20_000);
+
+  it("finishes an accepted request before it shuts down", async () => {
+    let started!: () => void;
+    let finish!: (value: unknown) => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    const server = startOperatorServer({
+      config: buildTestConfig(),
+      registry: {
+        add_memory: () => new Promise((resolve) => { finish = resolve; started(); }),
+      } as unknown as ToolRegistry,
+      logger: buildLogger(),
+      bearerTokens: [],
+      dependencyProbes: {},
+      backgroundQueueMetrics: null,
+      oauthProtectedResource: null,
+      oauthTokenVerifier: null,
+      backgroundWorkerStarter: vi.fn().mockResolvedValue({ startedWorkers: [], stop: async () => {} }),
+      probePool: buildProbePool(),
+    });
+    if (!server.address()) await once(server, "listening");
+    const saved = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/memory`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ projectKey: "p", kind: "decision", content: "c" }),
+    });
+    await running;
+
+    const closed = closeOperatorServer(server);
+    setTimeout(() => finish({ ok: true }), 5_500); // longer than an event stream gets
+    expect((await saved).status).toBe(200);
+    await closed;
+  }, 20_000);
 
   it("stops workers when probe pool cleanup throws synchronously", async () => {
     const stopWorkers = vi.fn().mockResolvedValue(undefined);

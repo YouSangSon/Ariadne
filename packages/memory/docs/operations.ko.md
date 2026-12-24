@@ -94,10 +94,13 @@ npm run restore:smoke
 set -eu
 BACKUP=/var/lib/developer-memory-os/backups
 set -a; . ./.env; set +a
+# pgvector 사용 시: export COMPOSE_FILE=compose.yaml:compose.pgvector.yaml
 
 # 1. 트래픽을 멈추고, 데이터를 건드리기 전에 dump부터 확인.
 docker compose stop app
-gunzip -t "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz"
+#    끝에 pg_dump 완료 표시가 있어야 함. 비었거나 잘린 dump는 여기서 멈춤.
+gunzip -c "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz" | tail -n 20 \
+  | grep "PostgreSQL database dump complete"
 
 # 2. Postgres 볼륨만 교체. 현재 데이터베이스가 삭제됨.
 #    `docker compose down -v` 는 Qdrant와 백업 볼륨까지 지우므로 쓰지 않음.
@@ -107,11 +110,12 @@ docker volume rm "$VOLUME"
 docker compose up -d --wait postgres
 gunzip -c "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz" \
   | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 --single-transaction \
-      -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+      -U "${POSTGRES_USER:-memory}" -d "${POSTGRES_DB:-memory_os}"
 
 # 3. VECTOR_BACKEND=qdrant 인 경우 Qdrant 스냅샷 복원.
 #    pgvector 에서는 벡터가 Postgres dump 안에 있으므로 이 단계 생략.
-curl -fsS -H "api-key: $QDRANT_API_KEY" -X POST \
+QDRANT_COLLECTION_NAME=${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
+curl -fsS -H "api-key: ${QDRANT_API_KEY:-local-qdrant-key}" -X POST \
   "http://127.0.0.1:6333/collections/${QDRANT_COLLECTION_NAME}/snapshots/upload?priority=snapshot" \
   -F "snapshot=@$BACKUP/qdrant-YYYYMMDD-HHMM.snapshot"
 

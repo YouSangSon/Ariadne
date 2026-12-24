@@ -115,6 +115,9 @@ server {
 그래서 proxy가 이 헤더를 바꿔 보내야 하며, 공개 이름을 그대로 보내면 403이
 반환됩니다.
 
+proxy를 붙이기 전에 `MEMORY_API_TOKENS` 나 OAuth를 설정하세요. 앱은 loopback에서
+인증 설정 없이도 시작하므로, 그대로 두면 proxy가 로그인 없이 공개하게 됩니다.
+
 ### Caddy
 
 ```caddy

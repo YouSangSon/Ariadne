@@ -97,10 +97,13 @@ skip the Qdrant restore step and validate with `VECTOR_BACKEND=pgvector`.
 set -eu
 BACKUP=/var/lib/developer-memory-os/backups
 set -a; . ./.env; set +a
+# With pgvector: export COMPOSE_FILE=compose.yaml:compose.pgvector.yaml
 
 # 1. Stop traffic, and check the dump before touching any data.
 docker compose stop app
-gunzip -t "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz"
+#    Its last lines say that pg_dump finished. An empty or cut dump stops here.
+gunzip -c "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz" | tail -n 20 \
+  | grep "PostgreSQL database dump complete"
 
 # 2. Replace only the Postgres volume. This deletes the current database.
 #    `docker compose down -v` would delete the Qdrant and backup volumes too.
@@ -110,11 +113,12 @@ docker volume rm "$VOLUME"
 docker compose up -d --wait postgres
 gunzip -c "$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz" \
   | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 --single-transaction \
-      -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+      -U "${POSTGRES_USER:-memory}" -d "${POSTGRES_DB:-memory_os}"
 
 # 3. Restore the Qdrant snapshot when VECTOR_BACKEND=qdrant.
 #    With pgvector the vectors are in the Postgres dump; skip this step.
-curl -fsS -H "api-key: $QDRANT_API_KEY" -X POST \
+QDRANT_COLLECTION_NAME=${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
+curl -fsS -H "api-key: ${QDRANT_API_KEY:-local-qdrant-key}" -X POST \
   "http://127.0.0.1:6333/collections/${QDRANT_COLLECTION_NAME}/snapshots/upload?priority=snapshot" \
   -F "snapshot=@$BACKUP/qdrant-YYYYMMDD-HHMM.snapshot"
 

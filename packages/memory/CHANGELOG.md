@@ -12,18 +12,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `backup:create` failed silently: when `pg_dump` failed, it wrote an empty
   dump with a valid checksum and exited 0. It now fails and writes nothing.
-  Check older backups with `npm run restore:smoke`.
+  Check each older dump: `gunzip -c FILE | tail -n 20` must show
+  `PostgreSQL database dump complete`.
 - Backup files are readable only by their owner.
 - A dropped Postgres connection no longer stops the server.
 - A failed embedding model download is retried on the next call.
-- The compose `app` container no longer takes `QDRANT_URL` from `.env`, where
-  the example value points at the host. Use `COMPOSE_QDRANT_URL` for an
-  external Qdrant. OAuth and `PG_*` settings now reach the container.
-- Shutdown closes open MCP streams after five seconds instead of hanging.
+- The example `.env` pointed the compose `app` container at itself instead of
+  Qdrant. If your `.env` has `QDRANT_URL=http://localhost:6333`, add
+  `COMPOSE_QDRANT_URL=http://qdrant:6333`. An external `QDRANT_URL` still works.
+- OAuth and `PG_*` settings now reach the container. A blank `MCP_OAUTH_*` line in
+  `.env` was ignored there before and now stops the start.
+- Shutdown closes open MCP event streams at once instead of hanging, and gives
+  other requests 25 seconds to finish.
 - Background sweepers wait for Postgres and Qdrant at startup instead of
   staying off.
 - An unchanged schema is no longer re-applied at every start, so a restart
-  does not wait for a running backup.
+  does not wait for a running backup. `npm run db:migrate` always applies it.
 - The production restore steps stop at the first error and replace only the
   Postgres volume.
 

@@ -117,6 +117,9 @@ The app accepts only loopback names in `Host` on `/mcp` while it binds to
 loopback, so the proxy must rewrite the header. Forwarding the public name
 returns 403.
 
+Set `MEMORY_API_TOKENS` or OAuth before you add the proxy. On loopback the app
+starts without them, and the proxy would then publish it without a login.
+
 ### Caddy
 
 ```caddy

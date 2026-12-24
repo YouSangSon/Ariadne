@@ -126,6 +126,8 @@ export POSTGRES_PORT="$source_postgres_port"
 export QDRANT_API_KEY=local-qdrant-key
 export QDRANT_COLLECTION_NAME="$collection_name"
 export QDRANT_URL="http://127.0.0.1:${source_qdrant_port}"
+# Stands in for an operator's external Qdrant, which the restored app must not use.
+export COMPOSE_QDRANT_URL=http://operator-qdrant.invalid:6333
 export DATABASE_URL="postgres://memory:memory@127.0.0.1:${source_postgres_port}/${database_name}"
 export VECTOR_BACKEND=qdrant
 export EMBEDDING_PROVIDER=transformers
