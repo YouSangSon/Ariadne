@@ -31,7 +31,7 @@ parallax index
 parallax doctor
 ```
 
-If the database was accidentally deleted, re-indexing is enough. The database is derived from the local repository and explicit memory commands.
+Re-indexing restores only what comes from the repository. Remembered facts, memory branches, and reflections exist nowhere else: if the database was deleted, restore them from a [backup](#back-up-memory) before running `init`.
 
 ## Stale index
 
@@ -171,15 +171,27 @@ CI runs `npm ci` and then the aggregate `npm run verify` gate. Reproduce `npm ru
 | `npm run bench` | Accuracy or retrieval regression | Compare the bench report and update expectations only for intentional behavior changes. |
 | `npm run test:install-smoke` | Packaged CLI does not launch | Run `npm run build && node dist/src/cli.js --help`. |
 
-## Recovery rule
+## Back up memory
 
-When unsure, prefer a fresh derived state:
+`.parallax/impact.db` holds remembered facts that cannot be rebuilt. This writes a consistent copy, even while an MCP server is running; the target file must not exist yet:
 
 ```bash
-rm -rf .parallax
+node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec(\"VACUUM INTO 'parallax-backup.db'\")"
+```
+
+Do not copy `impact.db` with `cp` while it is in use: recent writes can still be in `impact.db-wal`. Keep the copy outside `.parallax` and out of version control.
+
+To restore, stop every process that uses the database, move the current `.parallax` aside, run `parallax init`, copy the backup over `.parallax/impact.db`, then run `parallax index`.
+
+## Recovery rule
+
+When unsure, start from a fresh index, but keep the old directory. It is the only copy of your remembered facts unless you have a backup:
+
+```bash
+mv .parallax .parallax.old
 parallax init
 parallax index
 parallax doctor
 ```
 
-Only do this in a repository where you do not need local memory facts. If the database contains important decisions, export or back it up before deleting `.parallax`.
+Delete `.parallax.old` only after you have confirmed that you do not need its facts.
