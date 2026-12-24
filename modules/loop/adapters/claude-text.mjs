@@ -1,4 +1,4 @@
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, fstatSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scrub } from '../../../lib/scrub.mjs'
@@ -28,13 +28,15 @@ export function claudeText({ command, model, effort, timeout }) {
   return async ({ prompt, allowance_usd, onStart, stopped }) => {
     const cwd = mkdtempSync(join(tmpdir(), 'ariadne-task-'))
     // A file, not a pipe: a process left behind by a wrapper would hold a pipe open and hide a finished answer.
-    const errors = join(cwd, 'stderr'), stderr = openSync(errors, 'w')
+    const stderr = openSync(join(cwd, 'stderr'), 'w+')
     try {
       const run = await runProcess(command, ['-p', '--model', model, '--effort', effort, '--output-format', 'json', '--tools', '', '--setting-sources', 'project', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk', '--max-budget-usd', String(allowance_usd)],
         { cwd, env: { ...cleanEnv(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stderr, timeout, stopped, onStart })
       let events = []
       try { events = [JSON.parse(run.output)].flat() } catch { /* no result: usage stays unknown */ }
-      return claudeAnswer(run, events, readFileSync(errors, 'utf8'))
+      const errors = Buffer.alloc(fstatSync(stderr).size)
+      readSync(stderr, errors, 0, errors.length, 0)
+      return claudeAnswer(run, events, errors.toString())
     } finally { closeSync(stderr); rmSync(cwd, { recursive: true, force: true }) }
   }
 }
