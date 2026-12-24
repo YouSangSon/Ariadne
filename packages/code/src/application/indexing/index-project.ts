@@ -200,15 +200,24 @@ export async function collectAdapterEvents(input: {
             completedFilePaths.add(file.relativePath);
             continue;
           }
-          for await (const emitted of run.process(file)) {
-            // Isolate each yield before the generator or dispose can mutate it.
-            const event = ownsProcessedFile ? structuredClone(emitted) : emitted;
-            if (ownsProcessedFile) validateOutputOwnership(event, file, indexedPaths, adapter.id);
-            if (event.kind === 'diagnostic') {
-              input.audit.diagnostic(event, file, adapter.id, adapterRunId);
-              continue;
+          try {
+            for await (const emitted of run.process(file)) {
+              // Isolate each yield before the generator or dispose can mutate it.
+              const event = ownsProcessedFile ? structuredClone(emitted) : emitted;
+              if (ownsProcessedFile) validateOutputOwnership(event, file, indexedPaths, adapter.id);
+              if (event.kind === 'diagnostic') {
+                input.audit.diagnostic(event, file, adapter.id, adapterRunId);
+                continue;
+              }
+              events.push({ adapter, adapterRunId, adapterId: adapter.id, file, event });
             }
-            events.push({ adapter, adapterRunId, adapterId: adapter.id, file, event });
+          } catch (error) {
+            // Parsers recurse, so one deeply nested file overflows the stack; every other file is still valid.
+            if (!(error instanceof RangeError) || !error.message.includes('call stack')) throw error;
+            input.audit.diagnostic({
+              kind: 'diagnostic', level: 'error', file: file.relativePath,
+              message: 'nested too deeply to parse; extracted relations are incomplete'
+            }, file, adapter.id, adapterRunId);
           }
           completedFilePaths.add(file.relativePath);
         }

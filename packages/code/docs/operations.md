@@ -61,8 +61,9 @@ Symptom:
 Fix:
 
 1. Inspect the skipped path and reason in `parallax doctor` or the UI.
-2. If the file is intentionally too large, keep the gap documented.
-3. If the file should be indexed, rerun with a higher limit:
+2. If the reason is `could not be read`, fix the file or directory permissions and index again. If it is `nested too deeply`, the relations of that file and of files that import it are incomplete.
+3. If the file is intentionally too large, keep the gap documented.
+4. If the file should be indexed, rerun with a higher limit:
 
 ```bash
 parallax index --max-file-bytes 2000000

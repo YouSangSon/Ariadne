@@ -61,8 +61,9 @@ parallax analyze --base main --head HEAD --json
 해결:
 
 1. `parallax doctor` 또는 UI에서 skipped path와 reason을 확인한다.
-2. 파일이 의도적으로 너무 크다면 gap을 문서화하고 유지한다.
-3. 파일을 index해야 한다면 더 큰 limit으로 다시 실행한다.
+2. reason이 `could not be read`이면 파일이나 디렉터리 권한을 고치고 다시 index한다. `nested too deeply`이면 그 파일과 그 파일을 import하는 파일의 relation이 불완전하다.
+3. 파일이 의도적으로 너무 크다면 gap을 문서화하고 유지한다.
+4. 파일을 index해야 한다면 더 큰 limit으로 다시 실행한다.
 
 ```bash
 parallax index --max-file-bytes 2000000
