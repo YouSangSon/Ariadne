@@ -16,6 +16,10 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   기억을 되돌리려면 [Unarchive](docs/operations.ko.md#unarchive)를 보세요.
 - 여러 에이전트가 같은 파일에 대한 메모를 동시에 저장하면 500을 받고 메모가
   사라지던 문제. PostgreSQL이 deadlock 때문에 저장 하나를 끝냈습니다.
+- 데이터베이스 장애나 신호 없는 네트워크 단절 뒤에 재시작할 때까지 모든 호출이
+  실패하던 문제. 그동안에도 `/readyz` 는 200을 답했고 worker는 아무 메시지 없이
+  멈췄습니다. 이제 Postgres 연결에
+  [시간 제한](docs/configuration.ko.md#시간-제한)이 있습니다.
 - `npm run db:migrate -- --dry-run` 이 옵션을 무시하고 스키마를 바꾸던 문제.
   이제 `db:migrate` 와 `backup:create` 는 인자를 거절합니다.
 - memory CLI가 사용법 오류에 stack trace 대신 한 줄과 종료 코드 2로 답합니다.
@@ -49,6 +53,10 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 변경
 
+- Postgres가 서버의 문장은 30초 뒤에, lock 대기는 10초 뒤에 끝냅니다. 같은 기억을
+  바꾸는 다른 쓰기를 더 오래 기다린 쓰기는 503을 받고 다시 시도하면 됩니다.
+  PgBouncer 뒤에서는 [새 제한을 허용](docs/configuration.ko.md#pgbouncer)하기
+  전에는 서버가 연결하지 못합니다.
 - Qdrant와 OpenAI embeddings API 호출은 30초 뒤 시간 초과로 끝납니다.
 
 ### 보안

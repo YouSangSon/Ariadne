@@ -17,6 +17,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [Unarchive](docs/operations.md#unarchive).
 - Agents that saved notes about the same files at the same time got a 500, and
   the note was lost. PostgreSQL ended one of the saves because of a deadlock.
+- After a database outage or a silent network cut, every call could fail until a
+  restart while `/readyz` still answered 200, and the worker stopped without a
+  message. Postgres connections now have
+  [time limits](docs/configuration.md#time-limits).
 - `npm run db:migrate -- --dry-run` ignored the flag and changed the schema.
   `db:migrate` and `backup:create` now refuse arguments.
 - The memory CLI answers a usage error in one line with exit code 2 instead of
@@ -50,6 +54,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Postgres now ends a statement of the server after 30 seconds and a wait for a
+  lock after 10 seconds. A write that waits longer for another write to the same
+  memory gets a 503 and can be tried again. Behind PgBouncer the server cannot
+  connect until you [allow the new limits](docs/configuration.md#pgbouncer).
 - Calls to Qdrant and the OpenAI embeddings API time out after 30 seconds.
 
 ### Security

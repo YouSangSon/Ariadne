@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveServiceConfig } from "../../src/infrastructure/configuration/config.js";
+import { resolvePostgresPoolConfig, resolveServiceConfig } from "../../src/infrastructure/configuration/config.js";
 import { DEFAULT_PG_POOL_OPTIONS } from "../../src/infrastructure/postgres/connection.js";
 
 const BASE_ENV = {
@@ -38,7 +38,13 @@ describe("resolveServiceConfig", () => {
     expect(config.host).toBe("127.0.0.1");
     expect(config.port).toBe(8787);
     expect(config.databaseUrl).toContain("postgres://memory:memory");
-    expect(config.postgres.pool).toEqual(DEFAULT_PG_POOL_OPTIONS);
+    expect(config.postgres.pool).toEqual({
+      ...DEFAULT_PG_POOL_OPTIONS,
+      statementTimeoutMillis: 30_000,
+      lockTimeoutMillis: 10_000,
+      idleInTransactionTimeoutMillis: 60_000,
+      queryTimeoutMillis: 35_000,
+    });
     expect(config.qdrant.url).toBe("http://qdrant:6333");
     expect(config.openai.apiKey).toBe("test-openai-key");
     expect(config.embedding.provider).toBe("openai");
@@ -280,6 +286,11 @@ describe("resolveServiceConfig", () => {
         PG_POOL_MAX: "24",
         PG_IDLE_TIMEOUT_MS: "45000",
         PG_CONNECT_TIMEOUT_MS: "7500",
+        PG_KEEPALIVE_DELAY_MS: "60000",
+        PG_STATEMENT_TIMEOUT_MS: "120000",
+        PG_LOCK_TIMEOUT_MS: "20000",
+        PG_IDLE_IN_TRANSACTION_TIMEOUT_MS: "90000",
+        PG_QUERY_TIMEOUT_MS: "150000",
       },
     });
 
@@ -287,7 +298,40 @@ describe("resolveServiceConfig", () => {
       max: 24,
       idleTimeoutMillis: 45_000,
       connectionTimeoutMillis: 7_500,
+      keepAliveInitialDelayMillis: 60_000,
+      statementTimeoutMillis: 120_000,
+      lockTimeoutMillis: 20_000,
+      idleInTransactionTimeoutMillis: 90_000,
+      queryTimeoutMillis: 150_000,
     });
+  });
+
+  it.each([
+    ["120000", 125_000],
+    ["0", 35_000],
+  ])("waits longer for an answer than a statement may run (PG_STATEMENT_TIMEOUT_MS=%s)", (statement, expected) => {
+    const { pool } = resolveServiceConfig({ env: { ...BASE_ENV, PG_STATEMENT_TIMEOUT_MS: statement } }).postgres;
+    expect(pool.statementTimeoutMillis).toBe(Number(statement));
+    expect(pool.queryTimeoutMillis).toBe(expected);
+  });
+
+  it("gives migrations the pool settings without the time limits of the server", () => {
+    const env = { ...BASE_ENV, PG_POOL_MAX: "3", PG_STATEMENT_TIMEOUT_MS: "1", PG_LOCK_TIMEOUT_MS: "1", PG_QUERY_TIMEOUT_MS: "1" };
+    expect(resolvePostgresPoolConfig(env)).toEqual({ ...DEFAULT_PG_POOL_OPTIONS, max: 3 });
+  });
+
+  it.each([
+    "PG_KEEPALIVE_DELAY_MS",
+    "PG_STATEMENT_TIMEOUT_MS",
+    "PG_LOCK_TIMEOUT_MS",
+    "PG_IDLE_IN_TRANSACTION_TIMEOUT_MS",
+    "PG_QUERY_TIMEOUT_MS",
+  ])("rejects a %s that is not a whole number of milliseconds", (name) => {
+    for (const raw of ["", "-1", "1e3", "10.5", " 10 ", "30s", "2147483648"]) {
+      expect(() => resolveServiceConfig({ env: { ...BASE_ENV, [name]: raw } })).toThrow(
+        `Invalid ${name}: expected a whole number from 0 to 2147483647, got "${raw}"`,
+      );
+    }
   });
 
   it.each([

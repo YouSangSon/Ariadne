@@ -23,6 +23,7 @@ const STATUS_BY_REASON: Record<CallerErrorReason, number> = {
   not_found: 404,
   conflict: 409,
   rate_limited: 429,
+  busy: 503,
 };
 
 export function buildToolRouteHandler<K extends ServiceToolName>(
@@ -112,6 +113,7 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
         return;
       }
       if (error instanceof CallerError) {
+        if (error.reason === "busy") res.setHeader("Retry-After", "1");
         sendError(res, STATUS_BY_REASON[error.reason], error.message);
         return;
       }

@@ -167,6 +167,18 @@ describe("withPgAdvisoryLock", () => {
     expect(release).toHaveBeenCalledWith(true);
   });
 
+  it("says that the memory is busy when the lock limit of PostgreSQL ends the wait", async () => {
+    const { pool, query, release } = makePool();
+    const work = vi.fn();
+    query.mockRejectedValueOnce(Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" }));
+
+    await expect(withPgAdvisoryLock(pool, "key", work)).rejects.toThrow(
+      "another write to this memory is still running; try again",
+    );
+    expect(work).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("unlocks and discards the client when work fails", async () => {
     const { pool, query, release } = makePool();
     const failure = new Error("work failed");

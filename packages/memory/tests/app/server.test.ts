@@ -1,4 +1,5 @@
 import { MemoryRecordConflictError } from "../../src/application/tools/memory-revalidation.js";
+import { MemoryWriteBusyError } from "../../src/application/ports/memory-write.js";
 import { EmbeddingInputTooLongError } from "../../src/infrastructure/embedding/transformers-embedding.js";
 import { GoalRunNotActiveError } from "../../src/infrastructure/postgres/goal-run-repository.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -216,6 +217,18 @@ describe("createOperatorServer", () => {
     vi.mocked(registry.update_memory).mockRejectedValueOnce(new MemoryRecordConflictError());
     const conflict=await fetch(`${handle.baseUrl}/v1/memory/update`,{method:"POST",headers:{authorization:"Bearer token-aaa","content-type":"application/json"},body:JSON.stringify({memoryId:1,revalidation:null,expectedRecordDigest:"a".repeat(64)})});
     expect(conflict.status).toBe(409);
+  });
+
+  it("asks the caller to try again while another write holds the memory", async () => {
+    vi.mocked(registry.update_memory).mockRejectedValueOnce(new MemoryWriteBusyError());
+    const res = await fetch(`${handle.baseUrl}/v1/memory/update`, {
+      method: "POST",
+      headers: { authorization: "Bearer token-aaa", "content-type": "application/json" },
+      body: JSON.stringify({ memoryId: 1, content: "new text" }),
+    });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("1");
+    expect(await res.json()).toEqual({ success: false, error: { message: "another write to this memory is still running; try again" } });
   });
 
   it("GET /healthz returns 200 with envelope without bearer", async () => {

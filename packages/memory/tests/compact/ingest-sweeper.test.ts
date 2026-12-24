@@ -6,6 +6,7 @@ import {
 import { nextRetryDelayMs } from "../../src/domain/policies/retry-backoff.js";
 import type { IngestJob } from "../../src/domain/model/memory.js";
 import type { IngestJobRepository } from "../../src/application/ports/memory-repositories.js";
+import { MemoryWriteBusyError } from "../../src/application/ports/memory-write.js";
 import type { MemoryChunkRepository, ReindexableMemoryChunk } from "../../src/application/ports/indexing.js";
 
 const SILENT_LOGGER = {
@@ -674,6 +675,35 @@ describe("runIngestSweep", () => {
     })).rejects.toThrow("record lock unavailable");
 
     expect(repo.startQdrantAttempt).not.toHaveBeenCalled();
+  });
+
+  it("leaves a record that another write holds for a later sweep and finishes the others", async () => {
+    const jobs = [1, 2].map((id) => makeJob({ id, memoryRecordId: 10 + id }));
+    const { repo, markQdrantCompleted } = makeIngestJobRepo(jobs);
+    const writes = {
+      record: vi.fn(async (_organizationId: string, [recordId]: number[], work: (scope: unknown) => Promise<unknown>) => {
+        if (recordId === 11) throw new MemoryWriteBusyError();
+        return work({
+          ingestJobs: { ...repo, getById: async () => jobs[1] },
+          repository: { getMemoryRecordById: async () => ({ id: 12, organizationId: "default", durability: "archived" }) },
+          vectorIndex: makeVectorIndex(),
+        });
+      }),
+    };
+
+    const result = await runIngestSweep({
+      ingestJobs: repo,
+      chunkRepository: makeChunkRepo([]),
+      embeddings: makeEmbeddings(),
+      vectorIndex: makeVectorIndex(),
+      logger: SILENT_LOGGER,
+      writes: writes as unknown as RunIngestSweepInput["writes"],
+    });
+
+    expect(result).toEqual({ scanned: 2, completed: 1, retried: 1, failed: 0 });
+    // Waiting for the other write spends no attempt.
+    expect(repo.startQdrantAttempt).toHaveBeenCalledTimes(1);
+    expect(markQdrantCompleted).toHaveBeenCalledWith(2);
   });
 
   it("skips a claimed job that is no longer pending when its attempt starts", async () => {

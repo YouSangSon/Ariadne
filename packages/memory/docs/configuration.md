@@ -60,6 +60,11 @@ at an external instance.
 | `PG_POOL_MAX` | `10` | Maximum connections per Node process pool. Increase only when Postgres has matching connection capacity. |
 | `PG_IDLE_TIMEOUT_MS` | `30000` | Milliseconds before an idle client is closed. |
 | `PG_CONNECT_TIMEOUT_MS` | `5000` | Milliseconds to wait for a new pool connection before failing. |
+| `PG_KEEPALIVE_DELAY_MS` | `30000` | Milliseconds of silence before TCP keep-alive probes check that the other side is still there. |
+| `PG_STATEMENT_TIMEOUT_MS` | `30000` | Postgres cancels a statement that runs longer. |
+| `PG_LOCK_TIMEOUT_MS` | `10000` | Postgres cancels a statement that waits longer for a lock, for example while another write changes the same memory. That caller gets a 503 and can try again. |
+| `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `60000` | Postgres closes a session that leaves a transaction open for longer without a statement. |
+| `PG_QUERY_TIMEOUT_MS` | `PG_STATEMENT_TIMEOUT_MS` + `5000` | The server gives up on a connection that does not answer a query for longer, and opens a new one. |
 
 When the compose-managed Postgres is used, `DATABASE_URL` is auto-built from
 the `POSTGRES_*` parts (with host=`postgres` inside the network). When running
@@ -70,6 +75,36 @@ the migration script from the host, `install.sh` rewrites the host to
 Node Postgres client pool used by runtime services and migrations. They are
 plain decimal positive integers; whitespace, fractional, scientific, or
 prefixed number formats are rejected at startup.
+
+### Time limits
+
+The settings from `PG_KEEPALIVE_DELAY_MS` on take whole numbers from `0` to
+`2147483647`. `0` turns a limit off.
+
+The limits apply to the connections that answer requests and run the sweepers.
+Migrations, the index setup at startup, and `reindex_memory` may take minutes.
+They use up to two more connections per server process, which have no such
+limits. `npm run db:migrate` and `pg_dump` have none either.
+
+When the network drops without a word, the database host keeps the lost sessions
+and their locks until its own TCP keep-alive notices. On Linux that takes about
+two hours unless you lower `tcp_keepalives_idle` in Postgres.
+
+### PgBouncer
+
+Use session pooling. The server holds advisory locks across statements, and
+transaction pooling breaks them.
+
+The server sends the statement, lock, and idle-in-transaction limits when it
+connects. PgBouncer refuses the connection (`unsupported startup parameter`)
+until you allow them in `pgbouncer.ini`:
+
+```ini
+ignore_startup_parameters = statement_timeout,lock_timeout,idle_in_transaction_session_timeout
+```
+
+You can also set the three settings to `0`. Postgres then applies none of the
+three in both cases. `PG_QUERY_TIMEOUT_MS` still works.
 
 ## Vector backend
 

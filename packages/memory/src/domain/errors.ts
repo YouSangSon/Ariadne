@@ -1,9 +1,9 @@
-export type CallerErrorReason = "invalid" | "forbidden" | "not_found" | "conflict" | "rate_limited";
+export type CallerErrorReason = "invalid" | "forbidden" | "not_found" | "conflict" | "rate_limited" | "busy";
 
-/** The caller can correct the call. Clients see the message, so it must not hold stored text or driver detail. */
+/** The caller can correct or repeat the call. Clients see the message, so it must not hold stored text or driver detail. */
 export class CallerError extends Error {
-  constructor(message: string, readonly reason: CallerErrorReason = "invalid") {
-    super(message);
+  constructor(message: string, readonly reason: CallerErrorReason = "invalid", options?: ErrorOptions) {
+    super(message, options);
     this.name = "CallerError";
   }
 }

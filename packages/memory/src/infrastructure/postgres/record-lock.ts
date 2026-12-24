@@ -1,4 +1,7 @@
+import { MemoryWriteBusyError } from "../../application/ports/memory-write.js";
 import type { PgPool, PgPoolClient, PgQueryRow } from "./connection.js";
+
+const LOCK_NOT_AVAILABLE = "55P03";
 
 export async function withPgAdvisoryLock<T>(
   pool: PgPool,
@@ -51,7 +54,12 @@ export async function withPgSession<T>(
         if (typeof key !== "string" || key.trim().length === 0) {
           throw new Error("advisory lock key must contain non-whitespace text");
         }
-        await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [key]);
+        try {
+          await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [key]);
+        } catch (error: unknown) {
+          if ((error as { code?: unknown }).code === LOCK_NOT_AVAILABLE) throw new MemoryWriteBusyError({ cause: error });
+          throw error;
+        }
         acquired.push(key);
       },
     });

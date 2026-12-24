@@ -373,6 +373,8 @@ Key event names to monitor:
 | `http.unhandled` | error | Unexpected exception in an HTTP handler. |
 | `compact.sweep_tick_failed` | error | Sweeper threw; loop continues. |
 | `ingest.sweep_tick_failed` | error | Ingest sweeper threw; loop continues. |
+| `ingest.sweep_record_busy` | warn | Another write holds the memory; a later sweep retries it. |
+| `postgres.connection_lost` | warn | A Postgres connection ended or did not answer in time; the next call opens a new one. |
 
 ### Health probes
 
@@ -381,7 +383,8 @@ Key event names to monitor:
   Qdrant when `VECTOR_BACKEND=qdrant` and OpenAI when
   `EMBEDDING_PROVIDER=openai`. `VECTOR_BACKEND=pgvector` deployments do not
   require Qdrant for readiness. Returns 200 when all active probes pass, 503
-  when any active dependency is unreachable.
+  when any active dependency is unreachable or takes longer than 2 seconds
+  (OpenAI: 3).
 
 ### Metrics
 

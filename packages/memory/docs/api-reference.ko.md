@@ -62,7 +62,7 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 | 409 | `expectedRecordDigest` 를 읽은 뒤에 기억이 바뀜 |
 | 429 | 토큰별 rate limit 소진 |
 | 500 | 호출자가 고칠 수 없는 실패. 메시지는 항상 `internal server error` 이고 이유는 서버 로그에 남음. HTTP로 부른 MCP 도구도 같은 문구로 답함 |
-| 503 | `/readyz` 가 의존성 outage 감지 (아래 health 섹션 참조) |
+| 503 | `/readyz` 가 의존성 outage 감지 (아래 health 섹션 참조). 또는 다른 쓰기가 `PG_LOCK_TIMEOUT_MS` 보다 오래 그 기억을 잡고 있음. 바뀐 것은 없으니 `Retry-After` 초 뒤에 다시 시도 |
 
 ## 응답 shape
 

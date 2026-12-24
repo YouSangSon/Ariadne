@@ -19,7 +19,7 @@ import { buildVectorPoint } from "../indexing/point-builder.js";
 import type { EmbeddingClient, MemoryChunkRepository, ReindexableMemoryChunk } from "../ports/indexing.js";
 import type { Logger } from "../ports/logger.js";
 import type { IngestJobRepository } from "../ports/memory-repositories.js";
-import type { MemoryWriteCoordinator, MemoryWriteScope } from "../ports/memory-write.js";
+import { MemoryWriteBusyError, type MemoryWriteCoordinator, type MemoryWriteScope } from "../ports/memory-write.js";
 import type { VectorIndex } from "../ports/vector-index.js";
 
 export type RunIngestSweepInput = {
@@ -81,6 +81,13 @@ export async function runIngestSweep(
         }
         const started = await scope.ingestJobs.startQdrantAttempt(current.id);
         return started ? sweepOne({ ...input, ...scope }, started, maxAttempts, getNow, scope) : "skipped";
+      }).catch((err: unknown): SweepOutcome => {
+        if (!(err instanceof MemoryWriteBusyError)) throw err;
+        input.logger.warn(
+          { event: "ingest.sweep_record_busy", jobId: job.id, memoryRecordId: job.memoryRecordId },
+          "another write holds the record; a later sweep retries it",
+        );
+        return "retry";
       })
       : await startAndSweep(input, job, maxAttempts, getNow);
     if (outcome === "completed") completed += 1;

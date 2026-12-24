@@ -49,7 +49,7 @@ export function createStoreToolHandlers(input: {
       const result = await withCanonicalServices((services) =>
         reindexCanonicalMemory({
           repository: services.repository,
-          writes: services.writes,
+          writes: services.maintenanceWrites ?? services.writes,
           chunkRepository: services.chunkRepository,
           embeddings: services.embeddings,
           vectorIndex: services.vectorIndex,

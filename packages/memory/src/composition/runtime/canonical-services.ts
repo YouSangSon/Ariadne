@@ -9,10 +9,10 @@ import type {
   CanonicalServices
 } from "../../application/contracts/tools.js";
 import { createCanonicalServicesResolver as createResolver } from "../../application/tools/canonical-services.js";
-import { resolveServiceConfig } from "../../infrastructure/configuration/config.js";
+import { resolvePostgresPoolConfig, resolveServiceConfig } from "../../infrastructure/configuration/config.js";
 import { createAuditLogRepository } from "../../infrastructure/postgres/audit-log-repository.js";
 import { createMemoryChunkRepository } from "../../infrastructure/postgres/canonical-indexing.js";
-import { createPgPool } from "../../infrastructure/postgres/connection.js";
+import { createPgPool, type PgPool } from "../../infrastructure/postgres/connection.js";
 import { createGoalRunRepository } from "../../infrastructure/postgres/goal-run-repository.js";
 import { createIngestJobRepository } from "../../infrastructure/postgres/ingest-job-repository.js";
 import { createMemoryArchiveRepository } from "../../infrastructure/postgres/memory-archive-repository.js";
@@ -30,16 +30,24 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
     connectionString: config.databaseUrl,
     ...config.postgres.pool,
   });
+  // Migrations, index builds and reindex may run and wait for minutes, so their sessions have no time limits.
+  const maintenancePool = createPgPool({
+    connectionString: config.databaseUrl,
+    ...resolvePostgresPoolConfig(process.env),
+    max: 2,
+  });
+  const closePools = async () => {
+    await Promise.all([pool.end(), maintenancePool.end()]);
+  };
 
   try {
-    await runMigrations(pool);
+    await runMigrations(maintenancePool);
 
     let vectorIndex: CanonicalServices["vectorIndex"];
 
     if (config.vectorBackend === "pgvector") {
-      const pgVectorIndex = createPgVectorIndex(pool);
-      await pgVectorIndex.ensureCollection(config.embedding.dimensions);
-      vectorIndex = pgVectorIndex;
+      await createPgVectorIndex(maintenancePool).ensureCollection(config.embedding.dimensions);
+      vectorIndex = createPgVectorIndex(pool);
     } else {
       const qdrantClient = createQdrantClient({
         url: config.qdrant.url,
@@ -57,8 +65,8 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
       config: config.embedding,
       openaiApiKey: config.openai.apiKey,
     });
-    const writes = createMemoryWriteCoordinator({
-      pool,
+    const createWrites = (writePool: PgPool) => createMemoryWriteCoordinator({
+      pool: writePool,
       embeddings,
       embedding: {
         provider: config.embedding.provider,
@@ -87,14 +95,13 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
       archiveRepository: createMemoryArchiveRepository(pool),
       goalRuns: createGoalRunRepository(pool),
       embeddings,
-      writes,
+      writes: createWrites(pool),
+      maintenanceWrites: createWrites(maintenancePool),
       vectorIndex,
-      close: async () => {
-        await pool.end();
-      },
+      close: closePools,
     };
   } catch (error: unknown) {
-    await pool.end().catch(() => undefined);
+    await closePools().catch(() => undefined);
     throw error;
   }
 }

@@ -63,7 +63,7 @@ Failure modes:
 | 409 | The memory changed since you read its `expectedRecordDigest` |
 | 429 | Per-token rate limit exhausted |
 | 500 | A failure that you cannot correct. The message is always `internal server error`; the reason is in the server log. MCP tools over HTTP answer with the same text |
-| 503 | `/readyz` saw a dependency outage (see health section) |
+| 503 | `/readyz` saw a dependency outage (see health section), or another write kept the memory busy for longer than `PG_LOCK_TIMEOUT_MS`. Nothing was changed; try again after `Retry-After` seconds |
 
 ## Response shapes
 

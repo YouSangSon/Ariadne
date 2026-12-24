@@ -48,13 +48,19 @@ beforeEach(() => {
   vi.stubEnv("EMBEDDING_PROVIDER", "local");
   mocks.query.mockResolvedValue({ rows: [] });
   mocks.end.mockResolvedValue(undefined);
-  mocks.createPool.mockReturnValue({ query: mocks.query, end: mocks.end, connect: vi.fn() });
+  mocks.createPool.mockImplementation(() => ({ query: mocks.query, end: vi.fn(() => mocks.end()), connect: vi.fn() }));
   mocks.migrate.mockResolvedValue(undefined);
   mocks.ensureCollection.mockResolvedValue(undefined);
   mocks.embedding.mockReturnValue({});
   mocks.audit.mockResolvedValue(undefined);
 });
 afterEach(() => vi.unstubAllEnvs());
+
+// One pool serves requests, the other one migrations and reindex.
+function expectEveryPoolClosedOnce() {
+  expect(mocks.createPool).toHaveBeenCalledTimes(2);
+  for (const { value: pool } of mocks.createPool.mock.results) expect(pool.end).toHaveBeenCalledTimes(1);
+}
 
 describe("CLI service ownership", () => {
   it.each([false, true])("drains delayed audit before closing (command fails: %s)", async (fails) => {
@@ -85,14 +91,13 @@ describe("CLI service ownership", () => {
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({
       organizationId: "org-cli", tool: "reindex_memory", outcome: fails ? "error" : "ok",
     }));
-    expect(mocks.createPool).toHaveBeenCalledTimes(1);
-    expect(mocks.end).toHaveBeenCalledTimes(1);
+    expectEveryPoolClosedOnce();
   });
 
   it("keeps audit failure best-effort and still closes", async () => {
     mocks.audit.mockRejectedValue(new Error("audit unavailable"));
     expect(JSON.parse(await runCli(command))).toMatchObject({ ok: true });
-    expect(mocks.end).toHaveBeenCalledTimes(1);
+    expectEveryPoolClosedOnce();
   });
 
   it("reports cleanup failure after a successful command", async () => {
@@ -139,8 +144,7 @@ describe("CLI service ownership", () => {
     const error = new Error("collection unavailable");
     mocks.ensureCollection.mockRejectedValue(error);
     await expect(runCli(command)).rejects.toBe(error);
-    expect(mocks.createPool).toHaveBeenCalledTimes(1);
-    expect(mocks.end).toHaveBeenCalledTimes(1);
+    expectEveryPoolClosedOnce();
   });
 });
 
@@ -156,6 +160,6 @@ describe("canonical bootstrap cleanup", () => {
     // A secondary cleanup failure must not replace the startup cause.
     mocks.end.mockRejectedValue(new Error("cleanup failed"));
     await expect(bootstrapCanonicalServices()).rejects.toBe(error);
-    expect(mocks.end).toHaveBeenCalledTimes(1);
+    expectEveryPoolClosedOnce();
   });
 });

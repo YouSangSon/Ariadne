@@ -95,6 +95,14 @@ describe("buildPostgresProbe", () => {
     await expect(probe()).rejects.toThrow(/pg down/);
   });
 
+  it("reports a database that never answers instead of waiting with it", async () => {
+    const probe = buildPostgresProbe({ query: () => new Promise(() => {}) }, 50);
+    await expect(Promise.race([
+      probe(),
+      new Promise((resolve) => setTimeout(resolve, 2_000, "still waiting")),
+    ])).rejects.toThrow("postgres did not answer within 50 ms");
+  });
+
   it.each([
     {
       input: null,

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import net from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { applyCompaction } from "../../src/application/usecases/apply-compaction.js";
 import { runIngestSweep } from "../../src/application/usecases/ingest-sweeper.js";
 import { runOutboxSweep } from "../../src/application/usecases/outbox-sweeper.js";
@@ -22,6 +24,9 @@ import { createMemoryArchiveRepository } from "../../src/infrastructure/postgres
 import { createMemoryRepository } from "../../src/infrastructure/postgres/memory-repository.js";
 import { createMemoryWriteCoordinator } from "../../src/infrastructure/postgres/memory-write-coordinator.js";
 import { createPendingIndexJob } from "../../src/application/indexing/pending-index-job.js";
+import { bootstrapCanonicalServices } from "../../src/composition/runtime/canonical-services.js";
+import { createToolRegistry } from "../../src/interfaces/mcp/server.js";
+import { startIngestSweeper } from "../../src/interfaces/worker/ingest-sweeper-loop.js";
 import { type MemoryWriteScope } from "../../src/application/ports/memory-write.js";
 import type { AddMemoryInput, IngestJob } from "../../src/domain/model/memory.js";
 import { createPgVectorIndex } from "../../src/infrastructure/vector/pgvector-index.js";
@@ -167,6 +172,38 @@ function externalVectorStore(makeGate: () => ReturnType<typeof gate>) {
       return { entered: entered.promise, release: release.open };
     },
   };
+}
+
+// A network path to PostgreSQL that can go silent: nothing arrives any more, and nobody hears that the connection is gone.
+async function withNetworkPath<T>(
+  connectionString: string,
+  work: (path: { connectionString: string; goSilent(): void }) => Promise<T>,
+): Promise<T> {
+  const target = new URL(connectionString);
+  const connections: { client: net.Socket; upstream: net.Socket; silent: boolean }[] = [];
+  const server = net.createServer((client) => {
+    const upstream = net.connect(Number(target.port), target.hostname);
+    const connection = { client, upstream, silent: false };
+    connections.push(connection);
+    for (const [from, to] of [[client, upstream], [upstream, client]] as const) {
+      from.on("data", (bytes) => { if (!connection.silent) to.write(bytes); });
+      from.on("close", () => { if (!connection.silent) to.destroy(); });
+      from.on("error", () => {});
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = new URL(connectionString);
+  url.hostname = "127.0.0.1";
+  url.port = String((server.address() as net.AddressInfo).port);
+  try {
+    return await work({
+      connectionString: url.toString(),
+      goSilent() { for (const connection of connections) connection.silent = true; },
+    });
+  } finally {
+    server.close();
+    for (const { client, upstream } of connections) { client.destroy(); upstream.destroy(); }
+  }
 }
 
 function testPool(connectionString: string): PgPool {
@@ -870,6 +907,107 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       }
       // A sweeper logs and retries a failed row, so only the server knows about its deadlocks.
       expect(await deadlocks() - deadlocksBefore).toBe(0);
+    });
+  }, 60_000);
+
+  it("ends a slow statement, a long wait for a row and a forgotten transaction at their limits", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, a } = test;
+      const record = await a.repository.addMemory(memoryInput(organizationId));
+      const limited = createPgPool({
+        connectionString: databaseUrl, max: 1,
+        statementTimeoutMillis: 1_000, lockTimeoutMillis: 300, idleInTransactionTimeoutMillis: 300,
+      });
+      const holder = await test.poolB.connect();
+      try {
+        await expect(limited.query("SELECT pg_sleep(20)")).rejects.toMatchObject({ code: "57014" });
+
+        await holder.query("BEGIN");
+        await holder.query("SELECT 1 FROM memory_records WHERE id = $1 FOR UPDATE", [record.id]);
+        await expect(limited.query("UPDATE memory_records SET title = 'x' WHERE id = $1", [record.id]))
+          .rejects.toMatchObject({ code: "55P03" });
+
+        const forgotten = await limited.connect();
+        const [{ pid }] = (await forgotten.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows;
+        await forgotten.query("BEGIN");
+        await expect.poll(async () => (await test.observer.query("SELECT 1 FROM pg_stat_activity WHERE pid = $1", [pid])).rows,
+          { timeout: 10_000 }).toEqual([]);
+        await expect(forgotten.query("COMMIT")).rejects.toThrow();
+        forgotten.release();
+
+        expect((await limited.query("SELECT 1 AS alive")).rows).toEqual([{ alive: 1 }]);
+      } finally {
+        await holder.query("ROLLBACK").finally(() => holder.release());
+        await limited.end();
+      }
+    });
+  }, 30_000);
+
+  it("keeps working after its connections to PostgreSQL went silent", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, a, vectors } = test;
+      await withNetworkPath(databaseUrl, async (path) => {
+        const pool = createPgPool({ connectionString: path.connectionString, max: 1, queryTimeoutMillis: 1_000 });
+        const server = test.actor(pool);
+        const events: string[] = [];
+        const record = ({ event }: { event: string }) => { events.push(event); };
+        const logger = { info: record, warn: record, error: record } as unknown as typeof rootLogger;
+        const job = await a.writes.create(memoryInput(organizationId), async (_scope, _record, created) => created);
+        await a.ingestJobs.markQdrantPending({ jobId: job.id, attempts: 0, nextRetryAt: new Date(0) });
+        await pool.query("SELECT 1"); // the pool holds a connection before the cut
+        path.goSilent();
+
+        const worker = startIngestSweeper({ ...server, logger, intervalMs: 1_000 });
+        try {
+          await expect.poll(() => vectors.points.size, { timeout: 20_000 }).toBe(1);
+          expect(events).toContain("ingest.sweep_tick_failed");
+        } finally {
+          const stopped = await Promise.race([worker.stop().then(() => "stopped"), delay(5_000, "still running")]);
+          expect(stopped).toBe("stopped");
+          await pool.end();
+        }
+      });
+    });
+  }, 40_000);
+
+  it.skipIf(!HAS_PGVECTOR_URL)("limits how long a request waits, but not a migration or a reindex", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, a, observer } = test;
+      await observer.query("CREATE EXTENSION IF NOT EXISTS vector");
+      const record = await a.repository.addMemory(memoryInput(organizationId));
+      for (const [name, value] of Object.entries({
+        DATABASE_URL: databaseUrl, VECTOR_BACKEND: "pgvector", EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8",
+        PG_LOCK_TIMEOUT_MS: "300", PG_STATEMENT_TIMEOUT_MS: "1000", PG_QUERY_TIMEOUT_MS: "1500",
+      })) vi.stubEnv(name, value);
+      const longerThanEveryLimit = 2_500;
+      const migration = await test.poolB.connect();
+      let services: Awaited<ReturnType<typeof bootstrapCanonicalServices>> | undefined;
+      try {
+        // Another process applies the same new schema.
+        await migration.query("DELETE FROM applied_schema");
+        await migration.query("SELECT pg_advisory_lock($1, $2)", [0x41524941, 0x4d494752]);
+        const starting = test.track(bootstrapCanonicalServices());
+        await Promise.race([delay(longerThanEveryLimit), starting]);
+        await migration.query("SELECT pg_advisory_unlock_all()");
+        services = await starting;
+
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services!) });
+        const busy = test.gate();
+        const locked = test.gate();
+        const writer = test.track(a.writes.record(organizationId, [record.id], async () => { locked.open(); await busy.promise; }));
+        await beforeTaskEnds(locked.promise, writer);
+        await expect(registry.update_memory({ organizationId, memoryId: record.id, content: "too late" }))
+          .rejects.toThrow("another write to this memory is still running; try again");
+        const reindex = test.track(registry.reindex_memory({ organizationId, projectKey: scopeRef.scopeId }));
+        await Promise.race([delay(longerThanEveryLimit), reindex]);
+        busy.open();
+        expect(await reindex).toMatchObject({ ok: true, chunkCount: 1 });
+        expect((await a.repository.getMemoryRecordById(record.id, organizationId))?.content).toBe("initial memory");
+      } finally {
+        vi.unstubAllEnvs();
+        migration.release();
+        await services?.close?.();
+      }
     });
   }, 60_000);
 

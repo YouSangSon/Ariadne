@@ -57,6 +57,11 @@ compose 번들 Postgres가 기본. 외부 인스턴스를 가리키려면 `DATAB
 | `PG_POOL_MAX` | `10` | Node process pool당 최대 연결 수. Postgres connection 용량이 충분할 때만 늘리세요. |
 | `PG_IDLE_TIMEOUT_MS` | `30000` | idle client를 닫기 전 대기 시간(ms). |
 | `PG_CONNECT_TIMEOUT_MS` | `5000` | 새 pool connection을 얻기 전까지 기다리는 시간(ms). |
+| `PG_KEEPALIVE_DELAY_MS` | `30000` | 이만큼(ms) 조용하면 TCP keep-alive로 상대가 살아 있는지 확인합니다. |
+| `PG_STATEMENT_TIMEOUT_MS` | `30000` | 이보다 오래(ms) 실행되는 문장을 Postgres가 취소합니다. |
+| `PG_LOCK_TIMEOUT_MS` | `10000` | 이보다 오래(ms) lock을 기다리는 문장을 Postgres가 취소합니다. 다른 쓰기가 같은 기억을 바꾸고 있을 때가 그 예입니다. 호출자는 503을 받고 다시 시도하면 됩니다. |
+| `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `60000` | 트랜잭션을 연 채 이보다 오래(ms) 아무 문장도 보내지 않는 세션을 Postgres가 닫습니다. |
+| `PG_QUERY_TIMEOUT_MS` | `PG_STATEMENT_TIMEOUT_MS` + `5000` | 이보다 오래(ms) 쿼리에 답이 없는 연결을 서버가 버리고 새 연결을 엽니다. |
 
 compose 관리 Postgres 사용 시 `DATABASE_URL` 은 `POSTGRES_*` 부분에서
 자동 빌드됩니다 (네트워크 내부 host=`postgres`). 호스트에서 마이그레이션
@@ -66,6 +71,36 @@ compose 관리 Postgres 사용 시 `DATABASE_URL` 은 `POSTGRES_*` 부분에서
 service와 migration이 사용하는 Node Postgres client pool을 조정합니다.
 일반 십진수 양의 정수만 허용하며, whitespace, 소수, scientific notation,
 prefix가 붙은 숫자 형식은 시작 시 거부됩니다.
+
+### 시간 제한
+
+`PG_KEEPALIVE_DELAY_MS` 부터 아래 설정은 `0` 부터 `2147483647` 까지의 정수를
+받습니다. `0` 은 그 제한을 끕니다.
+
+제한은 요청에 답하는 연결과 sweeper의 연결에 적용됩니다. migration, 시작할 때의
+인덱스 준비, `reindex_memory` 는 몇 분씩 걸릴 수 있습니다. 그래서 서버 프로세스마다
+이런 제한이 없는 연결을 최대 두 개 더 씁니다. `npm run db:migrate` 와 `pg_dump` 에도
+제한이 없습니다.
+
+네트워크가 아무 신호 없이 끊기면 데이터베이스 호스트는 자기 쪽 TCP keep-alive가
+알아챌 때까지 끊긴 세션과 그 lock을 붙잡고 있습니다. Linux에서는 Postgres의
+`tcp_keepalives_idle` 을 줄이지 않으면 두 시간쯤 걸립니다.
+
+### PgBouncer
+
+session pooling을 쓰세요. 서버는 여러 문장에 걸쳐 advisory lock을 잡고 있는데,
+transaction pooling에서는 이 lock이 깨집니다.
+
+서버는 연결할 때 statement, lock, idle-in-transaction 제한을 함께 보냅니다.
+`pgbouncer.ini` 에서 허용하기 전에는 PgBouncer가 연결을 거부합니다
+(`unsupported startup parameter`).
+
+```ini
+ignore_startup_parameters = statement_timeout,lock_timeout,idle_in_transaction_session_timeout
+```
+
+세 설정을 `0` 으로 두어도 됩니다. 두 경우 모두 Postgres는 세 제한을 적용하지
+않습니다. `PG_QUERY_TIMEOUT_MS` 는 그대로 동작합니다.
 
 ## 벡터 백엔드
 

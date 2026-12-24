@@ -368,6 +368,8 @@ docker compose logs --since 1h app | jq 'select(.level >= 40)'  # warn+
 | `http.unhandled` | error | HTTP 핸들러 예상 외 예외. |
 | `compact.sweep_tick_failed` | error | sweeper throw; 루프 계속. |
 | `ingest.sweep_tick_failed` | error | ingest sweeper throw; 루프 계속. |
+| `ingest.sweep_record_busy` | warn | 다른 쓰기가 그 기억을 잡고 있음; 다음 sweep에서 재시도. |
+| `postgres.connection_lost` | warn | Postgres 연결이 끊기거나 제때 답하지 않음; 다음 호출이 새 연결을 엽니다. |
 
 ### Health probe
 
@@ -375,7 +377,8 @@ docker compose logs --since 1h app | jq 'select(.level >= 40)'  # warn+
 - `GET /readyz` — readiness gate. Postgres는 항상 프로브합니다. 또한
   `VECTOR_BACKEND=qdrant` 일 때 Qdrant, `EMBEDDING_PROVIDER=openai` 일 때
   OpenAI를 프로브합니다. `VECTOR_BACKEND=pgvector` 배포는 readiness에 Qdrant가
-  필요하지 않습니다. 활성 프로브가 모두 통과하면 200, 하나라도 실패하면 503.
+  필요하지 않습니다. 활성 프로브가 모두 통과하면 200, 하나라도 실패하거나
+  2초(OpenAI는 3초) 넘게 걸리면 503.
 
 ### 메트릭
 

@@ -444,6 +444,8 @@ export type CanonicalServices = {
   vectorIndex: VectorIndex;
   // Production bootstrap always supplies the coordinator; injected test services may omit it.
   writes?: MemoryWriteCoordinator;
+  // The same without the time limits of a request, for a reindex that waits until a busy memory is free.
+  maintenanceWrites?: MemoryWriteCoordinator;
   close?: () => MaybePromise<void>;
 };
 
