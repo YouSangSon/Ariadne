@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { CurrentFile } from "../../application/impact/analyze.js";
 import { unreadableReason } from "../../domain/indexing/index-policy.js";
@@ -13,12 +13,11 @@ import { isSymlink, resolveInsideRoot } from "./security.js";
 export function currentFile(repoRoot: string, relativePath: string): CurrentFile {
   try {
     const absolutePath = resolveInsideRoot(repoRoot, relativePath);
-    // A directory, such as a submodule or one that replaced the file, holds no file at this path.
-    if (statSync(absolutePath).isDirectory()) return {};
     return { hash: createHash('sha256').update(readFileSync(absolutePath)).digest('hex') };
   } catch (error: unknown) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT' || code === 'ENOTDIR') return {};
+    // A directory (EISDIR), such as a submodule or one that replaced the file, holds no file at this path.
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') return {};
     // Without a code the path resolves outside the repository: a link there holds no file of this one.
     if (code === undefined && isSymlink(repoRoot, relativePath)) return {};
     return { unreadable: unreadableReason('file', code ?? 'unknown error') };
