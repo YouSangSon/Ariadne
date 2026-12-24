@@ -23,7 +23,7 @@ All data is stored in a single `<repo>/.parallax/impact.db`. No dependency on ex
 
 ## I-3. ADD-only schema migration
 
-Existing columns are never changed or deleted. The approach is always to add new columns/tables. A DB opened with an older schema must still be readable.
+Existing columns are never changed or deleted. The approach is always to add new columns/tables. A DB opened with an older schema must still be readable. Before an upgrade changes an existing DB, a copy of it stays next to it (`impact.v<version>.db`). Without a complete copy the upgrade does not start, because the DB holds facts that exist nowhere else.
 
 ## I-4. Redact-then-embed (zero-row policy)
 

@@ -85,7 +85,7 @@ Multi-language regex adapter는 catch-all이므로 기본 registry의 마지막�
 | Context surface | `context_tool_runs`, `context_resource_accesses`, `context_packs` | MCP context-pack 재사용과 telemetry를 기록한다. |
 | Search | FTS5 projection table | entity, evidence, fact에 대한 keyword search를 지원한다. |
 
-모든 migration은 additive다. 새 DDL은 `src/infrastructure/sqlite/store.ts`의 allowlist migration 스타일을 따라야 한다.
+모든 migration은 additive다. 새 DDL은 `src/infrastructure/sqlite/store.ts`의 allowlist migration 스타일을 따라야 한다. `openDatabase`는 기존 데이터베이스의 schema를 새 버전으로 올리기 전에 [복사본](operations.ko.md#스키마-업그레이드-전-복사본)을 남긴다.
 
 ## 분석 경로
 

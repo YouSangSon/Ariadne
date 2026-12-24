@@ -186,6 +186,17 @@ Do not copy `impact.db` with `cp` while it is in use: recent writes can still be
 
 To restore, stop every process that uses the database, move the current `.parallax` aside, run `parallax init`, copy the backup over `.parallax/impact.db`, then run `parallax index`.
 
+### Copy before a schema upgrade
+
+The first write with a newer version can move the database to a newer schema. Before that, Parallax keeps a copy of the old database next to it, for example `.parallax/impact.v17.db`, and prints where the copy is.
+
+- The copy needs about as much free disk space as `impact.db` uses. If the copy fails, the upgrade does not start, nothing is changed, and the error says why. Commands that only read still work.
+- An earlier copy is never overwritten. The next copy gets a number, such as `impact.v17.2.db`.
+- Parallax never deletes a copy. Delete it when you no longer need it.
+- Other commands wait up to 5 seconds during the upgrade and can then fail with `database is locked`. Run them again.
+
+To go back to the older version, stop every process that uses the database. Move `impact.db`, `impact.db-wal` and `impact.db-shm` out of `.parallax` (the last two may not exist), then copy `impact.v17.db` to `impact.db`. Facts remembered after the upgrade are only in the newer database.
+
 ## Recovery rule
 
 When unsure, start from a fresh index, but keep the old directory. It is the only copy of your remembered facts unless you have a backup:

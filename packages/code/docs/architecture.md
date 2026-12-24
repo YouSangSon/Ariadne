@@ -85,7 +85,7 @@ The database stores five related surfaces:
 | Context surface | `context_tool_runs`, `context_resource_accesses`, `context_packs` | Records MCP context-pack reuse and telemetry. |
 | Search | FTS5 projection tables | Supports keyword search across entities, evidence, and facts. |
 
-All migrations are additive. New DDL should follow the allowlisted migration style in `src/infrastructure/sqlite/store.ts`.
+All migrations are additive. New DDL should follow the allowlisted migration style in `src/infrastructure/sqlite/store.ts`. `openDatabase` keeps a [copy](operations.md#copy-before-a-schema-upgrade) of an existing database before it moves the schema to a newer version.
 
 ## Analysis path
 

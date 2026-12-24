@@ -6,7 +6,7 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 
 ## [Unreleased]
 
-[Back up](docs/operations.md#back-up-memory) `.parallax/impact.db` before you upgrade. The first write moves the database to schema v18. Installed Git hooks are copies, so run `parallax install-hook` again.
+The first write moves the database to schema v18. Before that, a [copy of the old database](docs/operations.md#copy-before-a-schema-upgrade) stays next to it as `.parallax/impact.v17.db`, so you need free disk space of the same size. Delete the copy when you no longer need it. Installed Git hooks are copies, so run `parallax install-hook` again.
 
 ### Added
 

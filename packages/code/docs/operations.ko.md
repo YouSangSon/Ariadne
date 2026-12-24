@@ -186,6 +186,17 @@ node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec(\
 
 복원할 때는 데이터베이스를 쓰는 프로세스를 모두 멈추고, 현재 `.parallax`를 다른 이름으로 옮긴 뒤 `parallax init`을 실행한다. 그다음 백업을 `.parallax/impact.db`에 덮어쓰고 `parallax index`를 실행한다.
 
+### 스키마 업그레이드 전 복사본
+
+새 버전으로 처음 쓸 때 데이터베이스가 새 schema로 바뀔 수 있다. Parallax는 그 전에 이전 데이터베이스의 복사본을 `.parallax/impact.v17.db`처럼 같은 폴더에 남기고 위치를 출력한다.
+
+- 복사본에는 `impact.db`가 쓰는 만큼의 디스크 여유 공간이 필요하다. 복사에 실패하면 업그레이드를 시작하지 않고 아무것도 바꾸지 않으며, 오류에 이유를 적는다. 읽기만 하는 명령은 계속 동작한다.
+- 먼저 만든 복사본은 덮어쓰지 않는다. 다음 복사본에는 `impact.v17.2.db`처럼 번호를 붙인다.
+- Parallax는 복사본을 지우지 않는다. 필요 없어지면 직접 삭제한다.
+- 업그레이드하는 동안 다른 명령은 최대 5초 기다린 뒤 `database is locked`로 실패할 수 있다. 다시 실행한다.
+
+이전 버전으로 돌아가려면 데이터베이스를 쓰는 프로세스를 모두 멈춘다. `impact.db`, `impact.db-wal`, `impact.db-shm`을 `.parallax` 밖으로 옮긴 뒤(뒤의 두 파일은 없을 수 있다) `impact.v17.db`를 `impact.db`로 복사한다. 업그레이드한 뒤에 기억한 fact는 새 데이터베이스에만 있다.
+
 ## 복구 규칙
 
 확신이 없으면 새로 index하되 기존 디렉터리를 보관한다. 백업이 없다면 그 안의 fact가 유일한 사본이다.

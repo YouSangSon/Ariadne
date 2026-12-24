@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
@@ -65,13 +65,22 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
       `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = ${options.skipProjectionRepair ? 'NORMAL' : 'FULL'}; PRAGMA fullfsync = ON; PRAGMA cache_size = -16000; PRAGMA mmap_size = 268435456; PRAGMA recursive_triggers = ON;`
     );
     // One transaction, so a crash mid-upgrade leaves the previous schema intact.
+    let copy: string | undefined;
+    let previous = 0;
     try {
       db.exec('BEGIN IMMEDIATE');
+      // Read again under the write lock: another process may have upgraded the database meanwhile.
+      previous = tableExists(db, 'schema_versions') ? maxAppliedSchemaVersion(db) : 0;
+      if (previous > 0 && previous < CURRENT_SCHEMA_VERSION) copy = copyBeforeUpgrade(dbPath, previous);
       migrate(db, { skipProjectionRepair: options.skipProjectionRepair === true });
       db.exec('COMMIT');
     } catch (error: unknown) {
       db.close(); // rolls back
+      if (copy) rmSync(copy, { force: true });
       throw error;
+    }
+    if (copy) {
+      console.error(`${PRODUCT_NAME} upgraded ${DATA_DIR}/impact.db from schema v${previous} to v${CURRENT_SCHEMA_VERSION}. The database as it was before is in ${DATA_DIR}/${path.basename(copy)}. Delete that file when you no longer need it.`);
     }
   } else if (!tableExists(db, 'fact_reassertions')) {
     db.exec(`CREATE TEMP VIEW fact_reassertions AS ${LEGACY_REASSERTIONS_SQL}`);
@@ -83,6 +92,36 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
   // existing callers are unaffected.
   vectorExtensionState.set(db, loadVectorExtension(db));
   return db;
+}
+
+// The database holds remembered facts that exist nowhere else. The caller has the write lock,
+// so the source cannot change here. VACUUM needs a connection without an open transaction.
+function copyBeforeUpgrade(dbPath: string, version: number): string {
+  const dir = path.dirname(dbPath);
+  let copy = path.join(dir, `impact.v${version}.db`);
+  for (let n = 2; pathExists(copy); n += 1) copy = path.join(dir, `impact.v${version}.${n}.db`);
+  const partial = `${copy}.partial`;
+  const removePartial = () => { for (const file of [partial, `${partial}-journal`]) rmSync(file, { force: true }); };
+  let bytes = 0;
+  try {
+    const source = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
+    try {
+      bytes = Number(source.prepare('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size').get()?.n);
+      const disk = statfsSync(dir);
+      if (disk.bavail * disk.bsize < bytes) throw new Error('not enough free disk space');
+      removePartial();
+      writeFileSync(partial, '', { flag: 'wx', mode: statSync(dbPath).mode });
+      source.prepare('VACUUM INTO ?').run(partial);
+    } finally { source.close(); }
+    renameSync(partial, copy);
+    return copy;
+  } catch (error: unknown) {
+    try { removePartial(); } catch { /* the first error says what is wrong */ }
+    throw new Error(
+      `${PRODUCT_NAME} did not upgrade ${DATA_DIR}/impact.db from schema v${version} to v${CURRENT_SCHEMA_VERSION}, because it could not first keep a copy in ${DATA_DIR}/${path.basename(copy)}: ${error instanceof Error ? error.message : String(error)}. Nothing was changed. The copy needs up to ${Math.ceil(bytes / 1_000_000)} MB of free disk space.`,
+      { cause: error }
+    );
+  }
 }
 
 // Track per-handle whether sqlite-vec successfully loaded. WeakMap so

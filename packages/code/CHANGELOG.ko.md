@@ -6,7 +6,7 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 
 ## [Unreleased]
 
-업그레이드하기 전에 `.parallax/impact.db`를 [백업](docs/operations.ko.md#memory-백업)하세요. 처음 쓸 때 데이터베이스가 schema v18로 바뀝니다. 설치한 Git hook은 복사본이므로 `parallax install-hook`을 다시 실행하세요.
+처음 쓸 때 데이터베이스가 schema v18로 바뀝니다. 그 전에 [이전 데이터베이스의 복사본](docs/operations.ko.md#스키마-업그레이드-전-복사본)을 `.parallax/impact.v17.db`로 남기므로 같은 크기의 디스크 여유 공간이 필요합니다. 필요 없어지면 직접 삭제하세요. 설치한 Git hook은 복사본이므로 `parallax install-hook`을 다시 실행하세요.
 
 ### 추가
 
