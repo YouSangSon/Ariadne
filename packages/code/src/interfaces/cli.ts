@@ -457,7 +457,10 @@ async function main(): Promise<void> {
     const branch = parseOptionalArg(args, '--branch');
     const agent = parseOptionalArg(args, '--agent');
     const opFlag = parseOptionalArg(args, '--op');
-    const op = command === 'retract' ? 'retract' : opFlag === 'retract' ? 'retract' : 'assert';
+    if (opFlag !== undefined && opFlag !== 'assert' && opFlag !== 'retract') {
+      throw new Error(`invalid --op: ${opFlag} (expected assert or retract)`);
+    }
+    const op = command === 'retract' ? 'retract' : opFlag ?? 'assert';
     const evidenceRaw = parseOptionalArg(args, '--evidence-fact-ids');
     const evidenceFactIds = evidenceRaw
       ? evidenceRaw.split(',').map((item) => item.trim()).filter(Boolean)
@@ -476,6 +479,7 @@ async function main(): Promise<void> {
       ...(evidenceFactIds !== undefined ? { evidenceFactIds } : {}),
       ...(supersedesFactIds !== undefined ? { supersedesFactIds } : {})
     });
+    if (result.warning !== undefined) console.error(`Warning: ${result.warning}`);
     console.log(JSON.stringify(result, null, 2));
     return;
   }

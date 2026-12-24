@@ -42,15 +42,15 @@ All registered tools use the `parallax_` prefix. This table is checked against t
 | `parallax_cross_repo_consumers` | Query the already synchronized workspace DB view for consumers of a provider service/contract/route | Yes |
 | `parallax_cross_repo_providers` | Query the already synchronized workspace DB view for providers used by a consumer service/file | Yes |
 | `parallax_resolve_cross_repo_contracts` | Preview cross-repo provider/consumer contract links from the synchronized workspace DB view without mutating `cross_repo_links` | Yes |
-| `parallax_remember` | Persist an agent observation as a content-addressable fact on a branch (`assert`/`retract`) | No |
+| `parallax_remember` | Persist an agent observation as a content-addressable fact on a branch (`assert`/`retract`). Asserting a retracted, superseded, or other-branch fact again makes it current on this branch. If the embedding model cannot load, the fact is saved and `warning` says to run `parallax reembed` | No |
 | `parallax_recall` | Query facts by entity, attribute, and branch (optionally semantic) | Yes |
 | `parallax_query` | Run a read-only Cypher subset (forward/reverse/variable-length hop, labels, WHERE =/CONTAINS, projection, COUNT aggregation, ORDER BY, LIMIT) over the indexed entity/relation graph and return JSON rows plus the queried index run and navigable entity resources | Yes |
 | `parallax_co_change` | Return files historically coupled to a given file via git co-change (CO_CHANGES), ranked by coupling strength — surfaces correlational couplings the static graph misses, at heuristic confidence | Yes |
-| `parallax_branch` | Create a new memory branch forking from an existing branch (default `main`); no data copied | No |
+| `parallax_branch` | Create a new memory branch forking from an existing branch (default `main`); recall on it includes the facts it was forked from; no data copied | No |
 | `parallax_merge` | Create a merge transaction so recall on the target walks both branch DAGs | No |
 | `parallax_reflect` | Group older facts by entity and summarize each group into a new summary fact with provenance | No |
 | `parallax_abandon_branch` | Mark a branch as abandoned so later GC archives its transactions (cannot abandon `main`) | No |
-| `parallax_gc_branches` | Archive transactions of abandoned branches so recall stops surfacing them; facts are never deleted | No |
+| `parallax_gc_branches` | Archive transactions of abandoned branches so recall stops surfacing them, except those merged into or forked by an active branch; facts are never deleted | No |
 | `parallax_profile` | Aggregate facts about an entity into static / dynamic / summary buckets | Yes |
 | `parallax_explain_entity` | Return compact direct relation and evidence context for one indexed entity | No |
 | `parallax_context_telemetry` | Return recent MCP context tool runs and resource reads so callers can see what was expanded | Yes |

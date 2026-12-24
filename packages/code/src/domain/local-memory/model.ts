@@ -14,6 +14,7 @@ export interface RememberInput {
 export interface RememberResult {
   factId: string;
   txId: string;
+  warning?: string;
 }
 
 export interface RecallInput {
