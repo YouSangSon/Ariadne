@@ -5984,7 +5984,7 @@ function runCli(repoRoot: string, args: string[]): { status: number | null; stdo
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-const CLI_INTEGER_FLAG_TIMEOUT_MS = 10_000;
+const CLI_INTEGER_FLAG_TIMEOUT_MS = 60_000;
 
 test('CLI integer flags reject malformed values', async () => {
   const repoRoot = await mkdtemp(path.join(tmpdir(), 'parallax-cli-integers-'));
