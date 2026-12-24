@@ -113,7 +113,7 @@ The model's commands and the check run in a sandbox. They cannot read your home,
 - This is not a boundary against a malicious repository. It guards against model mistakes and against a check that was worked around.
 - It was tested on macOS. It was not tested with the real sandbox on Linux.
 
-The states are the same as for a report. For `unknown`, `resume` ends the remaining model process and goes on. `stale` means that `change.patch` changed after completion, and `resume` restores the patch that was checked. The records and the log of the model's commands stay in `<workspace>/.ariadne-task/`. The copies are made in `<workspace>/ariadne-copies/` and removed after use.
+The states are the same as for a report. For `unknown`, `resume` ends the remaining model process and goes on. `stale` means that `change.patch` changed after completion, and `resume` restores the patch that was checked. The records and the log of the model's commands stay in `<workspace>/.ariadne-task/`. The copies are made in `<workspace>/ariadne-copies/` and removed after use; `resume` removes what a killed run left there.
 
 ## Memory service
 

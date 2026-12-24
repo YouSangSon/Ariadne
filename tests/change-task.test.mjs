@@ -382,6 +382,15 @@ test('a file name in the decomposed Unicode form that macOS tools write does not
   assert.ok(task.works())
 })
 
+test('resume removes the copies that a killed run left behind', (t) => {
+  const task = setup(t), copies = join(task.work, 'ariadne-copies')
+  assert.equal(task.cli('run', task.run).json.state, 'completed')
+  // What stays when a run is killed while it removes a used copy or makes a new one.
+  for (const name of ['attempt-1', 'check-5.partial']) { mkdirSync(join(copies, name), { recursive: true }); writeFileSync(join(copies, name, 'file'), '') }
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(existsSync(copies), false)
+})
+
 test('programs in the folder of the model are never used, and folders of the user stay', (t) => {
   const task = setup(t)
   mkdirSync(join(task.work, 'attempt-1'), { recursive: true }); writeFileSync(join(task.work, 'attempt-1/mine'), '')

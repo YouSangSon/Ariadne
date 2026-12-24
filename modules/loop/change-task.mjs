@@ -10,7 +10,8 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
     report(`${attempt.step}: an earlier run ended without a result; its cost is unknown`)
   }
   const lastCheck = journal.events().findLast((event) => event.type === 'checking')
-  if (lastCheck) { endRecorded(lastCheck); folders.remove(`check-${lastCheck.seq}`) }
+  if (lastCheck) endRecorded(lastCheck)
+  folders.clear(nextAction(journal.events()).do === 'save' ? `attempt-${attempts(journal.events()).length}` : undefined)
   const config = journal.events().findLast((event) => event.type === 'configured')
   const { goal, budget_usd, include } = config
   const stopRequested = () => journal.stopRequested()

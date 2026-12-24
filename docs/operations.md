@@ -113,7 +113,7 @@ git -C "$(git -C ../my-app rev-parse --show-toplevel)" apply "$PWD/fix/change.pa
 - 악의적인 저장소를 막는 경계는 아니다. 모델의 실수와 검사 우회를 막는 장치다.
 - macOS에서 확인했다. Linux에서는 실제 샌드박스로 확인하지 않았다.
 
-상태는 보고서 작업과 같다. `unknown`이면 `resume`이 남은 모델 프로세스를 끝내고 이어 간다. `stale`은 완료한 뒤 `change.patch`가 바뀌었다는 뜻이고, `resume`이 검사한 patch로 되돌린다. 기록과 모델의 명령 로그는 `<workspace>/.ariadne-task/`에 남는다. 사본은 `<workspace>/ariadne-copies/`에 만들고 다 쓰면 지운다.
+상태는 보고서 작업과 같다. `unknown`이면 `resume`이 남은 모델 프로세스를 끝내고 이어 간다. `stale`은 완료한 뒤 `change.patch`가 바뀌었다는 뜻이고, `resume`이 검사한 patch로 되돌린다. 기록과 모델의 명령 로그는 `<workspace>/.ariadne-task/`에 남는다. 사본은 `<workspace>/ariadne-copies/`에 만들고 다 쓰면 지운다. 중간에 죽어서 남은 사본은 `resume`이 지운다.
 
 ## 메모리 서비스
 

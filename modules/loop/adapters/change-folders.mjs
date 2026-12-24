@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { fold, under } from '../change.mjs'
@@ -129,6 +129,11 @@ export function changeFolders({ workspace, state, include, base }) {
     patch: (saved) => saved?.patch_sha256 ? readPatch(saved).toString() : '',
     log: (name) => { try { return readFileSync(join(state, `${name}.log`), 'utf8') } catch { return '' } },
     remove: discard,
+    /** Removes what a killed run left of its copies. Only the folder in `keep` still holds something that is not saved. */
+    clear(keep) {
+      const names = existsSync(copies) ? readdirSync(copies).map((entry) => /^((attempt|check)-\d+)(\.partial)?$/.exec(entry)?.[1]) : []
+      for (const name of new Set(names)) if (name && name !== keep) discard(name)
+    },
     /** Project rules come from the commit, never from a file that an attempt could have changed. */
     instructions: () => ['AGENTS.md', 'CLAUDE.md'].flatMap((name) => text(['ls-tree', base, '--', name], within()) ? { name, text: text(['cat-file', 'blob', `${base}:${name}`], within()) } : []),
     unpublish: () => remove(output),
