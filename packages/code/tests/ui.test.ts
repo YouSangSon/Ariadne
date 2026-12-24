@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { get as httpGet } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -783,6 +784,29 @@ test('UI graph JSON API rejects invalid pagination query params with structured 
       const message = body.error.message;
       assert.ok(typeof message === 'string');
       assert.match(message, item.messagePattern);
+    }
+  } finally {
+    await ui.close();
+    await rm(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test('UI server rejects a foreign Host header (DNS rebinding)', async () => {
+  const { repoRoot } = await makeUiRepo();
+  const ui = await startUiServer({ repoRoot, port: 0 });
+  const { port } = new URL(ui.url);
+  const status = (host: string) => new Promise<number | undefined>((resolve, reject) => {
+    httpGet({ host: '127.0.0.1', port, path: '/api/bootstrap', headers: { host } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on('error', reject);
+  });
+  try {
+    for (const host of [`evil.example:${port}`, 'evil.example', `localhost.evil.example:${port}`, `127.0.0.1.evil.example:${port}`]) {
+      assert.equal(await status(host), 403, host);
+    }
+    for (const host of [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]) {
+      assert.equal(await status(host), 200, host);
     }
   } finally {
     await ui.close();

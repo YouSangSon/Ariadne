@@ -104,7 +104,8 @@ export const MCP_OUTPUT_SCHEMAS = {
   }).passthrough(),
   parallax_remember: z.object({
     factId: z.string(),
-    txId: z.string()
+    txId: z.string(),
+    warning: z.string().optional()
   }).passthrough(),
   parallax_recall: z.object({
     facts: z.array(factSchema)
@@ -137,6 +138,7 @@ export const MCP_OUTPUT_SCHEMAS = {
     model: z.string(),
     summarized: z.number(),
     skippedEntities: z.number(),
+    deferredEntities: z.number(),
     reflections: z.array(z.unknown())
   }).passthrough(),
   parallax_abandon_branch: z.object({

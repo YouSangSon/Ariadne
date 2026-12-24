@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PRODUCT_NAME } from "../../domain/branding.js";
+import { uncheckedLine } from "../../domain/impact/analysis.js";
 import type { AffectedFile, Confidence, CrossRepoImpact, Evidence, ImpactAction, ImpactReport } from "../../domain/model.js";
 
 export interface SarifOptions {
@@ -188,10 +189,23 @@ export function impactReportToSarif(report: ImpactReport, options: SarifOptions 
     verificationResultFor(report, action, ruleIndex, options.checkoutRoot)
   );
   const coverageGapFiles = coverageGapFilesFor(report);
-  const uploadableCoverageGapFiles = coverageGapFiles.filter(isRepoRelativeFilePath);
-  const coverageGapResults = uploadableCoverageGapFiles.map((filePath) =>
-    coverageGapResultFor(report, filePath, ruleIndex, options.checkoutRoot)
-  );
+  const uncheckedFiles = (report.unchecked ?? []).filter((file) => !coverageGapFiles.includes(normalizeReportPath(file.path)));
+  const coverageGapFileCount = coverageGapFiles.length + uncheckedFiles.length;
+  const coverageGapResults = [
+    ...coverageGapFiles.filter(isRepoRelativeFilePath).map((filePath) =>
+      coverageGapResultFor(report, filePath, ruleIndex, options.checkoutRoot)
+    ),
+    ...uncheckedFiles.filter((file) => isRepoRelativeFilePath(file.path)).map((file) => {
+      const result = coverageGapResultFor(report, file.path, ruleIndex, options.checkoutRoot, file.reason);
+      const text = uncheckedLine(file);
+      return {
+        ...result,
+        level: file.blocksGate ? 'warning' : 'note',
+        message: { text },
+        locations: [{ ...result.locations[0]!, message: { text } }]
+      } satisfies SarifResult;
+    })
+  ];
   const contractBreakImpacts = report.crossRepoImpacts ?? [];
   const uploadableContractBreakImpacts = contractBreakImpacts.filter((impact) =>
     isRepoRelativeFilePath(impact.provider.contractPath)
@@ -234,7 +248,7 @@ export function impactReportToSarif(report: ImpactReport, options: SarifOptions 
         verificationActionCount: uploadableActions.length,
         omittedVerificationActionCount: report.actions.length - uploadableActions.length,
         coverageGapCount: coverageGapResults.length,
-        omittedCoverageGapCount: coverageGapFiles.length - coverageGapResults.length,
+        omittedCoverageGapCount: coverageGapFileCount - coverageGapResults.length,
         contractBreakCount: contractBreakResults.length,
         omittedContractBreakCount: contractBreakImpacts.length - contractBreakResults.length,
         adapterKnownGapCount: adapterKnownGapResults.length,
@@ -251,7 +265,7 @@ export function impactReportToSarif(report: ImpactReport, options: SarifOptions 
       verificationActionCount: uploadableActions.length,
       omittedVerificationActionCount: report.actions.length - uploadableActions.length,
       coverageGapCount: coverageGapResults.length,
-      omittedCoverageGapCount: coverageGapFiles.length - coverageGapResults.length,
+      omittedCoverageGapCount: coverageGapFileCount - coverageGapResults.length,
       contractBreakCount: contractBreakResults.length,
       omittedContractBreakCount: contractBreakImpacts.length - contractBreakResults.length,
       adapterKnownGapCount: adapterKnownGapResults.length,
@@ -290,7 +304,7 @@ function coverageGapRule(): SarifReportingDescriptor {
       text: 'Parallax index coverage gap'
     },
     fullDescription: {
-      text: 'Parallax could not find a changed file in the latest completed index run, so impact analysis may be incomplete.'
+      text: 'Parallax could not read, parse or find a file in the latest completed index run, so impact analysis may be incomplete.'
     },
     defaultConfiguration: {
       level: 'warning'
@@ -354,7 +368,8 @@ function coverageGapResultFor(
   report: ImpactReport,
   filePath: string,
   ruleIndex: Map<string, number>,
-  checkoutRoot: string | undefined
+  checkoutRoot: string | undefined,
+  reason = 'changed file not in index'
 ): SarifResult {
   return {
     ruleId: coverageGapRuleId,
@@ -372,13 +387,13 @@ function coverageGapResultFor(
       }
     }],
     partialFingerprints: {
-      parallaxImpact: fingerprintForCoverageGap(report, filePath)
+      parallaxImpact: fingerprintForCoverageGap(report, filePath, reason)
     },
     properties: {
       reportId: report.id,
       indexRunId: report.indexRunId,
-      changedPath: filePath,
-      reason: 'changed file not in index'
+      ...(report.changedFiles.includes(filePath) ? { changedPath: filePath } : { path: filePath }),
+      reason
     }
   };
 }
@@ -713,11 +728,11 @@ function fingerprintFor(affectedFile: AffectedFile, evidenceIds: readonly string
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 32);
 }
 
-function fingerprintForCoverageGap(report: ImpactReport, filePath: string): string {
+function fingerprintForCoverageGap(report: ImpactReport, filePath: string, reason: string): string {
   const payload = {
     indexRunId: report.indexRunId,
     path: normalizeReportPath(filePath),
-    reason: 'changed file not in index'
+    reason
   };
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 32);
 }

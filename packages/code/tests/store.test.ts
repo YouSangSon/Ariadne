@@ -38,14 +38,14 @@ test('openDatabase refuses to write a database created by a newer schema', () =>
   }
 });
 
-test('migrate records schema_versions through v17', () => {
+test('migrate records schema_versions through v18', () => {
   withTempDb((db) => {
     const versions = db
       .prepare('SELECT version FROM schema_versions ORDER BY version')
       .all() as Array<{ version: number }>;
     assert.deepEqual(
       versions.map((row) => row.version),
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     );
   });
 });
@@ -100,7 +100,7 @@ test('v17 adds an unverified nullable receipt while v16 read APIs remain compati
         (repo_id, status, started_at, extractor_version) VALUES (?, 'completed', datetime('now'), 'legacy')`)
         .run(repoId).lastInsertRowid);
       seed.exec('ALTER TABLE index_runs DROP COLUMN input_snapshot_hash');
-      seed.prepare('DELETE FROM schema_versions WHERE version = 17').run();
+      seed.prepare('DELETE FROM schema_versions WHERE version >= 17').run();
     } finally { seed.close(); }
     const reader = openDatabase(dir, { readOnly: true });
     try {
@@ -112,7 +112,7 @@ test('v17 adds an unverified nullable receipt while v16 read APIs remain compati
     try {
       assert.deepEqual({ ...upgraded.prepare('SELECT status, extractor_version, input_snapshot_hash FROM index_runs WHERE id = ?').get(runId) },
         { status: 'completed', extractor_version: 'legacy', input_snapshot_hash: null });
-      assert.equal(upgraded.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v, 17);
+      assert.equal(upgraded.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v, 18);
     } finally { upgraded.close(); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -679,7 +679,7 @@ test('migrate is idempotent across re-runs', () => {
         .all() as Array<{ version: number }>;
       assert.deepEqual(
         versions.map((row) => row.version),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
       );
     } finally {
       second.close();
@@ -709,7 +709,7 @@ test('migrate upgrades a synthetic v6 schema by adding v7/v8/v9 columns and tabl
       seed.prepare('DELETE FROM schema_versions WHERE version = 14').run();
       seed.prepare('DELETE FROM schema_versions WHERE version = 15').run();
       seed.prepare('DELETE FROM schema_versions WHERE version = 16').run();
-      seed.prepare('DELETE FROM schema_versions WHERE version = 17').run();
+      seed.prepare('DELETE FROM schema_versions WHERE version >= 17').run();
       seed.prepare('DROP TABLE IF EXISTS reflections').run();
       seed.prepare('DROP TABLE IF EXISTS context_tool_runs').run();
       seed.prepare('DROP TABLE IF EXISTS context_resource_accesses').run();
@@ -828,7 +828,7 @@ test('migrate upgrades a synthetic v6 schema by adding v7/v8/v9 columns and tabl
       const versions = upgraded
         .prepare('SELECT max(version) AS v FROM schema_versions')
         .get() as { v: number };
-      assert.equal(versions.v, 17);
+      assert.equal(versions.v, 18);
       const telemetry = upgraded
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'context_tool_runs'")
         .get();

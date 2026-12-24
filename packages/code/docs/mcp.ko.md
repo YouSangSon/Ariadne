@@ -42,15 +42,15 @@ JSON을 반환하는 모든 Parallax tool은 `tools/list`에서 MCP `outputSchem
 | `parallax_cross_repo_consumers` | 이미 동기화된 workspace DB view에서 provider service/contract/route의 consumer를 질의 | 예 |
 | `parallax_cross_repo_providers` | 이미 동기화된 workspace DB view에서 consumer service/file이 사용하는 provider를 질의 | 예 |
 | `parallax_resolve_cross_repo_contracts` | 동기화된 workspace DB view에서 cross-repo provider/consumer contract link를 미리보고 `cross_repo_links`는 변경하지 않음 | 예 |
-| `parallax_remember` | agent 관찰을 branch 위의 content-addressable fact로 저장(`assert`/`retract`) | 아니오 |
+| `parallax_remember` | agent 관찰을 branch 위의 content-addressable fact로 저장(`assert`/`retract`). 철회·대체됐거나 다른 branch에 있는 fact를 다시 assert하면 이 branch에서 현재 값이 된다. 임베딩 모델을 불러오지 못해도 fact는 저장되며 `warning`이 `parallax reembed` 실행을 안내한다 | 아니오 |
 | `parallax_recall` | entity, attribute, branch로 fact를 질의(선택적으로 semantic) | 예 |
 | `parallax_query` | 인덱싱된 entity/relation 그래프에 읽기전용 Cypher 서브셋(정/역/가변 길이 hop, label, WHERE =/CONTAINS, 투영, COUNT 집계, ORDER BY, LIMIT)을 실행하고 JSON 행과 질의한 index run, 탐색 가능한 entity 리소스를 함께 반환 | 예 |
 | `parallax_co_change` | git 코-체인지(CO_CHANGES)로 특정 파일과 이력상 결합된 파일을 결합 강도순으로 반환 — 정적 그래프가 놓치는 상관 결합을 heuristic 신뢰도로 표면화 | 예 |
-| `parallax_branch` | 기존 branch(기본 `main`)에서 새 memory branch를 분기; 데이터 복사 없음 | 아니오 |
+| `parallax_branch` | 기존 branch(기본 `main`)에서 새 memory branch를 분기; 이 branch의 recall은 분기 시점의 fact를 포함; 데이터 복사 없음 | 아니오 |
 | `parallax_merge` | target에서의 recall이 두 branch DAG를 모두 걷도록 merge transaction을 생성 | 아니오 |
 | `parallax_reflect` | 오래된 fact를 entity별로 묶어 각 그룹을 provenance가 달린 새 summary fact로 요약 | 아니오 |
-| `parallax_abandon_branch` | 이후 GC가 transaction을 archive하도록 branch를 abandoned로 표시(`main`은 abandon 불가) | 아니오 |
-| `parallax_gc_branches` | abandoned branch의 transaction을 archive해 recall이 더 이상 노출하지 않게 함; fact 자체는 삭제되지 않음 | 아니오 |
+| `parallax_abandon_branch` | 이후 GC가 transaction을 archive하도록 branch를 abandoned로 표시; 복원하기 전까지 쓰기를 거부(`main`은 abandon 불가) | 아니오 |
+| `parallax_gc_branches` | abandoned branch의 transaction을 archive해 recall이 더 이상 노출하지 않게 함. active branch에 병합됐거나 active branch가 분기해 나온 transaction은 제외; fact 자체는 삭제되지 않음 | 아니오 |
 | `parallax_profile` | 한 entity에 대한 fact를 static / dynamic / summary 버킷으로 집계 | 예 |
 | `parallax_explain_entity` | 인덱싱된 한 entity의 직접 relation과 evidence context를 compact하게 반환 | 아니오 |
 | `parallax_context_telemetry` | 최근 MCP context tool 실행과 resource 읽기를 반환해 무엇이 확장됐는지 확인 | 예 |

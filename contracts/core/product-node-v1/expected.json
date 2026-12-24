@@ -10,7 +10,7 @@
       "core/domain/product.mjs": "641ac87fce618ca853aa754461bfeeac04c87f6d65efb3dde0347adca51e80d0",
       "core/application/product.mjs": "e5a43ab7dac1ab8cafaad6b5f796f1d708bd0ce4b65bedb33a0b968c5ea7d9be",
       "lib/module-selection.mjs": "929fb52b4cd2c7028b49053db5fda9f6e269635a678cca69ee20186a812a3477",
-      "bin/Ariadne.mjs": "82059bbbb058116a1ecb82e73d6f5b340ad0d1087758c2d2687a2afcd6239170",
+      "bin/Ariadne.mjs": "e3124b8396bf690df384bc6b209418419221e033c3ccc03158a6fca7afa9f62f",
       "scripts/product.mjs": "ad000ae8f629c9dd19fcea4feeae0a58825bc6b424989c05166e2af3f27aafbc",
       "scripts/verify.mjs": "a600f6015825e1d5c2c72aeacb9713e4b2205ef13cf933b37e32590deaa0df4c"
     },

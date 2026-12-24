@@ -27,7 +27,7 @@
 
 ## I-4. Redact-then-embed (zero-row policy)
 
-secret 패턴이 감지된 값은 redaction 후에만 embedding 파이프라인에 들어간다. 원본은 fact value에도 redact된 상태로 저장. 외부 모델 호출 전 redaction이 무조건 선행.
+secret 패턴이 감지된 값은 redaction 후에만 embedding 파이프라인에 들어간다. 원본은 fact value에도 redact된 상태로 저장. 외부 모델 호출 전 redaction이 무조건 선행. 감지는 알려진 패턴(`src/domain/security/redaction.ts`)으로만 하므로, 알 수 없는 형식의 token은 적힌 그대로 저장된다. secret을 기억시키지 않는다.
 
 ## I-5. Async work outside SQLite transaction
 

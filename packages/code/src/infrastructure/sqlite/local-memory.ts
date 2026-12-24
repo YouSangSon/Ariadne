@@ -1,18 +1,25 @@
 import { contentHash } from "../../domain/identity.js";
-import { assertDistinctMergeBranches } from "../../domain/local-memory/branches.js";
+import { assertDistinctMergeBranches, assertWritableBranch } from "../../domain/local-memory/branches.js";
 import type { EmbeddingResult } from "../../domain/local-memory/embedding.js";
 import { ANN_OVER_FETCH_FACTOR, ANN_OVER_FETCH_MIN, MAX_RECALL_K, MAX_TRACE_DEPTH, prepareRemember, rankSemanticFacts, rowToRecalledFact, traceFactSources } from "../../domain/local-memory/facts.js";
 import type { BranchInput, BranchResult, BranchRow, FactRow, FactWithEmbeddingRow, MergeBranchInput, MergeBranchResult, RecallInput, RecallResult, ReembedCandidate, ReindexVecOptions, ReindexVecResult, RememberInput, RememberResult, TraceInput, TraceResult, TraceSourceRow } from "../../domain/local-memory/model.js";
 import type { Lifecycle } from "../../domain/model.js";
 import { normalizeRepoRoot } from "../filesystem/security.js";
 import { computeEmbeddingSync } from "../models/embeddings.js";
+import { latestAssertionSql, notSupersededSql, scopeTxsCte, unarchiveReachable } from "./fact-visibility.js";
 import { assertCurrentSchema, ensureVecTable, getRepoId, hasVecTable, isVectorExtensionLoaded, openDatabase, vecTableName } from "./store.js";
 import type { Db } from "./store.js";
 
-function loadBranch(db: Db, name: string): BranchRow {
+export function loadWritableBranch(db: Db, name: string): BranchRow {
+  const branch = loadBranch(db, name);
+  assertWritableBranch(name, branch.state);
+  return branch;
+}
+
+function loadBranch(db: Db, name: string): BranchRow & { state: string } {
   const row = db
-    .prepare('SELECT id, name, head_tx_id FROM branches WHERE name = ?')
-    .get(name) as BranchRow | undefined;
+    .prepare('SELECT id, name, head_tx_id, state FROM branches WHERE name = ?')
+    .get(name) as (BranchRow & { state: string }) | undefined;
   if (!row) {
     throw new Error(`branch not found: ${name}`);
   }
@@ -38,75 +45,20 @@ function assertFactsExist(db: Db, ids: string[]): void {
   }
 }
 
-function notSupersededSql(factAlias: string, supersessionTxScopeSql: string): string {
-  return `NOT EXISTS (
-    SELECT 1
-    FROM fact_provenance supersession_fp
-    INNER JOIN facts superseding_fact ON superseding_fact.id = supersession_fp.fact_id
-    INNER JOIN transactions supersession_tx ON supersession_fp.tx_id = supersession_tx.id
-    WHERE supersession_fp.source_fact_id = ${factAlias}.id
-      AND supersession_fp.kind = 'supersedes'
-      AND superseding_fact.op = 'assert'
-      AND supersession_tx.archived = 0
-      AND ${supersessionTxScopeSql}
-  )`;
-}
-
-function scopedFactVisibilitySql(
-  factAlias: string,
-  ownTxScopeSql: string,
-  supersessionEdgeTxScopeSql: string
-): string {
-  return `((${ownTxScopeSql}) OR EXISTS (
-    SELECT 1
-    FROM fact_provenance visibility_fp
-    INNER JOIN transactions visibility_tx ON visibility_fp.tx_id = visibility_tx.id
-    WHERE visibility_fp.fact_id = ${factAlias}.id
-      AND visibility_fp.kind = 'supersedes'
-      AND visibility_tx.archived = 0
-      AND ${supersessionEdgeTxScopeSql}
-  ))`;
-}
-
-function scopedFactVisibleTsSql(
-  factAlias: string,
-  factTxAlias: string,
-  ownTxScopeSql: string,
-  supersessionEdgeTxScopeSql: string
-): string {
-  return `COALESCE(
-    (
-      SELECT MAX(visibility_tx.ts)
-      FROM fact_provenance visibility_fp
-      INNER JOIN transactions visibility_tx ON visibility_fp.tx_id = visibility_tx.id
-      WHERE visibility_fp.fact_id = ${factAlias}.id
-        AND visibility_fp.kind = 'supersedes'
-        AND visibility_tx.archived = 0
-        AND ${supersessionEdgeTxScopeSql}
-    ),
-    CASE WHEN ${ownTxScopeSql} THEN ${factTxAlias}.ts END
-  )`;
-}
-
-function currentOnlyNotShadowedSql(
-  factAlias: string,
-  visibleTsSql: string,
-  newerTxScopeSql: string
-): string {
+function currentOnlyNotShadowedSql(factAlias: string, txAlias: string): string {
   return `NOT EXISTS (
     SELECT 1
     FROM facts newer_fact
-    INNER JOIN transactions newer_tx ON newer_fact.tx_id = newer_tx.id
+    INNER JOIN transactions newer_tx ON ${latestAssertionSql('newer_fact', 'newer_tx')}
     WHERE newer_fact.entity_id = ${factAlias}.entity_id
       AND newer_fact.attribute = ${factAlias}.attribute
       AND newer_fact.value_blob = ${factAlias}.value_blob
-      AND newer_tx.archived = 0
-      AND (
-        newer_tx.ts > (${visibleTsSql})
-        OR (newer_tx.ts = (${visibleTsSql}) AND newer_fact.id < ${factAlias}.id)
-      )
-      AND ${newerTxScopeSql}
+      AND newer_tx.rowid > ${txAlias}.rowid
   )`;
+}
+
+function scopeHead(db: Db, input: RecallInput): string | null {
+  return input.asOfTx ?? loadBranch(db, input.branch ?? 'main').head_tx_id;
 }
 
 export function remember(
@@ -123,7 +75,7 @@ export function remember(
 
   db.exec('BEGIN IMMEDIATE');
   try {
-    const branch = loadBranch(db, branchName);
+    const branch = loadWritableBranch(db, branchName);
     ensureAttributeDef(db, input.attribute);
 
     const ts = new Date().toISOString();
@@ -142,6 +94,10 @@ export function remember(
     db.prepare(
       'INSERT OR IGNORE INTO facts (id, entity_id, attribute, value_blob, op, tx_id, redacted) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).run(factId, input.entity, input.attribute, finalValue, op, txId, isRedacted ? 1 : 0);
+    // The fact row is content-addressed and keeps its first transaction.
+    db.prepare(
+      'INSERT OR IGNORE INTO fact_reassertions (fact_id, tx_id) SELECT id, ? FROM facts WHERE id = ? AND tx_id <> ?'
+    ).run(txId, factId, txId);
 
     // Redact-then-embed gate: only non-redacted asserted facts get a vector.
     // Retracts have no semantic value to retrieve; redacted values would
@@ -176,10 +132,16 @@ export function remember(
     }
 
     for (const sourceFactId of evidenceFactIds) {
-      const provId = contentHash(factId, sourceFactId);
-      db.prepare(
-        "INSERT OR IGNORE INTO fact_provenance (id, fact_id, source_fact_id, kind, tx_id) VALUES (?, ?, ?, 'evidence', ?)"
-      ).run(provId, factId, sourceFactId, txId);
+      // An edge from a collected branch is hidden, so it does not count as recorded.
+      db.prepare(`
+        INSERT OR IGNORE INTO fact_provenance (id, fact_id, source_fact_id, kind, tx_id)
+        SELECT ?, ?, ?, 'evidence', ?
+        WHERE NOT EXISTS (
+          SELECT 1 FROM fact_provenance fp
+          INNER JOIN transactions edge_tx ON edge_tx.id = fp.tx_id
+          WHERE fp.fact_id = ? AND fp.source_fact_id = ? AND fp.kind <> 'supersedes' AND edge_tx.archived = 0
+        )
+      `).run(contentHash(factId, sourceFactId, 'evidence', txId), factId, sourceFactId, txId, factId, sourceFactId);
     }
 
     for (const sourceFactId of supersedesFactIds) {
@@ -200,111 +162,45 @@ export function remember(
 }
 
 export function recall(db: Db, input: RecallInput): RecallResult {
-  const branchName = input.branch ?? 'main';
   const k = Math.min(input.k ?? 20, MAX_RECALL_K);
-  const branch = loadBranch(db, branchName);
 
-  const useAsOf = input.asOfTx !== undefined;
-  const currentOnly = input.currentOnly === true;
-
-  // Branch and asOfTx are alternative scopes:
-  //   - without asOfTx: filter by branch (full branch history)
-  //   - with asOfTx: DAG walk from that tx is the source of truth,
-  //     branch filter is dropped so merge txs can surface facts from
-  //     both parent branches.
-  // Archived transactions (gc-branches sweep) are always excluded so
-  // soft-deleted speculative branches stop surfacing facts via recall.
-  const conditions: string[] = [];
-  const whereParams: Array<string | number | null> = [];
-  const visibleTsParams: Array<string | number | null> = [];
-  let visibleTsSql: string;
-  if (!useAsOf) {
-    visibleTsSql = scopedFactVisibleTsSql(
-      'f',
-      't',
-      't.archived = 0 AND t.branch_id = ?',
-      'visibility_tx.branch_id = ?'
-    );
-    if (currentOnly) visibleTsParams.push(branch.id, branch.id);
-    conditions.push(
-      scopedFactVisibilitySql(
-        'f',
-        't.archived = 0 AND t.branch_id = ?',
-        'visibility_tx.branch_id = ?'
-      )
-    );
-    whereParams.push(branch.id, branch.id);
-    conditions.push(notSupersededSql('f', 'supersession_tx.branch_id = ?'));
-    whereParams.push(branch.id);
-  } else {
-    visibleTsSql = scopedFactVisibleTsSql(
-      'f',
-      't',
-      't.archived = 0 AND t.id IN (SELECT id FROM ancestor_txs)',
-      'visibility_tx.id IN (SELECT id FROM ancestor_txs)'
-    );
-    conditions.push(
-      scopedFactVisibilitySql(
-        'f',
-        't.archived = 0 AND t.id IN (SELECT id FROM ancestor_txs)',
-        'visibility_tx.id IN (SELECT id FROM ancestor_txs)'
-      )
-    );
-    conditions.push(notSupersededSql('f', 'supersession_tx.id IN (SELECT id FROM ancestor_txs)'));
-  }
-
+  // The scope is every transaction reachable from asOfTx, or else from the
+  // branch head, so merged and forked-from history is included. Archived
+  // transactions (gc-branches sweep) are always excluded so soft-deleted
+  // speculative branches stop surfacing facts via recall.
+  const params: Array<string | number | null> = [scopeHead(db, input)];
+  const conditions: string[] = [notSupersededSql('f', 't')];
   if (input.entity !== undefined) {
     conditions.push('f.entity_id = ?');
-    whereParams.push(input.entity);
+    params.push(input.entity);
   }
   if (input.attribute !== undefined) {
     conditions.push('f.attribute = ?');
-    whereParams.push(input.attribute);
+    params.push(input.attribute);
   }
 
-  const cteHeader = useAsOf
-    ? `WITH RECURSIVE ancestor_txs(id) AS (
-        SELECT ?
-        UNION
-        SELECT tp.parent_tx_id
-        FROM transaction_parents tp, ancestor_txs a
-        WHERE tp.tx_id = a.id
-      )`
-    : '';
-
-  const baseSelect = `
-    SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, f.tx_id, f.redacted, t.ts
+  const visible = `
+    SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, t.id AS tx_id, f.redacted, t.ts, t.rowid AS tx_seq
     FROM facts f
-    INNER JOIN transactions t ON f.tx_id = t.id
+    INNER JOIN transactions t ON ${latestAssertionSql('f', 't')}
     WHERE ${conditions.join(' AND ')}
   `;
-
-  const sql = currentOnly
-    ? `${cteHeader}${useAsOf ? ',' : 'WITH'} visible AS (
-        SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, f.tx_id, f.redacted, t.ts,
-          ${visibleTsSql} AS visible_ts
-        FROM facts f
-        INNER JOIN transactions t ON f.tx_id = t.id
-        WHERE ${conditions.join(' AND ')}
-      ),
+  const sql = input.currentOnly === true
+    ? `WITH RECURSIVE ${scopeTxsCte('?')},
       ranked AS (
-        SELECT id, entity_id, attribute, value_blob, op, tx_id, redacted, ts, visible_ts,
-          ROW_NUMBER() OVER (PARTITION BY entity_id, attribute, value_blob ORDER BY visible_ts DESC, id ASC) AS rn
-        FROM visible
+        SELECT *,
+          ROW_NUMBER() OVER (PARTITION BY entity_id, attribute, value_blob ORDER BY tx_seq DESC, id ASC) AS rn
+        FROM (${visible})
       )
       SELECT id, entity_id, attribute, value_blob, op, tx_id, redacted, ts
       FROM ranked
       WHERE rn = 1 AND op = 'assert'
-      ORDER BY visible_ts DESC, id ASC
+      ORDER BY tx_seq DESC, id ASC
       LIMIT ?`
-    : `${cteHeader}${baseSelect} ORDER BY t.ts DESC, f.id ASC LIMIT ?`;
+    : `WITH RECURSIVE ${scopeTxsCte('?')}
+      ${visible} ORDER BY tx_seq DESC, f.id ASC LIMIT ?`;
 
-  const allParams: Array<string | number | null> = [];
-  if (useAsOf) allParams.push(input.asOfTx as string);
-  if (currentOnly) allParams.push(...visibleTsParams);
-  allParams.push(...whereParams, k);
-
-  const rows = db.prepare(sql).all(...allParams) as unknown as FactRow[];
+  const rows = db.prepare(sql).all(...params, k) as unknown as FactRow[];
   return { facts: rows.map(rowToRecalledFact) };
 }
 
@@ -326,6 +222,7 @@ export function createBranch(db: Db, input: BranchInput): BranchResult {
     db.prepare(
       'INSERT INTO branches (id, name, head_tx_id, parent_branch_id, created_at) VALUES (?, ?, ?, ?, ?)'
     ).run(branchId, input.name, fromBranch.head_tx_id, fromBranch.id, createdAt);
+    unarchiveReachable(db, fromBranch.head_tx_id);
 
     db.exec('COMMIT');
     return { branchId, headTxId: fromBranch.head_tx_id };
@@ -379,96 +276,40 @@ function recallSemanticAnn(
   const tableName = vecTableName(queryEmbedding.model);
   const overFetch = Math.max(k * ANN_OVER_FETCH_FACTOR, ANN_OVER_FETCH_MIN);
 
-  const useAsOf = input.asOfTx !== undefined;
-  const conditions: string[] = ['f.op = \'assert\''];
-  const filterParams: Array<string | number | null> = [];
+  const conditions: string[] = ["f.op = 'assert'", notSupersededSql('f', 't')];
+  const params: Array<string | number | null> = [];
   if (input.entity !== undefined) {
     conditions.push('f.entity_id = ?');
-    filterParams.push(input.entity);
+    params.push(input.entity);
   }
   if (input.attribute !== undefined) {
     conditions.push('f.attribute = ?');
-    filterParams.push(input.attribute);
+    params.push(input.attribute);
   }
-
-  let currentOnlyScopeSql = '1 = 1';
-  let currentOnlyVisibleTsSql = '';
-  if (useAsOf) {
-    conditions.push(
-      scopedFactVisibilitySql(
-        'f',
-        't.archived = 0 AND t.id IN (SELECT id FROM ancestor_txs)',
-        'visibility_tx.id IN (SELECT id FROM ancestor_txs)'
-      )
-    );
-    conditions.push(notSupersededSql('f', 'supersession_tx.id IN (SELECT id FROM ancestor_txs)'));
-    currentOnlyScopeSql = 'newer_tx.id IN (SELECT id FROM ancestor_txs)';
-    currentOnlyVisibleTsSql = scopedFactVisibleTsSql(
-      'f',
-      't',
-      't.archived = 0 AND t.id IN (SELECT id FROM ancestor_txs)',
-      'visibility_tx.id IN (SELECT id FROM ancestor_txs)'
-    );
-  } else {
-    const branch = loadBranch(db, input.branch ?? 'main');
-    conditions.push(
-      scopedFactVisibilitySql(
-        'f',
-        't.archived = 0 AND t.branch_id = ?',
-        'visibility_tx.branch_id = ?'
-      )
-    );
-    filterParams.push(branch.id, branch.id);
-    conditions.push(notSupersededSql('f', 'supersession_tx.branch_id = ?'));
-    filterParams.push(branch.id);
-    currentOnlyScopeSql = 'newer_tx.branch_id = ?';
-    currentOnlyVisibleTsSql = scopedFactVisibleTsSql(
-      'f',
-      't',
-      't.archived = 0 AND t.branch_id = ?',
-      'visibility_tx.branch_id = ?'
-    );
-  }
-
   if (input.currentOnly === true) {
-    conditions.push(currentOnlyNotShadowedSql('f', currentOnlyVisibleTsSql, currentOnlyScopeSql));
-    if (!useAsOf) {
-      const branch = loadBranch(db, input.branch ?? 'main');
-      filterParams.push(branch.id, branch.id, branch.id, branch.id, branch.id);
-    }
+    conditions.push(currentOnlyNotShadowedSql('f', 't'));
   }
-
-  const cteHeader = useAsOf
-    ? `WITH RECURSIVE ancestor_txs(id) AS (
-        SELECT ?
-        UNION
-        SELECT tp.parent_tx_id
-        FROM transaction_parents tp, ancestor_txs a
-        WHERE tp.tx_id = a.id
-      ),`
-    : 'WITH';
 
   const sql = `
-    ${cteHeader} ranked AS (
+    WITH RECURSIVE ${scopeTxsCte('?')},
+    ranked AS (
       SELECT fact_id, distance
       FROM ${tableName}
       WHERE embedding MATCH vec_int8(?) AND k = ?
     )
-    SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, f.tx_id, f.redacted, t.ts
+    SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, t.id AS tx_id, f.redacted, t.ts
     FROM ranked r
     INNER JOIN facts f ON f.id = r.fact_id
-    INNER JOIN transactions t ON f.tx_id = t.id
+    INNER JOIN transactions t ON ${latestAssertionSql('f', 't')}
     WHERE ${conditions.join(' AND ')}
     ORDER BY r.distance ASC
     LIMIT ?
   `;
+  const head = scopeHead(db, input);
   try {
-    const allParams: Array<string | number | null | Buffer> = [];
-    if (useAsOf) allParams.push(input.asOfTx as string);
-    allParams.push(queryEmbedding.vector, overFetch, ...filterParams, k);
     const rows = db
       .prepare(sql)
-      .all(...allParams) as unknown as FactRow[];
+      .all(head, queryEmbedding.vector, overFetch, ...params, k) as unknown as FactRow[];
     return { facts: rows.map(rowToRecalledFact) };
   } catch {
     return null;
@@ -481,12 +322,8 @@ function recallSemanticBruteForce(
   input: RecallInput,
   k: number
 ): RecallResult {
-  const useAsOf = input.asOfTx !== undefined;
-  const conditions: string[] = ['fe.model = ?', 'f.op = \'assert\''];
-  const params: Array<string | number | null> = [];
-  if (useAsOf) params.push(input.asOfTx as string);
-  params.push(queryEmbedding.model);
-
+  const conditions: string[] = ['fe.model = ?', "f.op = 'assert'", notSupersededSql('f', 't')];
+  const params: Array<string | number | null> = [scopeHead(db, input), queryEmbedding.model];
   if (input.entity !== undefined) {
     conditions.push('f.entity_id = ?');
     params.push(input.entity);
@@ -495,71 +332,17 @@ function recallSemanticBruteForce(
     conditions.push('f.attribute = ?');
     params.push(input.attribute);
   }
-
-  let currentOnlyScopeSql = '1 = 1';
-  let currentOnlyVisibleTsSql = '';
-  if (useAsOf) {
-    conditions.push(
-      scopedFactVisibilitySql(
-        'f',
-        't.archived = 0 AND t.id IN (SELECT id FROM ancestor_txs)',
-        'visibility_tx.id IN (SELECT id FROM ancestor_txs)'
-      )
-    );
-    conditions.push(notSupersededSql('f', 'supersession_tx.id IN (SELECT id FROM ancestor_txs)'));
-    currentOnlyScopeSql = 'newer_tx.id IN (SELECT id FROM ancestor_txs)';
-    currentOnlyVisibleTsSql = scopedFactVisibleTsSql(
-      'f',
-      't',
-      't.archived = 0 AND t.id IN (SELECT id FROM ancestor_txs)',
-      'visibility_tx.id IN (SELECT id FROM ancestor_txs)'
-    );
-  } else {
-    const branch = loadBranch(db, input.branch ?? 'main');
-    conditions.push(
-      scopedFactVisibilitySql(
-        'f',
-        't.archived = 0 AND t.branch_id = ?',
-        'visibility_tx.branch_id = ?'
-      )
-    );
-    params.push(branch.id, branch.id);
-    conditions.push(notSupersededSql('f', 'supersession_tx.branch_id = ?'));
-    params.push(branch.id);
-    currentOnlyScopeSql = 'newer_tx.branch_id = ?';
-    currentOnlyVisibleTsSql = scopedFactVisibleTsSql(
-      'f',
-      't',
-      't.archived = 0 AND t.branch_id = ?',
-      'visibility_tx.branch_id = ?'
-    );
-  }
-
   if (input.currentOnly === true) {
-    conditions.push(currentOnlyNotShadowedSql('f', currentOnlyVisibleTsSql, currentOnlyScopeSql));
-    if (!useAsOf) {
-      const branch = loadBranch(db, input.branch ?? 'main');
-      params.push(branch.id, branch.id, branch.id, branch.id, branch.id);
-    }
+    conditions.push(currentOnlyNotShadowedSql('f', 't'));
   }
-
-  const cteHeader = useAsOf
-    ? `WITH RECURSIVE ancestor_txs(id) AS (
-        SELECT ?
-        UNION
-        SELECT tp.parent_tx_id
-        FROM transaction_parents tp, ancestor_txs a
-        WHERE tp.tx_id = a.id
-      )`
-    : '';
 
   const sql = `
-    ${cteHeader}
-    SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, f.tx_id, f.redacted, t.ts,
+    WITH RECURSIVE ${scopeTxsCte('?')}
+    SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, t.id AS tx_id, f.redacted, t.ts,
            fe.vector, fe.dim
     FROM facts f
     INNER JOIN fact_embeddings fe ON f.id = fe.fact_id
-    INNER JOIN transactions t ON f.tx_id = t.id
+    INNER JOIN transactions t ON ${latestAssertionSql('f', 't')}
     WHERE ${conditions.join(' AND ')}
   `;
 
@@ -655,7 +438,7 @@ export function mergeBranches(db: Db, input: MergeBranchInput): MergeBranchResul
 
   db.exec('BEGIN IMMEDIATE');
   try {
-    const target = loadBranch(db, input.target);
+    const target = loadWritableBranch(db, input.target);
     const source = loadBranch(db, input.source);
     if (source.head_tx_id === null) {
       throw new Error(`source branch has no head: ${input.source}`);
@@ -685,6 +468,7 @@ export function mergeBranches(db: Db, input: MergeBranchInput): MergeBranchResul
     ).run(mergeTxId, source.head_tx_id);
 
     db.prepare('UPDATE branches SET head_tx_id = ? WHERE id = ?').run(mergeTxId, target.id);
+    unarchiveReachable(db, mergeTxId);
 
     db.exec('COMMIT');
     return {
@@ -709,21 +493,10 @@ export function trace(db: Db, input: TraceInput): TraceResult {
   // branches require an explicit unarchive step.
   const startRow = db
     .prepare(
-      `SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, f.tx_id, f.redacted, t.ts
+      `SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, t.id AS tx_id, f.redacted, t.ts
        FROM facts f
-       INNER JOIN transactions t ON f.tx_id = t.id
-       WHERE f.id = ?
-         AND (
-           t.archived = 0
-           OR EXISTS (
-             SELECT 1
-             FROM fact_provenance visibility_fp
-             INNER JOIN transactions visibility_tx ON visibility_fp.tx_id = visibility_tx.id
-             WHERE visibility_fp.fact_id = f.id
-               AND visibility_fp.kind = 'supersedes'
-               AND visibility_tx.archived = 0
-           )
-         )`
+       INNER JOIN transactions t ON ${latestAssertionSql('f', 't', false)}
+       WHERE f.id = ?`
     )
     .get(input.factId) as FactRow | undefined;
   if (!startRow) {
@@ -734,15 +507,15 @@ export function trace(db: Db, input: TraceInput): TraceResult {
     const placeholders = frontier.map(() => '?').join(',');
     const sourceRows = db
       .prepare(
-        `SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, f.tx_id, f.redacted, t.ts,
+        `SELECT f.id, f.entity_id, f.attribute, f.value_blob, f.op, t.id AS tx_id, f.redacted, t.ts,
                 fp.fact_id AS edge_fact_id,
                 fp.source_fact_id AS edge_source_fact_id,
                 fp.kind AS edge_kind
          FROM fact_provenance fp
          INNER JOIN facts f ON fp.source_fact_id = f.id
-         INNER JOIN transactions t ON f.tx_id = t.id
+         INNER JOIN transactions t ON ${latestAssertionSql('f', 't', false)}
          INNER JOIN transactions edge_tx ON edge_tx.id = fp.tx_id
-         WHERE fp.fact_id IN (${placeholders}) AND t.archived = 0 AND edge_tx.archived = 0`
+         WHERE fp.fact_id IN (${placeholders}) AND edge_tx.archived = 0`
       )
       .all(...frontier) as unknown as TraceSourceRow[];
 

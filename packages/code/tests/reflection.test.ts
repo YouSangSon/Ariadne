@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { reflectFacts, repairReflections } from '../src/reflection.js';
 import { remember, withAgentMemoryDb } from '../src/agent_memory.js';
 import { initProject } from '../src/init.js';
+import { indexProject } from '../src/index.js';
+import { reflectFacts as reflectWithPorts } from '../src/application/local-memory/reflection.js';
+import { computeEmbeddingSync } from '../src/infrastructure/models/embeddings.js';
+import { reflectionCandidates, writeReflections } from '../src/infrastructure/sqlite/reflection.js';
 
 // Force deterministic stubs so tests stay offline and fast.
 process.env.PARALLAX_REFLECTION_MODEL = 'stub';
@@ -445,4 +449,90 @@ test('repair is idempotent — second call sees no orphan and writes nothing', a
     ).n;
     assert.equal(auditCount, 1, 'audit row count must remain 1 after two repair calls');
   });
+});
+
+function reflectPorts(root: string, summarize: (prompt: string) => string) {
+  const prompts: string[] = [];
+  return {
+    prompts,
+    ports: {
+      repository: { candidates: reflectionCandidates, persist: writeReflections },
+      maxFactsPerEntity: () => 50,
+      summarize: async ({ userPrompt }: { userPrompt: string }) => {
+        prompts.push(userPrompt);
+        return { model: 'fake', summary: summarize(userPrompt) };
+      },
+      embed: async (text: string) => computeEmbeddingSync(text)
+    } as never
+  };
+}
+
+function seedEntities(root: string, names: string[]): void {
+  withAgentMemoryDb(root, false, (db) => {
+    for (const entity of names) {
+      for (const value of ['one', 'two']) remember(db, { entity, attribute: 'observed', value });
+    }
+    db.exec("UPDATE transactions SET ts = '2020-01-01T00:00:00.000Z'");
+  });
+}
+
+const reflected = (root: string) => withAgentMemoryDb(root, false, (db) =>
+  db.prepare("SELECT entity_id FROM facts WHERE attribute = 'reflection' ORDER BY 1").all().map((row) => row.entity_id));
+
+test('reflect --dry-run never calls the model', async () => {
+  const root = await makeRepo();
+  seedEntities(root, ['e:1', 'e:2']);
+  const { prompts, ports } = reflectPorts(root, () => 'summary');
+  const result = await reflectWithPorts(root, { olderThanDays: 1, dryRun: true }, ports);
+  assert.equal(result.summarized, 2);
+  assert.equal(prompts.length, 0);
+});
+
+test('reflect ignores facts written by the indexer', async () => {
+  const root = await makeRepo();
+  await writeFile(path.join(root, 'a.ts'), 'export const a = 1;\n');
+  await writeFile(path.join(root, 'b.ts'), "import { a } from './a.js';\nexport const b = a;\n");
+  await indexProject({ repoRoot: root });
+  seedEntities(root, ['e:1']);
+  const { ports } = reflectPorts(root, () => 'summary');
+  const result = await reflectWithPorts(root, { olderThanDays: 1 }, ports);
+  assert.deepEqual(result.reflections.map((row) => row.entity), ['e:1']);
+});
+
+test('reflect keeps earlier summaries when a later model call fails', async () => {
+  const root = await makeRepo();
+  seedEntities(root, ['e:1', 'e:2']);
+  const { ports } = reflectPorts(root, (prompt) => {
+    if (prompt.includes('e:2')) throw new Error('rate limited');
+    return 'summary';
+  });
+  await assert.rejects(reflectWithPorts(root, { olderThanDays: 1 }, ports), /summarize failed for e:2: rate limited/);
+  assert.deepEqual(reflected(root), ['e:1']);
+});
+
+test('reflect stops at the call limit and continues on the next run', async () => {
+  const root = await makeRepo();
+  seedEntities(root, ['e:1', 'e:2', 'e:3']);
+  const { prompts, ports } = reflectPorts(root, () => 'summary');
+  const first = await reflectWithPorts(root, { olderThanDays: 1, maxCalls: 2 }, ports);
+  assert.equal(first.deferredEntities, 1);
+  assert.equal(prompts.length, 2);
+  const second = await reflectWithPorts(root, { olderThanDays: 1, maxCalls: 2 }, ports);
+  assert.deepEqual(second.reflections.map((row) => row.entity), ['e:3']);
+  assert.deepEqual(reflected(root), ['e:1', 'e:2', 'e:3']);
+});
+
+test('reflect advances past the facts it already summarized', async () => {
+  const root = await makeRepo();
+  withAgentMemoryDb(root, false, (db) => {
+    for (let i = 0; i < 5; i += 1) remember(db, { entity: 'e:hot', attribute: 'observed', value: `n${i}` });
+  });
+  ageAllTransactionsToFar(root);
+  const { prompts, ports } = reflectPorts(root, () => `summary ${prompts.length}`);
+  const capped = Object.assign({}, ports, { maxFactsPerEntity: () => 2 });
+  for (const entity of [undefined, 'e:hot', undefined]) await reflectWithPorts(root, { olderThanDays: 1, ...(entity ? { entity } : {}) }, capped);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[0]!, /n0[\s\S]*n1/);
+  assert.match(prompts[1]!, /n2[\s\S]*n3/);
+  assert.doesNotMatch(prompts[1]!, /n1/);
 });

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
+import { isIP } from "node:net";
 import type { AddressInfo } from "node:net";
 import type { UiLanguage, UiMessages, UiServerOptions, UiSnapshot } from "../../application/context/ui-model.js";
 import { actionByTargetPath, workArtifactMetadataText } from "../../application/context/ui-projection.js";
@@ -561,6 +562,11 @@ export async function startUiServer(options: UiServerOptions): Promise<{ server:
   const preferredPort = options.port ?? 3717;
   const server = createServer(async (request, response) => {
     try {
+      if (!isLocalHostHeader(request.headers.host, host)) {
+        response.writeHead(403, textHeaders());
+        response.end('Forbidden host. Open the URL printed by the ui command.');
+        return;
+      }
       const url = new URL(request.url ?? '/', `http://${host}`);
       if (url.pathname === '/healthz') {
         response.writeHead(200, jsonHeaders());
@@ -686,6 +692,15 @@ function textHeaders(): Record<string, string> {
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff'
   };
+}
+
+// Blocks DNS rebinding: a web page can point its own domain at this server, but
+// cannot make the browser send an IP address or localhost as that domain's Host.
+function isLocalHostHeader(header: string | undefined, boundHost: string): boolean {
+  const url = `http://${header ?? ''}`;
+  if (!URL.canParse(url)) return false;
+  const { hostname } = new URL(url);
+  return hostname === 'localhost' || hostname === boundHost.toLowerCase() || isIP(hostname.replace(/^\[|\]$/g, '')) !== 0;
 }
 
 function listen(server: Server, host: string, port: number, allowFallback: boolean): Promise<number> {

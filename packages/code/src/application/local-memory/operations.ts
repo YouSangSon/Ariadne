@@ -1,6 +1,7 @@
+import { PACKAGE_NAME } from "../../domain/branding.js";
 import type { EmbeddingResult } from "../../domain/local-memory/embedding.js";
 import type { RecallInput, RecallResult, ReembedOptions, ReembedResult, RememberInput, RememberResult } from "../../domain/local-memory/model.js";
-import { redactSecrets } from "../../domain/security/redaction.js";
+import { redactSecretPatterns } from "../../domain/security/redaction.js";
 import type { LocalMemoryPorts } from "./ports.js";
 
 export async function reembedFacts(
@@ -46,12 +47,23 @@ export async function rememberOnRepo(
 ): Promise<RememberResult> {
   let providedEmbedding: EmbeddingResult | null = null;
   const valueStr = JSON.stringify(input.value);
-  const isRedacted = redactSecrets(valueStr) !== valueStr;
+  const isRedacted = redactSecretPatterns(valueStr) !== valueStr;
   const op = input.op ?? 'assert';
   if (!isRedacted && op === 'assert') {
-    providedEmbedding = await ports.embed(
-      `${input.entity}|${input.attribute}|${valueStr}`
-    );
+    try {
+      providedEmbedding = await ports.embed(
+        `${input.entity}|${input.attribute}|${valueStr}`
+      );
+    } catch (error: unknown) {
+      return {
+        ...ports.repository.remember(repoRoot, input, null),
+        warning: missingEmbeddingWarning(error)
+      };
+    }
   }
   return ports.repository.remember(repoRoot, input, providedEmbedding);
+}
+
+export function missingEmbeddingWarning(error: unknown): string {
+  return `saved without an embedding, so semantic recall will miss it until \`${PACKAGE_NAME} reembed\` runs: ${error instanceof Error ? error.message : String(error)}`;
 }

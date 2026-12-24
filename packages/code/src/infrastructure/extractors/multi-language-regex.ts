@@ -5352,6 +5352,11 @@ function resolveImportPath(
   filePathSet: ReadonlySet<string>,
   importResolver?: ImportResolver
 ): string | undefined {
+  return importPathCandidates(sourcePath, specifier, importResolver).find((candidate) => filePathSet.has(candidate));
+}
+
+/** Paths an import may refer to, in the order the index tries them. */
+export function importPathCandidates(sourcePath: string, specifier: string, importResolver?: ImportResolver): string[] {
   const dirname = path.posix.dirname(sourcePath);
   const bases = specifier.startsWith('.')
     ? [path.posix.normalize(path.posix.join(dirname, specifier))]
@@ -5370,7 +5375,7 @@ function resolveImportPath(
     const stripped = base.replace(/\.(js|jsx|mjs|cjs)$/, '');
     return stripped === base ? [base] : [base, stripped];
   });
-  const candidates = expandedBases.flatMap((base) => [
+  return expandedBases.flatMap((base) => [
     base,
     `${base}.ts`,
     `${base}.tsx`,
@@ -5399,10 +5404,9 @@ function resolveImportPath(
     path.posix.join(base, 'index.tsx'),
     path.posix.join(base, 'index.js')
   ]);
-  return candidates.find((candidate) => filePathSet.has(candidate));
 }
 
-function createImportResolver(files: readonly Readonly<ScannedFile>[]): ImportResolverWithDiagnostics {
+export function createImportResolver(files: readonly Pick<ScannedFile, 'relativePath' | 'content'>[]): ImportResolverWithDiagnostics {
   const aliases: TsconfigAlias[] = [];
   const diagnostics = new Map<string, string[]>();
   for (const file of files) {
@@ -5445,7 +5449,7 @@ type TsconfigAlias = {
 };
 
 function parseTsconfigPathAliases(
-  file: Readonly<ScannedFile>
+  file: Pick<ScannedFile, 'relativePath' | 'content'>
 ): { aliases: TsconfigAlias[]; error?: string } {
   try {
     const parsed = JSON.parse(stripJsonCommentsAndTrailingCommas(file.content)) as {

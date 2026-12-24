@@ -38,11 +38,16 @@ The `query` subset supports an optional relationship hop in either direction (`-
 Flags:
 
 - `--changed` — comma-separated changed files (mutually exclusive with `--base`/`--head`).
+- `--changed-from` — a file of NUL-separated changed paths, as written by `git diff --name-only -z`. Use it when names can contain commas or newlines.
+- A deleted or renamed file is analyzed against the last index run that contained it. In CI, run `parallax index` on the base revision first, then on the head revision. For a deleted file that was never indexed, the imports in the current index that would resolve to it are used instead; if there are none, it is listed as `Not checked` and does not fail the gate.
+- The command exits non-zero, unless `--fail-on none` is set, when impact is unknown: a changed source file is missing from the index, over `--max-file-bytes`, or unreadable, or another file that may import it could not be read. An unchanged file that was read but nested too deeply to parse counts only if its text contains the name an import would use: the changed file's name without extensions, or the directory name for `index`, `__init__`, `mod` and Go files. An import through an alias that hides that name is missed. An unread path that git ignores does not count. Files that fail the gate are listed as `Impact unknown`, others as `Not checked`: on stdout, on stderr with `--json`, in the report's `unchecked` list, and in SARIF.
+- A changed data file over `--max-file-bytes`, such as a lockfile, is listed as `Not checked` and does not fail the gate unless an indexed file imports it.
+- The index skips directories such as `build`, `dist`, `vendor`, `target` and `coverage`. A changed file there, or a changed symlink that leads outside the repository, affects the indexed files that import it; if there are none, it is listed as `Not checked`. Unchanged files inside skipped directories are never seen, so importers there are not reported.
 - `--base` / `--head` — Git refs; `--head` requires `--base`. Without `--base`/`--head`/`--changed`, positional file paths are accepted.
 - `--depth` — maximum traversal depth for ripple computation.
 - `--max-fanout` — maximum fan-out per node during traversal.
 - `--json` — print the full report JSON instead of the summary, and skip writing the report to the store. The output validates against the published [report JSON Schema](report-schema.md).
-- `--sarif-output <path>` — write a pretty-printed SARIF 2.1.0 projection to a file for GitHub Code Scanning upload. The projection includes affected-file findings, index coverage-gap warnings, cross-repo contract-break warnings, recommended verification-action notes, and adapter known-gap notes. Parent directories are created. This keeps the normal human summary on stdout and is mutually exclusive with `--json`.
+- `--sarif-output <path>` — write a pretty-printed SARIF 2.1.0 projection to a file for GitHub Code Scanning upload. The projection includes affected-file findings, index coverage gaps (warnings for `Impact unknown`, notes for `Not checked`), cross-repo contract-break warnings, recommended verification-action notes, and adapter known-gap notes. Parent directories are created. This keeps the normal human summary on stdout and is mutually exclusive with `--json`.
 - `--sarif-category <category>` — set the SARIF run automation id / GitHub Code Scanning category. Defaults to no category unless supplied by a wrapper such as the GitHub Action.
 - `--fail-on <level>` — control the exit code by confidence: `proven` / `inferred` / `heuristic` fail only when an affected file meets or exceeds that confidence; `any` (default) fails on any affected file; `none` never fails. Use in CI to gate on high-confidence impact only.
 
@@ -57,7 +62,7 @@ parallax index
 parallax pr triage --base origin/main --head HEAD --fail-on proven
 ```
 
-`install-hook` is an opt-in local installer. It writes executable `pre-commit` and/or `pre-push` hook files into the active Git hooks directory, including repositories that use `core.hooksPath`. The generated `pre-commit` hook gates the staged changed-file list from `git diff --cached`; the generated `pre-push` hook gates the pushed diff using Git's pre-push input first and falls back to `PARALLAX_BASE`, the upstream merge-base, or `origin/main`. Existing non-Parallax hooks are skipped unless `--force` is supplied; `--dry-run` prints the plan without writing. Use `PARALLAX_SKIP_HOOK=1` or Git's `--no-verify` to bypass a local hook intentionally.
+`install-hook` is an opt-in local installer. It writes executable `pre-commit` and/or `pre-push` hook files into the active Git hooks directory, including repositories that use `core.hooksPath`. The generated `pre-commit` hook gates the staged changed-file list from `git diff --cached`; the generated `pre-push` hook gates each pushed ref against its remote commit. A new branch is compared with `PARALLAX_BASE`, the upstream, `origin/HEAD`, `origin/main`, or any other remote-tracking branch, in that order; the push fails if remote-tracking branches exist but none shares history with it (push an orphan branch with `PARALLAX_SKIP_HOOK=1`), and a first push to an empty remote passes with a message. The index describes the working tree, so a pushed ref other than the checked-out commit is reported as not checked. Set `PARALLAX_MAX_FILE_BYTES` to give both hooks a higher `--max-file-bytes` for `index`. Existing non-Parallax hooks are skipped unless `--force` is supplied; `--dry-run` prints the plan without writing. Hooks are copies: after upgrading Parallax, run `install-hook` again, because hooks written by earlier versions do not see deleted files or non-ASCII names. Use `PARALLAX_SKIP_HOOK=1` or Git's `--no-verify` to bypass a local hook intentionally.
 
 When the changed file is an indexed provider contract and the workspace already contains persisted `BREAKS_COMPATIBILITY_WITH` links, `analyze` also includes `crossRepoImpacts`. These entries identify the consumer service, consumer file, provider contract, breaking change, confidence, evidence snippet, and workspace resource URIs. `analyze` does not run contract diff automatically; refresh links first with `parallax workspace contract-diff` when the workspace is stale.
 
@@ -79,12 +84,12 @@ When the changed file is an indexed provider contract and the workspace already 
 | `parallax profile --entity <id> [--branch <name>] [--k <n>] [--as-of-tx <tx-id>]` | Aggregate an entity's facts into static / dynamic / summary buckets |
 | `parallax trace --fact-id <id> [--depth <n>]` | Walk a fact's provenance/evidence chain |
 | `parallax branch --name <name> [--from <name>]` | Create a new branch forking from an existing one (default `main`) |
-| `parallax branch --abandon <name>` | Mark a branch as abandoned |
+| `parallax branch --abandon <name>` | Mark a branch as abandoned; writes to it are refused until it is restored |
 | `parallax branch --restore <name>` | Restore an abandoned branch to active |
 | `parallax merge --target <branch> --source <branch> [--agent <id>]` | Merge a source branch into a target |
-| `parallax reflect [--branch <name>] [--older-than-days <n>] [--entity <id>] [--model <provider:id>] [--agent <id>] [--dry-run]` | Summarize older facts into new summary facts |
+| `parallax reflect [--branch <name>] [--older-than-days <n>] [--max-calls <n>] [--entity <id>] [--model <provider:id>] [--agent <id>] [--dry-run]` | Summarize older remembered facts into new summary facts with the configured model. Indexer facts are excluded. Each run makes at most `--max-calls` model calls (default 20) and saves each summary as it finishes; run again to continue. `--dry-run` lists the entities without calling a model |
 | `parallax reflect --repair [--branch <name>] [--dry-run]` | Restore lost provenance for orphan reflection facts |
-| `parallax gc-branches [--dry-run] [--max-age <days>]` | Archive transactions of abandoned branches; `--max-age` auto-abandons stale active branches first |
+| `parallax gc-branches [--dry-run] [--max-age <days>]` | Archive transactions of abandoned branches; `--max-age` first auto-abandons active branches created and last written before that age |
 | `parallax import-session --file <path> --format codex\|claude [--branch <name>] [--agent <id>]` | Import an agent session transcript into memory |
 
 The `remember`/`recall` value passed via `--value` is parsed as JSON when possible and otherwise treated as a string. The `--op` flag accepts `assert` or `retract`; `retract` is shorthand for `remember --op retract`.

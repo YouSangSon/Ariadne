@@ -27,7 +27,7 @@ Existing columns are never changed or deleted. The approach is always to add new
 
 ## I-4. Redact-then-embed (zero-row policy)
 
-A value in which a secret pattern is detected enters the embedding pipeline only after redaction. The original is also stored in the fact value in its redacted form. Redaction unconditionally precedes any external model call.
+A value in which a secret pattern is detected enters the embedding pipeline only after redaction. The original is also stored in the fact value in its redacted form. Redaction unconditionally precedes any external model call. Detection is by known patterns only (`src/domain/security/redaction.ts`): a token in an unknown format is stored as written, so do not remember secrets.
 
 ## I-5. Async work outside SQLite transaction
 

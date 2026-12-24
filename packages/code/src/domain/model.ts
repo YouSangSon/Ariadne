@@ -221,6 +221,8 @@ export type CrossRepoImpact = {
   };
 };
 
+export type UncheckedFile = { path: string; reason: string; blocksGate: boolean };
+
 export type ImpactReport = {
   id: string;
   indexRunId: number;
@@ -236,6 +238,8 @@ export type ImpactReport = {
   evidence: Evidence[];
   crossRepoImpacts?: CrossRepoImpact[];
   adapterInsights?: AdapterRunInsight[];
+  /** Files whose impact is unknown; `blocksGate` ones fail the gate unless --fail-on none. */
+  unchecked?: UncheckedFile[];
   warnings?: string[];
   reportPath?: string;
 };

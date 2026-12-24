@@ -11,7 +11,7 @@ import { z } from "zod";
  */
 
 /** Bump (semver) whenever the emitted report shape changes. */
-export const IMPACT_REPORT_SCHEMA_VERSION = '1.3.0';
+export const IMPACT_REPORT_SCHEMA_VERSION = '1.4.0';
 
 const SCHEMA_ID =
   'https://raw.githubusercontent.com/YouSangSon/Parallax/main/schemas/impact-report.schema.json';
@@ -146,6 +146,7 @@ export const impactReportSchema = z.object({
   evidence: z.array(evidenceSchema),
   crossRepoImpacts: z.array(crossRepoImpactSchema).optional(),
   adapterInsights: z.array(adapterRunInsightSchema).optional(),
+  unchecked: z.array(z.object({ path: z.string(), reason: z.string(), blocksGate: z.boolean() })).optional(),
   warnings: z.array(z.string()).optional(),
   reportPath: z.string().optional()
 });

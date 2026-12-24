@@ -1,8 +1,8 @@
 {
   "sourceHashes": {
     "packages/code/src/domain/indexing/co-change.ts": "5d295d3dff0dd80b51e6c0b8f218a9ec7cf1c1b0753d525f659d626d4324ae27",
-    "packages/code/src/domain/indexing/index-policy.ts": "32d3b7c5393b474e8751fd274abe5959a111f216eb8db6f5a9c483d1d757facf",
-    "packages/code/src/infrastructure/sqlite/indexing.ts": "8a42f56571249d3009facd91d14930fb36a3e410b9c5653326d1a9b0d9f8deda"
+    "packages/code/src/domain/indexing/index-policy.ts": "aba63a9f38bba72250d49fad7f82a8e3c870389f8b2f3ef7abdb68f0149800d0",
+    "packages/code/src/infrastructure/sqlite/indexing.ts": "9cf8ce08ed6de166fb9000ae751247a97ff6f65c3f32aa37654a5cce3ad2c414"
   },
   "node": "v24.22.2",
   "icu": "78.3",

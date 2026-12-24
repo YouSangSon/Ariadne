@@ -1122,6 +1122,10 @@
       "layer": "infrastructure",
       "context": "code"
     },
+    "src/infrastructure/sqlite/fact-visibility.ts": {
+      "layer": "infrastructure",
+      "context": "code"
+    },
     "src/infrastructure/sqlite/graph-query.ts": {
       "layer": "infrastructure",
       "context": "code"

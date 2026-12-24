@@ -10,7 +10,7 @@ import type { IndexDelta } from "../../domain/indexing/index-delta.js";
 import type { AdapterGroup, AdapterRunStatus, CollectedIndexRun, PriorIndexRun, RelationEvidenceInput, ScanResult } from "../../domain/indexing/index-model.js";
 import { adapterConfidence, adapterKnownGaps, compatibilityJsonForContractVersion, contractFileMetadata, contractMetadataForPersistence, defaultMaxFileBytes, diagnosticCoveragePath, diagnosticLanguageId, diagnosticReason, displayNameForEntityDescriptor, entityIdFromDescriptor, entityLocationJson, entityVersionContentHash, evidenceId, fileEntityId, hashIndexInputs, isScannablePath, legacyEdgeKindFor, pathBeforeDiagnosticMarker, relationEvidenceForPersistence, relationEvidenceId, relationId, relationKindToAttribute, stableJson, stringMetadata, unsupportedAdapterId } from "../../domain/indexing/index-policy.js";
 import type { AdapterUsage, Confidence, EntityKind, IndexOptions, IndexResult, ScannedFile } from "../../domain/model.js";
-import { redactSecrets } from "../../domain/security/redaction.js";
+import { redactSecretPatterns, redactSecrets } from "../../domain/security/redaction.js";
 import { scanFiles } from "../filesystem/index-scan.js";
 import { readCommitHistory } from "../git/co-change.js";
 import { readIgnoredGitPaths, readTrackedGitPaths } from "../git/snapshot.js";
@@ -23,6 +23,7 @@ interface PreparedStatements {
   upsertAttributeDef: Statement;
   upsertTextAttribute: Statement;
   insertFact: Statement;
+  insertReassertion: Statement;
   insertFactProvenance: Statement;
   upsertFile: Statement;
   upsertEntity: Statement;
@@ -269,6 +270,7 @@ function persistCollectedIndexRun(input: {
             canonicalRelationIds: persistCtx.canonicalRelationIds,
             upsertAttributeDef: stmts.upsertAttributeDef,
             insertFact: stmts.insertFact,
+            insertReassertion: stmts.insertReassertion,
             memoryTxId: input.memoryTxId,
             upsertTextAttribute: stmts.upsertTextAttribute,
             insertFactProvenance: stmts.insertFactProvenance,
@@ -685,6 +687,18 @@ function prepareStatements(db: Db): PreparedStatements {
     insertFact: db.prepare(
       'INSERT OR IGNORE INTO facts (id, entity_id, attribute, value_blob, op, tx_id, redacted) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ),
+    // Only when no assertion on main exists yet, so repeated runs add no rows.
+    insertReassertion: db.prepare(`
+      INSERT OR IGNORE INTO fact_reassertions (fact_id, tx_id)
+      SELECT f.id, main_tx.id
+      FROM facts f, transactions main_tx
+      WHERE f.id = ? AND main_tx.id = ? AND NOT EXISTS (
+        SELECT 1 FROM transactions t
+        WHERE t.branch_id = main_tx.branch_id AND t.id IN (
+          SELECT f.tx_id UNION ALL SELECT fr.tx_id FROM fact_reassertions fr WHERE fr.fact_id = f.id
+        )
+      )`
+    ),
     insertFactProvenance: db.prepare(
       "INSERT OR IGNORE INTO fact_provenance (id, fact_id, source_fact_id, kind, tx_id) VALUES (?, ?, ?, 'evidence', ?)"
     ),
@@ -1014,6 +1028,7 @@ function persistRelation(
     canonicalRelationIds: ctx.canonicalRelationIds,
     upsertAttributeDef: ctx.stmts.upsertAttributeDef,
     insertFact: ctx.stmts.insertFact,
+    insertReassertion: ctx.stmts.insertReassertion,
     memoryTxId: ctx.memoryTxId,
     upsertTextAttribute: ctx.stmts.upsertTextAttribute,
     insertFactProvenance: ctx.stmts.insertFactProvenance,
@@ -1041,6 +1056,7 @@ function insertCanonicalRelation(input: {
   canonicalRelationIds: Set<string>;
   upsertAttributeDef: Statement;
   insertFact: Statement;
+  insertReassertion: Statement;
   memoryTxId: string;
   upsertTextAttribute: Statement;
   insertFactProvenance: Statement;
@@ -1073,11 +1089,12 @@ function insertCanonicalRelation(input: {
     input.memoryTxId,
     0
   );
+  input.insertReassertion.run(factId, input.memoryTxId);
 
   input.upsertTextAttribute.run('evidence_snippet');
   input.evidence.forEach((evidence) => {
     const redactedSnippet = redactSecrets(evidence.snippet);
-    const isSnippetRedacted = redactedSnippet !== evidence.snippet;
+    const isSnippetRedacted = redactSecretPatterns(evidence.snippet) !== evidence.snippet;
     const relationEvidenceIdValue = relationEvidenceId(id, evidence, redactedSnippet);
     input.insertRelationEvidence.run(
       relationEvidenceIdValue,
@@ -1111,6 +1128,7 @@ function insertCanonicalRelation(input: {
       input.memoryTxId,
       isSnippetRedacted ? 1 : 0
     );
+    input.insertReassertion.run(evidenceFactId, input.memoryTxId);
     const provenanceId = contentHash(factId, evidenceFactId);
     input.insertFactProvenance.run(provenanceId, factId, evidenceFactId, input.memoryTxId);
   });
@@ -1120,6 +1138,8 @@ export { scanFiles } from "../filesystem/index-scan.js";
 
 export function openIndexingSession(repoRoot: string): IndexingSession {
   const db = openDatabase(repoRoot);
+  // Index rows are rebuildable: skip the per-commit fsync, the many audit writes are far cheaper.
+  db.exec('PRAGMA synchronous = NORMAL;');
   let repoId: number;
   try { repoId = ensureRepo(db, repoRoot); } catch (error) { db.close(); throw error; }
   let baseline: { mainBranch: { id: string; head_tx_id: string | null }; memoryTs: string; memoryTxId: string } | null = null;

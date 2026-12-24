@@ -34,6 +34,8 @@ async function getOrCreatePipeline(modelId: string): Promise<FeatureExtractionPi
       });
       return pipe as unknown as FeatureExtractionPipeline;
     })();
+    // A long-lived MCP server must be able to retry after a transient load failure.
+    pipelinePromise.catch(() => { cachedModelName = null; });
   }
   return pipelinePromise;
 }

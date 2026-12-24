@@ -31,7 +31,7 @@ parallax index
 parallax doctor
 ```
 
-데이터베이스가 실수로 삭제된 경우에도 다시 index하면 된다. 데이터베이스는 로컬 저장소와 명시적인 memory command에서 파생된다.
+다시 index하면 저장소에서 나온 데이터만 복구된다. 기억한 fact, memory branch, reflection은 데이터베이스에만 있다. 데이터베이스가 삭제됐다면 `init`을 실행하기 전에 [백업](#memory-백업)에서 복원한다.
 
 ## Index가 stale일 때
 
@@ -61,12 +61,15 @@ parallax analyze --base main --head HEAD --json
 해결:
 
 1. `parallax doctor` 또는 UI에서 skipped path와 reason을 확인한다.
-2. 파일이 의도적으로 너무 크다면 gap을 문서화하고 유지한다.
-3. 파일을 index해야 한다면 더 큰 limit으로 다시 실행한다.
+2. reason이 `could not be read`이면 파일이나 디렉터리 권한을 고치고 다시 index한다. `nested too deeply`이면 그 파일과 그 파일을 import하는 파일의 relation이 불완전하다.
+3. 파일이 의도적으로 너무 크다면 gap을 문서화하고 유지한다.
+4. 파일을 index해야 한다면 더 큰 limit으로 다시 실행한다.
 
 ```bash
 parallax index --max-file-bytes 2000000
 ```
+
+Git hook에는 환경 변수 `PARALLAX_MAX_FILE_BYTES=2000000`을 설정한다.
 
 Vendored file이나 generated file에 limit을 무작정 올리지 않는다. 가능하면 ignore rule에 넣거나 indexed tree 밖에 둔다.
 
@@ -171,15 +174,27 @@ CI는 `npm ci` 뒤에 aggregate gate인 `npm run verify`를 실행한다. Source
 | `npm run bench` | Accuracy 또는 retrieval 회귀 | bench report를 비교하고 의도한 behavior 변경일 때만 expectation을 갱신한다. |
 | `npm run test:install-smoke` | packaged CLI가 실행되지 않음 | `npm run build && node dist/src/cli.js --help`를 실행한다. |
 
-## 복구 규칙
+## Memory 백업
 
-확신이 없으면 새 파생 상태를 만든다.
+`.parallax/impact.db`에는 다시 만들 수 없는 fact가 들어 있다. 다음 명령은 MCP 서버가 실행 중이어도 일관된 복사본을 만든다. 대상 파일은 아직 없어야 한다.
 
 ```bash
-rm -rf .parallax
+node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec(\"VACUUM INTO 'parallax-backup.db'\")"
+```
+
+사용 중인 `impact.db`를 `cp`로 복사하지 않는다. 최근 쓰기가 아직 `impact.db-wal`에 있을 수 있다. 복사본은 `.parallax` 밖에 두고 버전 관리에 넣지 않는다.
+
+복원할 때는 데이터베이스를 쓰는 프로세스를 모두 멈추고, 현재 `.parallax`를 다른 이름으로 옮긴 뒤 `parallax init`을 실행한다. 그다음 백업을 `.parallax/impact.db`에 덮어쓰고 `parallax index`를 실행한다.
+
+## 복구 규칙
+
+확신이 없으면 새로 index하되 기존 디렉터리를 보관한다. 백업이 없다면 그 안의 fact가 유일한 사본이다.
+
+```bash
+mv .parallax .parallax.old
 parallax init
 parallax index
 parallax doctor
 ```
 
-로컬 memory fact가 필요 없는 저장소에서만 이 작업을 한다. 데이터베이스 안에 중요한 결정이 있다면 `.parallax`를 삭제하기 전에 export하거나 백업한다.
+`.parallax.old`의 fact가 필요 없음을 확인한 뒤에만 삭제한다.

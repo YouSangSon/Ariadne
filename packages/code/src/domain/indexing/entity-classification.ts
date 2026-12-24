@@ -61,6 +61,15 @@ const languageByFileName = new Map<string, string>([
 
 const configLanguageIds = new Set(['yaml', 'json', 'toml', 'properties', 'shell', 'makefile', 'gradle', 'xml']);
 
+// Languages whose files other files import, so a skipped one hides dependents.
+const importableLanguageIds = new Set([
+  'typescript', 'javascript', 'python', 'go', 'rust', 'java', 'kotlin', 'csharp', 'c', 'cpp', 'shell', 'protobuf', 'graphql'
+]);
+
+export function isImportableSourcePath(relativePath: string): boolean {
+  return importableLanguageIds.has(languageIdForPath(relativePath) ?? '');
+}
+
 export function languageIdForPath(relativePath: string): string | undefined {
   const basename = path.posix.basename(relativePath);
   const byName = languageByFileName.get(basename);

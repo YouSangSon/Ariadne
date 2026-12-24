@@ -4,6 +4,42 @@
 
 Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따릅니다.
 
+## [Unreleased]
+
+업그레이드하기 전에 `.parallax/impact.db`를 [백업](docs/operations.ko.md#memory-백업)하세요. 처음 쓸 때 데이터베이스가 schema v18로 바뀝니다. 설치한 Git hook은 복사본이므로 `parallax install-hook`을 다시 실행하세요.
+
+### 추가
+
+- `analyze --changed-from <file>`: NUL로 구분한 변경 경로를 읽습니다.
+- `reflect --max-calls`: 한 번에 호출할 모델 횟수의 상한이며 기본값은 20입니다.
+- 리포트의 `unchecked` 목록(리포트 스키마 1.4.0): 영향을 확인하지 못한 파일과 이유를 적습니다. 명령 출력, `pr triage`, SARIF에도 나옵니다.
+- `PARALLAX_MAX_FILE_BYTES`: Git hook이 인덱싱할 때 쓰는 파일 크기 한도입니다.
+- 기억한 fact를 백업하고 복원하는 절차.
+
+### 변경
+
+- 영향을 알 수 없으면 impact gate가 통과하지 않고 실패합니다. 변경된 소스 파일이 인덱스에 없거나 너무 크거나 읽을 수 없는 경우, 또는 읽거나 파싱하지 못한 다른 파일이 변경 파일을 import할 수 있는 경우입니다. 보고만 하려면 `--fail-on none`을 씁니다.
+- `pre-push` hook은 push하는 commit을 원격과 비교합니다. checkout하지 않은 commit은 검사하지 않았다고 알립니다.
+- `reflect --dry-run`은 모델을 호출하지 않고, `reflect`는 인덱서가 만든 fact를 요약하지 않습니다.
+- abandoned branch는 복원하기 전까지 쓰기를 거부합니다. 알 수 없는 `--op`도 거절합니다.
+
+### 보안
+
+- 로컬 UI 서버가 다른 `Host` 헤더를 거절합니다. 전에는 웹 페이지가 자기 도메인을 127.0.0.1로 돌려 로컬 리포트를 읽을 수 있었습니다.
+- 모든 `PRIVATE KEY` 블록과, 따옴표로 감싸거나 소문자 또는 `SecretAccessKey` 형태로 쓴 AWS 비밀 키를 가립니다.
+
+### 수정
+
+- 500자가 넘는 기억이 비밀값으로 오인되어 `[REDACTED]`로 저장되던 문제. 이미 그렇게 저장된 값은 복구할 수 없습니다.
+- 병합하거나 분기한 branch의 fact, 다시 기억한 fact, 세션을 가져오는 동안 기억한 fact가 recall에 나오지 않던 문제.
+- branch GC가 active branch에서 쓰는 fact나 방금 분기한 branch를 숨기던 문제.
+- 시계가 뒤로 가면 철회하거나 대체한 fact가 다시 나타나던 문제.
+- 임베딩 모델을 불러오지 못하면 기억이 저장되지 않던 문제. 이제 저장하고 `reembed`를 안내합니다.
+- `reflect`가 중간에 실패하면 끝난 요약을 잃고, 다시 실행하면 같은 fact를 요약하던 문제.
+- impact 분석이 삭제되거나 이름이 바뀐 파일과 비ASCII 이름의 파일, `build`처럼 인덱스가 건너뛰는 디렉터리의 파일을 놓치던 문제.
+- 저장소 밖을 가리키는 symlink가 변경되면 분석이 중단되던 문제.
+- 읽을 수 없거나 너무 깊게 중첩된 파일 하나 때문에 인덱싱 전체가 멈추던 문제.
+
 ## [0.1.0] - 첫 릴리스
 
 Ariadne의 일부로 처음 공개한 버전입니다. Parallax는 저장소를 로컬 SQLite 그래프로 인덱싱하고, 변경이 무엇에 영향을 줄 수 있는지 근거와 신뢰도와 함께 보고합니다. `parallax` CLI, stdio MCP 서버, 로컬 UI, SARIF 출력과 GitHub composite action, Git hook 설치 명령, 계약 diff를 포함한 저장소 간 워크스페이스 카탈로그, `.parallax/`에 저장하는 에이전트 메모리 fact를 제공합니다.

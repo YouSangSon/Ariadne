@@ -763,6 +763,11 @@ function seedRetrievalFixture(repoRoot: string, indexRunId: number): void {
       VALUES ('tx_bench_retrieval', NULL, 'br_main', datetime('now'), 'impact-bench', ?)
     `).run(indexRunId);
     db.prepare(`
+      INSERT OR IGNORE INTO transaction_parents (tx_id, parent_tx_id)
+      SELECT 'tx_bench_retrieval', head_tx_id FROM branches WHERE id = 'br_main' AND head_tx_id IS NOT NULL
+    `).run();
+    db.prepare("UPDATE branches SET head_tx_id = 'tx_bench_retrieval' WHERE id = 'br_main'").run();
+    db.prepare(`
       INSERT OR REPLACE INTO facts (id, entity_id, attribute, value_blob, op, tx_id, redacted)
       VALUES (?, ?, 'session_summary', ?, 'assert', 'tx_bench_retrieval', 0)
     `).run(

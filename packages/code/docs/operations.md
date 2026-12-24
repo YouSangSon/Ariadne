@@ -31,7 +31,7 @@ parallax index
 parallax doctor
 ```
 
-If the database was accidentally deleted, re-indexing is enough. The database is derived from the local repository and explicit memory commands.
+Re-indexing restores only what comes from the repository. Remembered facts, memory branches, and reflections exist nowhere else: if the database was deleted, restore them from a [backup](#back-up-memory) before running `init`.
 
 ## Stale index
 
@@ -61,12 +61,15 @@ Symptom:
 Fix:
 
 1. Inspect the skipped path and reason in `parallax doctor` or the UI.
-2. If the file is intentionally too large, keep the gap documented.
-3. If the file should be indexed, rerun with a higher limit:
+2. If the reason is `could not be read`, fix the file or directory permissions and index again. If it is `nested too deeply`, the relations of that file and of files that import it are incomplete.
+3. If the file is intentionally too large, keep the gap documented.
+4. If the file should be indexed, rerun with a higher limit:
 
 ```bash
 parallax index --max-file-bytes 2000000
 ```
+
+For the Git hooks, set `PARALLAX_MAX_FILE_BYTES=2000000` in the environment instead.
 
 Do not raise the limit blindly for vendored or generated files. Add them to ignore rules or keep them outside the indexed tree when possible.
 
@@ -171,15 +174,27 @@ CI runs `npm ci` and then the aggregate `npm run verify` gate. Reproduce `npm ru
 | `npm run bench` | Accuracy or retrieval regression | Compare the bench report and update expectations only for intentional behavior changes. |
 | `npm run test:install-smoke` | Packaged CLI does not launch | Run `npm run build && node dist/src/cli.js --help`. |
 
-## Recovery rule
+## Back up memory
 
-When unsure, prefer a fresh derived state:
+`.parallax/impact.db` holds remembered facts that cannot be rebuilt. This writes a consistent copy, even while an MCP server is running; the target file must not exist yet:
 
 ```bash
-rm -rf .parallax
+node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec(\"VACUUM INTO 'parallax-backup.db'\")"
+```
+
+Do not copy `impact.db` with `cp` while it is in use: recent writes can still be in `impact.db-wal`. Keep the copy outside `.parallax` and out of version control.
+
+To restore, stop every process that uses the database, move the current `.parallax` aside, run `parallax init`, copy the backup over `.parallax/impact.db`, then run `parallax index`.
+
+## Recovery rule
+
+When unsure, start from a fresh index, but keep the old directory. It is the only copy of your remembered facts unless you have a backup:
+
+```bash
+mv .parallax .parallax.old
 parallax init
 parallax index
 parallax doctor
 ```
 
-Only do this in a repository where you do not need local memory facts. If the database contains important decisions, export or back it up before deleting `.parallax`.
+Delete `.parallax.old` only after you have confirmed that you do not need its facts.

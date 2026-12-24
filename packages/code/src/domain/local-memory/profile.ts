@@ -34,6 +34,7 @@ export interface FactRow {
 export interface BranchRow {
   id: string;
   name: string;
+  head_tx_id: string | null;
 }
 
 export function decodeValue(row: FactRow): RememberValue | '[REDACTED]' {

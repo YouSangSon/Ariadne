@@ -120,6 +120,30 @@ test('impactReportToSarif emits index coverage gaps as warning results', () => {
   assert.equal(sarif.runs[0]?.properties?.omittedCoverageGapCount, 0);
 });
 
+test('impactReportToSarif reports every unchecked file once, as a warning when it blocks the gate', () => {
+  const report = reportFixture();
+  report.changedFiles = ['src/new-api.ts', 'package-lock.json'];
+  report.affectedFiles = [{ path: 'src/new-api.ts', reason: 'changed file not in index', confidence: 'unknown' }];
+  report.actions = [];
+  report.evidence = [];
+  report.unchecked = [
+    { path: 'src/new-api.ts', reason: 'not in the index', blocksGate: true },
+    { path: 'src/locked.ts', reason: 'file could not be read (EACCES)', blocksGate: true },
+    { path: 'package-lock.json', reason: 'file exceeds maxFileBytes', blocksGate: false }
+  ];
+
+  const run = impactReportToSarif(report).runs[0]!;
+
+  const gaps = run.results.filter((item) => item.ruleId === 'parallax.coverage-gap');
+  assert.deepEqual(gaps.map((item) => [item.locations[0]?.physicalLocation.artifactLocation.uri, item.level]), [
+    ['src/new-api.ts', 'warning'], ['src/locked.ts', 'warning'], ['package-lock.json', 'note']
+  ]);
+  assert.equal(gaps[1]?.message.text, 'Impact unknown: src/locked.ts file could not be read (EACCES)');
+  assert.equal(gaps[2]?.message.text, 'Not checked: package-lock.json file exceeds maxFileBytes');
+  assert.equal(new Set(gaps.map((item) => item.partialFingerprints?.parallaxImpact)).size, 3);
+  assert.equal(run.properties?.coverageGapCount, 3);
+});
+
 test('impactReportToSarif omits coverage-gap results without an uploadable changed file anchor', () => {
   const report = reportFixture();
   report.changedFiles = ['workspace:src/new-api.ts'];

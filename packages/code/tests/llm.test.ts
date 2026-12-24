@@ -119,6 +119,28 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
+test('summarize sends the whole prompt, redacting a secret after character 500', async () => {
+  let prompt = '';
+  const server = await startMockServer(async (req, res) => {
+    prompt = (JSON.parse(await readBody(req)) as { messages: Array<{ content: string }> }).messages.at(-1)!.content;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ message: { content: 's'.repeat(900) } }));
+  });
+  process.env.PARALLAX_OLLAMA_BASE_URL = server.url;
+  try {
+    const observations = 'observation '.repeat(200);
+    const result = await withReflectionModel('ollama:gemma2:2b', () =>
+      summarize({ systemPrompt: 'a', userPrompt: `${observations}sk-1234567890ABCDEFGHIJKLMNOPQ end` }));
+    assert.ok(prompt.startsWith(observations));
+    assert.ok(prompt.endsWith('end'));
+    assert.doesNotMatch(prompt, /sk-1234567890/);
+    assert.equal(result.summary.length, 900);
+  } finally {
+    delete process.env.PARALLAX_OLLAMA_BASE_URL;
+    await server.close();
+  }
+});
+
 test('ollama happy path returns summary text and model id', async () => {
   const server = await startMockServer(async (req, res) => {
     assert.equal(req.url, '/api/chat');

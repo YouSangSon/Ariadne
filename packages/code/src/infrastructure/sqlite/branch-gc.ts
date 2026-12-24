@@ -1,5 +1,6 @@
 import { assertAbandonableBranch, branchGcCandidates, MS_PER_DAY, PROTECTED_BRANCH, validateBranchRetention } from "../../domain/local-memory/branches.js";
 import type { AbandonBranchInput, AbandonBranchResult, BranchRow, GcBranchesOptions, GcBranchesResult, RestoreBranchInput, RestoreBranchResult } from "../../domain/local-memory/branches.js";
+import { unarchiveReachable } from "./fact-visibility.js";
 import type { Db } from "./store.js";
 
 /**
@@ -48,15 +49,16 @@ export function abandonBranch(db: Db, input: AbandonBranchInput): AbandonBranchR
 
 /**
  * Sweep abandoned branches. For each branch with state='abandoned' and
- * name != 'main', mark all of that branch's transactions as archived.
+ * name != 'main', mark that branch's transactions as archived, except those
+ * an active branch still reaches (merged in, or forked from).
  * Facts are NEVER deleted — they are content-addressable and may be
  * referenced by other (active) branches. Setting transactions.archived
  * to 1 is what hides them from recall().
  *
  * Phase 4 P4: when `maxAgeDays` is provided, the pass first
  * auto-abandons every active non-main branch whose most-recent activity
- * timestamp (head_tx_id's transactions.ts, or branches.created_at when
- * head_tx_id is NULL) is older than the cutoff `now - maxAgeDays days`.
+ * timestamp (the later of head_tx_id's transactions.ts and
+ * branches.created_at) is older than the cutoff `now - maxAgeDays days`.
  * Auto-abandoned branches then participate in the same archive sweep,
  * so a single call atomically performs `active → abandoned → archived`
  * for the qualifying branches. The original behaviour without
@@ -74,46 +76,43 @@ export function gcBranches(db: Db, options: GcBranchesOptions = {}): GcBranchesR
   const { maxAgeDays } = options;
   validateBranchRetention(maxAgeDays);
 
-  const autoAbandonedIds = new Set<string>();
-  let autoAbandonCandidates: BranchRow[] = [];
-  if (maxAgeDays !== undefined) {
-    const cutoff = new Date(Date.now() - maxAgeDays * MS_PER_DAY).toISOString();
-    autoAbandonCandidates = db
-      .prepare(
-        `SELECT b.id, b.name, b.state
-         FROM branches b
-         LEFT JOIN transactions t ON b.head_tx_id = t.id
-         WHERE b.state = 'active'
-           AND b.name != ?
-           AND COALESCE(t.ts, b.created_at) < ?`
-      )
-      .all(PROTECTED_BRANCH, cutoff) as unknown as BranchRow[];
-    for (const candidate of autoAbandonCandidates) {
-      autoAbandonedIds.add(candidate.id);
-    }
-  }
-
-  const realAbandoned = db
-    .prepare("SELECT id, name, state FROM branches WHERE state = 'abandoned' AND name != ?")
-    .all(PROTECTED_BRANCH) as unknown as BranchRow[];
-
-  const branches = branchGcCandidates(realAbandoned, autoAbandonCandidates);
-
-  const result: GcBranchesResult = {
-    scanned: branches.length,
-    archivedTransactions: 0,
-    autoAbandoned: autoAbandonCandidates.length,
-    branches: [],
-    dryRun
-  };
-  if (branches.length === 0) {
-    return result;
-  }
-
+  // Candidates are read inside the transaction so a concurrent write counts as activity.
   if (!dryRun) {
     db.exec('BEGIN IMMEDIATE');
   }
   try {
+    const autoAbandonedIds = new Set<string>();
+    let autoAbandonCandidates: BranchRow[] = [];
+    if (maxAgeDays !== undefined) {
+      const cutoff = new Date(Date.now() - maxAgeDays * MS_PER_DAY).toISOString();
+      autoAbandonCandidates = db
+        .prepare(
+          `SELECT b.id, b.name, b.state
+           FROM branches b
+           LEFT JOIN transactions t ON b.head_tx_id = t.id
+           WHERE b.state = 'active'
+             AND b.name != ?
+             AND MAX(COALESCE(t.ts, b.created_at), b.created_at) < ?`
+        )
+        .all(PROTECTED_BRANCH, cutoff) as unknown as BranchRow[];
+      for (const candidate of autoAbandonCandidates) {
+        autoAbandonedIds.add(candidate.id);
+      }
+    }
+
+    const realAbandoned = db
+      .prepare("SELECT id, name, state FROM branches WHERE state = 'abandoned' AND name != ?")
+      .all(PROTECTED_BRANCH) as unknown as BranchRow[];
+
+    const branches = branchGcCandidates(realAbandoned, autoAbandonCandidates);
+
+    const result: GcBranchesResult = {
+      scanned: branches.length,
+      archivedTransactions: 0,
+      autoAbandoned: autoAbandonCandidates.length,
+      branches: [],
+      dryRun
+    };
     if (!dryRun && autoAbandonCandidates.length > 0) {
       const promote = db.prepare("UPDATE branches SET state = 'abandoned' WHERE id = ?");
       for (const candidate of autoAbandonCandidates) {
@@ -121,17 +120,24 @@ export function gcBranches(db: Db, options: GcBranchesOptions = {}): GcBranchesR
       }
     }
 
-    const countStmt = db.prepare(
-      'SELECT COUNT(*) AS n FROM transactions WHERE branch_id = ? AND archived = 0'
-    );
-    const archiveStmt = db.prepare(
-      'UPDATE transactions SET archived = 1 WHERE branch_id = ? AND archived = 0'
-    );
+    // Swept branches are excluded by id because a dry run has not flipped their state.
+    const sweepable = `branch_id = ? AND archived = 0 AND id NOT IN (
+      WITH RECURSIVE reachable(id) AS (
+        SELECT head_tx_id FROM branches
+        WHERE head_tx_id IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?))
+        UNION
+        SELECT tp.parent_tx_id FROM transaction_parents tp, reachable r WHERE tp.tx_id = r.id
+      )
+      SELECT id FROM reachable
+    )`;
+    const sweptIds = JSON.stringify(branches.map((branch) => branch.id));
+    const countStmt = db.prepare(`SELECT COUNT(*) AS n FROM transactions WHERE ${sweepable}`);
+    const archiveStmt = db.prepare(`UPDATE transactions SET archived = 1 WHERE ${sweepable}`);
     for (const branch of branches) {
-      const row = countStmt.get(branch.id) as { n: number };
+      const row = countStmt.get(branch.id, sweptIds) as { n: number };
       const archivedTransactions = row.n;
       if (!dryRun && archivedTransactions > 0) {
-        archiveStmt.run(branch.id);
+        archiveStmt.run(branch.id, sweptIds);
       }
       result.archivedTransactions += archivedTransactions;
       result.branches.push({
@@ -144,13 +150,13 @@ export function gcBranches(db: Db, options: GcBranchesOptions = {}): GcBranchesR
     if (!dryRun) {
       db.exec('COMMIT');
     }
+    return result;
   } catch (error: unknown) {
     if (!dryRun) {
       db.exec('ROLLBACK');
     }
     throw error;
   }
-  return result;
 }
 
 /**
@@ -174,8 +180,8 @@ export function restoreBranch(db: Db, input: RestoreBranchInput): RestoreBranchR
   db.exec('BEGIN IMMEDIATE');
   try {
     const branch = db
-      .prepare('SELECT id, name, state FROM branches WHERE name = ?')
-      .get(input.name) as BranchRow | undefined;
+      .prepare('SELECT id, name, state, head_tx_id FROM branches WHERE name = ?')
+      .get(input.name) as (BranchRow & { head_tx_id: string | null }) | undefined;
     if (!branch) {
       throw new Error(`branch not found: ${input.name}`);
     }
@@ -212,6 +218,7 @@ export function restoreBranch(db: Db, input: RestoreBranchInput): RestoreBranchR
     if (archivedCount > 0) {
       unarchiveStmt.run(branch.id);
     }
+    unarchiveReachable(db, branch.head_tx_id);
     db.exec('COMMIT');
     return {
       branchId: branch.id,

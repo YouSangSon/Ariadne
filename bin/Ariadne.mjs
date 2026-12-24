@@ -29,7 +29,8 @@ const help = `Ariadne — integrated agent harness
   Ariadne install-rules [--prefix path] [--global-pointer]
   Ariadne --version
 
-Run from your target project. Only task calls a model, and only with the --model and budget you give it.
+Run from your target project. task calls a model only with the --model and budget you give it;
+code reflect calls its configured model (local Ollama by default).
 Memory configuration: node --env-file=/path/to/Ariadne/.env /path/to/Ariadne/bin/Ariadne.mjs memory ...
 `
 
