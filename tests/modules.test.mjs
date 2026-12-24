@@ -15,6 +15,8 @@ function fixture(t) {
   for (const path of ['bin', 'lib', 'scripts', 'tests', 'tools', 'core/domain', 'core/application', 'modules/integration', 'packages/memory', 'packages/code', 'modules/ontology']) mkdirSync(join(root, path), { recursive: true })
   for (const path of ['bin/Ariadne.mjs', 'bin/code.mjs', 'lib/command.mjs', 'lib/scrub.mjs', 'lib/module-selection.mjs', 'scripts/product.mjs', 'scripts/verify.mjs', 'scripts/mirror-lib.mjs', 'core/domain/product.mjs', 'core/application/product.mjs', 'core/application/verification.mjs', 'core/domain/verification.mjs', 'core/domain/commit.mjs', 'modules/integration/application.mjs', 'modules/integration/domain.mjs', 'modules/integration/files.mjs', 'lib/caps.mjs']) copyFileSync(join(source, path), join(root, path))
   writeFileSync(join(root, 'scripts/check-mirror.mjs'), '')
+  // Without "type": the fake npm of this fixture is CommonJS.
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.0.0', engines: { node: '>=24' } }))
   writeFileSync(join(root, 'guarded.json'), JSON.stringify(guarded))
   const record = `import { appendFileSync, readFileSync } from 'node:fs'; import test from 'node:test'; import { basename } from 'node:path'; import { fileURLToPath } from 'node:url';
 const guarded = JSON.parse(readFileSync(new URL('../guarded.json', import.meta.url), 'utf8'));

@@ -1,0 +1,36 @@
+# Changelog
+
+[한국어](CHANGELOG.md)
+
+Notable changes to the Ariadne core and CLI. The memory service has its own [changelog](packages/memory/CHANGELOG.md).
+
+## Unreleased
+
+### Added
+
+- `task run|status|stop|resume`: writes a report from sources, or fixes code in a copy of a repository and hands over a patch that passed your check.
+- `--version`, and `--help` for `setup`, `verify`, `context`, `skills`, `eval` and `knowledge`.
+- How to report a vulnerability (`SECURITY.en.md`).
+
+### Changed
+
+- `install-rules` does not overwrite a file it did not install or one you edited after install. It lists such files and changes nothing. It also refuses a folder with another tool's `manifest.json`, an Ariadne checkout, and a folder whose links lead outside the prefix.
+- `install-rules` without `--global-pointer` also updates the global blocks it added earlier. It leaves and lists a block you edited.
+- The install, uninstall and adapt scripts reject unknown options, empty values and missing folders.
+- `context` and `skills` reject a missing `--root`. They used to print an empty result as a success.
+- The `Ariadne` command stops with the reason on an unsupported Node.js version.
+
+### Security
+
+- In a code `task`, the settings of a Git repository that the model made under an `--include` path could run a command outside the sandbox.
+- On macOS, a model could rename an `--include` folder to another letter case, and the files it changed there entered the patch and the check.
+- Settings files of Cargo, Gradle, Maven, Deno and others also count as files that decide what the check runs, and a patch does not hold them. Use `--allow-change` for a task that must change one.
+
+### Fixed
+
+- `uninstall` deleted files edited after install. It now keeps and lists them.
+- An install that stopped halfway left global blocks that could not be removed. Files are now replaced whole, so an interrupted write cannot cut a global file short.
+- `adapt` followed a link that leads outside the repository and changed that file. It now refuses.
+- `adapt` lost its own block in a project whose `CLAUDE.md` is a link to `AGENTS.md`.
+- Model login and usage errors were shown as the reason `success`. The message of the model program is shown instead.
+- `task stop` could stop a running task and still say that none was active.

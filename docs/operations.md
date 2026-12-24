@@ -152,7 +152,7 @@ node /path/to/Ariadne/bin/Ariadne.mjs code install-agent --dry-run
 
 ## 공통 규칙과 스킬 배포
 
-공통 규칙(`core/AGENTS.core.md`)과 스킬을 설치 경로에 복사한다. 같은 명령을 다시 실행하면 바뀐 파일만 쓴다.
+공통 규칙(`core/AGENTS.core.md`)과 스킬을 설치 경로에 복사한다. 같은 명령을 다시 실행하면 바뀐 파일만 쓴다. 설치 경로에 있던 다른 파일이나 설치 뒤 고친 파일은 덮어쓰지 않고, 목록을 보여 준 뒤 아무것도 바꾸지 않고 끝낸다.
 
 ```sh
 node scripts/install.mjs                  # 또는 node bin/Ariadne.mjs install-rules
@@ -166,6 +166,14 @@ node scripts/install.mjs --global-pointer
 # ~/.claude/CLAUDE.md  마커 블록 안에 @~/.harness/core/AGENTS.core.md 한 줄
 # ~/.codex/AGENTS.md   마커 블록 안에 코어 규칙 사본 (Codex는 import 문법이 없다)
 # 기존 파일은 ~/.harness/backup/에 백업한다. uninstall은 설치 뒤 바뀌지 않은 파일만 백업으로 되돌린다
+```
+
+Claude Code와 Codex는 `~/.harness/skills`를 읽지 않는다. 다른 프로젝트에서 스킬을 쓰려면 생성한 미러를 그 프로젝트에 복사한다. 이름이 같은 스킬이 있으면 덮어쓰므로 먼저 확인하고, 갱신할 때도 다시 복사한다.
+
+```sh
+mkdir -p /path/to/project/.claude/skills /path/to/project/.agents/skills
+cp -R .claude/skills/. /path/to/project/.claude/skills/   # Claude Code
+cp -R .agents/skills/. /path/to/project/.agents/skills/   # Codex
 ```
 
 ## 프로젝트에 적용
@@ -226,13 +234,15 @@ node scripts/verify.mjs
 node scripts/install.mjs
 ```
 
-설치 버전은 `manifest.json`과 프로젝트 `AGENTS.md`의 마커(`<!-- harness:begin v0.1.0 -->`)에 기록된다. 각 프로젝트에서 `adapt-apply.mjs`를 다시 실행하면 마커 블록이 새 버전으로 바뀐다.
+설치 버전은 `manifest.json`과 프로젝트 `AGENTS.md`의 마커(`<!-- harness:begin v0.1.0 -->`)에 기록된다. `install.mjs`는 `--global-pointer` 없이 실행해도 전에 넣은 전역 마커 블록을 함께 갱신하고, 새 버전에서 빠진 파일을 지운다. 사용자가 지운 블록은 되살리지 않고, 블록 안을 고쳤으면 갱신하지 않고 알린다. 전역 규칙은 블록 밖에 쓴다. 파일 해시를 기록하지 않던 이전 설치본에서 처음 갱신할 때는 고친 파일과 블록을 구분하지 못하고 덮어쓴다. 고친 내용이 있으면 먼저 옮긴다. 설치 경로를 둘 이상 쓰면 Codex 전역 블록은 내용이 같아 어느 설치본의 것인지 구분하지 못한다.
+
+각 프로젝트에서 `adapt-apply.mjs --target <프로젝트>`를 다시 실행하면 마커 블록이 새 버전으로 바뀐다. `--verify-cmd`를 생략하면 저장된 검증 명령을 유지한다.
 
 ## 제거
 
 | 범위 | 명령 | 결과 |
 | --- | --- | --- |
-| 설치 경로 | `node scripts/uninstall.mjs` | manifest에 기록한 파일을 지운다. `--global-pointer`가 넣은 마커 블록만 걷어내며, 설치 뒤 사용자가 고친 내용은 남긴다. 백업은 블록 밖이 그대로일 때만 되돌린다 |
+| 설치 경로 | `node scripts/uninstall.mjs` | manifest에 기록한 파일을 지운다. 설치 뒤 고친 파일은 남기고 목록을 보여 준다. `--global-pointer`가 넣은 마커 블록만 걷어내며, 블록 밖에 쓴 내용은 남긴다. 블록 안을 고쳤으면 블록도 남기고 알린다. 백업은 블록 밖이 그대로일 때만 되돌린다. 파일 해시가 없는 이전 설치본에서는 고친 파일도 지운다 |
 | 프로젝트 | `node scripts/adapt-remove.mjs --target /path/to/project` | 마커 블록, `CLAUDE.md`의 `@AGENTS.md` 줄, 생성 파일을 지운다. 설치 뒤 고친 내용은 남기고, 백업은 블록 밖이 그대로일 때만 되돌린다. 사용자 파일과 `.harness/reqs/`는 남는다 |
 
 프로젝트 제거 뒤 `git status`가 깨끗하면 정상이다.

@@ -5,14 +5,15 @@ export const SRT_VERSION = '0.0.84'
 // Files that decide what the check runs. macOS opens PACKAGE.JSON and package.j\u017Fon as package.json, so names are folded first.
 const PROTECTED = new RegExp(`(^|/)(${[
   'package\\.json', 'package-lock\\.json', 'npm-shrinkwrap\\.json', 'yarn\\.lock', 'pnpm-lock\\.yaml', 'pnpm-workspace\\.yaml', 'bun\\.lockb?', 'bunfig\\.toml', '\\.npmrc', '\\.yarnrc(\\.yml)?', '\\.pnpmfile\\.c?js',
-  '(jest|vitest|vite|eslint|playwright|ava|babel|karma|cypress)\\.(config|workspace|conf)\\.\\w+', '\\.mocharc\\.\\w+', '\\.babelrc(\\.\\w+)?', '[jt]sconfig[^/]*\\.json', '\\.eslintrc(\\.\\w+)?', 'biome\\.jsonc?', '(poetry|uv)\\.lock', 'gemfile(\\.lock)?', '(gnu)?makefile', 'justfile',
-  'pytest\\.ini', 'conftest\\.py', 'setup\\.(cfg|py)', 'tox\\.ini', 'pyproject\\.toml', 'go\\.(mod|sum|work)', 'cargo\\.(toml|lock)', '\\.env[^/]*', 'node_modules/.*',
+  '(jest|vitest|vite|eslint|playwright|ava|babel|karma|cypress)\\.(config|workspace|conf)\\.\\w+', '\\.mocharc\\.\\w+', '\\.babelrc(\\.\\w+)?', '[jt]sconfig[^/]*\\.json', '\\.eslintrc(\\.\\w+)?', 'biome\\.jsonc?', '(poetry|uv)\\.lock', 'gemfile(\\.lock)?', '(gnu)?makefile', '\\.?justfile', 'deno\\.(jsonc?|lock)', '\\.swcrc', '\\.rspec', 'rakefile',
+  '\\.?pytest\\.(ini|toml)', 'noxfile\\.py', 'conftest\\.py', 'setup\\.(cfg|py)', 'tox\\.ini', 'pyproject\\.toml', 'go\\.(mod|sum|work|work\\.sum)', 'cargo\\.(toml|lock)', '\\.cargo/config(\\.toml)?', 'build\\.rs', 'rust-toolchain(\\.toml)?',
+  'pom\\.xml', '(build|settings)\\.gradle(\\.kts)?', 'gradle\\.properties', 'gradlew(\\.bat)?', 'mvnw(\\.cmd)?', '(gradle|\\.mvn)/.*', '\\.env[^/]*', 'node_modules/.*',
 ].join('|')})$`, 's')
 const fold = (path) => path.normalize('NFKC').toLowerCase()
 const TEST = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]*$/i
 const REGULAR = ['000000', '100644', '100755']
 const plain = (path) => path.split('/').reduce((parts, part) => part === '..' ? parts.slice(0, -1) : ['', '.'].includes(part) ? parts : [...parts, part], []).join('/')
-const under = (path, entries) => entries.some((entry) => fold(`${path}/`).startsWith(fold(`${entry}/`)))
+export const under = (path, entries) => entries.some((entry) => fold(`${path}/`).startsWith(fold(`${entry}/`)))
 
 /** What a patch must not hold: links and nested repositories always, files behind the check, or named in it, unless the user allowed them. */
 export const refusals = (changes, { check, protect, allow }) => changes.flatMap(({ path, mode, old }) => {
