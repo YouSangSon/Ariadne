@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../lib/command.mjs'
@@ -27,6 +27,7 @@ const help = `Ariadne — integrated agent harness
   Ariadne memory backup-create|backup-verify|restore-smoke
   Ariadne knowledge promote|index --vault path --project name
   Ariadne install-rules [--prefix path] [--global-pointer]
+  Ariadne --version
 
 Run from your target project. Only task calls a model, and only with the --model and budget you give it.
 Memory configuration: node --env-file=/path/to/Ariadne/.env /path/to/Ariadne/bin/Ariadne.mjs memory ...
@@ -37,6 +38,15 @@ function built(path, module) {
   return path
 }
 async function main() {
+  const { version, engines } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const needed = engines.node.slice(2)
+  if (process.versions.node.localeCompare(needed, 'en', { numeric: true }) < 0) throw new Error(`Node.js ${needed} or newer is required, found ${process.versions.node}`)
+  if (['--version', '-v'].includes(command)) { console.log(version); return 0 }
+  // These commands have no usage text of their own.
+  if (['setup', 'verify', 'context', 'skills', 'eval', 'knowledge'].includes(command) && args.some((arg) => ['--help', '-h'].includes(arg))) { console.log(help); return 0 }
+  if (command === 'install-rules' && args.some((arg) => /^--root(=|$)/.test(arg))) throw new Error('install-rules always installs from this checkout; --root is not accepted')
+  const target = ['context', 'skills'].includes(command) && args[args.indexOf('--root') + 1]
+  if (target && args.includes('--root') && !statSync(target, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`--root is not a folder: ${target}`)
   const plan = commandPlan(command, args, join(root, 'bin/code.mjs'))
   if (plan.kind === 'help') { console.log(help); return 0 }
   const path = plan.module ? built(join(root, plan.path), plan.module) : join(root, plan.path)

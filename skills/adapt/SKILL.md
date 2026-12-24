@@ -7,6 +7,8 @@ description: 프로젝트 하네스 맞춤 담당. 사용자가 하네스 설치
 
 프로젝트를 감지해 하네스 파일을 생성·갱신한다. 판단(감지·확인·보고)은 여기서,
 파일 쓰기는 스크립트가 한다 — 스크립트 소스를 읽지 말고 블랙박스로 호출한다.
+스크립트는 설치본(`~/.harness`)이 아니라 Ariadne 체크아웃에 있다. 아래 `<Ariadne>`는
+그 경로다. 모르면 사용자에게 묻는다.
 
 ## 절차
 
@@ -15,7 +17,7 @@ description: 프로젝트 하네스 맞춤 담당. 사용자가 하네스 설치
    `go.mod`, CI 설정, 모노레포 워크스페이스
 2. **검증 명령 확정** — 감지된 기존 스크립트를 채택한다.
    없으면 **사용자에게 질문 1개**로 확인한다 (추측 생성 금지)
-3. **생성** — `node scripts/adapt-apply.mjs --target <프로젝트> --verify-cmd "<확정 명령>"`
+3. **생성** — `node <Ariadne>/scripts/adapt-apply.mjs --target <프로젝트> --verify-cmd "<확정 명령>"`
    실행. 캡 산정·마커·백업·manifest는 스크립트 소관이다.
    재실행(refresh)도 같은 명령 — 멱등이다
 4. **충돌 보고** — 프로젝트의 기존 규칙 파일(CLAUDE.md 사용자 영역, 글로벌 지침)과
@@ -23,7 +25,7 @@ description: 프로젝트 하네스 맞춤 담당. 사용자가 하네스 설치
 5. **보고** — 스크립트가 출력한 created/updated/skipped와 다음 단계
    (첫 REQ는 req-capture로)를 사용자에게 전한다
 
-제거는 `node scripts/adapt-remove.mjs --target <프로젝트>` — manifest 기반 복원,
+제거는 `node <Ariadne>/scripts/adapt-remove.mjs --target <프로젝트>` — manifest 기반 복원,
 사용자 파일과 `.harness/reqs/`는 보존된다.
 
 ## 금지

@@ -28,13 +28,13 @@ export function claudeEdit({ command, model, effort, timeout, workspace, repo })
       sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, network: { allowLocalBinding: true }, filesystem: limits({ workspace, repo, folder, tmp }) },
     }
     // A file, not a pipe: what the CLI wrote is still there if this process dies.
-    const out = openSync(log, 'w+')
+    const out = openSync(log, 'w+'), errors = openSync(`${log}.stderr`, 'w+')
     try {
       const run = await runProcess(command, ['-p', '--model', model, '--effort', effort, '--output-format', 'stream-json', '--verbose', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk',
         '--tools', 'Bash,Read,Edit,Write', '--allowedTools', 'Bash,Edit(./**),Write(./**)', '--settings', JSON.stringify(settings), '--max-budget-usd', String(allowance_usd)],
-      { cwd: folder, env: { ...env(tmp), CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stdout: out, timeout, stopped, onStart })
-      return claudeAnswer(run, tail(out, Infinity).split('\n').map((line) => { try { return JSON.parse(line) } catch { return null } }))
-    } finally { closeSync(out) }
+      { cwd: folder, env: { ...env(tmp), CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stdout: out, stderr: errors, timeout, stopped, onStart })
+      return claudeAnswer(run, tail(out, Infinity).split('\n').map((line) => { try { return JSON.parse(line) } catch { return null } }), tail(errors))
+    } finally { closeSync(out); closeSync(errors) }
   }
 }
 

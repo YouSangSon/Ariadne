@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { under } from '../change.mjs'
 import { absolutePath, endInside } from './process.mjs'
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -111,7 +112,9 @@ export function changeFolders({ workspace, state, include, base }) {
         }
         if (!nested.length) throw error
       }
-      if (include.length) git(['--literal-pathspecs', 'rm', '-rq', '--cached', '--ignore-unmatch', '--', ...include], at)
+      // Not git rm: it looks into a nested repository, and there git runs the commands that its settings name.
+      const included = git(['ls-files', '--cached', '-z'], at).toString().split('\0').filter((path) => path && under(path, include))
+      if (included.length) git(['update-index', '--force-remove', '-z', '--stdin'], { ...at, input: included.join('\0') })
       const refused = refuse(changes())
       if (refused.length) git(['--literal-pathspecs', 'restore', '--staged', `--source=${base}`, '--pathspec-from-file=-', '--pathspec-file-nul'], { ...at, input: refused.map(({ path }) => path).join('\0') })
       const patch = git(['diff', '--cached', '--binary', '--full-index', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', base], at), patch_sha256 = hash(patch)
