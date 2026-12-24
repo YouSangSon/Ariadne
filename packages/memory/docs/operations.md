@@ -30,8 +30,13 @@ specific backend regardless of environment defaults.
 Cron example (daily at 03:00):
 
 ```cron
-0 3 * * * cd /opt/akasha && /usr/bin/npm run backup:create >>/var/log/akasha-backup.log 2>&1
+0 3 * * * cd /opt/akasha && set -a && . ./.env && set +a && /usr/bin/npm run backup:create >>/var/log/akasha-backup.log 2>&1
 ```
+
+Cron does not read `.env`, so the command loads it. Backups run on the host:
+set `DATABASE_URL` there, with `127.0.0.1:5432` as its host. The `pg_dump` on the host
+must have the server's major version (16): an older one refuses to run, and a dump
+from a newer one may not restore.
 
 systemd timer alternative — see [docs/self-hosted-operations.md](self-hosted-operations.md)
 for a working unit file.
@@ -59,7 +64,17 @@ old, verifies local artifact checksums, and verifies the off-host copies on
 `BACKUP_TARGET_HOST`. Run it at the end of every backup cycle:
 
 ```cron
-5 3 * * * cd /opt/akasha && /usr/bin/npm run backup:verify
+5 3 * * * cd /opt/akasha && set -a && . ./.env && set +a && /usr/bin/npm run backup:verify
+```
+
+## Table growth
+
+`audit_log` and `context_pack_runs` grow with every call and are never pruned.
+Decide how long you must keep them, back up first, then delete older rows:
+
+```sql
+DELETE FROM audit_log WHERE created_at < now() - interval '180 days';
+DELETE FROM context_pack_runs WHERE created_at < now() - interval '180 days';
 ```
 
 ## Restore
@@ -80,27 +95,45 @@ skip the Qdrant restore step and validate with `VECTOR_BACKEND=pgvector`.
 ### Production restore
 
 ```bash
-# 1. Stop traffic to the bad instance.
+set -eu
+BACKUP=/var/lib/developer-memory-os/backups
+set -a; . ./.env; set +a
+# With pgvector: export COMPOSE_FILE=compose.yaml:compose.pgvector.yaml
+
+DB=${POSTGRES_DB:-memory_os}
+DUMP="$BACKUP/postgres-YYYYMMDD-HHMM.sql.gz"
+sql() { docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-memory}" "$@"; }
+
+# 1. Stop traffic, and restore into a new database next to the current one.
+#    A damaged or incompatible dump fails here, and the current data stays as it is.
 docker compose stop app
+gunzip -t "$DUMP"
+gunzip -c "$DUMP" | tail -n 20 | grep "PostgreSQL database dump complete"
+sql -d postgres -c "DROP DATABASE IF EXISTS \"${DB}_restored\"" -c "CREATE DATABASE \"${DB}_restored\""
+gunzip -c "$DUMP" | sql --single-transaction -d "${DB}_restored"
 
-# 2. Drop and recreate Postgres data dir; restore from the gzip SQL dump.
-docker compose down -v postgres
-docker compose up -d postgres
-gunzip -c /var/lib/developer-memory-os/backups/postgres-YYYYMMDD-HHMM.sql.gz \
-  | docker compose exec -T postgres psql -U memory -d memory_os
+# 2. Swap the names. The previous database stays as ${DB}_old.
+sql -d postgres --single-transaction \
+  -c "ALTER DATABASE \"${DB}\" RENAME TO \"${DB}_old\"" \
+  -c "ALTER DATABASE \"${DB}_restored\" RENAME TO \"${DB}\""
 
-# 3. Restore Qdrant snapshot when VECTOR_BACKEND=qdrant.
+# 3. Restore the Qdrant snapshot when VECTOR_BACKEND=qdrant.
+#    With pgvector the vectors are in the Postgres dump; skip this step.
 QDRANT_COLLECTION_NAME=${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
-curl -X POST \
-  "http://127.0.0.1:6333/collections/${QDRANT_COLLECTION_NAME}/snapshots/upload?priority=snapshot" \
-  -F snapshot=@/var/lib/developer-memory-os/backups/qdrant-YYYYMMDD-HHMM.snapshot
+curl -fsS -H "api-key: ${QDRANT_API_KEY:-local-qdrant-key}" -X POST \
+  "${QDRANT_URL:-http://127.0.0.1:6333}/collections/${QDRANT_COLLECTION_NAME}/snapshots/upload?priority=snapshot" \
+  -F "snapshot=@$BACKUP/qdrant-YYYYMMDD-HHMM.snapshot"
 
-#    For VECTOR_BACKEND=pgvector, vectors are in the Postgres dump; skip this step.
-
-# 4. Verify and resume traffic.
-docker compose start app
-curl http://localhost:8787/readyz
+# 4. Resume traffic and verify.
+docker compose up -d --wait app
+curl -fsS http://localhost:8787/readyz
 ```
+
+This needs free disk space for a second copy of the database. Step 2 fails without
+changing anything while another client, such as a separate worker, is connected, or
+when a `_old` database from an earlier restore still exists. When you no longer need
+the previous data, drop the `_old` database. If Postgres itself cannot start, use the
+disaster recovery steps.
 
 For complete recovery from a destroyed host, follow [deployment.md
 §Disaster recovery](deployment.md#disaster-recovery).
@@ -111,10 +144,17 @@ Two-phase model: **dry-run first, apply second.**
 
 ### Routine compaction (manual review)
 
+The examples below send one token. Set it from the first entry of
+`MEMORY_API_TOKENS`, without its `:org` suffix:
+
+```bash
+TOKEN=${MEMORY_API_TOKENS%%[:,]*}
+```
+
 ```bash
 # Dry-run shows what would be archived.
 curl -X POST http://localhost:8787/v1/memory/compact \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"projectKey": "my-project"}' | jq
 
@@ -122,7 +162,7 @@ curl -X POST http://localhost:8787/v1/memory/compact \
 
 # Apply once satisfied.
 curl -X POST http://localhost:8787/v1/memory/compact \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"projectKey": "my-project", "dryRun": false}' | jq
 ```
@@ -253,25 +293,25 @@ CLI equivalents:
 ```bash
 # Review records, optionally filtering by tag or archived state.
 curl -X POST http://localhost:8787/v1/memory/list \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"projectKey": "my-project", "tag": "ops", "limit": 50}' | jq
 
 # Edit content or metadata. This refreshes entity and vector state.
 curl -X POST http://localhost:8787/v1/memory/update \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memoryId": 42, "summary": "Updated operational summary"}' | jq
 
 # Replace governance tags.
 curl -X POST http://localhost:8787/v1/memory/tag \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memoryId": 42, "tags": ["ops", "reviewed"]}' | jq
 
 # Archive one record through the recoverable archive path.
 curl -X POST http://localhost:8787/v1/memory/delete \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memoryId": 42}' | jq
 ```
@@ -296,7 +336,7 @@ psql -c "SELECT id, source_record_id, archive_reason, archived_at
 
 # Restore them:
 curl -X POST http://localhost:8787/v1/memory/unarchive \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"archiveIds": [42, 43, 44]}' | jq
 ```
 
@@ -420,7 +460,7 @@ without reindexing. Run:
 
 ```bash
 curl -X POST http://localhost:8787/v1/memory/reindex \
-  -H "Authorization: Bearer $MEMORY_API_TOKENS" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"organizationId": "default", "projectKey": "my-project"}' | jq
 ```
 

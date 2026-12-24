@@ -11,6 +11,7 @@ import {
   assertObject,
 } from "../../application/tools/tool-registry-validation.js";
 import {
+  bootstrapWithRetry,
   startBackgroundWorkers,
   type BackgroundWorkersHandle,
 } from "../../composition/runtime/background-workers.js";
@@ -66,6 +67,7 @@ import {
 import { createMemoryRoutes, type Route } from "./routes/memory.js";
 
 const operatorServerCleanup = new WeakMap<HttpServer, () => Promise<void>>();
+const openMcpStreams = new WeakMap<HttpServer, Set<ServerResponse>>();
 const LOOPBACK_MCP_ALLOWED_HOSTNAMES = [
   "localhost",
   "127.0.0.1",
@@ -211,12 +213,15 @@ export function createOperatorServer(
     );
   }
 
-  return http.createServer(
+  const server = http.createServer(
     async (req: IncomingMessage, res: ServerResponse) => {
       const requestPath = parseRequestPath(req.url);
       observeRequestMetrics(req, res, metrics, requestPath === null
         ? "unknown"
         : routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }));
+      // A kept-alive connection still delivers requests after close(), and each one would delay the exit.
+      const stopping = !server.listening;
+      if (stopping) res.setHeader("connection", "close");
       if (requestPath === null) {
         sendError(res, 400, "invalid request target");
         return;
@@ -286,6 +291,15 @@ export function createOperatorServer(
         }
 
         if (req.url === "/mcp") {
+          if (req.method === "GET") {
+            if (stopping) {
+              sendError(res, 503, "server is shutting down");
+              return;
+            }
+            const streams = openMcpStreams.get(server);
+            streams?.add(res);
+            res.on("close", () => streams?.delete(res));
+          }
           await handleMcpHttpRequest({
             req,
             res,
@@ -363,6 +377,8 @@ export function createOperatorServer(
       }
     },
   );
+  openMcpStreams.set(server, new Set());
+  return server;
 }
 
 function observeRequestMetrics(
@@ -520,6 +536,7 @@ export function startOperatorServer(
     backgroundQueueMetrics,
   });
 
+  const stopping = new AbortController();
   let backgroundWorkers: BackgroundWorkersHandle | null = null;
   let backgroundWorkerStartup: Promise<BackgroundWorkersHandle | null> =
     Promise.resolve(null);
@@ -530,6 +547,7 @@ export function startOperatorServer(
           logger: log,
           metrics,
           failFast: false,
+          bootstrapServices: () => bootstrapWithRetry(log, stopping.signal),
         }),
       )
       .then((handle) => {
@@ -547,6 +565,7 @@ export function startOperatorServer(
   let cleanupPromise: Promise<void> | null = null;
   const cleanup = (): Promise<void> => {
     if (!cleanupPromise) {
+      stopping.abort();
       cleanupPromise = settleCleanup([
         Promise.resolve().then(() => probePool.end()),
         backgroundWorkerStartup.then(async (handle) =>
@@ -594,6 +613,9 @@ export function startOperatorServer(
   return server;
 }
 
+// compose.yaml gives the container 30 seconds before SIGKILL; the rest is for the workers.
+const SHUTDOWN_GRACE_MS = 20_000;
+
 export async function closeOperatorServer(server: HttpServer): Promise<void> {
   await closeHttpServer(server);
   await operatorServerCleanup.get(server)?.();
@@ -601,13 +623,20 @@ export async function closeOperatorServer(server: HttpServer): Promise<void> {
 
 function closeHttpServer(server: HttpServer): Promise<void> {
   return new Promise((resolve, reject) => {
+    const force = setTimeout(() => {
+      rootLogger.warn({ event: "http.shutdown_requests_dropped" }, "requests did not finish in time; closing their connections");
+      server.closeAllConnections();
+    }, SHUTDOWN_GRACE_MS);
     server.close((err?: Error) => {
+      clearTimeout(force);
       if (!err || isServerNotRunningError(err)) {
         resolve();
         return;
       }
       reject(err);
     });
+    // An MCP client keeps its GET stream open forever and loses nothing when it ends.
+    for (const stream of openMcpStreams.get(server) ?? []) stream.destroy();
   });
 }
 

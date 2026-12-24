@@ -103,6 +103,7 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=/opt/akasha
 EnvironmentFile=/opt/akasha/.env
+# DATABASE_URL in .env must use a host address such as 127.0.0.1.
 ExecStart=/usr/bin/npm run backup:create
 ExecStartPost=/usr/bin/npm run backup:verify
 ```

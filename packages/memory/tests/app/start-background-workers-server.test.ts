@@ -131,6 +131,78 @@ describe("startOperatorServer background worker startup", () => {
     servers.pop();
   });
 
+  it("shuts down while an MCP client keeps its event stream open", async () => {
+    const probeEnd = vi.fn().mockResolvedValue(undefined);
+    const server = startOperatorServer({
+      config: buildTestConfig(),
+      registry: {} as ToolRegistry,
+      logger: buildLogger(),
+      bearerTokens: [],
+      dependencyProbes: {},
+      backgroundQueueMetrics: null,
+      oauthProtectedResource: null,
+      oauthTokenVerifier: null,
+      backgroundWorkerStarter: vi.fn().mockResolvedValue({ startedWorkers: [], stop: async () => {} }),
+      probePool: buildProbePool(probeEnd),
+    });
+    servers.push(server);
+    if (!server.address()) await once(server, "listening");
+
+    const request = http.get({
+      port: (server.address() as AddressInfo).port,
+      host: "127.0.0.1",
+      path: "/mcp",
+      headers: { accept: "text/event-stream" },
+    });
+    request.on("error", () => {});
+    const [response] = await once(request, "response");
+    response.on("error", () => {});
+    expect(response.statusCode).toBe(200);
+
+    await closeOperatorServer(server);
+    expect(probeEnd).toHaveBeenCalledOnce();
+    servers.pop();
+  }, 20_000);
+
+  it("finishes an accepted request before it shuts down", async () => {
+    let started!: () => void;
+    let finish!: (value: unknown) => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    const server = startOperatorServer({
+      config: buildTestConfig(),
+      registry: {
+        add_memory: () => new Promise((resolve) => { finish = resolve; started(); }),
+      } as unknown as ToolRegistry,
+      logger: buildLogger(),
+      bearerTokens: [],
+      dependencyProbes: {},
+      backgroundQueueMetrics: null,
+      oauthProtectedResource: null,
+      oauthTokenVerifier: null,
+      backgroundWorkerStarter: vi.fn().mockResolvedValue({ startedWorkers: [], stop: async () => {} }),
+      probePool: buildProbePool(),
+    });
+    if (!server.address()) await once(server, "listening");
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    const send = (method: string, path: string, body?: object) => new Promise<number | undefined>((resolve, reject) => {
+      const request = http.request({
+        agent, method, path, host: "127.0.0.1", port: (server.address() as AddressInfo).port,
+        headers: { "content-type": "application/json", accept: "text/event-stream" },
+      }, (response) => { response.resume().on("end", () => resolve(response.statusCode)); });
+      request.on("error", reject).end(body && JSON.stringify(body));
+    });
+    const saved = send("POST", "/v1/memory", { projectKey: "p", kind: "decision", content: "c" });
+    await running;
+    const stream = send("GET", "/mcp"); // waits for the only connection, so it arrives during the shutdown
+
+    const closed = closeOperatorServer(server);
+    setTimeout(() => finish({ ok: true }), 500);
+    expect(await saved).toBe(200);
+    expect(await stream).toBe(503);
+    await closed;
+    agent.destroy();
+  }, 15_000);
+
   it("stops workers when probe pool cleanup throws synchronously", async () => {
     const stopWorkers = vi.fn().mockResolvedValue(undefined);
     const probeEnd = vi.fn(() => {

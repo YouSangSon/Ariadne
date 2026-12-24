@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setTimeout as delay } from "node:timers/promises";
 import { createPgPool, type PgPool } from "../../src/infrastructure/postgres/connection.js";
 import {
+  migrateFromEnv,
   readPostgresMigrationSql,
   resolveMigrationDatabaseUrl,
   runMigrations,
@@ -136,7 +137,7 @@ async function overlapMigrations(failAfterDdl: boolean) {
     await observer.query(`SELECT pg_advisory_lock(${barrier}::bigint)`);
     // Only injection is synthetic: real PostgreSQL executes the whole batch.
     const pausedPool = {
-      query: (sql: string) => first.query(`${sql}
+      query: (sql: string, values?: unknown[]) => !sql.includes("pg_advisory_xact_lock") ? first.query(sql, values) : first.query(`${sql}
         CREATE TABLE migration_rollback_probe (id integer);
         SELECT pg_advisory_xact_lock(${barrier}::bigint);
         ${failAfterDdl ? "SELECT 1 / 0;" : ""}`),
@@ -455,6 +456,32 @@ describe.skipIf(!process.env.POSTGRES_HOST)("runMigrations", () => {
     }
   });
 
+  it("starts without waiting for a backup when the schema is already current", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+    const backup = createPgPool({ connectionString: testConnectionString });
+
+    try {
+      await runMigrations(pool);
+      const reader = await backup.connect();
+      await reader.query("BEGIN; LOCK TABLE memory_records IN ACCESS SHARE MODE"); // what pg_dump holds
+      const start = pool.query("SET statement_timeout = 3000").then(() => runMigrations(pool));
+      await expect(start).resolves.toBeUndefined();
+      await reader.query("ROLLBACK");
+      reader.release();
+
+      await pool.query("UPDATE applied_schema SET sha256 = 'older'; ALTER TABLE memory_records DROP COLUMN revalidation");
+      await runMigrations(pool);
+      await pool.query("SELECT revalidation FROM memory_records");
+
+      await pool.query("ALTER TABLE memory_records DROP COLUMN revalidation");
+      await migrateFromEnv({ DATABASE_URL: testConnectionString });
+      await pool.query("SELECT revalidation FROM memory_records");
+    } finally {
+      await pool.end();
+      await backup.end();
+    }
+  });
+
   it("applies migration 015 background queue metrics indexes", async () => {
     const pool = createPgPool({
       connectionString: testConnectionString,
@@ -527,6 +554,8 @@ describe("readPostgresMigrationSql", () => {
       },
     });
 
+    const statements = (text: string) => text.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim();
+    expect(statements(sql)).toBe(statements(readPostgresMigrationSql()));
     expect(sql).toContain("CREATE TABLE IF NOT EXISTS sources");
     expect(sql).toContain("CREATE TABLE IF NOT EXISTS ingest_jobs");
     // The embedded snapshot must mirror every on-disk migration so bundled-

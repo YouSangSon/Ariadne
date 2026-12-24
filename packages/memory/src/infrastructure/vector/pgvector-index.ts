@@ -110,7 +110,7 @@ export function createPgVectorIndex(
           "The pgvector extension is required but not installed. " +
           "Have a database admin run: CREATE EXTENSION vector; " +
           "(On the Docker image pgvector/pgvector:pg16 this is done once with " +
-          "`psql -U postgres -c \"CREATE EXTENSION IF NOT EXISTS vector;\"`. " +
+          "`psql -U memory -d memory_os -c \"CREATE EXTENSION IF NOT EXISTS vector;\"`. " +
           "On RDS/Cloud SQL/Supabase, use the managed extension panel or a " +
           "superuser migration.)",
         );
@@ -135,15 +135,23 @@ export function createPgVectorIndex(
         )
       `);
 
-      await pool.query(`
-        ALTER TABLE ${tableName}
-          ADD COLUMN IF NOT EXISTS durability TEXT,
-          ADD COLUMN IF NOT EXISTS title TEXT,
-          ADD COLUMN IF NOT EXISTS summary TEXT,
-          ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT '[]'::jsonb,
-          ADD COLUMN IF NOT EXISTS updated_at TEXT,
-          ADD COLUMN IF NOT EXISTS embedding_version TEXT
-      `);
+      // ALTER TABLE waits for a running pg_dump and blocks every query behind it, so only an older table gets it.
+      const added = ["durability", "title", "summary", "tags", "updated_at", "embedding_version"];
+      const present = await pool.query(
+        "SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass($1) AND attname = ANY($2) AND NOT attisdropped",
+        [tableName, added],
+      );
+      if (present.rows.length < added.length) {
+        await pool.query(`
+          ALTER TABLE ${tableName}
+            ADD COLUMN IF NOT EXISTS durability TEXT,
+            ADD COLUMN IF NOT EXISTS title TEXT,
+            ADD COLUMN IF NOT EXISTS summary TEXT,
+            ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+            ADD COLUMN IF NOT EXISTS updated_at TEXT,
+            ADD COLUMN IF NOT EXISTS embedding_version TEXT
+        `);
+      }
 
       // HNSW index for cosine similarity — preferred over IVFFlat for recall
       // without training; tolerates small tables well (no min-row requirement).

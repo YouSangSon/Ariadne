@@ -21,7 +21,6 @@ it('passes script paths containing shell metacharacters as literal argv', async 
   await expect(readFile(path.join(root, 'injected'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-vi.setConfig({ testTimeout: 15_000 });
 
 afterAll(() => {
   vi.resetConfig();
@@ -502,6 +501,17 @@ describe("client A/B evaluation harness", () => {
     await expect(runClientCommand({ binary: "sh", args: ["-c", 'trap "" TERM; echo $$ > child.pid; while :; do sleep 1; done'], cwd, env: { PATH: process.env.PATH }, stdin: "", finalOutputPath: "" }, 2000)).rejects.toThrow("timed out");
     const pid = Number(await readFile(path.join(cwd, "child.pid"), "utf8"));
     expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  it.skipIf(process.platform === "win32")("finishes when only unreaped processes are left in the child's group", async () => {
+    // macOS answers EPERM for such a group, and ESRCH only once they are reaped.
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); });
+    try {
+      await expect(runClientCommand({ binary: "sh", args: ["-c", "echo done"], cwd: os.tmpdir(), env: { PATH: process.env.PATH }, stdin: "", finalOutputPath: "" }, 10_000)).resolves.toMatchObject({ stdout: "done\n" });
+      expect(kill).toHaveBeenCalled();
+    } finally {
+      kill.mockRestore();
+    }
   });
 
   it("builds the contractually safe plan without retry slots", async () => {

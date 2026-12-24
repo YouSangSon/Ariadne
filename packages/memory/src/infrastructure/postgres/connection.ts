@@ -1,5 +1,7 @@
 import { createRequire } from "node:module";
 
+import { rootLogger } from "../observability/logger.js";
+
 const require = createRequire(import.meta.url);
 
 export type PgQueryRow = Record<string, unknown>;
@@ -32,7 +34,10 @@ type PgPoolConstructor = new (config: {
   max: number;
   idleTimeoutMillis: number;
   connectionTimeoutMillis: number;
-}) => PgPool;
+}) => PgPool & {
+  on(event: "connect", listener: (client: Required<PgPoolClient>) => void): unknown;
+  on(event: "error", listener: () => void): unknown;
+};
 
 const { Pool: NodePostgresPool } = require("pg") as {
   Pool: PgPoolConstructor;
@@ -58,10 +63,18 @@ export function createPgPool(input: CreatePgPoolInput): PgPool {
   assertCreatePgPoolInput(input);
   const options = resolvePgPoolOptions(input);
 
-  return new NodePostgresPool({
+  const pool = new NodePostgresPool({
     connectionString: input.connectionString.trim(),
     ...options,
   });
+  // An "error" event without a listener ends the process. The pool listens only while a client is idle.
+  pool.on("connect", (client) => {
+    client.on("error", (err) => {
+      rootLogger.warn({ event: "postgres.connection_lost", err }, "PostgreSQL connection lost");
+    });
+  });
+  pool.on("error", () => {});
+  return pool;
 }
 
 function assertCreatePgPoolInput(

@@ -4,6 +4,7 @@ import {
   access,
   chmod,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -20,7 +21,6 @@ import {
 const tempDirs: string[] = [];
 const execFileAsync = promisify(execFile);
 
-vi.setConfig({ testTimeout: 15_000 });
 afterAll(() => vi.resetConfig());
 
 afterEach(async () => {
@@ -242,6 +242,17 @@ describe("required backup shell environment guards", () => {
       }
     }
   });
+
+  it.each(["scripts/backup-postgres.sh", "scripts/create-backup.sh"])(
+    "%s fails and leaves no artifact when pg_dump fails",
+    async (scriptPath) => {
+      const result = await runBackupShellScript(scriptPath, { STUB_PG_DUMP_EXIT: "1" });
+
+      expect(result.ok).toBe(false);
+      expect(result.stderr).toContain("pg_dump failed");
+      expect((await readdir(result.backupDir)).filter((name) => name !== "remote.log")).toEqual([]);
+    },
+  );
 
   it.each([
     ["unset", undefined],
@@ -701,7 +712,7 @@ exit "$status"
     ),
     writeExecutable(
       path.join(binDir, "pg_dump"),
-      "#!/usr/bin/env sh\nprintf 'pg_dump:%s\\n' \"$*\" >> \"$STUB_LOG\"\nprintf 'postgres dump bytes'\n",
+      "#!/usr/bin/env sh\nprintf 'pg_dump:%s\\n' \"$*\" >> \"$STUB_LOG\"\nprintf 'postgres dump bytes'\nexit \"${STUB_PG_DUMP_EXIT:-0}\"\n",
     ),
     writeExecutable(path.join(binDir, "gzip"), "#!/usr/bin/env sh\ncat\n"),
     writeExecutable(

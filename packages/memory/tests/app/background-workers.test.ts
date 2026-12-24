@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  bootstrapWithRetry,
   startBackgroundWorkers,
   type BackgroundWorkerServices,
   type StartBackgroundWorkersOptions,
@@ -14,6 +15,30 @@ type StartIngestSweeper = NonNullable<
 >;
 const callStartBackgroundWorkers = (input: unknown) =>
   startBackgroundWorkers(input as StartBackgroundWorkersOptions);
+
+describe("bootstrapWithRetry", () => {
+  const logger = { error: vi.fn() } as unknown as Logger;
+
+  it("keeps trying until the dependencies answer", async () => {
+    const services = {} as BackgroundWorkerServices;
+    const bootstrap = vi.fn(async () => services).mockRejectedValueOnce(new Error("not yet"));
+
+    await expect(
+      bootstrapWithRetry(logger, new AbortController().signal, bootstrap, 1),
+    ).resolves.toBe(services);
+    expect(bootstrap).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops waiting when the server shuts down", async () => {
+    const stopping = new AbortController();
+    const waiting = bootstrapWithRetry(logger, stopping.signal, async () => {
+      throw new Error("not yet");
+    });
+    setImmediate(() => stopping.abort());
+
+    await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+  });
+});
 
 describe("startBackgroundWorkers", () => {
   it.each([undefined, null, "input", 12, true, []])(

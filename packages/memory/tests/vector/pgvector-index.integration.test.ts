@@ -1366,6 +1366,20 @@ describe.skipIf(!HAS_TEST_URL)("pgvector adapter — integration against real pg
 
   // ── Test 1: schema + HNSW index created ──────────────────────────────────
 
+  it("starts without waiting for a running backup", async () => {
+    const backup = await pool.connect();
+    try {
+      await backup.query(`BEGIN; LOCK TABLE ${TABLE} IN ACCESS SHARE MODE`); // what pg_dump holds
+      const started = index.ensureCollection(3).then(() => "started");
+      const waited = new Promise((resolve) => setTimeout(resolve, 4_000, "still waiting"));
+      expect(await Promise.race([started, waited])).toBe("started");
+      await backup.query("ROLLBACK");
+      await started;
+    } finally {
+      backup.release();
+    }
+  });
+
   it("creates the vector extension, table, and HNSW index", async () => {
     // Extension
     const extResult = await pool.query<{ extname: string }>(

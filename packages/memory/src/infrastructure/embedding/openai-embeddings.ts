@@ -40,6 +40,7 @@ export function createOpenAiEmbeddingClient(
       : ({
           embeddings: new OpenAI({
             apiKey: input.apiKey,
+            timeout: 30_000, // writes hold a PostgreSQL connection while they wait
           }).embeddings,
         } satisfies EmbeddingsCreateClient);
   assertEmbeddingsCreateClient(client);

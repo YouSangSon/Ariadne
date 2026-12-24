@@ -83,7 +83,8 @@ export async function runOperator() {
   const composeEnv = {
     ...process.env,
     VECTOR_BACKEND: vectorBackend,
-    QDRANT_URL: "http://qdrant:6333",
+    // The name that wins in compose.yaml: the drill must never reach the operator's own Qdrant.
+    COMPOSE_QDRANT_URL: "http://qdrant:6333",
     ...(qdrantCollectionName
       ? { QDRANT_COLLECTION_NAME: qdrantCollectionName }
       : {}),
