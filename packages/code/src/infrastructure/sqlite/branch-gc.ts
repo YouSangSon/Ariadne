@@ -57,8 +57,8 @@ export function abandonBranch(db: Db, input: AbandonBranchInput): AbandonBranchR
  *
  * Phase 4 P4: when `maxAgeDays` is provided, the pass first
  * auto-abandons every active non-main branch whose most-recent activity
- * timestamp (head_tx_id's transactions.ts, or branches.created_at when
- * head_tx_id is NULL) is older than the cutoff `now - maxAgeDays days`.
+ * timestamp (the later of head_tx_id's transactions.ts and
+ * branches.created_at) is older than the cutoff `now - maxAgeDays days`.
  * Auto-abandoned branches then participate in the same archive sweep,
  * so a single call atomically performs `active → abandoned → archived`
  * for the qualifying branches. The original behaviour without
@@ -76,46 +76,43 @@ export function gcBranches(db: Db, options: GcBranchesOptions = {}): GcBranchesR
   const { maxAgeDays } = options;
   validateBranchRetention(maxAgeDays);
 
-  const autoAbandonedIds = new Set<string>();
-  let autoAbandonCandidates: BranchRow[] = [];
-  if (maxAgeDays !== undefined) {
-    const cutoff = new Date(Date.now() - maxAgeDays * MS_PER_DAY).toISOString();
-    autoAbandonCandidates = db
-      .prepare(
-        `SELECT b.id, b.name, b.state
-         FROM branches b
-         LEFT JOIN transactions t ON b.head_tx_id = t.id
-         WHERE b.state = 'active'
-           AND b.name != ?
-           AND COALESCE(t.ts, b.created_at) < ?`
-      )
-      .all(PROTECTED_BRANCH, cutoff) as unknown as BranchRow[];
-    for (const candidate of autoAbandonCandidates) {
-      autoAbandonedIds.add(candidate.id);
-    }
-  }
-
-  const realAbandoned = db
-    .prepare("SELECT id, name, state FROM branches WHERE state = 'abandoned' AND name != ?")
-    .all(PROTECTED_BRANCH) as unknown as BranchRow[];
-
-  const branches = branchGcCandidates(realAbandoned, autoAbandonCandidates);
-
-  const result: GcBranchesResult = {
-    scanned: branches.length,
-    archivedTransactions: 0,
-    autoAbandoned: autoAbandonCandidates.length,
-    branches: [],
-    dryRun
-  };
-  if (branches.length === 0) {
-    return result;
-  }
-
+  // Candidates are read inside the transaction so a concurrent write counts as activity.
   if (!dryRun) {
     db.exec('BEGIN IMMEDIATE');
   }
   try {
+    const autoAbandonedIds = new Set<string>();
+    let autoAbandonCandidates: BranchRow[] = [];
+    if (maxAgeDays !== undefined) {
+      const cutoff = new Date(Date.now() - maxAgeDays * MS_PER_DAY).toISOString();
+      autoAbandonCandidates = db
+        .prepare(
+          `SELECT b.id, b.name, b.state
+           FROM branches b
+           LEFT JOIN transactions t ON b.head_tx_id = t.id
+           WHERE b.state = 'active'
+             AND b.name != ?
+             AND MAX(COALESCE(t.ts, b.created_at), b.created_at) < ?`
+        )
+        .all(PROTECTED_BRANCH, cutoff) as unknown as BranchRow[];
+      for (const candidate of autoAbandonCandidates) {
+        autoAbandonedIds.add(candidate.id);
+      }
+    }
+
+    const realAbandoned = db
+      .prepare("SELECT id, name, state FROM branches WHERE state = 'abandoned' AND name != ?")
+      .all(PROTECTED_BRANCH) as unknown as BranchRow[];
+
+    const branches = branchGcCandidates(realAbandoned, autoAbandonCandidates);
+
+    const result: GcBranchesResult = {
+      scanned: branches.length,
+      archivedTransactions: 0,
+      autoAbandoned: autoAbandonCandidates.length,
+      branches: [],
+      dryRun
+    };
     if (!dryRun && autoAbandonCandidates.length > 0) {
       const promote = db.prepare("UPDATE branches SET state = 'abandoned' WHERE id = ?");
       for (const candidate of autoAbandonCandidates) {
@@ -153,13 +150,13 @@ export function gcBranches(db: Db, options: GcBranchesOptions = {}): GcBranchesR
     if (!dryRun) {
       db.exec('COMMIT');
     }
+    return result;
   } catch (error: unknown) {
     if (!dryRun) {
       db.exec('ROLLBACK');
     }
     throw error;
   }
-  return result;
 }
 
 /**

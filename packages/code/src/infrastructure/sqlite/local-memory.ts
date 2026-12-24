@@ -1,5 +1,5 @@
 import { contentHash } from "../../domain/identity.js";
-import { assertDistinctMergeBranches } from "../../domain/local-memory/branches.js";
+import { assertDistinctMergeBranches, assertWritableBranch } from "../../domain/local-memory/branches.js";
 import type { EmbeddingResult } from "../../domain/local-memory/embedding.js";
 import { ANN_OVER_FETCH_FACTOR, ANN_OVER_FETCH_MIN, MAX_RECALL_K, MAX_TRACE_DEPTH, prepareRemember, rankSemanticFacts, rowToRecalledFact, traceFactSources } from "../../domain/local-memory/facts.js";
 import type { BranchInput, BranchResult, BranchRow, FactRow, FactWithEmbeddingRow, MergeBranchInput, MergeBranchResult, RecallInput, RecallResult, ReembedCandidate, ReindexVecOptions, ReindexVecResult, RememberInput, RememberResult, TraceInput, TraceResult, TraceSourceRow } from "../../domain/local-memory/model.js";
@@ -10,10 +10,16 @@ import { latestAssertionSql, notSupersededSql, scopeTxsCte, unarchiveReachable }
 import { assertCurrentSchema, ensureVecTable, getRepoId, hasVecTable, isVectorExtensionLoaded, openDatabase, vecTableName } from "./store.js";
 import type { Db } from "./store.js";
 
-function loadBranch(db: Db, name: string): BranchRow {
+export function loadWritableBranch(db: Db, name: string): BranchRow {
+  const branch = loadBranch(db, name);
+  assertWritableBranch(name, branch.state);
+  return branch;
+}
+
+function loadBranch(db: Db, name: string): BranchRow & { state: string } {
   const row = db
-    .prepare('SELECT id, name, head_tx_id FROM branches WHERE name = ?')
-    .get(name) as BranchRow | undefined;
+    .prepare('SELECT id, name, head_tx_id, state FROM branches WHERE name = ?')
+    .get(name) as (BranchRow & { state: string }) | undefined;
   if (!row) {
     throw new Error(`branch not found: ${name}`);
   }
@@ -47,7 +53,7 @@ function currentOnlyNotShadowedSql(factAlias: string, txAlias: string): string {
     WHERE newer_fact.entity_id = ${factAlias}.entity_id
       AND newer_fact.attribute = ${factAlias}.attribute
       AND newer_fact.value_blob = ${factAlias}.value_blob
-      AND (newer_tx.ts, newer_tx.rowid) > (${txAlias}.ts, ${txAlias}.rowid)
+      AND newer_tx.rowid > ${txAlias}.rowid
   )`;
 }
 
@@ -69,7 +75,7 @@ export function remember(
 
   db.exec('BEGIN IMMEDIATE');
   try {
-    const branch = loadBranch(db, branchName);
+    const branch = loadWritableBranch(db, branchName);
     ensureAttributeDef(db, input.attribute);
 
     const ts = new Date().toISOString();
@@ -126,10 +132,16 @@ export function remember(
     }
 
     for (const sourceFactId of evidenceFactIds) {
-      const provId = contentHash(factId, sourceFactId);
-      db.prepare(
-        "INSERT OR IGNORE INTO fact_provenance (id, fact_id, source_fact_id, kind, tx_id) VALUES (?, ?, ?, 'evidence', ?)"
-      ).run(provId, factId, sourceFactId, txId);
+      // An edge from a collected branch is hidden, so it does not count as recorded.
+      db.prepare(`
+        INSERT OR IGNORE INTO fact_provenance (id, fact_id, source_fact_id, kind, tx_id)
+        SELECT ?, ?, ?, 'evidence', ?
+        WHERE NOT EXISTS (
+          SELECT 1 FROM fact_provenance fp
+          INNER JOIN transactions edge_tx ON edge_tx.id = fp.tx_id
+          WHERE fp.fact_id = ? AND fp.source_fact_id = ? AND fp.kind <> 'supersedes' AND edge_tx.archived = 0
+        )
+      `).run(contentHash(factId, sourceFactId, 'evidence', txId), factId, sourceFactId, txId, factId, sourceFactId);
     }
 
     for (const sourceFactId of supersedesFactIds) {
@@ -177,16 +189,16 @@ export function recall(db: Db, input: RecallInput): RecallResult {
     ? `WITH RECURSIVE ${scopeTxsCte('?')},
       ranked AS (
         SELECT *,
-          ROW_NUMBER() OVER (PARTITION BY entity_id, attribute, value_blob ORDER BY ts DESC, tx_seq DESC, id ASC) AS rn
+          ROW_NUMBER() OVER (PARTITION BY entity_id, attribute, value_blob ORDER BY tx_seq DESC, id ASC) AS rn
         FROM (${visible})
       )
       SELECT id, entity_id, attribute, value_blob, op, tx_id, redacted, ts
       FROM ranked
       WHERE rn = 1 AND op = 'assert'
-      ORDER BY ts DESC, id ASC
+      ORDER BY tx_seq DESC, id ASC
       LIMIT ?`
     : `WITH RECURSIVE ${scopeTxsCte('?')}
-      ${visible} ORDER BY t.ts DESC, f.id ASC LIMIT ?`;
+      ${visible} ORDER BY tx_seq DESC, f.id ASC LIMIT ?`;
 
   const rows = db.prepare(sql).all(...params, k) as unknown as FactRow[];
   return { facts: rows.map(rowToRecalledFact) };
@@ -426,7 +438,7 @@ export function mergeBranches(db: Db, input: MergeBranchInput): MergeBranchResul
 
   db.exec('BEGIN IMMEDIATE');
   try {
-    const target = loadBranch(db, input.target);
+    const target = loadWritableBranch(db, input.target);
     const source = loadBranch(db, input.source);
     if (source.head_tx_id === null) {
       throw new Error(`source branch has no head: ${input.source}`);

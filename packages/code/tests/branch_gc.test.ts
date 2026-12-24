@@ -286,6 +286,7 @@ test('gc --max-age auto-abandons active non-main branches with stale head_tx_id'
       `UPDATE transactions SET ts = '2020-01-01T00:00:00.000Z'
        WHERE branch_id = (SELECT id FROM branches WHERE name = 'stale')`
     ).run();
+    db.exec("UPDATE branches SET created_at = '2020-01-01T00:00:00.000Z' WHERE name = 'stale'");
   });
 
   const result = withAgentMemoryDb(repoRoot, false, (db) =>
@@ -337,6 +338,7 @@ test('gc --max-age dry-run reports candidates without writing', async () => {
       `UPDATE transactions SET ts = '2020-01-01T00:00:00.000Z'
        WHERE branch_id = (SELECT id FROM branches WHERE name = 'stale')`
     ).run();
+    db.exec("UPDATE branches SET created_at = '2020-01-01T00:00:00.000Z' WHERE name = 'stale'");
   });
 
   const result = withAgentMemoryDb(repoRoot, false, (db) =>

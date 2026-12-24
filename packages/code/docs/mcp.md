@@ -49,7 +49,7 @@ All registered tools use the `parallax_` prefix. This table is checked against t
 | `parallax_branch` | Create a new memory branch forking from an existing branch (default `main`); recall on it includes the facts it was forked from; no data copied | No |
 | `parallax_merge` | Create a merge transaction so recall on the target walks both branch DAGs | No |
 | `parallax_reflect` | Group older facts by entity and summarize each group into a new summary fact with provenance | No |
-| `parallax_abandon_branch` | Mark a branch as abandoned so later GC archives its transactions (cannot abandon `main`) | No |
+| `parallax_abandon_branch` | Mark a branch as abandoned so later GC archives its transactions; writes to it are refused until it is restored (cannot abandon `main`) | No |
 | `parallax_gc_branches` | Archive transactions of abandoned branches so recall stops surfacing them, except those merged into or forked by an active branch; facts are never deleted | No |
 | `parallax_profile` | Aggregate facts about an entity into static / dynamic / summary buckets | Yes |
 | `parallax_explain_entity` | Return compact direct relation and evidence context for one indexed entity | No |

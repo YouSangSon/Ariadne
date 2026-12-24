@@ -23,8 +23,8 @@ export function unarchiveReachable(db: Db, headTxId: string | null): void {
 }
 
 /**
- * Join condition binding a fact to its latest unarchived assertion, so the join
- * also drops facts never asserted in scope. Unary + keeps the planner on the
+ * Join condition binding a fact to its latest unarchived assertion (by rowid, the
+ * commit order: ts can step back with the clock), so the join also drops facts never asserted in scope. Unary + keeps the planner on the
  * primary-key lookup instead of a scan of the archived index.
  */
 export function latestAssertionSql(factAlias: string, txAlias: string, scoped = true): string {
@@ -38,7 +38,7 @@ export function latestAssertionSql(factAlias: string, txAlias: string, scoped = 
       )
       AND +assertion_tx.archived = 0
       ${scoped ? 'AND +assertion_tx.id IN (SELECT id FROM scope_txs)' : ''}
-    ORDER BY assertion_tx.ts DESC, assertion_tx.rowid DESC
+    ORDER BY assertion_tx.rowid DESC
     LIMIT 1
   )`;
 }
@@ -55,6 +55,6 @@ export function notSupersededSql(factAlias: string, txAlias: string): string {
       AND superseding_fact.op = 'assert'
       AND +supersession_tx.archived = 0
       AND +supersession_tx.id IN (SELECT id FROM scope_txs)
-      AND (supersession_tx.ts, supersession_tx.rowid) > (${txAlias}.ts, ${txAlias}.rowid)
+      AND supersession_tx.rowid > ${txAlias}.rowid
   )`;
 }

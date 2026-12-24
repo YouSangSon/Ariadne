@@ -19,7 +19,7 @@ function collectProfile(
     INNER JOIN transactions t ON ${latestAssertionSql('f', 't')}
     LEFT JOIN attribute_defs ad ON ad.name = f.attribute
     WHERE f.entity_id = ? AND ${notSupersededSql('f', 't')}
-    ORDER BY t.ts DESC, f.id ASC
+    ORDER BY t.rowid DESC, f.id ASC
   `;
   const rows = db.prepare(sql).all(asOfTx ?? branch.head_tx_id, entity) as unknown as FactRow[];
 

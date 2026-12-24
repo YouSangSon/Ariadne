@@ -49,7 +49,7 @@ JSON을 반환하는 모든 Parallax tool은 `tools/list`에서 MCP `outputSchem
 | `parallax_branch` | 기존 branch(기본 `main`)에서 새 memory branch를 분기; 이 branch의 recall은 분기 시점의 fact를 포함; 데이터 복사 없음 | 아니오 |
 | `parallax_merge` | target에서의 recall이 두 branch DAG를 모두 걷도록 merge transaction을 생성 | 아니오 |
 | `parallax_reflect` | 오래된 fact를 entity별로 묶어 각 그룹을 provenance가 달린 새 summary fact로 요약 | 아니오 |
-| `parallax_abandon_branch` | 이후 GC가 transaction을 archive하도록 branch를 abandoned로 표시(`main`은 abandon 불가) | 아니오 |
+| `parallax_abandon_branch` | 이후 GC가 transaction을 archive하도록 branch를 abandoned로 표시; 복원하기 전까지 쓰기를 거부(`main`은 abandon 불가) | 아니오 |
 | `parallax_gc_branches` | abandoned branch의 transaction을 archive해 recall이 더 이상 노출하지 않게 함. active branch에 병합됐거나 active branch가 분기해 나온 transaction은 제외; fact 자체는 삭제되지 않음 | 아니오 |
 | `parallax_profile` | 한 entity에 대한 fact를 static / dynamic / summary 버킷으로 집계 | 예 |
 | `parallax_explain_entity` | 인덱싱된 한 entity의 직접 relation과 evidence context를 compact하게 반환 | 아니오 |

@@ -1,6 +1,7 @@
 import { contentHash } from "../../domain/identity.js";
 import { factId } from "../../domain/local-memory/session.js";
 import type { PersistSessionInput, PersistSessionResult } from "../../domain/local-memory/session.js";
+import { loadWritableBranch } from "./local-memory.js";
 import { getRepoId, openDatabase } from "./store.js";
 import type { Db } from "./store.js";
 
@@ -11,22 +12,24 @@ export function persistSessionFacts(repoRoot: string, input: PersistSessionInput
   const db = openDatabase(repoRoot);
   try {
     getRepoId(db, repoRoot);
-    const branch = loadBranch(db, input.branch ?? 'main');
-    const summaryFactId = factId(input.sessionEntityId, 'session_summary', summaryBlob, branch.id);
-    const referenceFactIds = referenceValues.map((value) =>
-      factId(input.sessionEntityId, 'references_file', JSON.stringify(value), branch.id)
-    );
-    const allFactsExist =
-      factExists(db, summaryFactId) &&
-      referenceFactIds.every((referenceFactId) =>
-        factExists(db, referenceFactId) && provenanceExists(db, referenceFactId, summaryFactId)
-      );
-    if (allFactsExist) {
-      return { summaryFactId, referenceFactIds, factsWritten: 0 };
-    }
-
     db.exec('BEGIN IMMEDIATE');
     try {
+      // Read inside the transaction: a head read earlier would drop a concurrent write from the history.
+      const branch = loadWritableBranch(db, input.branch ?? 'main');
+      const summaryFactId = factId(input.sessionEntityId, 'session_summary', summaryBlob, branch.id);
+      const referenceFactIds = referenceValues.map((value) =>
+        factId(input.sessionEntityId, 'references_file', JSON.stringify(value), branch.id)
+      );
+      const allFactsExist =
+        factExists(db, summaryFactId) &&
+        referenceFactIds.every((referenceFactId) =>
+          factExists(db, referenceFactId) && provenanceExists(db, referenceFactId, summaryFactId)
+        );
+      if (allFactsExist) {
+        db.exec('COMMIT');
+        return { summaryFactId, referenceFactIds, factsWritten: 0 };
+      }
+
       ensureAttributeDef(db, 'session_summary', 'Imported coding agent session crystal summary');
       ensureAttributeDef(db, 'references_file', 'Repo-relative file referenced by an imported coding agent session');
 
@@ -85,14 +88,6 @@ export function provenanceExists(db: Db, factIdValue: string, sourceFactId: stri
     .prepare('SELECT 1 AS one FROM fact_provenance WHERE fact_id = ? AND source_fact_id = ?')
     .get(factIdValue, sourceFactId) as { one: number } | undefined;
   return row !== undefined;
-}
-
-export function loadBranch(db: Db, name: string): { id: string; head_tx_id: string | null } {
-  const row = db
-    .prepare('SELECT id, head_tx_id FROM branches WHERE name = ?')
-    .get(name) as { id: string; head_tx_id: string | null } | undefined;
-  if (!row) throw new Error(`branch not found: ${name}`);
-  return row;
 }
 
 export function ensureAttributeDef(db: Db, name: string, description: string): void {
