@@ -40,6 +40,26 @@ test('a secret after character 500 is still redacted', async () => {
   assert.equal((await recallOnRepo(root, { entity: E })).facts[0]?.value, '[REDACTED]');
 });
 
+test('private keys and AWS secrets are refused in every common spelling, at any length', async () => {
+  const root = await makeRepo();
+  const key = ['wJalrXUtnFEMI', 'K7MDENGbPxRfiCYEXAMPLEKEY12'].join('/');
+  const pem = (label: string) => `-----${'BEGIN'} ${label}-----\nMIIsecret\n-----${'END'} ${label}-----`;
+  const secrets = [
+    pem('ENCRYPTED PRIVATE KEY'), pem('RSA PRIVATE KEY'), pem('PGP PRIVATE KEY BLOCK'),
+    `AWS_SECRET_ACCESS_KEY="${key}"`, `export AWS_SECRET_ACCESS_KEY='${key}'`, `aws_secret_access_key = ${key}`,
+    JSON.stringify({ aws_secret_access_key: key }), JSON.stringify(`AWS_SECRET_ACCESS_KEY="${key}"`)
+  ];
+  for (const [index, secret] of secrets.entries()) {
+    for (const value of [secret, `${'x '.repeat(600)}${secret}`]) {
+      await rememberOnRepo(root, { entity: `e:${index}`, attribute: 'note', value });
+      assert.equal((await recallOnRepo(root, { entity: `e:${index}` })).facts[0]?.value, '[REDACTED]', secret.slice(0, 40));
+    }
+  }
+  const harmless = 'set AWS_SECRET_ACCESS_KEY in the environment; the PRIVATE KEY lives in the vault';
+  await rememberOnRepo(root, { entity: E, attribute: 'note', value: harmless });
+  assert.equal((await recallOnRepo(root, { entity: E })).facts[0]?.value, harmless);
+});
+
 test('remember keeps the fact when the embedding model cannot load, and reembed fills it in', async () => {
   const root = await makeRepo();
   const input = { entity: E, attribute: 'note', value: 'keep me' };

@@ -171,7 +171,7 @@ The server exposes impact analysis, context packs, indexed search, a read-only g
 | :--- | :--- |
 | Local-first | Indexing and analysis store data only in the target repository's `.parallax/` |
 | Explicit workspace | Cross-repo analysis covers only repositories and directories you registered |
-| Redaction | Secret-like strings are redacted before they are stored or printed |
+| Redaction | Secrets in known formats are redacted before they are stored or printed; unknown token formats are not recognized |
 | No source edits | Parallax never modifies source files; it reports impact and evidence. MCP analysis tools may append context-pack and telemetry rows to `.parallax/impact.db`, and explicit memory tools write facts |
 | Reproducible core | Offline fixtures pin static impact results; generated IDs, timestamps, and model-backed memory are outside byte-for-byte reproducibility |
 

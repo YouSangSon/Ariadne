@@ -8,7 +8,8 @@ export const secretPatterns: Array<[RegExp, string]> = [
   [/github_pat_[A-Za-z0-9_]{20,}/g, '[REDACTED_GITHUB_TOKEN]'],
   [/xox[baprs]-[A-Za-z0-9-]{20,}/g, '[REDACTED_SLACK_TOKEN]'],
   [/AKIA[0-9A-Z]{16}/g, '[REDACTED_AWS_ACCESS_KEY]'],
-  [/AWS_SECRET_ACCESS_KEY\s*=\s*[A-Za-z0-9/+=]{32,}/g, 'AWS_SECRET_ACCESS_KEY=[REDACTED_AWS_SECRET_ACCESS_KEY]'],
+  // Shell, ini, JSON and JSON-escaped spellings, with or without quotes.
+  [/aws_secret_access_key[\\"']*\s*[=:]\s*[\\"']*[A-Za-z0-9/+=]{32,}/gi, 'AWS_SECRET_ACCESS_KEY=[REDACTED_AWS_SECRET_ACCESS_KEY]'],
   // Google API keys (39 chars total: AIzaSy + 33 char-class).
   [/AIza[0-9A-Za-z_-]{35}/g, '[REDACTED_GOOGLE_API_KEY]'],
   // npm tokens (npm_ + 36 alnum).
@@ -23,7 +24,7 @@ export const secretPatterns: Array<[RegExp, string]> = [
     /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqps?):\/\/[^\s:@/]+:[^\s@/]+@[^\s/]+/g,
     '[REDACTED_DB_URL]'
   ],
-  [/-----BEGIN (?:RSA |OPENSSH |EC |DSA |)?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |OPENSSH |EC |DSA |)?PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]']
+  [/-----BEGIN (?:[\w-]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[\w-]+ )*PRIVATE KEY(?: BLOCK)?-----/g, '[REDACTED_PRIVATE_KEY]']
 ];
 
 export function redactSecretPatterns(input: string): string {
