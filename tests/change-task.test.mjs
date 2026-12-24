@@ -35,7 +35,8 @@ const { spawnSync } = require('node:child_process')
 const dir = __dirname, args = process.argv.slice(2)
 if (args.includes('--version')) { console.log(existsSync(dir + '/old-srt') ? '0.0.1' : '${SRT_VERSION}'); process.exit() }
 appendFileSync(dir + '/checks', JSON.stringify({ pid: process.pid, cwd: process.cwd(), settings: JSON.parse(readFileSync(args[args.indexOf('-s') + 1])), env: process.env }) + '\\n')
-if (existsSync(dir + '/hang-check')) setInterval(() => {}, 1000)
+if (existsSync(dir + '/no-start')) { console.error("Error: Shell 'bash' not found in PATH"); process.exitCode = 1 }
+else if (existsSync(dir + '/hang-check')) setInterval(() => {}, 1000)
 // Like the real one, it exits 0 when a signal ends the command.
 else process.exit(spawnSync('sh', ['-c', args[args.indexOf('-c') + 1]], { stdio: 'inherit' }).status ?? 0)
 `
@@ -323,6 +324,19 @@ test('a check that cannot give an exit code stops before a paid call', (t) => {
   const task = setup(t)
   assert.equal(task.cli('run', task.run.map((value) => value === 'node test/one.test.mjs' ? `${value} &&` : value)).json.state, 'blocked')
   assert.equal(task.calls().length, 0)
+})
+
+test('a sandbox that does not start is not a failed check: it is named, and resume checks again without a call', (t) => {
+  const task = setup(t)
+  task.on('no-start')
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /sandbox of the check did not start: Error: Shell 'bash' not found in PATH/)
+  task.off('no-start'); task.edit(`${FIX}; touch "$DIR/no-start"`)
+  assert.equal(task.cli('resume').json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /sandbox of the check did not start/)
+  task.off('no-start')
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(task.calls().length, 1)
 })
 
 test('a check or a model that never stops printing is stopped, and resume goes on with the reason instead of a repeat', (t) => {

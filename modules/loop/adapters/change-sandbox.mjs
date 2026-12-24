@@ -48,16 +48,18 @@ export function sandboxedCheck({ command, version, timeout, workspace, repo, scr
   const found = spawnSync(command, ['--version'], { encoding: 'utf8' }).stdout?.trim()
   if (found !== version) throw new Error(`the check needs srt ${version}, found ${found || 'none'}; run: npm install -g @anthropic-ai/sandbox-runtime@${version}`)
   return async ({ folder, tmp, log, command: check, onStart, stopped }) => {
-    const settings = `${log}.json`
+    const settings = `${log}.json`, waiting = join(tmp, 'waiting')
     writeFileSync(settings, JSON.stringify({ network: { allowedDomains: [], deniedDomains: [], allowLocalBinding: true }, filesystem: limits({ workspace, repo, folder, tmp }) }))
+    // The command removes this file first. If it is still there afterwards, srt failed before it, for example because a busy computer took too long to find the shell.
+    writeFileSync(waiting, '')
     const out = openSync(log, 'w+')
     try {
       // srt replaces TMPDIR with a shared folder, so the command sets it again. srt also exits 0 when its command is ended by a signal,
       // so only an exit code printed after the check, behind a mark, counts. The mark comes through stdin: arguments are visible to the check.
       const mark = `ariadne-${randomUUID()}`
-      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR=${quoted(tmp)}\nIFS= read -r mark\n(\n${check}\n) < /dev/null\nprintf '\\n%s %s\\n' "$mark" "$?"`], { input: `${mark}\n`, cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, limit: () => almostFull(workspace), stopped, onStart })
+      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR=${quoted(tmp)}\nrm ${quoted(waiting)}\nIFS= read -r mark\n(\n${check}\n) < /dev/null\nprintf '\\n%s %s\\n' "$mark" "$?"`], { input: `${mark}\n`, cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, limit: () => almostFull(workspace), stopped, onStart })
       const [output, code] = tail(out, MAX_OUTPUT).split(`\n${mark} `)
-      return { ...run, code: code === undefined ? undefined : parseInt(code, 10), output: scrub(output) }
+      return { ...run, started: !existsSync(waiting), code: code === undefined ? undefined : parseInt(code, 10), output: scrub(output) }
     } finally { closeSync(out) }
   }
 }

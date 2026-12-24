@@ -45,3 +45,4 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 - `task resume` forgot the `--timeout-seconds` of `task run` and used the default again.
 - When a source of a report `task` was not UTF-8 text, the error did not say which file it was.
 - The model was told not to change files such as `package.json` even when `--allow-change` allowed it.
+- On a busy computer the sandbox of the check in a code `task` can fail to start. That counted as a failed check, and `resume` paid for another call. `resume` now only checks again.

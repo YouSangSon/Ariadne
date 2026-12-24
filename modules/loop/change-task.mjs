@@ -33,10 +33,12 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
       const checking = journal.add('checking', { attempt }), name = `check-${checking}`
       const before = events.findLast((event) => event.type === 'blocked')
       report(attempt ? 'checking the change in a new copy' : `checking the unchanged code${before ? ` again (${before.reason})` : ''}`)
-      const { ended, error, code, output } = await check({ ...folders.build(name, saved), command: config.check, onStart: (child) => journal.update(checking, child), stopped: stopRequested })
+      const { ended, error, started, code, output } = await check({ ...folders.build(name, saved), command: config.check, onStart: (child) => journal.update(checking, child), stopped: stopRequested })
       folders.remove(name)
       if (ended?.outcome === 'stopped') throw stopped()
-      const problem = ended?.reason ?? error?.message ?? (code === undefined ? 'it ended without an exit code' : undefined)
+      // This says nothing about the code, so it is not a result: the next run checks again and does not pay for another attempt.
+      if (!ended && !started) throw failure(`the sandbox of the check did not start: ${error?.message ?? output.trim()}`)
+      const problem = ended?.reason ?? (code === undefined ? 'it ended without an exit code' : undefined)
       if (problem && !attempt) throw failure(`the check gave no result on the unchanged code: ${problem}`)
       journal.add('checked', { attempt, passed: !problem && code === 0, problem, output })
       report(`the check ${!problem && code === 0 ? 'passed' : 'failed'}`)
