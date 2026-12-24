@@ -46,6 +46,15 @@ export function readIgnoredGitPaths(repoRoot: string): Set<string> | null {
   }
 }
 
+/** Which of these paths git ignores. Tracked files, and directories that hold one, are never ignored. */
+export function gitIgnoredPaths(repoRoot: string, paths: readonly string[]): Set<string> {
+  try {
+    return new Set(gitRaw(repoRoot, ['check-ignore', '-z', '--stdin'], paths.join('\0')).split('\0').filter(Boolean));
+  } catch {
+    return new Set(); // Exit 1 means none is ignored; after any other failure none is known to be.
+  }
+}
+
 function readCommitSha(repoRoot: string): string | null {
   try {
     return git(repoRoot, ['rev-parse', 'HEAD']) || null;
@@ -106,11 +115,12 @@ function git(repoRoot: string, args: string[]): string {
   return gitRaw(repoRoot, args).trim();
 }
 
-function gitRaw(repoRoot: string, args: string[]): string {
+function gitRaw(repoRoot: string, args: string[], input = ''): string {
   return execFileSync('git', args, {
     cwd: repoRoot,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore']
+    input,
+    stdio: ['pipe', 'pipe', 'ignore']
   });
 }
 export type { GitSnapshot } from "../../domain/indexing/git-snapshot.js";

@@ -34,6 +34,7 @@ export interface AnalysisPorts {
   changedPath(root: string, file: string): string;
   openSession(root: string, readOnly: boolean): AnalysisSession;
   currentFile(root: string, file: string): CurrentFile;
+  gitIgnoredPaths(root: string, paths: readonly string[]): Set<string>;
   sourceEvidence(root: string, file: string, kind: string, confidence: Confidence, target?: EntityRef): Evidence;
   writeReport(root: string, report: ImpactReport): string;
 }
@@ -67,9 +68,13 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
     let importers: Map<string, CanonicalImpactRow[]> | undefined;
     const importersOf = (file: string) => (importers ??= session.unresolvedImporters(changedFiles)).get(file) ?? [];
     const skippedFiles = session.skippedFiles();
-    const unchecked: UncheckedFile[] = skippedFiles
-      .filter((file) => hidesDependencies(file.reason))
-      .map((file) => ({ ...file, blocksGate: true }));
+    const unread = skippedFiles.filter((file) => hidesDependencies(file.reason));
+    const unreadUnchanged = unread.map((file) => file.path).filter((file) => !liveFiles.has(file));
+    // Nothing git ignores is part of the change's repository, such as a database volume owned by another user.
+    const ignored = unreadUnchanged.length > 0 ? ports.gitIgnoredPaths(repoRoot, unreadUnchanged) : new Set<string>();
+    const unchecked: UncheckedFile[] = unread.map((file) => ignored.has(file.path)
+      ? { path: file.path, reason: `${file.reason}; git ignores it`, blocksGate: false }
+      : { ...file, blocksGate: true });
 
     for (const changedFile of changedFiles) {
       const changedEntityId = `file:${changedFile}`;

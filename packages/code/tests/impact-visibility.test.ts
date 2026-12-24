@@ -135,6 +135,39 @@ test('the gate fails when a file that could import the change was not read', { s
   });
 });
 
+test('an unread path that git ignores does not fail the gate, an untracked or tracked one does', { skip: process.getuid?.() === 0 }, async () => {
+  await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': IMPORTER, 'kept/b.ts': IMPORTER, 'pgdata/x': '', 'local/x': '' }, async (root) => {
+    git(root, 'rm', '-q', '--cached', 'pgdata/x', 'local/x');
+    // kept/ is ignored too, but it holds a tracked file.
+    writeFileSync(path.join(root, '.gitignore'), '.parallax\npgdata/\nkept/\n*.out.ts\n');
+    writeFileSync(path.join(root, 'src/deep.out.ts'), `export const d = ${'['.repeat(20_000)}${']'.repeat(20_000)};\n`);
+    const locked = async (name: string, status: number, expected: RegExp) => {
+      const target = path.join(root, name);
+      chmodSync(target, 0);
+      try {
+        await indexProject({ repoRoot: root });
+        const run = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'heuristic');
+        assert.equal(run.status, status, run.stdout + run.stderr);
+        assert.match(run.stderr, expected);
+      } finally {
+        chmodSync(target, 0o755);
+      }
+    };
+    rmSync(path.join(root, 'src/b.ts'));
+    rmSync(path.join(root, 'kept/b.ts'));
+    await locked('pgdata', 0, /Not checked: pgdata directory could not be read[^]*Not checked: src\/deep\.out\.ts .*nested too deeply/);
+    await locked('local', 1, /Impact unknown: local directory could not be read/);
+    await locked('kept', 1, /Impact unknown: kept directory could not be read/);
+    writeFileSync(path.join(root, 'src/b.ts'), IMPORTER);
+    await locked('src/b.ts', 1, /Impact unknown: src\/b\.ts file could not be read/);
+
+    // Without git nothing is known to be ignored.
+    rmSync(path.join(root, 'src/b.ts'));
+    rmSync(path.join(root, '.git'), { recursive: true });
+    await locked('pgdata', 1, /Impact unknown: pgdata/);
+  });
+});
+
 test('an oversized source file fails the gate, an oversized lockfile only when something imports it', async () => {
   const big = 'y'.repeat(1_100_000);
   await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'package-lock.json': '{}\n', 'src/data.json': '{}\n' }, async (root) => {

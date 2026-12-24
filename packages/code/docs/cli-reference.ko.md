@@ -40,7 +40,7 @@
 - `--changed` — 쉼표로 구분된 변경 파일(`--base`/`--head`와 상호 배타).
 - `--changed-from` — `git diff --name-only -z`가 쓴 것처럼 NUL로 구분한 변경 경로 파일. 이름에 쉼표나 줄바꿈이 있을 수 있으면 사용한다.
 - 삭제되거나 이름이 바뀐 파일은 그 파일이 있던 마지막 index run을 기준으로 분석한다. CI에서는 base revision에서 먼저 `parallax index`를 실행하고, 이어서 head revision에서 실행한다. 한 번도 index되지 않은 채 삭제된 파일은 현재 index에서 그 경로를 가리키는 import로 판단한다. 그런 import가 없으면 `Not checked`로 표시되고 gate를 실패시키지 않는다.
-- 영향을 알 수 없으면 `--fail-on none`이 아닌 한 0이 아닌 코드로 종료한다. 변경된 소스 파일이 index에 없거나 `--max-file-bytes`를 넘거나 읽을 수 없는 경우, 또는 읽을 수 없는 다른 파일·디렉터리나 너무 깊게 중첩돼 파싱하지 못한 파일이 하나라도 있는 경우다. 그런 파일이 변경 파일을 import할 수 있기 때문이다. stderr의 `Impact unknown`과 report의 `unchecked` 목록에 나온다.
+- 영향을 알 수 없으면 `--fail-on none`이 아닌 한 0이 아닌 코드로 종료한다. 변경된 소스 파일이 index에 없거나 `--max-file-bytes`를 넘거나 읽을 수 없는 경우, 또는 읽을 수 없는 다른 파일·디렉터리나 너무 깊게 중첩돼 파싱하지 못한 파일이 하나라도 있는 경우다. 그런 파일이 변경 파일을 import할 수 있기 때문이다. git이 무시하는 경로는 읽지 못해도 `Not checked`로만 표시한다. stderr의 `Impact unknown`과 report의 `unchecked` 목록에 나온다.
 - `--max-file-bytes`를 넘는 lockfile 같은 데이터 파일이 변경되면 `Not checked`로 표시되고, index된 파일이 import하지 않는 한 gate를 실패시키지 않는다.
 - `--base` / `--head` — Git ref; `--head`는 `--base`를 요구한다. `--base`/`--head`/`--changed`가 없으면 positional 파일 경로를 받는다.
 - `--depth` — ripple 계산의 최대 traversal 깊이.

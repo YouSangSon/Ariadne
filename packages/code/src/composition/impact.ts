@@ -2,6 +2,7 @@ import { analyzeDiff as analyze } from "../application/impact/analyze.js";
 import type { AnalyzeOptions } from "../domain/model.js";
 import { currentFile, makeEvidence, writeImpactReport } from "../infrastructure/filesystem/impact-sources.js";
 import { changedPathInsideRoot, normalizeRepoRoot } from "../infrastructure/filesystem/security.js";
+import { gitIgnoredPaths } from "../infrastructure/git/snapshot.js";
 import { openAnalysisSession } from "../infrastructure/sqlite/impact.js";
 
 export function analyzeDiff(options: AnalyzeOptions) {
@@ -13,6 +14,7 @@ export const analysisPorts = {
   changedPath: changedPathInsideRoot,
   openSession: openAnalysisSession,
   currentFile,
+  gitIgnoredPaths,
   sourceEvidence: makeEvidence,
   writeReport: writeImpactReport
 };

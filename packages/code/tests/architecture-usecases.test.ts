@@ -43,7 +43,7 @@ test('analysis coordinates semantic readers, report persistence and cleanup with
   };
   const ports: AnalysisPorts = {
     normalizeRoot: () => '/virtual', changedPath: (_root, file) => file,
-    openSession: () => session, currentFile: () => ({ hash: 'same' }),
+    openSession: () => session, currentFile: () => ({ hash: 'same' }), gitIgnoredPaths: () => new Set(),
     sourceEvidence: (_root, file) => ({ id: 'changed', file, kind: 'changed-file', snippet: '', confidence: 'proven' }),
     writeReport: () => '.parallax/reports/report.md'
   };
