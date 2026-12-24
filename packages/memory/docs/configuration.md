@@ -97,7 +97,8 @@ Qdrant variables are only required when `VECTOR_BACKEND=qdrant` (the default).
 
 | Variable | Default | Notes |
 |---|---|---|
-| `QDRANT_URL` | `http://localhost:6333` | Inside compose: `http://qdrant:6333`. |
+| `QDRANT_URL` | `http://localhost:6333` | Address used by commands on the host. The compose `app` container uses it only when `COMPOSE_QDRANT_URL` is unset. |
+| `COMPOSE_QDRANT_URL` | `http://qdrant:6333` | Address used by the compose `app` container. For an external Qdrant, set both to its address. |
 | `QDRANT_API_KEY` | `local-qdrant-key` | Development-only default. Generate a strong replacement in production. |
 | `QDRANT_COLLECTION_NAME` | `memory_chunks_v1` | Bumping the version triggers a reindex. |
 
@@ -476,6 +477,7 @@ HOST=0.0.0.0
 PORT=8787
 DATABASE_URL=postgres://memory:STRONG_PW@db.internal:5432/memory_os
 QDRANT_URL=https://qdrant.internal:6333
+COMPOSE_QDRANT_URL=https://qdrant.internal:6333
 QDRANT_API_KEY=STRONG_QDRANT_KEY
 EMBEDDING_PROVIDER=openai
 OPENAI_API_KEY=sk-prod-...

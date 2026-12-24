@@ -97,7 +97,7 @@ server {
 
   location / {
     proxy_pass         http://127.0.0.1:8787;
-    proxy_set_header   Host              $host;
+    proxy_set_header   Host              127.0.0.1;
     proxy_set_header   X-Real-IP         $remote_addr;
     proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
     proxy_set_header   X-Forwarded-Proto $scheme;
@@ -111,11 +111,20 @@ server {
 `.env` 에 `HOST=127.0.0.1` 설정해서 앱이 loopback에서만 listen하도록; proxy가
 외부 트래픽 forward.
 
+앱은 loopback에 바인드된 동안 `/mcp` 의 `Host` 로 loopback 이름만 받습니다.
+그래서 proxy가 이 헤더를 바꿔 보내야 하며, 공개 이름을 그대로 보내면 403이
+반환됩니다.
+
+proxy를 붙이기 전에 `MEMORY_API_TOKENS` 나 OAuth를 설정하세요. 앱은 loopback에서
+인증 설정 없이도 시작하므로, 그대로 두면 proxy가 로그인 없이 공개하게 됩니다.
+
 ### Caddy
 
 ```caddy
 memory.example.com {
-  reverse_proxy 127.0.0.1:8787
+  reverse_proxy 127.0.0.1:8787 {
+    header_up Host 127.0.0.1
+  }
 }
 ```
 

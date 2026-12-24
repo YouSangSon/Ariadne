@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
 set -eu
+umask 077
 
 timestamp="${BACKUP_TIMESTAMP:-$(date -u +%Y%m%d-%H%M)}"
 created_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -33,7 +34,17 @@ checksum="${artifact}.sha256"
 manifest="${BACKUP_DIR}/manifest-${timestamp}.json"
 
 mkdir -p "${BACKUP_DIR}"
-pg_dump "${DATABASE_URL}" | gzip > "${artifact}"
+partial="${artifact}.partial"
+dumped="${artifact}.dumped"
+trap 'rm -f "${partial}" "${dumped}"' EXIT
+rm -f "${partial}" "${dumped}"
+# sh has no pipefail: only a dump that finished leaves the marker.
+{ pg_dump "${DATABASE_URL}" && : > "${dumped}"; } | gzip > "${partial}"
+if [ ! -e "${dumped}" ]; then
+  echo "pg_dump failed; no backup was written" >&2
+  exit 1
+fi
+mv "${partial}" "${artifact}"
 
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum "${artifact}" > "${checksum}"

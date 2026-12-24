@@ -99,7 +99,7 @@ server {
 
   location / {
     proxy_pass         http://127.0.0.1:8787;
-    proxy_set_header   Host              $host;
+    proxy_set_header   Host              127.0.0.1;
     proxy_set_header   X-Real-IP         $remote_addr;
     proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
     proxy_set_header   X-Forwarded-Proto $scheme;
@@ -113,11 +113,20 @@ server {
 Set `HOST=127.0.0.1` in `.env` so the app only listens on loopback; the
 proxy forwards external traffic.
 
+The app accepts only loopback names in `Host` on `/mcp` while it binds to
+loopback, so the proxy must rewrite the header. Forwarding the public name
+returns 403.
+
+Set `MEMORY_API_TOKENS` or OAuth before you add the proxy. On loopback the app
+starts without them, and the proxy would then publish it without a login.
+
 ### Caddy
 
 ```caddy
 memory.example.com {
-  reverse_proxy 127.0.0.1:8787
+  reverse_proxy 127.0.0.1:8787 {
+    header_up Host 127.0.0.1
+  }
 }
 ```
 

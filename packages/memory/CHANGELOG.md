@@ -8,7 +8,32 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-No changes yet.
+### Fixed
+
+- `backup:create` failed silently: when `pg_dump` failed, it wrote an empty
+  dump with a valid checksum and exited 0. It now fails and writes nothing.
+  Check each older dump: `gunzip -t FILE` must pass, and
+  `gunzip -c FILE | tail -n 20` must show `PostgreSQL database dump complete`.
+- Backup files are readable only by their owner.
+- A dropped Postgres connection no longer stops the server.
+- A failed embedding model download is retried on the next call.
+- The example `.env` pointed the compose `app` container at itself instead of
+  Qdrant. If your `.env` has `QDRANT_URL=http://localhost:6333`, add
+  `COMPOSE_QDRANT_URL=http://qdrant:6333`. An external `QDRANT_URL` still works.
+- OAuth and `PG_*` settings now reach the container. A blank `MCP_OAUTH_*` line in
+  `.env` was ignored there before and now stops the start.
+- Shutdown closes open MCP event streams at once instead of hanging, and gives
+  other requests 20 seconds to finish.
+- Background sweepers wait for Postgres and Qdrant at startup instead of
+  staying off.
+- An unchanged schema is no longer re-applied at every start, so a restart
+  does not wait for a running backup. `npm run db:migrate` always applies it.
+- The production restore steps stop at the first error. They restore into a new
+  database and swap the names, so a bad dump leaves the current data in place.
+
+### Changed
+
+- Calls to Qdrant and the OpenAI embeddings API time out after 30 seconds.
 
 ## [1.0.0]
 

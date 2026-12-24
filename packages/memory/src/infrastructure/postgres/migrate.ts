@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -397,9 +398,6 @@ CREATE TABLE IF NOT EXISTS goal_runs (
   closed_at            TIMESTAMPTZ
 );
 
-ALTER TABLE goal_runs
-  ADD COLUMN IF NOT EXISTS close_note TEXT;
-
 CREATE TABLE IF NOT EXISTS goal_run_iterations (
   id               BIGSERIAL    PRIMARY KEY,
   goal_run_id      BIGINT       NOT NULL REFERENCES goal_runs(id) ON DELETE CASCADE,
@@ -426,6 +424,9 @@ CREATE INDEX IF NOT EXISTS idx_goal_run_iterations_run
 CREATE INDEX IF NOT EXISTS idx_memory_records_goal_run
   ON memory_records (goal_run_id)
   WHERE goal_run_id IS NOT NULL;
+
+ALTER TABLE goal_runs
+  ADD COLUMN IF NOT EXISTS close_note TEXT;
 
 -- Partial indexes for scrape-time background queue backlog gauges.
 -- Mirrors src/db/migrations/015_background_queue_metrics_indexes.sql.
@@ -497,13 +498,31 @@ export function readPostgresMigrationSql(
 const MIGRATION_LOCK_NAMESPACE = 0x41524941;
 const MIGRATION_LOCK_ID = 0x4d494752;
 
-export async function runMigrations(pool: PgPool): Promise<void> {
+export async function runMigrations(pool: PgPool, options: { always?: boolean } = {}): Promise<void> {
   assertMigrationPool(pool);
+
+  const sql = readPostgresMigrationSql();
+  // Comments and spacing differ between the SQL files and the embedded copy, so they must not count as a change.
+  const sha256 = createHash("sha256")
+    .update(sql.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim())
+    .digest("hex");
+  if (!options.always && (await isApplied(pool, sha256))) return;
 
   // One simple-query message keeps lock + DDL atomic; migrations must not control transactions.
   await pool.query(
-    `SELECT pg_catalog.pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID});\n${readPostgresMigrationSql()}`,
+    `SELECT pg_catalog.pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID});
+${sql}
+CREATE TABLE IF NOT EXISTS applied_schema (only_row BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (only_row), sha256 TEXT NOT NULL);
+INSERT INTO applied_schema (sha256) VALUES ('${sha256}') ON CONFLICT (only_row) DO UPDATE SET sha256 = EXCLUDED.sha256;`,
   );
+}
+
+// ALTER TABLE takes an exclusive lock even when it changes nothing, so a start during pg_dump would block every query.
+async function isApplied(pool: PgPool, sha256: string): Promise<boolean> {
+  const table = await pool.query<{ present: boolean }>("SELECT to_regclass('applied_schema') IS NOT NULL AS present");
+  if (!table.rows[0]?.present) return false;
+  const { rows } = await pool.query("SELECT 1 FROM applied_schema WHERE sha256 = $1", [sha256]);
+  return rows.length > 0;
 }
 
 export function resolveMigrationDatabaseUrl(env: NodeJS.ProcessEnv): string {
@@ -574,7 +593,8 @@ export async function migrateFromEnv(
   });
 
   try {
-    await runMigrations(pool);
+    // An operator runs this to repair the schema too, so the marker does not count.
+    await runMigrations(pool, { always: true });
   } finally {
     await pool.end();
   }
