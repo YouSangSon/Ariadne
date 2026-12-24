@@ -194,6 +194,16 @@ git config filter.x.clean 'touch "${ran}"; cat'; git config core.fsmonitor 'touc
   }
 })
 
+test('an included folder renamed to another letter case stays out of the patch and of the check', (t) => {
+  const task = setup(t)
+  mkdirSync(join(task.repo, 'deps')); writeFileSync(join(task.repo, 'deps/real.js'), '1'); writeFileSync(join(task.repo, '.git/info/exclude'), 'deps\n')
+  task.edit(`${FIX}; mv deps moved; mv moved DEPS; echo 2 > DEPS/real.js; echo 1 > DEPS/planted.js`)
+  const result = task.cli('run', [...task.run, '--include', 'deps'])
+  assert.equal(result.json.state, 'completed', result.stderr)
+  assert.deepEqual(result.json.files, ['one.mjs'])
+  assert.doesNotMatch(readFileSync(task.patch, 'utf8'), /DEPS/)
+})
+
 test('--allow-change lets a task edit a protected file, and changed tests are always named', (t) => {
   const task = setup(t)
   task.edit(`${FIX}; echo '{"type":"module","version":"2.0.0","scripts":{"test":"node test/one.test.mjs"}}' > package.json; echo "// more" >> test/one.test.mjs`)

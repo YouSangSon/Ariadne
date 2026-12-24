@@ -13,7 +13,7 @@ const fold = (path) => path.normalize('NFKC').toLowerCase()
 const TEST = /(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]*$/i
 const REGULAR = ['000000', '100644', '100755']
 const plain = (path) => path.split('/').reduce((parts, part) => part === '..' ? parts.slice(0, -1) : ['', '.'].includes(part) ? parts : [...parts, part], []).join('/')
-const under = (path, entries) => entries.some((entry) => fold(`${path}/`).startsWith(fold(`${entry}/`)))
+export const under = (path, entries) => entries.some((entry) => fold(`${path}/`).startsWith(fold(`${entry}/`)))
 
 /** What a patch must not hold: links and nested repositories always, files behind the check, or named in it, unless the user allowed them. */
 export const refusals = (changes, { check, protect, allow }) => changes.flatMap(({ path, mode, old }) => {
