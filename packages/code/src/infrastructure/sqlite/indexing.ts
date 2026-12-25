@@ -70,9 +70,6 @@ function persistCollectedIndexRun(input: {
   collected: CollectedIndexRun;
   priorRun: PriorIndexRun | null;
   delta: IndexDelta;
-  mainBranch: { id: string; head_tx_id: string | null };
-  memoryTxId: string;
-  memoryTs: string;
   commitHistory: readonly (readonly string[])[];
   inputSnapshotHash: string;
 }): IndexResult {
@@ -80,11 +77,10 @@ function persistCollectedIndexRun(input: {
     throw new Error('carry-forward requires unchanged indexed content');
   }
   const stmts = prepareStatements(input.db);
-  const persistCtx: Omit<PersistContext, 'adapterRunId' | 'adapterId'> = {
+  const persistCtx: Omit<PersistContext, 'adapterRunId' | 'adapterId' | 'memoryTxId'> = {
     stmts,
     repoId: input.repoId,
     indexRunId: input.indexRunId,
-    memoryTxId: input.memoryTxId,
     fileIdByPath: new Map<string, number>(),
     fileContentHashByPath: new Map(
       input.indexedFiles.map((file) => [file.relativePath, file.hash])
@@ -125,31 +121,35 @@ function persistCollectedIndexRun(input: {
     const currentRun = input.db.prepare(
       "SELECT id FROM index_runs WHERE repo_id = ? AND status = 'completed' ORDER BY id DESC LIMIT 1"
     ).get(input.repoId) as { id: number } | undefined;
-    const currentBranch = input.db.prepare(
-      "SELECT id, head_tx_id FROM branches WHERE name = 'main'"
-    ).get() as { id: string; head_tx_id: string | null } | undefined;
     if ((currentRun?.id ?? null) !== (input.priorRun?.runId ?? null) ||
-        (currentRun !== undefined && currentRun.id >= input.indexRunId) ||
-        !currentBranch || currentBranch.id !== input.mainBranch.id ||
-        currentBranch.head_tx_id !== input.mainBranch.head_tx_id) {
+        (currentRun !== undefined && currentRun.id >= input.indexRunId)) {
       throw new Error('index publication baseline changed; retry indexing');
     }
+    // A fact remembered since the run started moves main and leaves the plan valid.
+    const mainBranch = input.db.prepare(
+      "SELECT id, head_tx_id FROM branches WHERE name = 'main'"
+    ).get() as { id: string; head_tx_id: string | null } | undefined;
+    if (!mainBranch) {
+      throw new Error('main branch missing from agent memory schema (schema v4 not applied)');
+    }
+    const memoryTs = new Date().toISOString();
+    const memoryTxId = contentHash(mainBranch.head_tx_id ?? '', mainBranch.id, memoryTs, 'indexer');
     input.db
       .prepare(
         'INSERT OR IGNORE INTO transactions (id, parent_tx_id, branch_id, ts, agent, index_run_id) VALUES (?, ?, ?, ?, ?, ?)'
       )
       .run(
-        input.memoryTxId,
-        input.mainBranch.head_tx_id,
-        input.mainBranch.id,
-        input.memoryTs,
+        memoryTxId,
+        mainBranch.head_tx_id,
+        mainBranch.id,
+        memoryTs,
         'indexer',
         input.indexRunId
       );
-    if (input.mainBranch.head_tx_id) {
+    if (mainBranch.head_tx_id) {
       input.db
         .prepare('INSERT OR IGNORE INTO transaction_parents (tx_id, parent_tx_id) VALUES (?, ?)')
-        .run(input.memoryTxId, input.mainBranch.head_tx_id);
+        .run(memoryTxId, mainBranch.head_tx_id);
     }
 
     const filesToReplay = input.delta.mode === 'incremental' ? [] : input.indexedFiles;
@@ -198,6 +198,7 @@ function persistCollectedIndexRun(input: {
     for (const collectedEvent of input.collected.events) {
       const adapterPersistCtx: PersistContext = {
         ...persistCtx,
+        memoryTxId,
         adapterRunId: collectedEvent.adapterRunId,
         adapterId: collectedEvent.adapterId
       };
@@ -271,7 +272,7 @@ function persistCollectedIndexRun(input: {
             upsertAttributeDef: stmts.upsertAttributeDef,
             insertFact: stmts.insertFact,
             insertReassertion: stmts.insertReassertion,
-            memoryTxId: input.memoryTxId,
+            memoryTxId,
             upsertTextAttribute: stmts.upsertTextAttribute,
             insertFactProvenance: stmts.insertFactProvenance,
           });
@@ -298,7 +299,7 @@ function persistCollectedIndexRun(input: {
       .run('completed', completeInputs ? input.inputSnapshotHash : null, input.indexRunId);
     input.db
       .prepare('UPDATE branches SET head_tx_id = ? WHERE id = ?')
-      .run(input.memoryTxId, input.mainBranch.id);
+      .run(memoryTxId, mainBranch.id);
   });
 
   void input.fileAdapterByPath;
@@ -1165,7 +1166,6 @@ export function openIndexingSession(repoRoot: string): IndexingSession {
   db.exec('PRAGMA synchronous = NORMAL;');
   let repoId: number;
   try { repoId = ensureRepo(db, repoRoot); } catch (error) { db.close(); throw error; }
-  let baseline: { mainBranch: { id: string; head_tx_id: string | null }; memoryTs: string; memoryTxId: string } | null = null;
   return {
     reuseCleanIndex: (snapshot, extractorVersion, options) => reuseCleanGitIndexIfUnchanged(
       db, repoId, repoRoot, snapshot.commitSha, snapshot.isDirty, extractorVersion, options
@@ -1199,19 +1199,6 @@ export function openIndexingSession(repoRoot: string): IndexingSession {
       adapterRunIds.set(group.adapter, Number(adapterRunInsert.lastInsertRowid));
     }
 
-    const mainBranch = db
-      .prepare("SELECT id, head_tx_id FROM branches WHERE name = 'main'")
-      .get() as { id: string; head_tx_id: string | null } | undefined;
-    if (!mainBranch) {
-      throw new Error('main branch missing from agent memory schema (schema v4 not applied)');
-    }
-    const memoryTs = new Date().toISOString();
-    const memoryTxId = contentHash(
-      mainBranch.head_tx_id ?? '',
-      mainBranch.id,
-      memoryTs,
-      'indexer'
-    );
     const stmts = prepareStatements(db);
     for (const { file: skipped, adapterId } of skippedCoverage) {
       stmts.insertCoverage.run(
@@ -1248,7 +1235,6 @@ export function openIndexingSession(repoRoot: string): IndexingSession {
       );
     }
 
-      baseline = { mainBranch, memoryTs, memoryTxId };
       return adapterRunIds;
     },
     audit(indexRunId) {
@@ -1265,8 +1251,7 @@ export function openIndexingSession(repoRoot: string): IndexingSession {
       };
     },
     publish(input) {
-      if (!baseline) throw new Error('index publication has no prepared baseline');
-      return persistCollectedIndexRun({ ...input, db, repoId, repoRoot, ...baseline });
+      return persistCollectedIndexRun({ ...input, db, repoId, repoRoot });
     },
     failRun(indexRunId, message) {
       failRunningAdapterRuns(db, indexRunId, message);

@@ -6,6 +6,9 @@ import { DATA_DIR, PACKAGE_NAME, PRODUCT_NAME } from "../../domain/branding.js";
 
 export type Db = DatabaseSync;
 export const CURRENT_SCHEMA_VERSION = 19;
+// Publishing the index of a large repository holds the write lock for seconds.
+const WRITE_WAIT_MS = 10_000;
+const SQLITE_BUSY = 5;
 // Read APIs do not consume the private v17 index-input receipt, and v18 re-assertions
 // have a read-only fallback view.
 const READ_API_SCHEMA_VERSION = 16;
@@ -48,7 +51,7 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
     }
   }
 
-  const db = new DatabaseSync(dbPath, { readOnly: options.readOnly ?? false, timeout: 5000, allowExtension: true });
+  const db = new DatabaseSync(dbPath, { readOnly: options.readOnly ?? false, timeout: WRITE_WAIT_MS, allowExtension: true });
   db.exec('PRAGMA foreign_keys = ON;');
   if (!options.readOnly) {
     // An older build must not migrate or write a database a newer build created; .parallax holds user facts.
@@ -62,7 +65,7 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
     // = KiB) and mmap_size cut page I/O on large indexes. recursive_triggers
     // makes INSERT OR REPLACE fire the delete triggers that keep FTS rows in step.
     db.exec(
-      `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = ${options.skipProjectionRepair ? 'NORMAL' : 'FULL'}; PRAGMA fullfsync = ON; PRAGMA cache_size = -16000; PRAGMA mmap_size = 268435456; PRAGMA recursive_triggers = ON;`
+      `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = ${WRITE_WAIT_MS}; PRAGMA synchronous = ${options.skipProjectionRepair ? 'NORMAL' : 'FULL'}; PRAGMA fullfsync = ON; PRAGMA cache_size = -16000; PRAGMA mmap_size = 268435456; PRAGMA recursive_triggers = ON;`
     );
     // One transaction, so a crash mid-upgrade leaves the previous schema intact.
     let copy: string | undefined;
@@ -77,6 +80,9 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
     } catch (error: unknown) {
       db.close(); // rolls back
       if (copy) rmSync(copy, { force: true });
+      if ((error as { errcode?: unknown }).errcode === SQLITE_BUSY) {
+        throw new Error(`Another ${PRODUCT_NAME} process is writing to ${DATA_DIR}/impact.db and did not finish within ${WRITE_WAIT_MS / 1000} seconds. Nothing was changed. Run this again.`, { cause: error });
+      }
       throw error;
     }
     if (copy) {

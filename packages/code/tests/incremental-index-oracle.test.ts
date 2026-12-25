@@ -10,7 +10,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { analyzeDiff, exportImpactGraph, importScipJson, indexProject, initProject } from '../src/index.js';
-import { remember } from '../src/agent_memory.js';
+import { recall, remember } from '../src/agent_memory.js';
 import type { IndexScanReads, ScannedFile } from '../src/types.js';
 import { AdapterRegistry } from '../src/adapters/registry.js';
 import { createDefaultRegistry, indexProjectWithRegistryForTest } from '../src/indexer.js';
@@ -978,6 +978,12 @@ function pausableRegistry() {
         yield { kind: 'entity' as const, entity: {
           kind: 'file' as const, path: file.relativePath, metadata: { captured: file.content }
         } };
+        const module = file.content.trim();
+        yield { kind: 'relation' as const, relation: {
+          source: { kind: 'file' as const, path: file.relativePath }, kind: 'DEPENDS_ON' as const,
+          target: { kind: 'external_entity' as const, languageId: 'typescript', displayName: module, metadata: { specifier: module } },
+          evidence: [{ file: file.relativePath, snippet: module, confidence: 'proven' as const }]
+        } };
       } };
     }
   });
@@ -1022,13 +1028,13 @@ for (const withBaseline of [false, true]) {
   });
 }
 
-test('an index cannot discard a memory head published while its adapter is running', async () => {
+test('a fact remembered while an index runs is kept, and the run completes on top of it', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'parallax-overlapping-memory-'));
   const paused = pausableRegistry();
   let completion: Promise<unknown> | undefined;
   try {
     writeFileSync(path.join(root, 'a.ts'), 'export const a = 1;\n');
-    await indexProjectWithRegistryForTest({ repoRoot: root }, paused.registry);
+    const first = await indexProjectWithRegistryForTest({ repoRoot: root }, paused.registry);
     writeFileSync(path.join(root, 'a.ts'), 'export const a = 2;\n');
     paused.pause();
     completion = indexProjectWithRegistryForTest({ repoRoot: root }, paused.registry)
@@ -1037,20 +1043,29 @@ test('an index cannot discard a memory head published while its adapter is runni
         throw error ?? new Error('index finished before adapter start');
       })]);
     const db = openDatabase(root);
-    let memoryHead: string;
+    let memoryTx: string;
     try {
-      memoryHead = remember(db, { entity: 'file:a.ts', attribute: 'observed', value: 'keep' }, null).txId;
+      memoryTx = remember(db, { entity: 'file:a.ts', attribute: 'observed', value: 'keep' }, null).txId;
     } finally { db.close(); }
-    const published = snapshotGraph(root);
     paused.release();
-    const failure = await completion;
-    assert.deepEqual(snapshotGraph(root), published);
-    assert.ok(failure instanceof Error);
-    assert.match(failure.message, /publication baseline changed.*retry/);
-    assertFailedRunsUnpublished(root);
+    assert.equal(await completion, null, 'the run completes');
     const after = openDatabase(root, { readOnly: true });
     try {
-      assert.equal(after.prepare("SELECT head_tx_id FROM branches WHERE name = 'main'").get()?.head_tx_id, memoryHead);
+      const second = latestCompletedIndexRun(after, getRepoId(after, normalizeRepoRoot(root)));
+      assert.ok(second > first.indexRunId);
+      const txOf = (run: number) => String(after.prepare('SELECT id FROM transactions WHERE index_run_id = ?').get(run)?.id);
+      const parentsOf = (tx: string) => after.prepare('SELECT parent_tx_id AS id FROM transaction_parents WHERE tx_id = ?').all(tx).map((row) => row.id);
+      assert.deepEqual(parentsOf(memoryTx), [txOf(first.indexRunId)]);
+      assert.deepEqual(parentsOf(txOf(second)), [memoryTx]);
+      assert.equal(after.prepare('SELECT parent_tx_id FROM transactions WHERE id = ?').get(txOf(second))?.parent_tx_id, memoryTx);
+      assert.equal(after.prepare("SELECT head_tx_id FROM branches WHERE name = 'main'").get()?.head_tx_id, txOf(second));
+
+      const known = (asOfTx?: string) => recall(after, { entity: 'file:a.ts', ...(asOfTx ? { asOfTx } : {}) }).facts
+        .filter((fact) => fact.attribute !== 'evidence_snippet').map((fact) => String(fact.value)).sort();
+      const [one, two] = ['external:typescript:export const a = 1;', 'external:typescript:export const a = 2;'];
+      assert.deepEqual(known(txOf(first.indexRunId)), [one]);
+      assert.deepEqual(known(memoryTx), [one, 'keep']);
+      assert.ok(known().includes('keep') && known().includes(two));
     } finally { after.close(); }
   } finally {
     paused.release();

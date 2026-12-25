@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,7 +12,7 @@ import { abandonBranch, gcBranches, restoreBranch } from '../src/infrastructure/
 import { computeEmbeddingSync } from '../src/infrastructure/models/embeddings.js';
 import { persistSessionFacts } from '../src/infrastructure/sqlite/session-import.js';
 import { indexProject, initProject, profileEntity } from '../src/index.js';
-import type { Db } from '../src/store.js';
+import { databasePath, openDatabase, type Db } from '../src/store.js';
 
 process.env.PARALLAX_EMBEDDING_MODEL = 'stub-sha256';
 
@@ -134,6 +136,24 @@ test('a fact remembered while a session import starts is not lost', async () => 
     assert.deepEqual(values(db), ['60s']);
     assert.equal(recall(db, { entity: 'session:s1' }).facts.length, 2);
   });
+});
+
+test('a fact waits for a process that writes for long, and a write that cannot wait says why it failed', async () => {
+  const root = await makeRepo();
+  const writer = spawn(process.execPath, ['-e', `
+    const db = new (require('node:sqlite').DatabaseSync)(process.argv[1]);
+    db.exec('BEGIN IMMEDIATE');
+    console.log('writing');
+    setTimeout(() => db.exec('ROLLBACK'), 11_000);`, databasePath(root)], { stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    await once(writer.stdout, 'data');
+    assert.throws(() => openDatabase(root, { skipProjectionRepair: true }),
+      /Another Parallax process is writing to \.parallax\/impact\.db.*Nothing was changed\. Run this again/);
+    write(root, (db) => { remember(db, { entity: E, attribute: 'ttl', value: '60s' }); });
+    write(root, (db) => assert.deepEqual(values(db), ['60s']));
+  } finally {
+    writer.kill();
+  }
 });
 
 test('a branch used while gc-branches starts is not abandoned as stale', async () => {

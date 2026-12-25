@@ -34,6 +34,9 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 
 - 변경된 모듈의 이름을 언급한 문서가 많으면 impact gate가 통과하던 문제. 언급이 fan-out 한도를 다 채워, 모듈을 import하는 파일이 빠졌습니다. 이제 import하는 파일을 먼저 남깁니다.
 - 인덱스가 오래돼도 `analyze`와 `pr triage`가 아무 말 없이 통과해, 변경 파일을 import하는 새 파일을 놓치던 문제. 이제 경고를 출력하고, 그런 파일이 있으면 `parallax index`를 다시 실행할 때까지 실패합니다.
+- 인덱싱하는 동안 fact를 기억하면 인덱싱이 실패하던 문제. 이제 그 fact 위에서 끝까지 진행합니다.
+- 다른 Parallax 프로세스가 쓰는 중이면 `database is locked`라고만 나오던 문제. 이제 5초 대신 10초를 기다리고, 그래도 안 되면 이유를 알려 줍니다.
+- fan-out 한도로 빠진 문서 같은 약한 의존 파일 뒤에 확실한 의존 파일이 있어도 `analyze`가 통과할 수 있던 문제.
 - 500자가 넘거나 `task-queue-worker-processor` 같은 이름이 든 기억이 비밀값으로 오인되어 `[REDACTED]`로 저장되던 문제. 이미 그렇게 저장된 값은 복구할 수 없습니다. 리포트에서도 그런 이름이 깨졌습니다.
 - 병합하거나 분기한 branch의 fact, 다시 기억한 fact, 세션을 가져오는 동안 기억한 fact가 recall에 나오지 않던 문제.
 - branch GC가 active branch에서 쓰는 fact나 방금 분기한 branch를 숨기던 문제.
