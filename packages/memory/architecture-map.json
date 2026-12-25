@@ -145,6 +145,10 @@
       "context": "memory",
       "target": "src/domain/policies/secret-scrub.ts"
     },
+    "src/domain/policies/tool-input.ts": {
+      "layer": "domain",
+      "context": "memory"
+    },
     "src/domain/policies/secret-scrub.ts": {
       "layer": "domain",
       "context": "memory"
