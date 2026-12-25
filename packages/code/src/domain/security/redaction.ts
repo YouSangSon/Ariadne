@@ -123,11 +123,12 @@ function isPassword(address: string, user: string, value: string): boolean {
   return !PLACEHOLDER.test(password) || DEFAULT_VALUE.test(password);
 }
 
+// The host ends before a URL that follows it without a space, as in a JSON array, so that its password is found too.
 // A password does not go on past the next `://`, which keeps repeated URLs linear. An escape such as `\n` before the
 // scheme stays.
 function urlWithPassword(scheme: string, mark: string): SecretPattern {
   return [
-    new RegExp(String.raw`((\\(?:u[\dA-Fa-f]{4}|x[\dA-Fa-f]{2}|[a-z]))?${scheme}:\\*\/\\*\/)(?!\[)([^\s:@/]*):((?:(?!:\\*\/\\*\/)[^\s@]){1,512})@(?!sha256:)[^\s/]+`, 'g'),
+    new RegExp(String.raw`((\\(?:u[\dA-Fa-f]{4}|x[\dA-Fa-f]{2}|[a-z]))?${scheme}:\\*\/\\*\/)(?!\[)([^\s:@/]*):((?:(?!:\\*\/\\*\/)[^\s@]){1,512})@(?!sha256:)[^\s/](?:(?![A-Za-z][A-Za-z0-9+.-]{0,30}:\\*\/\\*\/)[^\s/])*`, 'g'),
     mark,
     ({ 0: url, 1: address = '', 2: escape = '', 3: user = '', 4: value = '', index }) => (isPassword(address, user, value) ? [index + escape.length, index + url.length] : undefined)
   ];

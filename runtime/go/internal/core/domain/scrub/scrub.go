@@ -274,6 +274,9 @@ var (
 	// A password does not go on past the next `://`, which keeps repeated URLs linear.
 	passwordEnd = regexp.MustCompile(spell(`[\s@]|:\\*/\\*/`))
 	host        = regexp.MustCompile(spell(`^[^\s/]+`))
+	// The scheme of a URL that follows a host without a space, as in a JSON array.
+	nextScheme = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]{0,30}:\\*$`)
+	slashes    = regexp.MustCompile(`^/\\*/`)
 )
 
 // credentials splits the text behind `scheme://user:` into the password and what follows its host. RE2 counts to 512
@@ -288,7 +291,12 @@ func credentials(text string) (password string, end int) {
 	if server == nil {
 		return "", -1
 	}
-	return text[:stop[0]], stop[1] + server[1]
+	end = stop[1] + server[1]
+	_, first := utf8.DecodeRuneInString(text[stop[1]:])
+	if next := nextScheme.FindStringIndex(text[stop[1]+first : end]); next != nil && slashes.MatchString(text[end:]) {
+		end = stop[1] + first + next[0]
+	}
+	return text[:stop[0]], end
 }
 
 // urlWithPassword keeps an escape such as `\n` before the scheme.
