@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 // Each configured token may bind to a single organization. Format:
 //   "rawToken"             -> no binding (legacy: any org allowed)
 //   "rawToken:dev-team"    -> bound to organization_id "dev-team"
+//   "rawToken:dev-team:read" -> the same, limited to the tools of a role
 //
 // Tokens are configured via MEMORY_API_TOKENS as a comma-separated list:
 //   MEMORY_API_TOKENS="alpha-token:dev-team,beta-token:finance-team,legacy-token"
@@ -36,28 +37,28 @@ export function loadBearerTokens(env: NodeJS.ProcessEnv): BearerToken[] {
   return entries.map(parseBearerEntry);
 }
 
+const ROLE_SCOPES = new Map<string | undefined, readonly string[]>([
+  ["read", ["akasha:read"]],
+  ["write", ["akasha:read", "akasha:write"]],
+  ["admin", ["akasha:admin"]],
+]);
+
 function parseBearerEntry(entry: string): BearerToken {
-  const colonMatches = entry.match(/:/g) ?? [];
-  if (colonMatches.length > 1) {
+  const [token = "", organizationId, role, ...rest] = entry
+    .split(":")
+    .map((part) => part.trim());
+  const scopes = ROLE_SCOPES.get(role);
+  if ((role !== undefined && !scopes) || rest.length > 0) {
     throw new Error(
-      "Invalid MEMORY_API_TOKENS entry: tokens may contain at most one colon",
+      "Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role with the role read, write or admin",
     );
   }
 
-  const colonIndex = entry.indexOf(":");
-  if (colonIndex === -1) {
-    const token = entry.trim();
-    if (token.length === 0) {
-      throw new Error("Invalid MEMORY_API_TOKENS entry: token is empty");
-    }
-    return { token };
-  }
-
-  const token = entry.slice(0, colonIndex).trim();
-  const organizationId = entry.slice(colonIndex + 1).trim();
-
   if (token.length === 0) {
     throw new Error("Invalid MEMORY_API_TOKENS entry: token is empty");
+  }
+  if (organizationId === undefined) {
+    return { token };
   }
   if (organizationId.length === 0) {
     throw new Error(
@@ -65,7 +66,7 @@ function parseBearerEntry(entry: string): BearerToken {
     );
   }
 
-  return { token, organizationId };
+  return { token, organizationId, ...(scopes ? { scopes } : {}) };
 }
 
 // Compare fixed-width token digests and scan the whole configured token list.

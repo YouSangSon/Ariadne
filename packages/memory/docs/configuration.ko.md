@@ -269,9 +269,8 @@ QDRANT_COLLECTION_NAME=memory_multilingual_experiment_v1
 `MEMORY_API_TOKENS` 는 콤마 구분 bearer 토큰 리스트. 각 토큰은 `:` 문법으로
 organization에 옵션 바인딩 가능:
 
-토큰 값 자체에는 `:` 를 넣지 마세요. Akasha는 단일 콜론을 옵션
-`token:org` 구분자로 처리하며, `:` 가 두 개 이상인 entry는 시작 시
-거부합니다.
+토큰 값 자체에는 `:` 를 넣지 마세요. Akasha는 항목을
+`token`, `token:org`, `token:org:role` 로 읽고, 다른 형식은 시작할 때 거부합니다.
 
 ```bash
 # 단일 토큰, 어느 org든:
@@ -285,7 +284,22 @@ MEMORY_API_TOKENS=alpha-token:dev-team,beta-token:finance-team
 
 # 혼합:
 MEMORY_API_TOKENS=alpha-token:dev-team,legacy-token
+
+# 역할 지정:
+MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 ```
+
+### 토큰 역할
+
+| 역할 | 부를 수 있는 도구 |
+| --- | --- |
+| `read` | 검색, 목록, 그래프와 영향, context pack, goal run 읽기, 압축 미리 보기 |
+| `write` | 위에 더해 기억 저장과 goal run 기록 |
+| `admin` | 수정, 삭제, 태그, 보관 해제, 재색인, 압축 적용, 감사 기록을 포함한 모든 도구 |
+| 없음 | `admin` 과 같음 |
+
+역할을 넘는 호출은 **403** `insufficient_scope` 로 거부하고 감사 기록에 남깁니다. 역할은
+OAuth scope와 같지만, `akasha:write` 만으로는 읽을 수 없다는 점이 다릅니다.
 
 설정된 콤마 리스트 안의 빈 항목은 거부됩니다. 앞/뒤 콤마, 반복 콤마,
 whitespace-only 항목은 invalid 입니다. 전체 값을 비운

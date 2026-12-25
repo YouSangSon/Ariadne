@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Now only memories with an importance decay, and `durable` ones never do. To
   bring archived memories back, see
   [Unarchive](docs/operations.md#unarchive).
+- Text with a NUL character or half of a surrogate pair answers 400, not 500.
 - Agents that saved notes about the same files at the same time got a 500, and
   the note was lost. PostgreSQL ended one of the saves because of a deadlock.
 - After a database outage or a silent network cut, every call could fail until a
@@ -57,6 +58,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A server, worker or CLI from before a schema change refuses to start on a newer
+  database. It used to apply its own SQL again and mark the database as old. This
+  protects against builds from now on, not against earlier ones.
 - Postgres now ends a statement of the server after 30 seconds and a wait for a
   lock after 10 seconds. A write that waits longer for another write to the same
   memory gets a 503 and can be tried again. Behind PgBouncer the server cannot
@@ -68,6 +72,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- A static token could always delete memories and read the audit log. Add a role,
+  as in `token:org:write`, to [limit what it can call](docs/configuration.md#token-roles).
+  A token without a role keeps full access.
+- Tags, project keys and search queries skipped the secret filter, so a
+  credential in them was stored, logged or sent to the embedding service.
+- One search for a 100 KB text of hyphenated words held the server for 40 seconds.
 - The audit log could not answer who changed a memory: every HTTP caller was
   `http-api`. A row now names the token or the OAuth subject, the memories, the
   changed fields and the address, and calls refused with 403 are recorded. Filter

@@ -23,7 +23,9 @@ reporting policy (where to send security reports), see
 ### Authentication
 
 Bearer tokens via `MEMORY_API_TOKENS` (comma-separated, optional `:org`
-binding). `timingSafeEqual` constant-time compare avoids timing leaks.
+binding and `:read`, `:write` or `:admin` role). Without a role a token can
+call every tool, so give agents a
+[role](configuration.md#token-roles). `timingSafeEqual` constant-time compare avoids timing leaks.
 Multi-token rotation supported (deploy with old + new, rotate clients,
 drop old).
 
@@ -143,8 +145,9 @@ need them.
 
 ### Secret scrubbing
 
-Before a memory reaches Postgres or Qdrant, `src/domain/policies/secret-scrub.ts`
-refuses text that holds a credential in a known shape:
+Every text argument of a tool call, tags, keys and search queries included, goes
+through `src/domain/policies/secret-scrub.ts` before it is stored, logged or sent
+to an embedding service. A credential in a known shape is refused:
 
 - OpenAI and Anthropic keys (`sk-…`, `sk-ant-…`)
 - AWS access keys (`AKIA…`, `ASIA…`) and secret access keys

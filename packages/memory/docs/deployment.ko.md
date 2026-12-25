@@ -37,7 +37,8 @@ load balancer 뒤의 다중 `app` 인스턴스 사용.
 - [ ] **바인드 / TLS** — `HOST=0.0.0.0` 은 TLS 종단하는 reverse proxy 뒤에서만.
       proxy 없이 `0.0.0.0` 으로 인터넷 직접 노출은 지원하지 않음.
 - [ ] **토큰-org 바인딩** — production `MEMORY_API_TOKENS` 는 토큰을 org에
-      바인딩 (`token:org` 문법) 해서 멀티-테넌트 격리 강제.
+      바인딩 (`token:org` 문법) 해서 멀티-테넌트 격리 강제. 에이전트에는 `write` 나
+      `read` [역할](configuration.ko.md#토큰-역할)을 줍니다.
 - [ ] **Rate limit** — `RATE_LIMIT_PER_MINUTE` 을 production 적합한 값
       (예: 300) 으로 설정. unset = 무제한, 권장 안 함.
 - [ ] **Background sweeper** — 지속 실행 HTTP replica 하나에서 compaction/ingest

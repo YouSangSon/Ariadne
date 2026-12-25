@@ -137,7 +137,8 @@ export function checkOAuthScopes(
   protectedResource: OAuthProtectedResourceConfig | null,
 ): OAuthScopeCheck {
   assertObject(input, "OAuth scope input");
-  if (auth?.authType !== "oauth") {
+  // A static token without a role keeps full access.
+  if (!auth || (auth.authType !== "oauth" && auth.scopes === undefined)) {
     return { ok: true };
   }
   assertOAuthTokenScopes(auth);

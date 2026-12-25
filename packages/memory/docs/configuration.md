@@ -282,9 +282,9 @@ independently validate repeat judgments before using them for automation.
 `MEMORY_API_TOKENS` is a comma-separated list of bearer tokens. Each token may
 optionally be bound to an organization with `:` syntax:
 
-The token value itself must not contain `:`. Akasha treats a single colon as
-the optional `token:org` separator and rejects entries with more than one
-colon at startup.
+The token value itself must not contain `:`. Akasha reads an
+entry as `token`, `token:org` or `token:org:role` and rejects any other form at
+startup.
 
 ```bash
 # Single token, any org:
@@ -298,7 +298,23 @@ MEMORY_API_TOKENS=alpha-token:dev-team,beta-token:finance-team
 
 # Mixed:
 MEMORY_API_TOKENS=alpha-token:dev-team,legacy-token
+
+# With a role:
+MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 ```
+
+### Token roles
+
+| Role | Can call |
+| --- | --- |
+| `read` | Search, lists, graph and impact, context packs, goal run reads, compaction preview |
+| `write` | The same, and save memories and record goal runs |
+| `admin` | Every tool, including update, delete, tag, unarchive, reindex, applied compaction and the audit log |
+| none | The same as `admin` |
+
+A call beyond the role answers **403** `insufficient_scope` and is recorded in
+the audit log. The roles match the OAuth scopes, except that `akasha:write` alone
+does not include reading.
 
 Blank entries inside a configured comma list are rejected: leading commas,
 trailing commas, repeated commas, and whitespace-only entries are invalid.

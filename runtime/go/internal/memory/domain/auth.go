@@ -14,14 +14,15 @@ const (
 	OAuthAuth
 )
 
-// StaticToken is one MEMORY_API_TOKENS entry, optionally bound to an organization.
+// StaticToken is one MEMORY_API_TOKENS entry, optionally bound to an organization and limited to a role.
 type StaticToken struct {
 	secret       string
 	organization OrganizationID
+	scopes       []string
 	digest       [sha256.Size]byte
 }
 
-// Principal is the authenticated caller. Token keys per-caller limits; Scopes apply to OAuth only.
+// Principal is the authenticated caller. Token keys per-caller limits; nil Scopes give a static token full access.
 type Principal struct {
 	Token        string
 	Organization OrganizationID
@@ -29,7 +30,7 @@ type Principal struct {
 	Scopes       []string
 }
 
-// ParseStaticTokens reads the comma-separated MEMORY_API_TOKENS value; "token:org" binds an organization.
+// ParseStaticTokens reads the comma-separated MEMORY_API_TOKENS value; "token:org" binds an organization, "token:org:role" also limits the tools.
 func ParseStaticTokens(raw string) ([]StaticToken, error) {
 	if raw == "" {
 		return nil, nil
@@ -52,16 +53,24 @@ func ParseStaticTokens(raw string) ([]StaticToken, error) {
 	return tokens, nil
 }
 
+var roleScopes = map[string][]string{
+	"read":  {"akasha:read"},
+	"write": {"akasha:read", "akasha:write"},
+	"admin": {"akasha:admin"},
+}
+
 func parseStaticToken(entry string) (StaticToken, error) {
-	if strings.Count(entry, ":") > 1 {
-		return StaticToken{}, errors.New("Invalid MEMORY_API_TOKENS entry: tokens may contain at most one colon")
+	secret, binding, bound := strings.Cut(entry, ":")
+	organization, role, limited := strings.Cut(binding, ":")
+	scopes, known := roleScopes[jsTrim(role)]
+	if limited && !known {
+		return StaticToken{}, errors.New("Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role with the role read, write or admin")
 	}
-	secret, organization, bound := strings.Cut(entry, ":")
 	secret = jsTrim(secret)
 	if secret == "" {
 		return StaticToken{}, errors.New("Invalid MEMORY_API_TOKENS entry: token is empty")
 	}
-	token := StaticToken{secret: secret, digest: sha256.Sum256([]byte(secret))}
+	token := StaticToken{secret: secret, scopes: scopes, digest: sha256.Sum256([]byte(secret))}
 	if bound {
 		parsed, ok := ParseOrganizationID(organization)
 		if !ok {
@@ -91,7 +100,7 @@ func MatchStaticToken(credential string, tokens []StaticToken) (Principal, bool)
 	if matched < 0 {
 		return Principal{}, false
 	}
-	return Principal{Token: tokens[matched].secret, Organization: tokens[matched].organization, Type: StaticAuth}, true
+	return Principal{Token: tokens[matched].secret, Organization: tokens[matched].organization, Type: StaticAuth, Scopes: tokens[matched].scopes}, true
 }
 
 // IsLoopbackHost reports the bind hosts that only same-machine processes can reach.

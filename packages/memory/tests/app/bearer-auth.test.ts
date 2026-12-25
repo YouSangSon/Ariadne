@@ -336,7 +336,7 @@ describe("loadBearerTokens", () => {
     expect(() =>
       loadBearerTokens({ MEMORY_API_TOKENS: "alpha:dev:team" }),
     ).toThrow(
-      /Invalid MEMORY_API_TOKENS entry: tokens may contain at most one colon/i,
+      /Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role/i,
     );
   });
 

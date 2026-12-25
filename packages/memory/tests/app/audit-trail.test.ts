@@ -5,18 +5,25 @@ import type { CanonicalServices } from "../../src/application/contracts/tools.js
 import type { AuditLogEntry } from "../../src/application/ports/audit-log.js";
 import { createToolRegistry } from "../../src/composition/runtime/tool-registry.js";
 import type { Logger } from "../../src/infrastructure/observability/logger.js";
+import { loadBearerTokens } from "../../src/interfaces/http/middleware/bearer-auth.js";
+import { TOOL_ROUTES } from "../../src/interfaces/mcp/tool-schemas.js";
 import { createMetricsRegistry } from "../../src/interfaces/http/metrics.js";
 import { closeOperatorServer, createOperatorServer } from "../../src/interfaces/http/server.js";
 
 const warnings: Array<Record<string, unknown>> = [];
+const logged: unknown[] = [];
 const logger = {
-  info() {},
+  info: (fields: unknown) => void logged.push(fields),
   warn: (fields: Record<string, unknown>) => void warnings.push(fields),
-  error() {},
-  child: () => logger,
+  error: (fields: { err?: unknown }) => void logged.push(fields, String(fields.err)),
+  child: (fields: unknown) => {
+    logged.push(fields);
+    return logger;
+  },
 } as unknown as Logger;
 
 const fingerprint = `token:${createHash("sha256").update("team-token").digest("hex").slice(0, 12)}`;
+const awsKey = ["AKIA", "Z3MGQ7RT5WXN2KPL"].join("");
 let server: ReturnType<typeof createOperatorServer> | undefined;
 let origin = "";
 let rows: AuditLogEntry[];
@@ -25,6 +32,7 @@ let store: (entry: AuditLogEntry) => Promise<void>;
 beforeEach(async () => {
   rows = [];
   warnings.length = 0;
+  logged.length = 0;
   store = async (entry) => void rows.push(entry);
   const auditLog = { record: (entry: AuditLogEntry) => store(entry), listByOrganization: async () => [] };
   const record = { id: 7, scopeType: "project", scopeId: "p", content: "text" };
@@ -50,7 +58,7 @@ beforeEach(async () => {
     registry,
     auditLog,
     metrics,
-    bearerTokens: [{ token: "team-token", organizationId: "team" }],
+    bearerTokens: [{ token: "team-token", organizationId: "team" }, { token: "open-token" }, ...loadBearerTokens({ MEMORY_API_TOKENS: "reader:team:read,writer:team:write,boss:team:admin" })],
     oauthProtectedResource: null,
     oauthTokenVerifier: {
       verify: async (token) =>
@@ -155,6 +163,49 @@ describe("audit trail of the HTTP server", () => {
       );
     },
   );
+
+  it.each([
+    ["a tag", "memory/tag", { memoryId: 7, tags: [awsKey] }],
+    ["a project key", "memory/list", { projectKey: awsKey }],
+    ["a search", "memory/search", { projectKey: "p", query: `why does ${awsKey} fail` }],
+    ["an organization", "memory/list", { projectKey: "p", organizationId: awsKey }, "open-token"],
+  ])("refuses a secret in %s and stores or logs it nowhere", async (_name, route, body, token = "team-token") => {
+    const response = await rest(route, body, token);
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toMatch(/secret-shaped/);
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]).toMatchObject({ outcome: "error", errorMessage: expect.stringContaining("secret-shaped") });
+    expect(JSON.stringify([rows, logged])).not.toContain(awsKey);
+  });
+
+  it.each(["a\0b", "half of a pair \ud83d"])("answers 400 to text that Postgres cannot store: %j", async (projectKey) => {
+    expect((await rest("memory/list", { projectKey })).status).toBe(400);
+  });
+
+  it("limits a static token to the tools of its role on /v1 and /mcp", async () => {
+    const readTools = ["search_memory", "build_context_pack", "compact_memory", "list_memory", "inspect_memory_graph",
+      "inspect_memory_impact", "get_goal_run", "list_goal_runs", "build_goal_context", "check_repeat_attempt"];
+    const writeTools = [...readTools, "add_memory", "start_goal_run", "record_iteration", "complete_goal_run", "abandon_goal_run"];
+    const allTools = TOOL_ROUTES.map(({ name }) => name as string).sort();
+
+    const input = {
+      organizationId: "team", projectKey: "p", memoryId: 7, content: "c", title: "t", query: "q", task: "t", goal: "g", goalRunId: 1, attempt: "a", scope: "project",
+      outcome: "success", tags: ["t"], archiveIds: [1], changedMemoryIds: [7], kind: "decision", memoryType: "semantic",
+    };
+    for (const [token, tools] of [["reader", readTools], ["writer", writeTools], ["boss", allTools], ["team-token", allTools]] as const) {
+      const allowed: string[] = [];
+      for (const { path, name } of TOOL_ROUTES) {
+        const denied = (await send(path, {}, token)).status === 403;
+        const answer = await (await send("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: name === "inspect_memory_graph" ? { ...input, kind: "path" } : input } }, token)).text();
+        expect(answer).not.toMatch(/Invalid arguments/);
+        expect([name, answer.includes("insufficient_scope")]).toEqual([name, denied]);
+        if (!denied) allowed.push(name);
+      }
+      expect(allowed.sort()).toEqual([...tools].sort());
+    }
+    expect((await rest("memory/compact", { projectKey: "p", dryRun: false }, "writer")).status).toBe(403);
+  });
 
   it("logs wrong tokens without the token and without a flood", async () => {
     for (let i = 0; i < 15; i += 1) expect((await rest("memory/list", {}, "wrong-token")).status).toBe(401);

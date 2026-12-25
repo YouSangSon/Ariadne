@@ -39,6 +39,7 @@ self-hosted) and run multiple `app` instances behind a load balancer.
       is not supported.
 - [ ] **Token-org binding** — production `MEMORY_API_TOKENS` should bind
       tokens to orgs (`token:org` syntax) to enforce multi-tenant isolation.
+      Give agents the `write` or `read` [role](configuration.md#token-roles).
 - [ ] **Rate limit** — set `RATE_LIMIT_PER_MINUTE` to a sane production
       value (e.g., 300). Unset = unlimited, not recommended.
 - [ ] **Background sweepers** — enable compaction/ingest sweepers on exactly

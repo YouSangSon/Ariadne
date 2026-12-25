@@ -21,7 +21,9 @@
 
 ### 인증
 
-`MEMORY_API_TOKENS` 의 bearer 토큰 (콤마 구분, 옵션 `:org` 바인딩).
+`MEMORY_API_TOKENS` 의 bearer 토큰 (콤마 구분, 옵션 `:org` 바인딩과 `:read`,
+`:write`, `:admin` 역할). 역할이 없는 토큰은 모든 도구를 부를 수 있으므로 에이전트에는
+[역할](configuration.ko.md#토큰-역할)을 주세요.
 `timingSafeEqual` constant-time 비교로 timing leak 방지. 다중 토큰 로테이션
 지원 (old + new 배포 → 클라이언트 로테이션 → old 제거).
 
@@ -144,9 +146,9 @@ secret 마운트나 Docker socket 마운트는 피하세요.
 
 ### Secret 스크럽
 
-메모리가 Postgres 또는 Qdrant 에 도달하기 전에
-`src/domain/policies/secret-scrub.ts` 가 알려진 형식의 자격증명이 든 글을
-거부합니다.
+태그, 키, 검색어를 포함해 도구 호출의 모든 글은 저장하거나 로그에 남기거나 임베딩
+서비스로 보내기 전에 `src/domain/policies/secret-scrub.ts` 를 거칩니다. 알려진 형식의
+자격증명이 있으면 거부합니다.
 
 - OpenAI, Anthropic 키 (`sk-…`, `sk-ant-…`)
 - AWS access key (`AKIA…`, `ASIA…`)와 secret access key
