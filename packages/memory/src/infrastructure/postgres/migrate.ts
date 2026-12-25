@@ -508,12 +508,21 @@ export async function runMigrations(pool: PgPool, options: { always?: boolean } 
     .digest("hex");
   if (!options.always && (await isApplied(pool, sha256))) return;
 
+  const version = Number.parseInt(MIGRATION_FILES.at(-1)!, 10);
   // One simple-query message keeps lock + DDL atomic; migrations must not control transactions.
+  // An older build that stays in use next to a newer one must not mark the database as old again.
   await pool.query(
     `SELECT pg_catalog.pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID});
-${sql}
 CREATE TABLE IF NOT EXISTS applied_schema (only_row BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (only_row), sha256 TEXT NOT NULL);
-INSERT INTO applied_schema (sha256) VALUES ('${sha256}') ON CONFLICT (only_row) DO UPDATE SET sha256 = EXCLUDED.sha256;`,
+ALTER TABLE applied_schema ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 0;
+DO $newer$ BEGIN
+  IF EXISTS (SELECT 1 FROM applied_schema WHERE version > ${version}) THEN
+    RAISE EXCEPTION 'The database has schema version %, but this build supports up to ${version}. Nothing was changed. Use the newer build that migrated it.', (SELECT version FROM applied_schema);
+  END IF;
+END $newer$;
+${sql}
+INSERT INTO applied_schema (sha256, version) VALUES ('${sha256}', ${version})
+  ON CONFLICT (only_row) DO UPDATE SET sha256 = EXCLUDED.sha256, version = EXCLUDED.version;`,
   );
 }
 

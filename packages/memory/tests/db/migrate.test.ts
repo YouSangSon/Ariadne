@@ -482,6 +482,30 @@ describe.skipIf(!process.env.POSTGRES_HOST)("runMigrations", () => {
     }
   });
 
+  it("does not touch a database that a newer build migrated", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+
+    try {
+      await runMigrations(pool);
+      await pool.query("UPDATE applied_schema SET sha256 = 'newer', version = 999; ALTER TABLE memory_records DROP COLUMN revalidation");
+      const refused = /schema version 999.*supports up to 16.*Nothing was changed/;
+      await expect(runMigrations(pool)).rejects.toThrow(refused);
+      await expect(migrateFromEnv({ DATABASE_URL: testConnectionString })).rejects.toThrow(refused);
+      const { rows } = await pool.query("SELECT sha256, version FROM applied_schema");
+      expect(rows).toEqual([{ sha256: "newer", version: 999 }]);
+      await expect(pool.query("SELECT revalidation FROM memory_records")).rejects.toThrow("does not exist");
+
+      // A marker from before versions were stored is older, not newer.
+      await pool.query("ALTER TABLE applied_schema DROP COLUMN version");
+      await runMigrations(pool);
+      await pool.query("SELECT revalidation FROM memory_records");
+      expect((await pool.query("SELECT version FROM applied_schema")).rows).toEqual([{ version: 16 }]);
+    } finally {
+      await pool.query("UPDATE applied_schema SET sha256 = 'older', version = 0");
+      await pool.end();
+    }
+  });
+
   it("applies migration 015 background queue metrics indexes", async () => {
     const pool = createPgPool({
       connectionString: testConnectionString,
