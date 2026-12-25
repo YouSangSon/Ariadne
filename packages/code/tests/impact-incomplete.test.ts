@@ -4,6 +4,8 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import { traverseImpact } from '../src/domain/impact/analysis.js';
+import type { CanonicalImpactRow, FanoutCut } from '../src/domain/impact/analysis.js';
 import { analyzeDiff, indexProject } from '../src/index.js';
 import type { ImpactReport } from '../src/domain/model.js';
 import { cli, withRepo } from './impact-repo.js';
@@ -66,4 +68,23 @@ test('the gate fails when the fan-out limit cut a stronger dependent than those 
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stdout, /Impact unknown: src\/a\.ts .*more than 2 dependents.*--max-fanout/);
   });
+});
+
+test('a weak dependent that the limit cut may hide a proven one behind it, except at the last depth', () => {
+  const row = (source: string, confidence: string) => ({
+    relation_id: `${source}-relation`, relation_kind: 'DEPENDS_ON', relation_confidence: confidence,
+    source_entity_id: source, source_kind: 'file', source_path: source, source_display_name: source
+  }) as unknown as CanonicalImpactRow;
+  const dependents: Record<string, CanonicalImpactRow[]> = {
+    changed: [row('kept', 'heuristic'), row('cut', 'heuristic')], cut: [row('behind', 'proven')]
+  };
+  const confidenceOfCut = (maxDepth: number) => {
+    const cuts: FanoutCut[] = [];
+    traverseImpact({
+      inboundRelations: (id, limit) => (dependents[id] ?? []).slice(0, limit < 0 ? undefined : limit)
+    }, 'changed', 'changed', maxDepth, 1, [], cuts);
+    return cuts.map((cut) => cut.confidence);
+  };
+  assert.deepEqual(confidenceOfCut(2), ['proven']);
+  assert.deepEqual(confidenceOfCut(1), ['heuristic']);
 });

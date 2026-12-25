@@ -211,11 +211,11 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       evidence.push(ports.sourceEvidence(repoRoot, changedFile, 'changed-file', 'proven'));
     }
 
-    // A cut dependent is never more certain than those kept, so it can only change the answer when those are not listed.
+    // What a cut left out can only change the answer when nothing that is listed is as certain.
     for (const cut of cuts) {
       if ([...affected.values()].some((file) => confidenceRank(file.confidence) >= confidenceRank(cut.confidence))) continue;
       if (unchecked.some((file) => file.path === cut.path)) continue;
-      unchecked.push({ path: cut.path, reason: `has more than ${maxFanout} dependents, and one that was left out is more certain than every file listed; use a higher --max-fanout`, blocksGate: true });
+      unchecked.push({ path: cut.path, reason: `has more than ${maxFanout} dependents, and what was left out may be more certain than every file listed; use a higher --max-fanout`, blocksGate: true });
     }
     for (const file of unchecked) {
       warnings.push(`${file.blocksGate ? 'impact unknown' : 'not checked'}: ${file.path} ${file.reason}`);

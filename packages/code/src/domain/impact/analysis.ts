@@ -94,11 +94,11 @@ export function uncheckedLine(file: UncheckedFile): string {
 }
 
 export interface ImpactNeighborReader {
-  /** When there are more than `limit` relations, the most certain ones must be among those returned. */
+  /** When there are more than `limit` relations, the most certain ones must be among those returned. -1 is no limit. */
   inboundRelations(targetEntityId: string, limit: number): CanonicalImpactRow[];
 }
 
-/** An entity with more dependents than the fan-out limit, and the confidence of the most certain one that was cut. */
+/** An entity with more dependents than the fan-out limit, and the highest confidence that the cut may have left out. */
 export type FanoutCut = { path: string; confidence: Confidence };
 
 export function traverseImpact(
@@ -130,7 +130,11 @@ export function traverseImpact(
       const cut = byConfidence[maxFanout];
       if (cut) {
         warnings.push(`fanout limit: ${node.label} has more than ${maxFanout} inbound relations; analysis truncated at depth ${depth}`);
-        cuts.push({ path: cut.target_path ?? node.label, confidence: asConfidence(cut.relation_confidence) });
+        const keptIds = new Set(byConfidence.slice(0, maxFanout).map((row) => row.relation_id));
+        // Confidence is that of the last relation, so a proven dependent can stand behind a weak one.
+        const hidesMore = depth < maxDepth && reader.inboundRelations(node.entityId, -1)
+          .some((row) => !keptIds.has(row.relation_id) && reader.inboundRelations(row.source_entity_id, 1).length > 0);
+        cuts.push({ path: cut.target_path ?? node.label, confidence: hidesMore ? 'proven' : asConfidence(cut.relation_confidence) });
       }
 
       for (const row of rows) {
