@@ -26,6 +26,8 @@ const help = `Ariadne — integrated agent harness
   Ariadne memory pack --project key --task text [--max-output-bytes n] [scope]
   Ariadne memory remember --project key --kind kind (--content text | --content-file path) [scope]
   Ariadne memory reindex --project key [scope]
+  Ariadne memory erase --organization-id id (--memory id | --project key | --user id | --all) [--apply]
+                                     Shows what it would remove for good; --apply removes it
                                      [scope] is [--user id] [--organization-id id]
   Ariadne memory serve|worker|mcp|migrate|backup-create|backup-verify|restore-smoke
                                      No options; settings come from environment variables

@@ -12,6 +12,22 @@ function expectDirectoryToBeEmpty(dir: string): void {
 }
 
 describe("parseCliArgs", () => {
+  it("erases only from a named organization and exactly one target, and only with --apply", () => {
+    const erase = (...args: string[]) => parseCliArgs(["erase", ...args]);
+    expect(erase("--organization-id", "acme", "--memory", "42")).toEqual({
+      command: "erase", organizationId: "acme", target: { memoryId: 42 }, apply: false,
+    });
+    expect(erase("--organization-id", "acme", "--user", "alice", "--apply")).toEqual({
+      command: "erase", organizationId: "acme", target: { scopeType: "user", scopeId: "alice" }, apply: true,
+    });
+    expect(erase("--organization-id", "acme", "--all")).toMatchObject({ target: "organization", apply: false });
+    expect(() => erase("--project", "p")).toThrow(/--organization-id/);
+    expect(() => erase("--organization-id", "acme")).toThrow(/exactly one/);
+    expect(() => erase("--organization-id", "acme", "--project", "p", "--all")).toThrow(/exactly one/);
+    expect(() => erase("--organization-id", "acme", "--memory", "4x")).toThrow(/memory ID/);
+    expect(() => erase("--organization-id", "acme", "--all", "--dry-run")).toThrow(/Unsupported argument: --dry-run/);
+  });
+
   it("parses a pack budget and rejects it for reindex", () => {
     expect(parseCliArgs(["pack", "--project", "p", "--task", "continue", "--max-output-bytes", "4096"]))
       .toMatchObject({ command: "pack", maxOutputBytes: 4096 });

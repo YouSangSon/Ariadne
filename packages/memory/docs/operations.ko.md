@@ -343,6 +343,25 @@ curl -X POST http://localhost:8787/v1/memory/unarchive \
 복원된 레코드는 새 BIGSERIAL id; 응답이 각각의 원래 `sourceRecordId` 와
 매핑 — 호출자가 레퍼런스 업데이트.
 
+## 영구 삭제
+
+`delete_memory` 는 기억을 보관 처리하고 글은 남깁니다. 유출된 자격증명이나 떠난 사람의
+데이터처럼 글 자체를 지우려면 서버에서 다음을 실행하세요. 서버의 데이터베이스 설정이
+필요하며, 이 명령은 지울 대상만 보여 줍니다.
+
+```bash
+node --env-file=.env dist/src/cli.js erase --organization-id dev-team --memory 42
+```
+
+대상은 `--memory <id>`, `--project <key>`, `--user <scope id>`, 조직 전체인 `--all` 중
+하나만 씁니다. `--apply` 를 붙이면 지웁니다. 되돌릴 수 없습니다.
+
+기억과 보관된 복사본, 벡터, goal run, context pack을 지웁니다. 도중에 멈추면 다시
+실행하세요. `sameTextMemoryIds` 는 같은 글이 든 다른 기억입니다. 필요하면 함께 지우세요.
+
+다음 복사본은 남으므로 따로 처리하세요: 백업과 Qdrant snapshot, 서버 로그, 그리고
+감사 기록(ID와 호출자만 있고 기억의 글은 없음).
+
 ## 모니터링
 
 ### 프로세스 로그

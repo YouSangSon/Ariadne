@@ -18,6 +18,7 @@ import type { Logger } from "../ports/logger.js";
 import type { ToolMetrics } from "../ports/tool-runtime.js";
 import type { MemoryArchiveRepository } from "../ports/memory-archive.js";
 import type { CanonicalMemoryRepository, GoalRunRepository, IngestJobRepository, MemoryRepository } from "../ports/memory-repositories.js";
+import type { MemoryErasureRepository } from "../ports/memory-erasure.js";
 import type { MemoryWriteCoordinator } from "../ports/memory-write.js";
 import type { VectorIndex } from "../ports/vector-index.js";
 
@@ -446,6 +447,8 @@ export type CanonicalServices = {
   writes?: MemoryWriteCoordinator;
   // The same without the time limits of a request, for a reindex that waits until a busy memory is free.
   maintenanceWrites?: MemoryWriteCoordinator;
+  // For the operator command only; no tool erases.
+  erasure?: MemoryErasureRepository;
   close?: () => MaybePromise<void>;
 };
 

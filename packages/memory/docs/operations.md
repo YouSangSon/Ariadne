@@ -348,6 +348,27 @@ curl -X POST http://localhost:8787/v1/memory/unarchive \
 The restored records get fresh BIGSERIAL ids; the response maps each to
 its original `sourceRecordId` so callers can update references.
 
+## Erase
+
+`delete_memory` archives a memory and keeps its text. To remove the text itself,
+such as a leaked credential or the data of a person who left, run this on the
+server. It needs the database settings of the server and shows what it would
+remove:
+
+```bash
+node --env-file=.env dist/src/cli.js erase --organization-id dev-team --memory 42
+```
+
+Name one target: `--memory <id>`, `--project <key>`, `--user <scope id>` or
+`--all` for the whole organization. Add `--apply` to erase. This cannot be undone.
+
+It removes the memories, their archived copies, vectors, goal runs and context
+packs. If it stops halfway, run it again. `sameTextMemoryIds` lists other memories
+with the same text; erase them too if needed.
+
+These copies stay, so handle them separately: backups and Qdrant snapshots, server
+logs, and audit log rows, which hold IDs and callers but no memory text.
+
 ## Monitoring
 
 ### Process logs

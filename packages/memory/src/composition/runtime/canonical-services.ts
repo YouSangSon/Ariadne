@@ -16,6 +16,7 @@ import { createPgPool, type PgPool } from "../../infrastructure/postgres/connect
 import { createGoalRunRepository } from "../../infrastructure/postgres/goal-run-repository.js";
 import { createIngestJobRepository } from "../../infrastructure/postgres/ingest-job-repository.js";
 import { createMemoryArchiveRepository } from "../../infrastructure/postgres/memory-archive-repository.js";
+import { createMemoryErasureRepository } from "../../infrastructure/postgres/memory-erasure.js";
 import { createMemoryRepository } from "../../infrastructure/postgres/memory-repository.js";
 import { createMemoryWriteCoordinator } from "../../infrastructure/postgres/memory-write-coordinator.js";
 import { runMigrations } from "../../infrastructure/postgres/migrate.js";
@@ -98,6 +99,7 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
       embeddings,
       writes: createWrites(pool, Math.max(1, Math.floor(config.postgres.pool.max / 2))),
       maintenanceWrites: createWrites(maintenancePool, MAINTENANCE_CONNECTIONS),
+      erasure: createMemoryErasureRepository(maintenancePool),
       vectorIndex,
       close: closePools,
     };

@@ -70,6 +70,8 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 보안
 
+- 기억의 글을 지울 방법이 없던 문제. `delete_memory` 는 보관만 합니다. 새 `erase`
+  명령으로 [영구 삭제](docs/operations.ko.md#영구-삭제)할 수 있습니다.
 - Static token이면 언제나 기억을 지우고 감사 기록을 읽을 수 있던 문제.
   `token:org:write` 처럼 역할을 붙여 [부를 수 있는 도구](docs/configuration.ko.md#토큰-역할)를
   줄이세요. 역할이 없는 토큰은 전처럼 모두 부를 수 있습니다.

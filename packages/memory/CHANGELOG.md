@@ -72,6 +72,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- No command removed the text of a memory; `delete_memory` only archives it. The new
+  `erase` command [removes it for good](docs/operations.md#erase).
 - A static token could always delete memories and read the audit log. Add a role,
   as in `token:org:write`, to [limit what it can call](docs/configuration.md#token-roles).
   A token without a role keeps full access.

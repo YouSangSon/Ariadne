@@ -1,11 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { CanonicalServices } from "../../application/contracts/tools.js";
+import type { CanonicalServices, WithCanonicalServices } from "../../application/contracts/tools.js";
 import {
   assertNonBlankString,
   assertObject,
 } from "../../application/tools/tool-registry-validation.js";
+import { eraseMemory } from "../../application/usecases/erase-memory.js";
 import { bootstrapCanonicalServices } from "../../composition/runtime/canonical-services.js";
 import { writeLifecycleInit } from "../../composition/runtime/lifecycle.js";
 import { createToolRegistry, type ToolRegistry } from "../mcp/server.js";
@@ -29,22 +30,22 @@ export async function runCli(
   const cwd = normalizedOptions.cwd ?? process.cwd();
   let services: Promise<CanonicalServices> | undefined;
   const operations: Promise<unknown>[] = [];
+  const withCanonicalServices: WithCanonicalServices = (callback) => {
+    services ??= bootstrapCanonicalServices();
+    const operation = services.then(callback);
+    operations.push(operation);
+    return operation;
+  };
   const getRegistry = () =>
     normalizedOptions.registry ??
-    createToolRegistry({
-      cwd,
-      defaultActor: "cli",
-      withCanonicalServices: (callback) => {
-        services ??= bootstrapCanonicalServices();
-        const operation = services.then(callback);
-        operations.push(operation);
-        return operation;
-      },
-    });
+    createToolRegistry({ cwd, defaultActor: "cli", withCanonicalServices });
 
   let commandFailed = false;
   let commandError: unknown;
   try {
+    if (parsed.command === "erase") {
+      return await withCanonicalServices((opened) => erase(parsed, opened));
+    }
     return await dispatchCli(parsed, getRegistry, cwd, normalizedOptions);
   } catch (error: unknown) {
     commandFailed = true;
@@ -64,8 +65,37 @@ export async function runCli(
   }
 }
 
+async function erase(
+  { organizationId, target, apply }: Extract<ParsedCliArgs, { command: "erase" }>,
+  { erasure, maintenanceWrites, auditLog }: CanonicalServices,
+): Promise<string> {
+  if (!erasure || !maintenanceWrites) throw new Error("erase needs the database services");
+  const start = Date.now();
+  const record = (outcome: "ok" | "error", counts: Record<string, number> = {}) =>
+    auditLog.record({
+      organizationId,
+      actor: "cli",
+      tool: "erase_memory",
+      outcome,
+      durationMs: Date.now() - start,
+      metadata: {
+        target: target === "organization" ? target : "memoryId" in target ? "memory" : target.scopeType,
+        ...(typeof target === "object" && "memoryId" in target ? { memoryIds: [target.memoryId] } : {}),
+        ...counts,
+      },
+    });
+  try {
+    const result = await eraseMemory({ organizationId, target, apply, erasure, writes: maintenanceWrites });
+    if (apply) await record("ok", result.found);
+    return JSON.stringify(result, null, 2);
+  } catch (error: unknown) {
+    if (apply) await record("error").catch(() => undefined);
+    throw error;
+  }
+}
+
 async function dispatchCli(
-  parsed: ParsedCliArgs,
+  parsed: Exclude<ParsedCliArgs, { command: "erase" }>,
   getRegistry: () => ToolRegistry,
   cwd: string,
   options: RunCliOptions,

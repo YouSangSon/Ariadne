@@ -1181,6 +1181,18 @@
       "layer": "application",
       "context": "memory"
     },
+    "src/application/ports/memory-erasure.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "src/application/usecases/erase-memory.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "src/infrastructure/postgres/memory-erasure.ts": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
     "src/application/ports/audit-log.ts": {
       "layer": "application",
       "context": "memory"

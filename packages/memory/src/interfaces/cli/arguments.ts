@@ -1,3 +1,5 @@
+import type { ErasureTarget } from "../../application/ports/memory-erasure.js";
+
 export type ParsedCliArgs =
   | {
       command: "pack";
@@ -32,6 +34,12 @@ export type ParsedCliArgs =
       force: boolean;
     }
   | {
+      command: "erase";
+      organizationId: string;
+      target: ErasureTarget;
+      apply: boolean;
+    }
+  | {
       command: "backup-verify";
     }
   | {
@@ -56,6 +64,10 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
 
   if (command === "remember") {
     return parseRememberArgs(rest);
+  }
+
+  if (command === "erase") {
+    return parseEraseArgs(rest);
   }
 
   if (command !== "pack" && command !== "reindex") {
@@ -291,6 +303,48 @@ function parseInitArgs(rest: string[]): ParsedCliArgs {
     outDir,
     force,
   };
+}
+
+function parseEraseArgs(rest: string[]): ParsedCliArgs {
+  let organizationId: string | undefined;
+  let apply = false;
+  const targets: ErasureTarget[] = [];
+
+  for (let index = 0; index < rest.length; index += 1) {
+    const token = rest[index]!;
+    if (token === "--apply") {
+      apply = true;
+      continue;
+    }
+    if (token === "--all") {
+      targets.push("organization");
+      continue;
+    }
+    if (!["--organization-id", "--memory", "--project", "--user"].includes(token)) {
+      throw new Error(`Unsupported argument: ${token}`);
+    }
+    const value = requireNonBlankFlagValue(token, rest[index + 1]).trim();
+    index += 1;
+    if (token === "--organization-id") {
+      organizationId = value;
+    } else if (token === "--memory") {
+      const memoryId = /^[1-9]\d*$/.test(value) ? Number(value) : NaN;
+      if (!Number.isSafeInteger(memoryId)) throw new Error("--memory must be a memory ID");
+      targets.push({ memoryId });
+    } else {
+      targets.push({ scopeType: token === "--user" ? "user" : "project", scopeId: value });
+    }
+  }
+
+  // No default: erasing from the wrong organization cannot be undone.
+  if (!organizationId) {
+    throw new Error("Missing required --organization-id argument");
+  }
+  const [target, ...others] = targets;
+  if (!target || others.length > 0) {
+    throw new Error("Name exactly one of --memory, --project, --user or --all");
+  }
+  return { command: "erase", organizationId, target, apply };
 }
 
 function requireFlagValue(
