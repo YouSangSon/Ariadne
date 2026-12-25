@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { scrub } from '../lib/scrub.mjs'
 assert.equal(process.version,'v24.22.2')
 const source=readFileSync(new URL('../lib/scrub.mjs',import.meta.url))
-assert.equal(createHash('sha256').update(source).digest('hex'),'4643ba7a9ca26f6d05d250cd619d2c15e1efe562dcc0a9ab368fa4264848002e')
+assert.equal(createHash('sha256').update(source).digest('hex'),'dd47410bb096d6f99480c06fead927a4caf025def3a8ff931044f1dcc5302627')
 const a='A'.repeat(32), b='B'.repeat(24)
 const privateKeyHeader=(edge,type='')=>['-----',edge,' ',type,'PRIVATE KEY','-----'].join('')
 const inputs=[...['\u00a0','\ufeff','\v','\u0085','\u2028'].map(w=>'Bearer'+w+b),'_sk-'+a,'é sk-'+a,'\ud800😀sk-'+a+'\udfff😀','sk-ant-'+a,'Bearer eyJhbGciOiJub25lIn0.abcdefgh.abcdefghijklmno','postgres://a:b@host/x','postgres://a:b@host\u00a0suffix',privateKeyHeader('BEGIN')+'\ud800😀\n'+privateKeyHeader('END'),'AWS_SECRET_ACCESS_KEY\ufeff=\v'+'A1'.repeat(20),

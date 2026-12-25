@@ -7,7 +7,7 @@
       "packages/memory/src/interfaces/http/server.ts": "2e10c80bff351385cfa7600b6edf3b00e11a3974551044149ae23b0c84d3f4a0",
       "packages/memory/src/interfaces/http/mcp-http.ts": "98203cc2fc3b1e61d2dc431bb567db4eca864dad04223abbf49d33d9e69e9c1b",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
-      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "19216807fcc3b5c4fe2f325c57bc60404ab72922c61f9447107a592552997376",
+      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "d4c0a0a0362b0e8e040dadf06734609b2e42f84a7fb67bf2597a8fd45b849ace",
       "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "3f08e1d8fc60418dee4899d3e58466b9bcea5a789cf07cba964764a1c6f948bb",
       "packages/memory/src/interfaces/http/middleware/envelope.ts": "0f74e07bd21d21abcc5ddd24c8548e062c1884dab7b5a400a01fb8cb4d425cad",
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",
