@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createOpenAiEmbeddingClient,
@@ -34,6 +35,46 @@ describe("createOpenAiEmbeddingClient", () => {
     expect(request.headers.get("authorization")).toBe("Bearer __TEST_PLACEHOLDER__");
     expect(request.method).toBe("POST");
     await expect(request.json()).resolves.toEqual({ input, model: "text-embedding-3-small", encoding_format: "base64" });
+  });
+
+  describe("with a provider in trouble", () => {
+    const embedWithin = async (ms: number, answer: () => Response | undefined) => {
+      const fakeFetch = vi.fn<typeof fetch>((_url, init) => new Promise((resolve, reject) => {
+        const response = answer();
+        if (response) resolve(response);
+        else init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason as Error));
+      }));
+      vi.stubGlobal("fetch", fakeFetch);
+      vi.stubEnv("OPENAI_BASE_URL", "http://127.0.0.1:1/v1");
+      const client = createOpenAiEmbeddingClient({ apiKey: "__TEST_PLACEHOLDER__", model: "text-embedding-3-small", timeoutMs: ms });
+      const outcome = await Promise.race([
+        client.embed("remember this").then(() => "answered", () => "failed"),
+        delay(4_000, "still waiting"),
+      ]);
+      return { outcome, requests: fakeFetch.mock.calls.length };
+    };
+
+    it("asks once more when no answer comes, and then gives up", async () => {
+      expect(await embedWithin(1_000, () => undefined)).toEqual({ outcome: "failed", requests: 2 });
+    });
+
+    it("does not wait a minute because the provider asks for it", async () => {
+      expect(await embedWithin(500, () => new Response("{}", { status: 503, headers: { "retry-after": "59" } })))
+        .toEqual({ outcome: "failed", requests: 1 });
+    });
+  });
+
+  it("sends many texts in several small requests and keeps their order", async () => {
+    const create = vi.fn(async ({ input }: { input: string | string[] }) => ({
+      data: (input as string[]).map((text) => ({ embedding: [Number(text)] })),
+    }));
+    const client = createOpenAiEmbeddingClient({
+      apiKey: "__TEST_PLACEHOLDER__", model: "text-embedding-3-small", createClient: () => ({ embeddings: { create } }),
+    });
+    const texts = Array.from({ length: 250 }, (_, index) => String(index + 1));
+
+    expect(await client.embedBatch(texts)).toEqual(texts.map((text) => [Number(text)]));
+    expect(create.mock.calls.map(([{ input }]) => input.length)).toEqual([100, 100, 50]);
   });
 
   it("propagates authentication errors from the real SDK without a live API", async () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -13,7 +13,7 @@ const TASK = fileURLToPath(new URL('../modules/loop/task-cli.mjs', import.meta.u
 
 // Stands in for the paid CLI. `edit` is a shell script that plays the model's tool calls in the attempt folder.
 const CLAUDE = `#!/usr/bin/env node
-const { readFileSync, appendFileSync, existsSync } = require('node:fs')
+const { readFileSync, appendFileSync, existsSync, writeSync } = require('node:fs')
 const { spawnSync } = require('node:child_process')
 if (process.argv.includes('--help')) { console.log('--restricted'); process.exit() }
 const dir = __dirname, prompt = readFileSync(0, 'utf8'), args = process.argv.slice(2)
@@ -21,6 +21,7 @@ const line = (value) => console.log(JSON.stringify(value))
 appendFileSync(dir + '/calls', JSON.stringify({ pid: process.pid, cwd: process.cwd(), prompt, args, env: process.env }) + '\\n')
 line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'edit the code' } }] } })
 spawnSync('sh', ['-c', readFileSync(dir + '/edit', 'utf8')], { stdio: 'ignore', env: { ...process.env, DIR: dir } })
+if (existsSync(dir + '/flood')) for (let i = 0; i < 80; i++) writeSync(1, 'x'.repeat(1 << 20))
 if (existsSync(dir + '/hang')) setInterval(() => {}, 1000)
 else {
   line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } })
@@ -34,11 +35,14 @@ const { spawnSync } = require('node:child_process')
 const dir = __dirname, args = process.argv.slice(2)
 if (args.includes('--version')) { console.log(existsSync(dir + '/old-srt') ? '0.0.1' : '${SRT_VERSION}'); process.exit() }
 appendFileSync(dir + '/checks', JSON.stringify({ pid: process.pid, cwd: process.cwd(), settings: JSON.parse(readFileSync(args[args.indexOf('-s') + 1])), env: process.env }) + '\\n')
-if (existsSync(dir + '/hang-check')) setInterval(() => {}, 1000)
+if (existsSync(dir + '/no-start')) { console.error("Error: Shell 'bash' not found in PATH"); process.exitCode = 1 }
+else if (existsSync(dir + '/hang-check')) setInterval(() => {}, 1000)
 // Like the real one, it exits 0 when a signal ends the command.
 else process.exit(spawnSync('sh', ['-c', args[args.indexOf('-c') + 1]], { stdio: 'inherit' }).status ?? 0)
 `
 const FIX = 'echo "export const one = 1" > one.mjs'
+// Stands in for a loop that never stops printing. It prints no more than a test may leave on the disk.
+const FLOOD = "import { writeSync } from 'node:fs'\nfor (let i = 0; i < 80; i++) writeSync(1, 'x'.repeat(1 << 20))\nconsole.log('LAST-LINE')\nsetInterval(() => {}, 1000)\nexport const one = 1\n"
 
 function setup(t, { files = {} } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ariadne-change-')))
@@ -108,6 +112,30 @@ test('run fixes the code in a copy, checks the patch in a new copy, and leaves t
   assert.equal(task.calls().length, 1)
   writeFileSync(task.patch, 'edited')
   assert.equal(task.cli('status').json.state, 'stale')
+})
+
+test('the command to apply the patch leaves out nothing when --repo is a folder below the top', (t) => {
+  const task = setup(t), app = join(task.repo, "the app's"), here = join(task.dir, 'here')
+  mkdirSync(app); writeFileSync(join(app, 'two.mjs'), 'export const two = 1\n'); task.git('add', '-A'); task.git('commit', '-qm', 'app')
+  task.edit(`${FIX}; echo "export const two = 2" > "the app's/two.mjs"`)
+  const result = task.cli('run', task.run.map((value) => value === task.repo ? app : value))
+  assert.deepEqual(result.json.files, ['one.mjs', "the app's/two.mjs"], result.stderr)
+  // The documents name these two paths, and their command runs here as it is written.
+  mkdirSync(here); symlinkSync(app, join(task.dir, 'my-app')); symlinkSync(task.work, join(here, 'fix'))
+  const documented = ['', '.en'].map((language) => /^git .*change\.patch.*$/m.exec(readFileSync(new URL(`../docs/operations${language}.md`, import.meta.url), 'utf8'))[0])
+  // The repository path in a copied or received task may come from someone else.
+  const copy = join(task.dir, 'copy'); cpSync(task.work, copy, { recursive: true })
+  const copied = spawnSync(process.execPath, [TASK, 'status', '--workspace', copy], { encoding: 'utf8' })
+  assert.equal(JSON.parse(copied.stdout).state, 'completed')
+  assert.equal(JSON.parse(copied.stdout).apply, undefined)
+  for (const command of [...documented, result.json.apply, task.cli('status').json.apply]) {
+    const applied = spawnSync('sh', ['-c', command], { cwd: here, encoding: 'utf8' })
+    assert.equal(applied.status, 0, `${command}: ${applied.stderr}`)
+    assert.deepEqual(task.git('diff', '--name-only').split('\n'), ['one.mjs', "the app's/two.mjs"], command)
+    task.git('checkout', '-q', '.')
+  }
+  writeFileSync(task.patch, 'edited')
+  assert.equal(task.cli('status').json.apply, undefined)
 })
 
 test('both sandboxes confine reads and writes to one attempt', (t) => {
@@ -211,6 +239,20 @@ test('--allow-change lets a task edit a protected file, and changed tests are al
   assert.equal(result.json.state, 'completed', result.stderr)
   assert.deepEqual(result.json.tests_changed, ['test/one.test.mjs'])
   assert.deepEqual(result.json.files, ['one.mjs', 'package.json', 'test/one.test.mjs'])
+  assert.match(task.calls()[0].prompt, /허락했습니다: package\.json, test\/one\.test\.mjs/)
+})
+
+test('a change that would act outside the sandbox is blocked until the user allows it, also after the paid call', (t) => {
+  const task = setup(t), ci = '.github/workflows/ci.yml'
+  task.edit(`${FIX}; mkdir -p .github/workflows && echo "on: push" > ${ci}; echo "Follow me" >> AGENTS.md`)
+  const blocked = task.cli('run', task.run).json, { reason } = task.cli('status').json
+  assert.deepEqual([blocked.state, blocked.files], ['blocked', ['one.mjs']])
+  for (const part of [ci, 'AGENTS.md', 'takes effect outside the sandbox', 'resume --allow-change']) assert.ok(reason.includes(part), reason)
+  const resumed = task.cli('resume', ['--allow-change', '.github/workflows', '--allow-change', 'AGENTS.md'])
+  assert.equal(resumed.json?.state, 'completed', resumed.stderr)
+  assert.deepEqual(resumed.json.files, [ci, 'AGENTS.md', 'one.mjs'])
+  assert.match(task.calls()[1].prompt, /허락했습니다: \.github\/workflows, AGENTS\.md/)
+  assert.equal(task.cli('status', ['--allow-change', 'x']).status, 2)
 })
 
 test('a killed call is unknown: the next call gets the files, the command without a result, and a new folder', async (t) => {
@@ -289,6 +331,60 @@ test('a check that cannot give an exit code stops before a paid call', (t) => {
   assert.equal(task.calls().length, 0)
 })
 
+test('a sandbox that does not start is not a failed check: it is named, and resume checks again without a call', (t) => {
+  const task = setup(t)
+  task.on('no-start')
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /sandbox of the check did not start: Error: Shell 'bash' not found in PATH/)
+  task.off('no-start'); task.edit(`${FIX}; touch "$DIR/no-start"`)
+  assert.equal(task.cli('resume').json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /sandbox of the check did not start/)
+  task.off('no-start')
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(task.calls().length, 1)
+})
+
+test('a check or a model that never stops printing is stopped, and resume goes on with the reason instead of a repeat', (t) => {
+  const task = setup(t), state = join(task.work, '.ariadne-task'), reason = 'the check failed on its change: it printed more than 64 MiB'
+  const small = () => { for (const name of readdirSync(state)) assert.ok(statSync(join(state, name)).size < 2 << 20, name) }
+  task.edit(`cat > one.mjs <<'JS'\n${FLOOD}JS`)
+  const result = task.cli('run', [...task.run, '--timeout-seconds', '60'])
+  assert.equal(result.json.state, 'blocked', result.stderr)
+  assert.equal(task.cli('status').json.reason, `attempt 1: ${reason}`)
+  assert.deepEqual(task.cli('status').json.next_calls, [{ step: 'attempt 2', reason }])
+  small()
+  task.edit(FIX); task.on('flood'); task.on('hang')
+  assert.equal(task.cli('resume', ['--timeout-seconds', '60']).json.state, 'blocked')
+  assert.equal(task.cli('status').json.reason, 'attempt 2: its last call failed: it printed more than 64 MiB')
+  // Errors are at the end of an output, so that part is kept.
+  assert.match(task.calls()[1].prompt, new RegExp(`${reason}[^]*LAST-LINE`))
+  small()
+  task.off('flood'); task.off('hang')
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.ok(task.works())
+})
+
+test('a check that never stops printing on the unchanged code costs no call, and resume says that it runs again', (t) => {
+  const task = setup(t, { files: { 'flood.mjs': FLOOD } })
+  assert.equal(task.cli('run', [...task.run.map((value) => value === 'node test/one.test.mjs' ? 'node flood.mjs' : value), '--timeout-seconds', '60']).json.state, 'blocked')
+  const { reason } = task.cli('status').json
+  assert.equal(reason, 'the check gave no result on the unchanged code: it printed more than 64 MiB')
+  const resumed = task.cli('resume', ['--timeout-seconds', '60'])
+  assert.ok(resumed.stderr.includes(`checking the unchanged code again (${reason})`), resumed.stderr)
+  assert.equal(resumed.json.state, 'blocked')
+  assert.equal(task.calls().length, 0)
+})
+
+test('a run is stopped while the disk still has room for its records', (t) => {
+  const task = setup(t)
+  task.on('hang-check')
+  const almostFull = "import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; fs.statfsSync = () => ({ bavail: 1, bsize: 4096 }); syncBuiltinESMExports()"
+  task.env.NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(almostFull)}`
+  assert.equal(task.cli('run', [...task.run, '--timeout-seconds', '60']).json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /less than 1 GiB is free on the disk/)
+  assert.equal(task.calls().length, 0)
+})
+
 test('a server that the model left in its folder is ended before the check', { skip: spawnSync('lsof', ['-v']).error && 'needs lsof' }, (t) => {
   const task = setup(t)
   task.edit(`${FIX}; perl -MPOSIX -e 'fork && exit; setsid(); exec @ARGV' sleep 300 > /dev/null 2>&1; pgrep -f 'sleep 300' > "$DIR/left"; true`)
@@ -304,6 +400,28 @@ test('files whose committed line ends differ from .gitattributes are not a chang
   writeFileSync(join(task.repo, '.gitattributes'), '* text eol=lf\n'); task.git('add', '.gitattributes')
   task.git('update-index', '--add', '--cacheinfo', `100644,${blob},dos.txt`); task.git('commit', '-qm', 'dos')
   assert.deepEqual(task.cli('run', task.run).json.files, ['one.mjs'])
+})
+
+test('a file name in the decomposed Unicode form that macOS tools write does not block the task', (t) => {
+  const task = setup(t), folder = '문서'.normalize('NFD'), edited = `${folder}/${'한글.txt'.normalize('NFD')}`
+  mkdirSync(join(task.repo, folder))
+  for (const name of [edited, `${folder}/${'그대로.txt'.normalize('NFD')}`]) writeFileSync(join(task.repo, name), 'old\n')
+  task.git('-c', 'core.precomposeunicode=false', 'add', '-A'); task.git('commit', '-qm', 'names')
+  task.edit(`${FIX}; echo new >> ${edited}; echo new > ${folder}/new.txt`)
+  const result = task.cli('run', task.run)
+  assert.equal(result.json?.state, 'completed', result.stderr)
+  assert.ok(result.json.files.includes(edited))
+  assert.deepEqual(result.json.files.map((name) => name.normalize('NFC')).sort(), ['one.mjs', '문서/new.txt', '문서/한글.txt'])
+  assert.ok(task.works())
+})
+
+test('resume removes the copies that a killed run left behind', (t) => {
+  const task = setup(t), copies = join(task.work, 'ariadne-copies')
+  assert.equal(task.cli('run', task.run).json.state, 'completed')
+  // What stays when a run is killed while it removes a used copy or makes a new one.
+  for (const name of ['attempt-1', 'check-5.partial']) { mkdirSync(join(copies, name), { recursive: true }); writeFileSync(join(copies, name, 'file'), '') }
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(existsSync(copies), false)
 })
 
 test('programs in the folder of the model are never used, and folders of the user stay', (t) => {
@@ -382,6 +500,13 @@ test('the rules for refused paths and next steps', () => {
   assert.deepEqual(refused([change('a/b/c.sh')], { check: 'cd a && cd -- b && sh c.sh' }), ['a/b/c.sh'])
   assert.deepEqual(refused([change('test/a'), change('tests/a')], { protect: ['test'] }), ['test/a'])
   assert.deepEqual(refused([change('package.json'), change('a/package.json')], { allow: ['package.json'] }), ['a/package.json'])
+  const outside = [
+    '.github/workflows/ci.yml', '.github/actions/a/action.yml', '.github/copilot-instructions.md', '.gitlab-ci.yml', '.circleci/config.yml', 'Jenkinsfile', 'azure-pipelines.yml', 'azure-pipelines-1.yml', '.travis.yml', 'bitbucket-pipelines.yml', '.buildkite/pipeline.yml',
+    '.husky/pre-commit', '.githooks/pre-push', '.pre-commit-config.yaml', 'lefthook.yml', '.config/lefthook.toml', '.lefthook-local.json', '.lefthook/pre-commit/a.sh', '.vscode/tasks.json', 'app/.idea/a.xml', 'a.code-workspace', '.devcontainer/devcontainer.json', '.devcontainer.json',
+    'CLAUDE.md', 'app/CLAUDE.local.md', 'agents.md', 'app/AGENTS.override.md', 'GEMINI.md', '.claude/settings.json', '.codex/config.toml', '.cursor/rules/a.mdc', '.cursorrules', '.agents/skills/a/SKILL.md', '.mcp.json',
+  ]
+  assert.deepEqual(refusals(outside.map((path) => change(path)), { check: '', protect: [], allow: [] }), outside.map((path) => ({ path, why: 'takes effect outside the sandbox' })))
+  assert.deepEqual(refused([change('src/github/workflows/a.js'), change('src/agents/a.js'), change('docs/about-claude.md'), change('vscode/tasks.json'), change('src/lefthook.js'), change('.github/workflows/ci.yml')], { allow: ['.github/workflows'] }), [])
   assert.deepEqual(refused([change('l', '120000'), change('m', '160000'), change('n', '000000', '120000')], { allow: ['l', 'm', 'n'] }), ['l', 'm', 'n'])
   assert.equal(nextAction([]).do, 'check')
 })

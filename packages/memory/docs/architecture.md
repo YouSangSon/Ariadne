@@ -126,6 +126,14 @@ re-index the already-committed chunks. In-process failures still go through the
 catch block (option-A delete: CASCADE removes record + chunks + job + no orphan),
 so `add_memory` success/failure semantics are unchanged.
 
+Lock order: every write takes its locks in the same order, so writes that run at
+the same time cannot deadlock. First the archive lock, then the record locks by
+ascending ID, then the rows of the record, then the `entities` rows sorted by
+kind and text. An organization shares its `entities` rows. New code that locks
+several rows of a shared table must sort them too.
+`tests/store/memory-write-concurrency.integration.test.ts` runs every kind of
+write at once and fails on a deadlock.
+
 Pre-write: `assertNoSecrets(content)` runs in
 `src/domain/policies/secret-scrub.ts` — refuses to persist content matching provider
 API key, PEM, bearer/JWT, or credentialed database URL patterns. The check
@@ -341,14 +349,17 @@ token's bound org disagrees with a record's org.
 ## Audit trail
 
 Every tool invocation produces an `audit_log` row via the `instrument()`
-wrapper in `src/application/tools/tool-registry-instrumentation.ts`. The row captures org,
-actor, tool name, project key, outcome (`ok`/`error`), error message, duration
-ms, request id, and (for destructive operations) `metadata` JSONB with
-structured detail (archived ids, run ids, etc.).
+wrapper in `src/application/tools/tool-registry-instrumentation.ts`. The HTTP
+server adds a row for each call that it denies with 403. The fields are in the
+[API reference](api-reference.md#list_audit_log--read-the-audit-trail).
 
-Reads via `list_audit_log` are org-scoped — entries from other orgs never
-leak. Writes are best-effort (failures don't block the user request) but
-logged at error level so ops can detect audit-stream issues.
+A successful call is answered after its row is written, so a stop right after the
+answer loses no row. A row that cannot be written does not fail the call: the
+server logs `audit.record_failed` and counts it in
+`akasha_audit_write_failures_total`. Set an alert on that counter if you need a
+complete trail.
+
+Reads via `list_audit_log` are org-scoped: entries from other orgs never leak.
 
 ## Vector backend pluggability
 

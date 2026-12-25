@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import type { SearchMemoryResult } from "../../domain/model/memory.js";
 import {
   buildContextPack,
@@ -7,7 +8,7 @@ import {
 } from "../../domain/policies/build-context-pack.js";
 import type { BuildContextPackToolResult } from "../contracts/tools.js";
 
-export class ContextPackBudgetError extends Error {
+export class ContextPackBudgetError extends CallerError {
   constructor(maxOutputBytes: number, requiredBytes: number) {
     super(`maxOutputBytes ${maxOutputBytes} cannot retain context scaffold and selected decisions and constraints; at least ${requiredBytes} bytes required`);
     this.name = "ContextPackBudgetError";

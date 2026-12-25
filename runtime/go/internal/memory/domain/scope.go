@@ -77,9 +77,9 @@ func (r ProtectedResource) InsufficientScope(scope string) string {
 	return `Bearer error="insufficient_scope", resource_metadata="` + quoteAuthParam(r.MetadataURL) + `", scope="` + quoteAuthParam(scope) + `"`
 }
 
-// CheckScopes returns nil when the call may proceed. Only OAuth principals carry scopes.
+// CheckScopes returns nil when the call may proceed. A static token without a role has nil scopes and full access.
 func CheckScopes(principal *Principal, tool string, input map[string]json.RawMessage, resource *ProtectedResource) (*ScopeChallenge, error) {
-	if principal == nil || principal.Type != OAuthAuth {
+	if principal == nil || (principal.Type != OAuthAuth && principal.Scopes == nil) {
 		return nil, nil
 	}
 	kind, err := RequiredScopeKind(tool, input)

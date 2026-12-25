@@ -1,11 +1,14 @@
-import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as sqliteVec from "sqlite-vec";
 import { DATA_DIR, PACKAGE_NAME, PRODUCT_NAME } from "../../domain/branding.js";
 
 export type Db = DatabaseSync;
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
+// Publishing the index of a large repository holds the write lock for seconds.
+const WRITE_WAIT_MS = 10_000;
+const SQLITE_BUSY = 5;
 // Read APIs do not consume the private v17 index-input receipt, and v18 re-assertions
 // have a read-only fallback view.
 const READ_API_SCHEMA_VERSION = 16;
@@ -48,7 +51,7 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
     }
   }
 
-  const db = new DatabaseSync(dbPath, { readOnly: options.readOnly ?? false, timeout: 5000, allowExtension: true });
+  const db = new DatabaseSync(dbPath, { readOnly: options.readOnly ?? false, timeout: WRITE_WAIT_MS, allowExtension: true });
   db.exec('PRAGMA foreign_keys = ON;');
   if (!options.readOnly) {
     // An older build must not migrate or write a database a newer build created; .parallax holds user facts.
@@ -62,16 +65,28 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
     // = KiB) and mmap_size cut page I/O on large indexes. recursive_triggers
     // makes INSERT OR REPLACE fire the delete triggers that keep FTS rows in step.
     db.exec(
-      `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA synchronous = ${options.skipProjectionRepair ? 'NORMAL' : 'FULL'}; PRAGMA fullfsync = ON; PRAGMA cache_size = -16000; PRAGMA mmap_size = 268435456; PRAGMA recursive_triggers = ON;`
+      `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = ${WRITE_WAIT_MS}; PRAGMA synchronous = ${options.skipProjectionRepair ? 'NORMAL' : 'FULL'}; PRAGMA fullfsync = ON; PRAGMA cache_size = -16000; PRAGMA mmap_size = 268435456; PRAGMA recursive_triggers = ON;`
     );
     // One transaction, so a crash mid-upgrade leaves the previous schema intact.
+    let copy: string | undefined;
+    let previous = 0;
     try {
       db.exec('BEGIN IMMEDIATE');
+      // Read again under the write lock: another process may have upgraded the database meanwhile.
+      previous = tableExists(db, 'schema_versions') ? maxAppliedSchemaVersion(db) : 0;
+      if (previous > 0 && previous < CURRENT_SCHEMA_VERSION) copy = copyBeforeUpgrade(dbPath, previous);
       migrate(db, { skipProjectionRepair: options.skipProjectionRepair === true });
       db.exec('COMMIT');
     } catch (error: unknown) {
       db.close(); // rolls back
+      if (copy) rmSync(copy, { force: true });
+      if ((error as { errcode?: unknown }).errcode === SQLITE_BUSY) {
+        throw new Error(`Another ${PRODUCT_NAME} process is writing to ${DATA_DIR}/impact.db and did not finish within ${WRITE_WAIT_MS / 1000} seconds. Nothing was changed. Run this again.`, { cause: error });
+      }
       throw error;
+    }
+    if (copy) {
+      console.error(`${PRODUCT_NAME} upgraded ${DATA_DIR}/impact.db from schema v${previous} to v${CURRENT_SCHEMA_VERSION}. The database as it was before is in ${DATA_DIR}/${path.basename(copy)}. Delete that file when you no longer need it.`);
     }
   } else if (!tableExists(db, 'fact_reassertions')) {
     db.exec(`CREATE TEMP VIEW fact_reassertions AS ${LEGACY_REASSERTIONS_SQL}`);
@@ -83,6 +98,36 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
   // existing callers are unaffected.
   vectorExtensionState.set(db, loadVectorExtension(db));
   return db;
+}
+
+// The database holds remembered facts that exist nowhere else. The caller has the write lock,
+// so the source cannot change here. VACUUM needs a connection without an open transaction.
+function copyBeforeUpgrade(dbPath: string, version: number): string {
+  const dir = path.dirname(dbPath);
+  let copy = path.join(dir, `impact.v${version}.db`);
+  for (let n = 2; pathExists(copy); n += 1) copy = path.join(dir, `impact.v${version}.${n}.db`);
+  const partial = `${copy}.partial`;
+  const removePartial = () => { for (const file of [partial, `${partial}-journal`]) rmSync(file, { force: true }); };
+  let bytes = 0;
+  try {
+    const source = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
+    try {
+      bytes = Number(source.prepare('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size').get()?.n);
+      const disk = statfsSync(dir);
+      if (disk.bavail * disk.bsize < bytes) throw new Error('not enough free disk space');
+      removePartial();
+      writeFileSync(partial, '', { flag: 'wx', mode: statSync(dbPath).mode });
+      source.prepare('VACUUM INTO ?').run(partial);
+    } finally { source.close(); }
+    renameSync(partial, copy);
+    return copy;
+  } catch (error: unknown) {
+    try { removePartial(); } catch { /* the first error says what is wrong */ }
+    throw new Error(
+      `${PRODUCT_NAME} did not upgrade ${DATA_DIR}/impact.db from schema v${version} to v${CURRENT_SCHEMA_VERSION}, because it could not first keep a copy in ${DATA_DIR}/${path.basename(copy)}: ${error instanceof Error ? error.message : String(error)}. Nothing was changed. The copy needs up to ${Math.ceil(bytes / 1_000_000)} MB of free disk space.`,
+      { cause: error }
+    );
+  }
 }
 
 // Track per-handle whether sqlite-vec successfully loaded. WeakMap so
@@ -818,6 +863,15 @@ function migrate(db: Db, options: MigrateOptions): void {
       VALUES (18, datetime('now'));
     `);
   }
+
+  // Schema v19: every relation that an index run replaces checks this foreign key,
+  // which scanned the whole evidence table.
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_relation_evidence_relation ON relation_evidence(relation_id);
+
+    INSERT OR IGNORE INTO schema_versions (version, applied_at)
+    VALUES (19, datetime('now'));
+  `);
 
   // Schema v11/v14: persistent FTS projections for context search. These
   // projections make entities, relation evidence, and selected memory facts

@@ -7,14 +7,14 @@
     },
     "profile": "typed argv strings, ordered Set modules, string environment, injected sequential run/report; no process launch",
     "source_sha256": {
-      "core/domain/product.mjs": "641ac87fce618ca853aa754461bfeeac04c87f6d65efb3dde0347adca51e80d0",
+      "core/domain/product.mjs": "cc77e71ce87b49215b86adcfb4ac3789c5c4b13d39ccf9cfeb68c2111cdfe1f5",
       "core/application/product.mjs": "e5a43ab7dac1ab8cafaad6b5f796f1d708bd0ce4b65bedb33a0b968c5ea7d9be",
       "lib/module-selection.mjs": "929fb52b4cd2c7028b49053db5fda9f6e269635a678cca69ee20186a812a3477",
-      "bin/Ariadne.mjs": "e3124b8396bf690df384bc6b209418419221e033c3ccc03158a6fca7afa9f62f",
+      "bin/Ariadne.mjs": "2818682510430ed71dedc8994d0d6478e81ec442b15fa0860a98a54a70350043",
       "scripts/product.mjs": "ad000ae8f629c9dd19fcea4feeae0a58825bc6b424989c05166e2af3f27aafbc",
       "scripts/verify.mjs": "a600f6015825e1d5c2c72aeacb9713e4b2205ef13cf933b37e32590deaa0df4c"
     },
-    "inputs_sha256": "4f52fc451c06fb3bab1e822f5e56fab96b3716597c0a4ee750a546563593dff7",
+    "inputs_sha256": "79fef7efde21550030e4b330d096e84d0be68b51083958150e2dfe50d8ef7927",
     "oracle_sha256": "0ff4f589c0b3130837b84447f7418a5ddf56585a69d8ef2ec2bf16e4eb6ebf82"
   },
   "cases": [
@@ -411,88 +411,31 @@
     },
     {
       "id": "plan-memory-backup-create",
-      "value": {
-        "kind": "process",
-        "command": "sh",
-        "path": "packages/memory/scripts/create-backup.sh",
-        "args": [
-          "--example"
-        ],
-        "cwd": "packages/memory"
-      }
+      "error": "memory backup-create takes no arguments; it reads its settings from environment variables"
     },
     {
       "id": "plan-memory-serve",
-      "value": {
-        "kind": "process",
-        "command": "node",
-        "path": "packages/memory/dist/src/app/server.js",
-        "args": [
-          "--example"
-        ],
-        "module": "memory"
-      }
+      "error": "memory serve takes no arguments; it reads its settings from environment variables"
     },
     {
       "id": "plan-memory-worker",
-      "value": {
-        "kind": "process",
-        "command": "node",
-        "path": "packages/memory/dist/src/app/worker.js",
-        "args": [
-          "--example"
-        ],
-        "module": "memory"
-      }
+      "error": "memory worker takes no arguments; it reads its settings from environment variables"
     },
     {
       "id": "plan-memory-mcp",
-      "value": {
-        "kind": "process",
-        "command": "node",
-        "path": "packages/memory/dist/src/mcp/server.js",
-        "args": [
-          "--example"
-        ],
-        "module": "memory"
-      }
+      "error": "memory mcp takes no arguments; it reads its settings from environment variables"
     },
     {
       "id": "plan-memory-migrate",
-      "value": {
-        "kind": "process",
-        "command": "node",
-        "path": "packages/memory/dist/src/db/migrate.js",
-        "args": [
-          "--example"
-        ],
-        "module": "memory"
-      }
+      "error": "memory migrate takes no arguments; it reads its settings from environment variables"
     },
     {
       "id": "plan-memory-backup-verify",
-      "value": {
-        "kind": "process",
-        "command": "node",
-        "path": "packages/memory/dist/scripts/backup-verify.js",
-        "args": [
-          "--example"
-        ],
-        "module": "memory"
-      }
+      "error": "memory backup-verify takes no arguments; it reads its settings from environment variables"
     },
     {
       "id": "plan-memory-restore-smoke",
-      "value": {
-        "kind": "process",
-        "command": "node",
-        "path": "packages/memory/dist/scripts/restore-smoke.js",
-        "args": [
-          "--example"
-        ],
-        "module": "memory",
-        "cwd": "packages/memory"
-      }
+      "error": "memory restore-smoke takes no arguments; it reads its settings from environment variables"
     },
     {
       "id": "plan-memory-pack",
@@ -555,6 +498,103 @@
         "args": [
           "__proto__",
           "--example"
+        ],
+        "module": "memory"
+      }
+    },
+    {
+      "id": "plan-memory-serve-bare",
+      "value": {
+        "kind": "process",
+        "command": "node",
+        "path": "packages/memory/dist/src/app/server.js",
+        "args": [],
+        "module": "memory"
+      }
+    },
+    {
+      "id": "plan-memory-worker-bare",
+      "value": {
+        "kind": "process",
+        "command": "node",
+        "path": "packages/memory/dist/src/app/worker.js",
+        "args": [],
+        "module": "memory"
+      }
+    },
+    {
+      "id": "plan-memory-mcp-bare",
+      "value": {
+        "kind": "process",
+        "command": "node",
+        "path": "packages/memory/dist/src/mcp/server.js",
+        "args": [],
+        "module": "memory"
+      }
+    },
+    {
+      "id": "plan-memory-migrate-bare",
+      "value": {
+        "kind": "process",
+        "command": "node",
+        "path": "packages/memory/dist/src/db/migrate.js",
+        "args": [],
+        "module": "memory"
+      }
+    },
+    {
+      "id": "plan-memory-backup-create-bare",
+      "value": {
+        "kind": "process",
+        "command": "sh",
+        "path": "packages/memory/scripts/create-backup.sh",
+        "args": [],
+        "cwd": "packages/memory"
+      }
+    },
+    {
+      "id": "plan-memory-backup-verify-bare",
+      "value": {
+        "kind": "process",
+        "command": "node",
+        "path": "packages/memory/dist/scripts/backup-verify.js",
+        "args": [],
+        "module": "memory"
+      }
+    },
+    {
+      "id": "plan-memory-restore-smoke-bare",
+      "value": {
+        "kind": "process",
+        "command": "node",
+        "path": "packages/memory/dist/scripts/restore-smoke.js",
+        "args": [],
+        "module": "memory",
+        "cwd": "packages/memory"
+      }
+    },
+    {
+      "id": "plan-memory-migrate-help",
+      "value": {
+        "kind": "help"
+      }
+    },
+    {
+      "id": "plan-memory-remember-late-help",
+      "value": {
+        "kind": "help"
+      }
+    },
+    {
+      "id": "plan-memory-remember-help-as-content",
+      "value": {
+        "kind": "process",
+        "command": "node",
+        "path": "packages/memory/dist/src/cli.js",
+        "args": [
+          "remember",
+          "--content",
+          "--help"
         ],
         "module": "memory"
       }

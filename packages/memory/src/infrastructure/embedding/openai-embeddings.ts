@@ -26,8 +26,12 @@ export type EmbeddingsCreateClient = {
 export type OpenAiEmbeddingClientInput = {
   apiKey: string;
   model: string;
+  timeoutMs?: number;
   createClient?: (apiKey: string) => EmbeddingsCreateClient;
 };
+
+// A small request fits into the time limit, and OpenAI refuses more than 2048 inputs or 300,000 tokens at once.
+const MAX_INPUTS_PER_REQUEST = 100;
 
 export function createOpenAiEmbeddingClient(
   input: OpenAiEmbeddingClientInput,
@@ -37,13 +41,32 @@ export function createOpenAiEmbeddingClient(
   const client =
     input.createClient !== undefined
       ? input.createClient(input.apiKey)
-      : ({
-          embeddings: new OpenAI({
-            apiKey: input.apiKey,
-            timeout: 30_000, // writes hold a PostgreSQL connection while they wait
-          }).embeddings,
-        } satisfies EmbeddingsCreateClient);
+      : createSdkClient(input.apiKey, input.timeoutMs ?? 10_000);
   assertEmbeddingsCreateClient(client);
+
+  async function embedRequest(inputs: string[]): Promise<EmbeddingVector[]> {
+    const response = await client.embeddings.create({
+      input: inputs,
+      model: input.model,
+    });
+
+    // OpenAI returns one entry per input in input order — verify count
+    // before slicing so a future API change can't silently truncate.
+    if (response.data.length !== inputs.length) {
+      throw new Error(
+        `OpenAI returned ${response.data.length} embeddings for ${inputs.length} inputs (model ${input.model})`,
+      );
+    }
+
+    return response.data.map((item, index) => {
+      if (!item.embedding || item.embedding.length === 0) {
+        throw new Error(
+          `OpenAI returned an empty embedding vector at index ${index} for model ${input.model}`,
+        );
+      }
+      return item.embedding;
+    });
+  }
 
   return {
     async embed(inputText: string): Promise<EmbeddingVector> {
@@ -74,33 +97,21 @@ export function createOpenAiEmbeddingClient(
     async embedBatch(inputs: string[]): Promise<EmbeddingVector[]> {
       assertEmbeddingInputBatch(inputs);
 
-      if (inputs.length === 0) {
-        return [];
+      const embeddings: EmbeddingVector[] = [];
+      for (let start = 0; start < inputs.length; start += MAX_INPUTS_PER_REQUEST) {
+        embeddings.push(...await embedRequest(inputs.slice(start, start + MAX_INPUTS_PER_REQUEST)));
       }
-
-      const response = await client.embeddings.create({
-        input: inputs,
-        model: input.model,
-      });
-
-      // OpenAI returns one entry per input in input order — verify count
-      // before slicing so a future API change can't silently truncate.
-      if (response.data.length !== inputs.length) {
-        throw new Error(
-          `OpenAI returned ${response.data.length} embeddings for ${inputs.length} inputs (model ${input.model})`,
-        );
-      }
-
-      const embeddings = response.data.map((item, index) => {
-        if (!item.embedding || item.embedding.length === 0) {
-          throw new Error(
-            `OpenAI returned an empty embedding vector at index ${index} for model ${input.model}`,
-          );
-        }
-        return item.embedding;
-      });
-
       return embeddings;
+    },
+  };
+}
+
+// The timeout covers one attempt. The signal covers both and the pause between them, which the provider may set to a minute.
+function createSdkClient(apiKey: string, timeoutMs: number): EmbeddingsCreateClient {
+  const { embeddings } = new OpenAI({ apiKey, timeout: timeoutMs, maxRetries: 1 });
+  return {
+    embeddings: {
+      create: (params) => embeddings.create(params, { signal: AbortSignal.timeout(2 * timeoutMs) }),
     },
   };
 }

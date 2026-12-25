@@ -1,5 +1,6 @@
 import type { ToolRegistry } from "../contracts/tools.js";
 import type { AuditLogRepository } from "../ports/audit-log.js";
+import { assertNonBlankText } from "../../domain/policies/memory-content.js";
 import { assertOptionalPositiveInteger } from "./tool-utils.js";
 
 type AuditToolHandlers = Pick<ToolRegistry, "list_audit_log">;
@@ -17,9 +18,17 @@ export function createAuditToolHandlers(input: {
         );
       }
       assertOptionalPositiveInteger(toolInput.limit, "limit", 1000);
+      assertOptionalPositiveInteger(toolInput.memoryId, "memoryId");
+      assertOptionalPositiveInteger(toolInput.beforeId, "beforeId");
+      if (toolInput.tool !== undefined) assertNonBlankText(toolInput.tool, "tool");
+      if (toolInput.actor !== undefined) assertNonBlankText(toolInput.actor, "actor");
       const organizationId = toolInput.organizationId?.trim() ?? "default";
       const entries = await auditLog.listByOrganization(organizationId, {
         limit: toolInput.limit,
+        tool: toolInput.tool?.trim(),
+        actor: toolInput.actor?.trim(),
+        memoryId: toolInput.memoryId,
+        beforeId: toolInput.beforeId,
       });
       return {
         ok: true,
@@ -34,6 +43,7 @@ export function createAuditToolHandlers(input: {
           errorMessage: entry.errorMessage ?? null,
           durationMs: entry.durationMs,
           requestId: entry.requestId ?? null,
+          metadata: entry.metadata ?? null,
           createdAt: entry.createdAt,
         })),
       };

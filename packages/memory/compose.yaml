@@ -58,7 +58,8 @@ services:
       INGEST_SWEEP_INTERVAL_MS: ${INGEST_SWEEP_INTERVAL_MS:-30000}
       LEGACY_ANONYMOUS_SEARCH: ${LEGACY_ANONYMOUS_SEARCH:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      # No value: passed through only when set, because a blank OAuth setting is rejected.
+      # No value: passed through only when set, because a blank value is rejected.
+      DEVELOPER_MEMORY_USER_ID:
       MCP_OAUTH_AUTHORIZATION_SERVERS:
       MCP_OAUTH_JWKS_TIMEOUT_MS:
       MCP_OAUTH_JWKS_URLS:
@@ -75,8 +76,14 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
       PG_CONNECT_TIMEOUT_MS: ${PG_CONNECT_TIMEOUT_MS:-5000}
+      PG_IDLE_IN_TRANSACTION_TIMEOUT_MS: ${PG_IDLE_IN_TRANSACTION_TIMEOUT_MS:-60000}
       PG_IDLE_TIMEOUT_MS: ${PG_IDLE_TIMEOUT_MS:-30000}
+      PG_KEEPALIVE_DELAY_MS: ${PG_KEEPALIVE_DELAY_MS:-30000}
+      PG_LOCK_TIMEOUT_MS: ${PG_LOCK_TIMEOUT_MS:-10000}
       PG_POOL_MAX: ${PG_POOL_MAX:-10}
+      # No value: passed through only when set, because the default follows PG_STATEMENT_TIMEOUT_MS.
+      PG_QUERY_TIMEOUT_MS:
+      PG_STATEMENT_TIMEOUT_MS: ${PG_STATEMENT_TIMEOUT_MS:-30000}
       PORT: ${PORT:-8787}
       POSTGRES_DB: ${POSTGRES_DB:-memory_os}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-memory}
@@ -85,6 +92,7 @@ services:
       QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
       # COMPOSE_QDRANT_URL wins because QDRANT_URL is also the address host commands use, and localhost is wrong in here.
       QDRANT_URL: ${COMPOSE_QDRANT_URL:-${QDRANT_URL:-http://qdrant:6333}}
+      REMOTE_CALL_TIMEOUT_MS: ${REMOTE_CALL_TIMEOUT_MS:-10000}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
       TRANSFORMERS_EMBEDDING_MODEL: ${TRANSFORMERS_EMBEDDING_MODEL:-Xenova/all-MiniLM-L6-v2}
       VECTOR_BACKEND: ${VECTOR_BACKEND:-qdrant}

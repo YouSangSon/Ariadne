@@ -163,6 +163,11 @@ curl -X POST http://localhost:8787/v1/memory/compact \
   -d '{"projectKey": "my-project", "dryRun": false}' | jq
 ```
 
+내용이 같은 기록은 하나만 남기고 archive합니다. Decay는 `update_memory` 로
+`importance` 를 받았고, `durable` 이 아니며, 점수가 `decayThreshold` 보다 낮은
+기록만 archive합니다. 점수는 `importance` 가 `halfLifeDays` 마다 절반이 된
+값입니다. `importance` 가 없는 기록은 decay되지 않습니다.
+
 기본 rate limit: 1 apply / hour / org. 필요 시 커스텀 오케스트레이터 deps로
 조정.
 
@@ -338,6 +343,25 @@ curl -X POST http://localhost:8787/v1/memory/unarchive \
 복원된 레코드는 새 BIGSERIAL id; 응답이 각각의 원래 `sourceRecordId` 와
 매핑 — 호출자가 레퍼런스 업데이트.
 
+## 영구 삭제
+
+`delete_memory` 는 기억을 보관 처리하고 글은 남깁니다. 유출된 자격증명이나 떠난 사람의
+데이터처럼 글 자체를 지우려면 서버에서 다음을 실행하세요. 서버의 데이터베이스 설정이
+필요하며, 이 명령은 지울 대상만 보여 줍니다.
+
+```bash
+node --env-file=.env dist/src/cli.js erase --organization-id dev-team --memory 42
+```
+
+대상은 `--memory <id>`, `--project <key>`, `--user <scope id>`, 조직 전체인 `--all` 중
+하나만 씁니다. `--apply` 를 붙이면 지웁니다. 되돌릴 수 없습니다.
+
+기억과 보관된 복사본, 벡터, goal run, context pack을 지웁니다. 도중에 멈추면 다시
+실행하세요. `sameTextMemoryIds` 는 같은 글이 든 다른 기억입니다. 필요하면 함께 지우세요.
+
+다음 복사본은 남으므로 따로 처리하세요: 백업과 Qdrant snapshot, 서버 로그, 그리고
+감사 기록(ID와 호출자만 있고 기억의 글은 없음).
+
 ## 모니터링
 
 ### 프로세스 로그
@@ -358,9 +382,13 @@ docker compose logs --since 1h app | jq 'select(.level >= 40)'  # warn+
 | `compact.sweep_giveup` | warn | 수동 조사 ("Stuck rows" 참고). |
 | `ingest.sweep_giveup` | warn | 수동 조사 (ingest failed rows 참고). |
 | `compact.unarchive_failed` | error | archive별 실패; 응답 outcome 확인. |
+| `readyz.failed` | warn | 의존성 확인 실패. `reason` 에 드라이버 메시지가 있음. 복구되거나 이유가 바뀔 때까지 한 번만 기록. |
+| `tool.error` | error | 도구 호출 실패. `err` 에 호출자에게 보이지 않는 이유가 있음. |
 | `http.unhandled` | error | HTTP 핸들러 예상 외 예외. |
 | `compact.sweep_tick_failed` | error | sweeper throw; 루프 계속. |
 | `ingest.sweep_tick_failed` | error | ingest sweeper throw; 루프 계속. |
+| `ingest.sweep_record_busy` | warn | 다른 쓰기가 그 기억을 잡고 있음; 다음 sweep에서 재시도. |
+| `postgres.connection_lost` | warn | Postgres 연결이 끊기거나 제때 답하지 않음; 다음 호출이 새 연결을 엽니다. |
 
 ### Health probe
 
@@ -368,7 +396,8 @@ docker compose logs --since 1h app | jq 'select(.level >= 40)'  # warn+
 - `GET /readyz` — readiness gate. Postgres는 항상 프로브합니다. 또한
   `VECTOR_BACKEND=qdrant` 일 때 Qdrant, `EMBEDDING_PROVIDER=openai` 일 때
   OpenAI를 프로브합니다. `VECTOR_BACKEND=pgvector` 배포는 readiness에 Qdrant가
-  필요하지 않습니다. 활성 프로브가 모두 통과하면 200, 하나라도 실패하면 503.
+  필요하지 않습니다. 활성 프로브가 모두 통과하면 200, 하나라도 실패하거나
+  2초(OpenAI는 3초) 넘게 걸리면 503.
 
 ### 메트릭
 
@@ -381,6 +410,8 @@ docker compose logs --since 1h app | jq 'select(.level >= 40)'  # warn+
 - `akasha_http_requests_total{method,route,status}`
 - `akasha_http_request_duration_seconds_count{method,route,status}`
 - `akasha_http_request_duration_seconds_sum{method,route,status}`
+- `akasha_tool_calls_total{tool,outcome}`
+- `akasha_audit_write_failures_total`
 - `akasha_sweeper_ticks_total{worker,status}`
 - `akasha_sweeper_tick_duration_seconds_count{worker,status}`
 - `akasha_sweeper_tick_duration_seconds_sum{worker,status}`

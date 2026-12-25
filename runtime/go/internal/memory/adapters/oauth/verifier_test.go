@@ -44,7 +44,7 @@ func (s *slowFailingTransport) RoundTrip(*http.Request) (*http.Response, error) 
 	s.mu.Lock()
 	s.fetches++
 	s.mu.Unlock()
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(time.Second)
 	return nil, errors.New("fetch failed")
 }
 

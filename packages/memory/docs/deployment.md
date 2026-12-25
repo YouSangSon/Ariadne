@@ -39,6 +39,7 @@ self-hosted) and run multiple `app` instances behind a load balancer.
       is not supported.
 - [ ] **Token-org binding** — production `MEMORY_API_TOKENS` should bind
       tokens to orgs (`token:org` syntax) to enforce multi-tenant isolation.
+      Give agents the `write` or `read` [role](configuration.md#token-roles).
 - [ ] **Rate limit** — set `RATE_LIMIT_PER_MINUTE` to a sane production
       value (e.g., 300). Unset = unlimited, not recommended.
 - [ ] **Background sweepers** — enable compaction/ingest sweepers on exactly
@@ -113,9 +114,9 @@ server {
 Set `HOST=127.0.0.1` in `.env` so the app only listens on loopback; the
 proxy forwards external traffic.
 
-The app accepts only loopback names in `Host` on `/mcp` while it binds to
-loopback, so the proxy must rewrite the header. Forwarding the public name
-returns 403.
+The app accepts only loopback names in `Host` on `/mcp` and `/v1/*` while it
+binds to loopback, so the proxy must rewrite the header. Forwarding the public
+name returns 403.
 
 Set `MEMORY_API_TOKENS` or OAuth before you add the proxy. On loopback the app
 starts without them, and the proxy would then publish it without a login.

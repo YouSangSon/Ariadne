@@ -4113,4 +4113,27 @@ describe.skipIf(!process.env.POSTGRES_HOST)("reported revalidation integration",
       expect(record?.revalidation?.dependencies[0]?.memoryId).toBe(original.id);
     }finally{await pool.end();}
   });
+
+  it("finds the audit rows of one memory, tool or actor inside one organization", async () => {
+    const { createAuditLogRepository } = await import("../../src/infrastructure/postgres/audit-log-repository.js");
+    const pool = createPgPool({ connectionString: testConnectionString });
+    try {
+      const log = createAuditLogRepository(pool);
+      const row = { organizationId: "audit-a", actor: "oauth:alice", tool: "update_memory", outcome: "ok" as const, durationMs: 1 };
+      await log.record({ ...row, metadata: { memoryIds: [5, 7], changedFields: ["content"] } });
+      await log.record({ ...row, tool: "delete_memory", metadata: { memoryIds: [57] } });
+      await log.record({ ...row, actor: "token:fingerprint" });
+      await log.record({ ...row, organizationId: "audit-b", metadata: { memoryIds: [7] } });
+
+      const all = await log.listByOrganization("audit-a");
+      expect(all).toHaveLength(3);
+      await expect(log.listByOrganization("audit-a", { memoryId: 7 })).resolves.toEqual([
+        expect.objectContaining({ tool: "update_memory", metadata: { memoryIds: [5, 7], changedFields: ["content"] } }),
+      ]);
+      await expect(log.listByOrganization("audit-a", { tool: "delete_memory", actor: "oauth:alice" })).resolves.toHaveLength(1);
+      await expect(log.listByOrganization("audit-a", { beforeId: all[0]!.id, limit: 1 })).resolves.toEqual([all[1]]);
+    } finally {
+      await pool.end();
+    }
+  });
 });

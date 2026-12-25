@@ -1,20 +1,33 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import os from "node:os";
+import type { ToolCaller } from "../../application/ports/tool-runtime.js";
 import { requireUserScopeId } from "../../application/tools/tool-utils.js";
-
+import { mayUseScope, UserScopeForbiddenError } from "../../application/tools/user-scope.js";
 
 export type ResolveUserScopeIdInput = {
   cwd: string;
   explicitUserScopeId?: string;
   defaultUserScopeId?: string;
+  caller?: ToolCaller;
 };
 
-export function resolveUserScopeId(input: ResolveUserScopeIdInput): string {
+const gitEmails = new Map<string, string | null>();
+
+export function resolveUserScopeId(input: ResolveUserScopeIdInput): string | undefined {
   assertResolveUserScopeIdInput(input);
 
+  const { caller } = input;
   if (input.explicitUserScopeId !== undefined) {
-    return requireUserScopeId(input.explicitUserScopeId);
+    const scopeId = requireUserScopeId(input.explicitUserScopeId);
+    if (!mayUseScope(caller, { scopeType: "user", scopeId })) {
+      throw new UserScopeForbiddenError();
+    }
+    return scopeId;
+  }
+
+  if (caller?.ownUserScopeOnly || caller?.userScopeId !== undefined) {
+    return caller.userScopeId;
   }
 
   if (input.defaultUserScopeId !== undefined) {
@@ -29,6 +42,11 @@ export function resolveUserScopeId(input: ResolveUserScopeIdInput): string {
       );
     }
     return configuredUserId;
+  }
+
+  // The process of a shared server is not the person who asks.
+  if (caller?.authenticated) {
+    return undefined;
   }
 
   const gitEmail = readGitEmail(input.cwd);
@@ -53,7 +71,17 @@ function assertResolveUserScopeIdInput(
   assertOptionalString(candidate.defaultUserScopeId, "defaultUserScopeId");
 }
 
+// Every request on a server without tokens comes here, and starting git stops the event loop.
 function readGitEmail(cwd: string): string | null {
+  let email = gitEmails.get(cwd);
+  if (email === undefined) {
+    email = askGitForEmail(cwd);
+    gitEmails.set(cwd, email);
+  }
+  return email;
+}
+
+function askGitForEmail(cwd: string): string | null {
   try {
     return execFileSync("git", ["config", "user.email"], {
       cwd,

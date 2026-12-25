@@ -28,6 +28,7 @@ type SecretSample = {
 
 const runtimeSecretSamples: SecretSample[] = [
   { name: 'OpenAI API key', docsLabel: 'OpenAI API key', sample: `OpenAI key: sk-${'z'.repeat(20)}` },
+  { name: 'OpenAI API key after an escape', docsLabel: 'OpenAI API key', sample: `"key:\\nsk-${'z'.repeat(20)}"` },
   { name: 'Stripe live key', docsLabel: 'Stripe key', sample: `Stripe live key: sk_live_${'a'.repeat(20)}` },
   { name: 'Stripe test key', docsLabel: 'Stripe key', sample: `Stripe test key: sk_test_${'m'.repeat(20)}` },
   { name: 'Stripe restricted key', docsLabel: 'Stripe key', sample: `Stripe restricted key: rk_test_${'b'.repeat(20)}` },
@@ -42,14 +43,14 @@ const runtimeSecretSamples: SecretSample[] = [
   {
     name: 'AWS secret access key assignment',
     docsLabel: 'AWS secret access key assignment',
-    sample: `AWS_SECRET_ACCESS_KEY=${'d'.repeat(32)}`
+    sample: `AWS_SECRET_ACCESS_KEY=${'d'.repeat(40)}`
   },
   { name: 'Google API key', docsLabel: 'Google API key', sample: `Google API key: AIza${'E'.repeat(35)}` },
   { name: 'npm token', docsLabel: 'npm token', sample: `npm token: npm_${'f'.repeat(36)}` },
   {
     name: 'JWT',
     docsLabel: 'JWT',
-    sample: `JWT in fenced code still fails:\n\n\`\`\`\nconst token = "eyJ${'h'.repeat(8)}.${'i'.repeat(8)}.${'j'.repeat(8)}";\n\`\`\``
+    sample: `JWT in fenced code still fails:\n\n\`\`\`\nconst token = "eyJhbGciOiJub25lIn0.${'i'.repeat(8)}.${'j'.repeat(8)}";\n\`\`\``
   },
   { name: 'Bearer token', docsLabel: 'Bearer token', sample: `Authorization: Bearer ${'k'.repeat(24)}` },
   {
@@ -143,6 +144,14 @@ test('docs-lint rejects the same representative secret corpus that runtime redac
       `${name} should be reported by docs-lint`
     );
   }
+});
+
+test('docs-lint accepts a hyphenated name that only contains sk-', async () => {
+  const repoRoot = await makeMarkdownRepo({ 'note.md': '# Note\n\nThe name `task-queue-worker-processor` stays as it is.\n' }, ['note.md']);
+
+  const result = runDocsLint(repoRoot);
+
+  assert.doesNotMatch(`${result.stdout}\n${result.stderr}`, /secret-like content/);
 });
 
 test('tracked docs cannot satisfy bilingual parity with only an untracked Korean variant', async () => {

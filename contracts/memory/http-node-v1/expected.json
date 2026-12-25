@@ -3,21 +3,22 @@
   "source_manifest": {
     "runtime": "v24.22.2",
     "sources_sha256": {
-      "packages/memory/package-lock.json": "700b83dee79c54f19ef5eee43a59b29ca33478eb1ab6e80f55c611b120481c22",
-      "packages/memory/src/interfaces/http/server.ts": "51ceb9f6bbd6ad22634648e0b80e3ff65f4bc51ab5df5a66ef38190a7498601b",
-      "packages/memory/src/interfaces/http/mcp-http.ts": "59077292ef52bd51f2ba44249e840fb1ccc5cc39b2b03bae10aa3dccc7d10d61",
+      "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
+      "packages/memory/src/interfaces/http/server.ts": "2e10c80bff351385cfa7600b6edf3b00e11a3974551044149ae23b0c84d3f4a0",
+      "packages/memory/src/interfaces/http/mcp-http.ts": "98203cc2fc3b1e61d2dc431bb567db4eca864dad04223abbf49d33d9e69e9c1b",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
-      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "552c8b90419fb23ebd31bf2e1dc947389aad8422cff5cfa1cc0b5b5566ee104c",
-      "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "3f08e1d8fc60418dee4899d3e58466b9bcea5a789cf07cba964764a1c6f948bb",
+      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "d4c0a0a0362b0e8e040dadf06734609b2e42f84a7fb67bf2597a8fd45b849ace",
+      "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "9e62ccaaa156cc8abe483cd7882abcb3817425d0aaf269c0ea4426e02def69dd",
       "packages/memory/src/interfaces/http/middleware/envelope.ts": "0f74e07bd21d21abcc5ddd24c8548e062c1884dab7b5a400a01fb8cb4d425cad",
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "d5b19d14e8b8f901e2b3484bdcf1f370d96527b17bfcba34dd7178c26577f38d",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "0ad10b6cd06e579be3d884474e4823c0f760514c8cfbe3d982dc8ad211ce8afb",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
+      "packages/memory/src/interfaces/http/middleware/request-source.ts": "c570b2691c5ed5bd30101fe4c979e2b36cb78e3b9addb5de4604acb5ee4d4590",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "172e8ee22f259cebe71fd4093e1342b58cc5df0b42d6978b14d48de4b2ea7e4b",
-      "packages/memory/scripts/http-contract-goldens.ts": "367811f3954481147c34c61675e724864a89845cff4e91089625c400ebcad97b"
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "a8ef56877fd59aa2013385186c2c3c3ebcad4b39233e1e6306638c01e7c8c15e",
+      "packages/memory/scripts/http-contract-goldens.ts": "b637182137468b8c8d8bd06f929c311b0614d653ce0d41c4b2cb612144c855a4"
     },
-    "inputs_sha256": "ab9db7ecf8e566bab302d1286c99baefa88161cd61896635ec8a571e7a23f111"
+    "inputs_sha256": "bd524bd85729b42f8cc5c8342864ebc948ee187fa906f0745dc4d199b0acfdbb"
   },
   "scenarios": [
     {
@@ -946,6 +947,31 @@
           }
         },
         {
+          "id": "foreign-host-without-allowlist",
+          "status": 200,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": true,
+            "data": {
+              "tool": "search_memory",
+              "organizationId": "dev-team",
+              "dryRun": null,
+              "gate_keys": [
+                "organizationId"
+              ]
+            }
+          },
+          "handler": {
+            "tool": "search_memory",
+            "organizationId": "dev-team",
+            "dryRun": null,
+            "gate_keys": [
+              "organizationId"
+            ]
+          }
+        },
+        {
           "id": "mcp-no-host-allowlist",
           "status": 401,
           "content_type": "application/json",
@@ -1070,6 +1096,53 @@
             }
           },
           "handler": null
+        },
+        {
+          "id": "open-evil-origin",
+          "status": 403,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": false,
+            "error": {
+              "message": "Forbidden origin"
+            }
+          },
+          "handler": null
+        },
+        {
+          "id": "open-null-origin",
+          "status": 403,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": false,
+            "error": {
+              "message": "Forbidden origin"
+            }
+          },
+          "handler": null
+        },
+        {
+          "id": "open-localhost-origin",
+          "status": 200,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": true,
+            "data": {
+              "tool": "search_memory",
+              "organizationId": null,
+              "dryRun": null,
+              "gate_keys": []
+            }
+          },
+          "handler": {
+            "tool": "search_memory",
+            "organizationId": null,
+            "dryRun": null,
+            "gate_keys": []
+          }
         }
       ]
     },
@@ -1589,6 +1662,108 @@
         {
           "id": "mcp-initialize",
           "gate_passed": true
+        },
+        {
+          "id": "v1-evil-host",
+          "status": 403,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": false,
+            "error": {
+              "message": "Invalid Host: evil.example"
+            }
+          },
+          "handler": null
+        },
+        {
+          "id": "v1-evil-host-before-auth",
+          "status": 403,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": false,
+            "error": {
+              "message": "Invalid Host: evil.example"
+            }
+          },
+          "handler": null
+        },
+        {
+          "id": "v1-evil-host-unknown-path",
+          "status": 403,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": false,
+            "error": {
+              "message": "Invalid Host: evil.example"
+            }
+          },
+          "handler": null
+        },
+        {
+          "id": "v1-missing-host-http10",
+          "status": 403,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": false,
+            "error": {
+              "message": "Missing Host header"
+            }
+          },
+          "handler": null
+        },
+        {
+          "id": "v1-localhost-port",
+          "status": 200,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": true,
+            "data": {
+              "tool": "search_memory",
+              "organizationId": "dev-team",
+              "dryRun": null,
+              "gate_keys": [
+                "organizationId"
+              ]
+            }
+          },
+          "handler": {
+            "tool": "search_memory",
+            "organizationId": "dev-team",
+            "dryRun": null,
+            "gate_keys": [
+              "organizationId"
+            ]
+          }
+        },
+        {
+          "id": "v1-public-origin-with-token",
+          "status": 200,
+          "content_type": "application/json",
+          "www_authenticate": null,
+          "body": {
+            "success": true,
+            "data": {
+              "tool": "search_memory",
+              "organizationId": "dev-team",
+              "dryRun": null,
+              "gate_keys": [
+                "organizationId"
+              ]
+            }
+          },
+          "handler": {
+            "tool": "search_memory",
+            "organizationId": "dev-team",
+            "dryRun": null,
+            "gate_keys": [
+              "organizationId"
+            ]
+          }
         }
       ]
     }

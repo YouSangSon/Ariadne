@@ -4,39 +4,24 @@ import type {
   WithCanonicalServices,
 } from "../contracts/tools.js";
 import type { CanonicalMemoryRepository, MemoryRepository } from "../ports/memory-repositories.js";
-import type { ToolRuntime } from "../ports/tool-runtime.js";
-import { assertProvidedScopeIdentifiers, requireUserScopeId } from "./tool-utils.js";
 
 export function createRepositoryAccess(input: {
-  runtime: ToolRuntime;
-  cwd: string;
   options: CreateToolRegistryOptions;
   withCanonicalServices: WithCanonicalServices;
 }) {
-  const { cwd, options, withCanonicalServices } = input;
+  const { options, withCanonicalServices } = input;
 
   return {
     async withRepositories<T>(
       repositoryInput: {
         projectKey?: string;
-        userScopeId?: string;
         includeUser?: boolean;
       },
       callback: (repositories: {
         projectRepository?: MemoryRepository;
         userRepository?: MemoryRepository;
-        userScopeId?: string;
       }) => MaybePromise<T>,
     ): Promise<T> {
-      assertProvidedScopeIdentifiers(repositoryInput);
-      const userScopeId = requireUserScopeId(
-        input.runtime.resolveUserScopeId({
-          cwd,
-          explicitUserScopeId: repositoryInput.userScopeId,
-          defaultUserScopeId: options.defaultUserScopeId,
-        }),
-      );
-
       if (options.projectRepository || options.userRepository) {
         return await callback({
           projectRepository: options.projectRepository,
@@ -44,7 +29,6 @@ export function createRepositoryAccess(input: {
             repositoryInput.includeUser === false
               ? undefined
               : options.userRepository,
-          userScopeId,
         });
       }
 
@@ -53,14 +37,12 @@ export function createRepositoryAccess(input: {
 
         return await callback({
           projectRepository: resolved,
-          userScopeId,
         });
       }
 
       if (options.repository) {
         return await callback({
           projectRepository: options.repository,
-          userScopeId,
         });
       }
 

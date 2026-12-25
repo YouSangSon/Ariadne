@@ -262,7 +262,7 @@ func (m mcpHandler) callTool(ctx context.Context, principal *domain.Principal, p
 	case errors.As(err, &rejected):
 		return toolError(rejected.Message)
 	case err != nil:
-		// Node echoes any error message; Go keeps unexpected failures, such as storage errors, server-side.
+		// A storage error can name hosts and accounts.
 		m.logger.Error("memory tool request failed", "tool", name, "err", err)
 		return toolError("internal server error")
 	}

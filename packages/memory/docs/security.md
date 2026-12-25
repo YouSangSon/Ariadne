@@ -23,7 +23,9 @@ reporting policy (where to send security reports), see
 ### Authentication
 
 Bearer tokens via `MEMORY_API_TOKENS` (comma-separated, optional `:org`
-binding). `timingSafeEqual` constant-time compare avoids timing leaks.
+binding and `:read`, `:write` or `:admin` role). Without a role a token can
+call every tool, so give agents a
+[role](configuration.md#token-roles). `timingSafeEqual` constant-time compare avoids timing leaks.
 Multi-token rotation supported (deploy with old + new, rotate clients,
 drop old).
 
@@ -53,16 +55,33 @@ Insufficient OAuth scopes return HTTP 403 with a Bearer
 `insufficient_scope` `WWW-Authenticate` challenge naming the scope the client
 should request.
 
+### User memories
+
+With OAuth, a person reads and changes only their own user-scope memories, archived
+memories and goal runs, whether a call names a scope or an id. `akasha:admin` lifts
+that limit; `akasha:memory` does not. A static token names no person, so whoever
+holds it can use every user scope of its organization. Project memories are shared
+by the organization. See [User scopes](configuration.md#user-scopes).
+
 ### HTTP attack surface
 
 `/mcp` is the MCP Streamable HTTP endpoint and must be treated like `/v1/*`,
 not like local MCP stdio. When static tokens or OAuth token validation are
 configured, `/mcp` requires bearer auth. It shares the same rate limiter as JSON
-HTTP. Host validation is applied automatically for loopback binds, allowing
-only `localhost`, `127.0.0.1`, and `[::1]` hostnames before `/mcp` reaches auth,
-rate limiting, or the MCP transport. Origin validation in `src/app/mcp-http.ts`
-continues to reject untrusted browser-origin requests before they reach the MCP
-transport.
+HTTP.
+
+A web page you visit can send requests to a server on your own machine, so the
+server checks where a request comes from before auth and rate limiting:
+
+- On a loopback bind, `/mcp` and `/v1/*` accept only `localhost`, `127.0.0.1`,
+  and `[::1]` in `Host`. This stops a page that points its own name at your
+  machine (DNS rebinding).
+- `/mcp` accepts only a loopback `Origin`, or none. `/v1/*` applies the same rule
+  when neither tokens nor OAuth is set. With a token, a page fails for lack of
+  it, and `/admin/memory` keeps working under your public name.
+
+Both answer 403. The code is
+`src/interfaces/http/middleware/request-source.ts`.
 
 `/healthz` and `/readyz` remain unauthenticated. Empty token lists are only
 acceptable for loopback local development; non-loopback binds fail closed.
@@ -107,9 +126,8 @@ project passes it without audit exceptions or forced peer overrides. The
 lockfile pins transitive body-parser 2.4.0 and Zod 4.6.7, which fix the
 [body-parser](https://github.com/advisories/GHSA-27r3-jxmh-p828) and
 [Zod](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) advisories; source
-imports keep using `zod/v4`. The OpenAI SDK is 6.0.0, the line that supports
-Zod 4. The embedding adapter relies on the SDK for retries and errors instead of
-reimplementing them.
+imports keep using `zod/v4`. The embedding adapter relies on the OpenAI SDK for
+retries and errors instead of reimplementing them.
 
 `tests/embedding/openai-embeddings.test.ts` exercises the real SDK with fake
 fetch responses: request and authentication fields, single and batch base64
@@ -127,19 +145,28 @@ need them.
 
 ### Secret scrubbing
 
-Before a memory hits Postgres or Qdrant, `assertNoSecrets(content)` in
-`src/store/secret-scrub.ts` scans for and rejects:
+Every text argument of a tool call, tags, keys and search queries included, goes
+through `src/domain/policies/secret-scrub.ts` before it is stored, logged or sent
+to an embedding service. A credential in a known shape is refused:
 
-- OpenAI / Anthropic API key patterns (`sk-…`, `sk-ant-…`)
-- AWS access key patterns (`AKIA…`)
-- GitHub token patterns (`ghp_…`, `ghs_…`, etc.)
-- GCP API key patterns (`AIza…`)
-- Stripe secret key patterns (`sk_live_…`, `sk_test_…`)
-- Slack token patterns (`xoxb-…`, `xoxp-…`, etc.)
-- Database connection strings with embedded credentials (`://user:pass@host`)
-- PEM blocks (private keys, certificates)
-- Bearer-token-shaped strings (`Authorization: Bearer …`)
-- JWT-shaped strings (header.body.sig)
+- OpenAI and Anthropic keys (`sk-…`, `sk-ant-…`)
+- AWS access keys (`AKIA…`, `ASIA…`) and secret access keys
+- GitHub tokens (`ghp_…`, `github_pat_…`, and `ghs_…` in the old and the
+  current form)
+- GCP API keys (`AIza…`)
+- Stripe secret and restricted keys (`sk_live_…`, `rk_live_…`)
+- Slack tokens (`xoxb-…`, `xapp-…`) and webhook URLs
+- npm, PyPI, GitLab, Hugging Face, Vault, Databricks, DigitalOcean, SendGrid,
+  Atlassian, Google OAuth, Azure, age, Grafana, Linear, Notion, Perplexity,
+  Shopify, Terraform Cloud, Groq, xAI, Docker Hub and Tailscale tokens and keys,
+  and webhook signing secrets (`whsec_…`)
+- Database connection strings and other URLs with a password
+  (`://user:pass@host`)
+- PEM and PGP private key blocks
+- Bearer and Basic credentials, and JWTs
+
+It cannot recognize a password in plain prose or a token format that is not in
+this list. Do not rely on it as the only guard.
 
 A hit raises `SecretDetectedError` (HTTP 400) with category names but no
 values. Existing records that predate scrubbing aren't re-scrubbed —
@@ -156,9 +183,12 @@ configurable in `applyCompaction` deps).
 
 ### Audit log
 
-Every tool invocation writes to `audit_log` (org, actor, tool, outcome,
-duration, request id). Destructive operations attach structured `metadata`
-JSONB (run id, archived ids, etc.). Read access scoped by org binding.
+Every tool invocation writes to `audit_log`: who called, which tool, which memories,
+from where, and how it ended. Calls refused with 403 are in it too. Requests with a
+wrong token (401) or over the rate limit (429) reach only the server log, as
+`auth.rejected` and `rate_limit.exceeded`, at most 10 lines a minute each. Read
+access is scoped by org binding. See
+[list_audit_log](api-reference.md#list_audit_log--read-the-audit-trail).
 
 ### Cascade-delete indexes
 

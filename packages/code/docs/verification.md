@@ -74,6 +74,7 @@ Within one process, repeated `indexProject()` calls may reuse the config/infra a
 | :--- | :--- |
 | `tests/text-reference-evidence.test.ts` | Evidence line and column mapping with Unicode lowercase expansion, Greek final sigma, CRLF, and UTF-16 columns |
 | `tests/index-publication.test.ts` | Repeated relation endpoints do not rewrite entities that are already current |
+| `tests/impact-incomplete.test.ts` | The impact gate does not pass when its answer is incomplete, such as when the fan-out limit left out dependents or the index is older than a file that may import the change |
 | `tests/typescript-export-cycle.test.ts` | Mixed default/named re-export cycles stop without hiding valid targets |
 | `tests/config-infra-adapter.test.ts`, `tests/config-infra-selection.test.ts` | Config/infra references, including Docker `COPY`/`ADD` source operands |
 | `tests/synthetic-repo.test.ts` | The synthetic repo generator and the perf table formatter |

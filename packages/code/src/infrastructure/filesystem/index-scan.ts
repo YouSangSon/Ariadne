@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import path from "node:path";
-import { languageIdForPath } from "../../domain/indexing/entity-classification.js";
+import { isImportableSourcePath, languageIdForPath } from "../../domain/indexing/entity-classification.js";
 import type { ScanResult, SkippedFile } from "../../domain/indexing/index-model.js";
-import { ignoredDirs, sizeLimitReason, skippedFileContentSampleBytes, unreadableReason } from "../../domain/indexing/index-policy.js";
+import { ignoredDirs, isInIgnoredDir, sizeLimitReason, skippedFileContentSampleBytes, textHash, unreadableReason } from "../../domain/indexing/index-policy.js";
 import type { IndexScanReads, ScannedFile } from "../../domain/model.js";
 
 export function scanFiles(repoRoot: string, maxFileBytes: number): ScanResult {
@@ -63,47 +63,82 @@ export function scanFiles(repoRoot: string, maxFileBytes: number): ScanResult {
         absolutePath,
         relativePath,
         content,
-        hash: createHash('sha256').update(content).digest('hex'),
+        hash: textHash(content),
         language
       });
     } finally {
       closeSync(fd);
     }
   };
-  const walk = (dir: string) => {
-    let entries;
+  walkSources(repoRoot, repoRoot, (absolutePath, relativePath, language) => {
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      scanFile(absolutePath, relativePath, language);
     } catch (error) {
-      if (dir === repoRoot) throw error;
-      skipped.push({ relativePath: path.relative(repoRoot, dir).split(path.sep).join('/'), reason: refusalReason('directory', error) });
-      return;
+      skipped.push({ relativePath, language, reason: refusalReason('file', error) });
     }
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        if (!ignoredDirs.has(entry.name)) {
-          walk(path.join(dir, entry.name));
-        }
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      const absolutePath = path.join(dir, entry.name);
-      const relativePath = path.relative(repoRoot, absolutePath).split(path.sep).join('/');
-      const language = languageIdForPath(relativePath);
-      if (!language) continue;
-      try {
-        scanFile(absolutePath, relativePath, language);
-      } catch (error) {
-        skipped.push({ relativePath, language, reason: refusalReason('file', error) });
-      }
-    }
-  };
-  walk(repoRoot);
+  }, (relativePath, error) => {
+    if (relativePath === '') throw error;
+    skipped.push({ relativePath, reason: refusalReason('directory', error) });
+  });
   return {
     files: out.sort((a, b) => a.relativePath.localeCompare(b.relativePath)),
     skipped: skipped.sort((a, b) => a.relativePath.localeCompare(b.relativePath)),
     reads
   };
+}
+
+function walkSources(
+  repoRoot: string,
+  dir: string,
+  onFile: (absolutePath: string, relativePath: string, language: string) => void,
+  onRefusedDirectory: (relativePath: string, error: unknown) => void
+): void {
+  const relative = (absolutePath: string) => path.relative(repoRoot, absolutePath).split(path.sep).join('/');
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch (error) {
+    onRefusedDirectory(relative(dir), error);
+    return;
+  }
+  for (const entry of entries) {
+    const absolutePath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!ignoredDirs.has(entry.name)) walkSources(repoRoot, absolutePath, onFile, onRefusedDirectory);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const relativePath = relative(absolutePath);
+    const language = languageIdForPath(relativePath);
+    if (language) onFile(absolutePath, relativePath, language);
+  }
+}
+
+/**
+ * Source files that may have changed since an index run, and directories that cannot be listed now.
+ * `gitPaths` are the changed paths when Git knows them. Without them the time of the last change decides.
+ */
+export function sourcesChangedSince(
+  repoRoot: string,
+  startedAt: number,
+  indexed: ReadonlySet<string>,
+  gitPaths: readonly string[] | null
+): string[] {
+  const changed: string[] = [];
+  const addBelow = (dir: string) => walkSources(repoRoot, dir, (absolutePath, relativePath) => {
+    if (!isImportableSourcePath(relativePath)) return;
+    const stat = lstatSync(absolutePath, { throwIfNoEntry: false });
+    if (stat && (!indexed.has(relativePath) || !(Math.max(stat.ctimeMs, stat.mtimeMs) < startedAt))) changed.push(relativePath);
+  }, (relativePath) => changed.push(relativePath));
+  if (gitPaths === null) addBelow(repoRoot);
+  for (const file of gitPaths ?? []) {
+    if (isInIgnoredDir(file)) continue;
+    const absolutePath = path.join(repoRoot, file);
+    const stat = lstatSync(absolutePath, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) addBelow(absolutePath); // a submodule, or a repository that Git does not track
+    else if (stat?.isFile() && isImportableSourcePath(file)) changed.push(file);
+  }
+  return changed.sort();
 }
 
 // Only an OS refusal is a coverage gap. A file swapped for a symlink (ELOOP) or changed

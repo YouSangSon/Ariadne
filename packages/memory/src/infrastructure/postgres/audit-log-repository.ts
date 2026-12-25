@@ -1,4 +1,4 @@
-import type { AuditLogEntry, AuditLogRepository, AuditOutcome, StoredAuditLogEntry } from "../../application/ports/audit-log.js";
+import type { AuditLogEntry, AuditLogFilter, AuditLogRepository, AuditMetadata, AuditOutcome, StoredAuditLogEntry } from "../../application/ports/audit-log.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
 import type { PgPool } from "./connection.js";
 import { toIsoString, toNumber } from "./db-utils.js";
@@ -13,6 +13,7 @@ type AuditLogRow = {
   error_message: string | null;
   duration_ms: number | string;
   request_id: string | null;
+  metadata?: AuditMetadata | null;
   created_at: string | Date;
 };
 
@@ -42,8 +43,9 @@ export function createAuditLogRepository(pool: PgPool): AuditLogRepository {
             outcome,
             error_message,
             duration_ms,
-            request_id
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            request_id,
+            metadata
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         `,
         [
           organizationId,
@@ -56,6 +58,7 @@ export function createAuditLogRepository(pool: PgPool): AuditLogRepository {
             : null,
           entry.durationMs,
           requestId,
+          entry.metadata ? JSON.stringify(entry.metadata) : null,
         ],
       );
     },
@@ -68,6 +71,19 @@ export function createAuditLogRepository(pool: PgPool): AuditLogRepository {
       );
 
       const limit = resolveAuditLimit(options);
+      const params: unknown[] = [normalizedOrganizationId, limit];
+      const filters: string[] = [];
+      const filterBy = (condition: string, value: unknown) => {
+        if (value !== undefined) filters.push(`AND ${condition}$${params.push(value)}`);
+      };
+      filterBy("tool = ", options?.tool);
+      filterBy("actor = ", options?.actor);
+      filterBy("id < ", options?.beforeId);
+      // shortcut: reads the rows of the organization one by one, add a GIN index when that gets slow.
+      filterBy(
+        "metadata @> ",
+        options?.memoryId === undefined ? undefined : JSON.stringify({ memoryIds: [options.memoryId] }),
+      );
       const result = await pool.query<AuditLogRow>(
         `
           SELECT
@@ -80,13 +96,14 @@ export function createAuditLogRepository(pool: PgPool): AuditLogRepository {
             error_message,
             duration_ms,
             request_id,
+            metadata,
             created_at
           FROM audit_log
-          WHERE organization_id = $1
+          WHERE organization_id = $1 ${filters.join(" ")}
           ORDER BY id DESC
           LIMIT $2
         `,
-        [normalizedOrganizationId, limit],
+        params,
       );
 
       return result.rows.map(mapAuditLogRow);
@@ -120,6 +137,7 @@ function mapAuditLogRow(row: AuditLogRow): StoredAuditLogEntry {
       row.request_id,
       "audit log request_id",
     ),
+    ...(row.metadata ? { metadata: row.metadata } : {}),
     createdAt: toIsoString(row.created_at),
   };
 }
@@ -222,7 +240,7 @@ function assertAuditLogEntry(
   assertOptionalNonBlankStringOrNull(candidate.requestId, "requestId");
 }
 
-function resolveAuditLimit(options: { limit?: number } | undefined): number {
+function resolveAuditLimit(options: AuditLogFilter | undefined): number {
   if (options === undefined) {
     return DEFAULT_AUDIT_LIMIT;
   }

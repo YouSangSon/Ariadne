@@ -370,6 +370,10 @@ describe("public documentation drift checks", () => {
     ]) {
       expect(scrubber).toContain(`category: "${category}"`);
     }
+    for (const [, category] of scrubber.matchAll(/category: "([a-z-]+)"/g)) {
+      expect(read("docs/troubleshooting.md")).toContain(`\`${category}\``);
+      expect(read("docs/troubleshooting.ko.md")).toContain(`\`${category}\``);
+    }
 
     for (const path of [
       "README.md",
@@ -413,10 +417,10 @@ describe("public documentation drift checks", () => {
     expect(envExample).toContain('Token values themselves must not contain ":"');
     expect(configuration).toContain("The token value itself must not contain `:`");
     expect(configuration).toContain(
-      "rejects entries with more than one\ncolon at startup",
+      "`token`, `token:org` or `token:org:role` and rejects any other form at\nstartup",
     );
     expect(configurationKo).toContain("토큰 값 자체에는 `:` 를 넣지 마세요");
-    expect(configurationKo).toContain("`:` 가 두 개 이상인 entry는 시작 시");
+    expect(configurationKo).toContain("`token`, `token:org`, `token:org:role` 로 읽고, 다른 형식은 시작할 때 거부합니다");
   });
 
   it("documents rate-limit replica boundaries", () => {

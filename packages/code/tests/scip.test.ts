@@ -579,6 +579,21 @@ test('SCIP JSON export emits latest index documents, symbols, and reference occu
   }
 });
 
+test('SCIP JSON export lists a moved reference only where it is now', async () => {
+  const { repoRoot } = await makeScipExportRepo();
+  try {
+    const appLines = () => exportScipJson({ repoRoot }).index.documents.find((document) => document.relativePath === 'src/app.ts')!
+      .occurrences.map((occurrence) => occurrence.range![0]);
+    const before = appLines();
+    const app = path.join(repoRoot, 'src/app.ts');
+    await writeFile(app, `// one\n// two\n// three\n${await readFile(app, 'utf8')}`, 'utf8');
+    await indexProject({ repoRoot });
+    assert.deepEqual(appLines(), before.map((line) => line! + 3));
+  } finally {
+    await rm(repoRoot, { recursive: true, force: true });
+  }
+});
+
 test('CLI scip export writes SCIP JSON and prints a summary', async () => {
   const { repoRoot } = await makeScipExportRepo();
   try {

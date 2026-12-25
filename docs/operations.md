@@ -79,7 +79,7 @@ node /path/to/Ariadne/bin/Ariadne.mjs task resume --workspace ./report
 
 목록은 최대 횟수다. 다시 뽑은 사실이 전과 같거나 중간에 멈추면 더 적게 부른다. `status`를 본 뒤 자료를 고치면 목록도 달라지므로 다시 확인한다. `resume`은 시작할 때 자료를 한 번에 읽고 같은 목록을 출력한 뒤 바로 호출한다. 실행 중에 바뀐 자료는 그 실행에 반영하지 않고 `stale`로 알린다. 남은 예산은 목록에 반영하지 않으므로, 예산을 다 썼으면 `resume`에 더 큰 `--max-budget-usd`를 줘야 목록대로 부른다. 자료를 읽을 수 없거나, 복사한 폴더이거나, 이전 모델 프로세스가 살아 있으면 `next_calls` 대신 `next_blocked`에 이유가 나온다.
 
-`--max-budget-usd`는 작업 전체의 상한이고, 호출마다 단계 수로 나눈 몫까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산하고 `unknown_calls`에 센다. 상한은 CLI가 집행하므로 마지막 응답 때문에 조금 넘을 수 있다. 복사하거나 다른 사람에게 받은 작업 폴더는 `resume`할 수 없다. 기록에 적힌 자료 경로를 그대로 읽어 전송하지 않기 위해서다. 백업에서 복원한 폴더도 거절될 수 있으며, 그때는 `run`으로 새로 시작한다. 기록은 `<workspace>/.ariadne-task/`에 남으며 자료에서 뽑은 문장이 들어 있다.
+`--max-budget-usd`는 작업 전체의 상한이고, 호출마다 단계 수로 나눈 몫까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산하고 `unknown_calls`에 센다. 상한은 CLI가 집행하므로 마지막 응답 때문에 조금 넘을 수 있다. 호출 한 번은 5분까지다. `--timeout-seconds`로 바꾸며(최대 3600), `resume`도 그 값을 쓴다. 복사하거나 다른 사람에게 받은 작업 폴더는 `resume`할 수 없다. 기록에 적힌 자료 경로를 그대로 읽어 전송하지 않기 위해서다. 백업에서 복원한 폴더도 거절될 수 있으며, 그때는 `run`으로 새로 시작한다. 기록은 `<workspace>/.ariadne-task/`에 남으며 자료에서 뽑은 문장이 들어 있다.
 
 ## 코드 고치기
 
@@ -90,15 +90,26 @@ npm install -g @anthropic-ai/sandbox-runtime@0.0.84
 node /path/to/Ariadne/bin/Ariadne.mjs task run --workspace ./fix --repo ../my-app \
   --goal "빈 이름이면 오류를 돌려주기" --check "npm test" --include node_modules \
   --model claude-opus-5-6 --max-budget-usd 2
-git -C ../my-app apply "$PWD/fix/change.patch"
+git -C "$(git -C ../my-app rev-parse --show-toplevel)" apply "$PWD/fix/change.patch"
 ```
 
 - **복사하는 것:** `HEAD` 커밋과 `--include`로 적은 경로뿐이다. 커밋하지 않은 변경은 들어가지 않으며, 있으면 개수를 알려 준다. 하위 모듈이 있는 저장소는 지원하지 않는다.
+- **저장소 맨 위가 아닌 폴더:** `--repo ../my-app/packages/app`처럼 적어도 저장소 전체를 복사한다. 검사는 저장소 맨 위에서 돌고, `--include`·`--protect`·`--allow-change` 경로도 맨 위를 기준으로 적는다.
 - **완료 조건:** 모델의 말이 아니라 새 사본에서 돌린 `--check`의 종료 코드로 정한다. `node_modules` 같은 `--include` 경로는 모델이 쓰던 것이 아니라 처음 복사한 것을 쓴다.
-- **patch에 넣지 않는 것:** `package.json`, lockfile, 시험 설정처럼 검사 방법을 정하는 파일, `--check`에 경로를 적은 파일, 링크, 안쪽 저장소다. 모델이 바꾸면 그 부분을 되돌리고 `blocked`로 끝낸다. 꼭 바꿔야 하는 작업이면 `--allow-change package.json`처럼 처음에 푼다. `--protect test`는 지킬 경로를 더한다.
-- **재개:** `run`과 `resume`은 한 번에 모델을 최대 한 번 부른다. 중간에 죽었으면 `resume`이 남은 변경을 새 사본으로 옮기고, 결과를 모르는 명령의 목록을 모델에게 주어 이어서 할지 판단하게 한다. 검사 중에 죽었으면 모델을 부르지 않고 다시 검사한다. 단, 그 검사가 실패하면 모델을 부른다. 변경을 저장하지 못하면 모델이 쓰던 폴더를 지우지 않고 `blocked`로 끝내며, 원인을 고치고 그 폴더에서 나온 뒤 `resume`하면 모델을 부르지 않고 다시 저장한다. `status`의 `next_calls`에 이유가 나온다.
+- **허락 없이는 patch에 넣지 않는 것:** `package.json`, lockfile, 시험 설정처럼 검사 방법을 정하는 파일과 `--check`에 경로를 적은 파일이다. patch를 적용하거나 push하면 샌드박스 밖에서 효과를 내는 파일도 넣지 않는다. 검사가 실행해 보지 않는 파일이기 때문이다.
+  - CI: `.github/`, `.gitlab-ci.yml`, `.circleci/`, `Jenkinsfile`, `azure-pipelines.yml`
+  - Git hook: `.husky/`, `.githooks/`, `.pre-commit-config.yaml`, `lefthook.yml`
+  - 편집기: `.vscode/`, `.idea/`, `.devcontainer/`
+  - 에이전트: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.cursor/`, `.mcp.json`
+
+  모델이 바꾸면 그 부분을 되돌리고, 경로를 이유로 적어 `blocked`로 끝낸다. 꼭 바꿔야 하는 작업이면 `--allow-change .github/workflows`처럼 경로를 허락한다. 처음에 줘도 되고 `resume`에 줘도 된다. `--protect test`는 지킬 경로를 더한다. 이런 목록은 완전할 수 없으므로 patch를 읽고 적용한다.
+- **절대 넣지 않는 것:** 링크와 안쪽 저장소다.
+- **`--allow-change`로도 열리지 않는 것:** Claude Code에는 따로 정해 둔 [보호 경로](https://code.claude.com/docs/en/permission-modes#protected-paths)가 있고, 여기서 허락해도 모델의 수정을 거절한다. `.husky/`, `.pre-commit-config.yaml`, `lefthook.yml`, `.npmrc`, `.vscode/`, `.claude/`, `.mcp.json`이 그 목록에 있다. 이런 파일은 직접 고친다.
+- **적용:** 결과와 `status`의 `apply`가 전체 경로를 적은 적용 명령이며, 어느 폴더에서나 실행된다. 저장소 맨 위가 아닌 폴더에서 `git apply`만 실행하지 않는다. Git은 [그 폴더 밖의 파일을](https://git-scm.com/docs/git-apply) 오류 없이 빼놓는다.
+- **재개:** `run`과 `resume`은 한 번에 모델을 최대 한 번 부른다. 중간에 죽었으면 `resume`이 남은 변경을 새 사본으로 옮기고, 결과를 모르는 명령의 목록을 모델에게 주어 이어서 할지 판단하게 한다. 검사 중에 죽었거나 검사의 샌드박스가 뜨지 못했으면 모델을 부르지 않고 다시 검사한다. 단, 그 검사가 실패하면 모델을 부른다. 변경을 저장하지 못하면 모델이 쓰던 폴더를 지우지 않고 `blocked`로 끝내며, 원인을 고치고 그 폴더에서 나온 뒤 `resume`하면 모델을 부르지 않고 다시 저장한다. `status`의 `next_calls`에 이유가 나온다.
 - **비용:** 호출 한 번은 남은 예산의 절반까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산한다.
-- **시간:** 모델 호출과 검사는 각각 30분까지다. `--timeout-seconds`로 바꾼다(최대 3600).
+- **시간:** 모델 호출과 검사는 각각 30분까지다. `--timeout-seconds`로 바꾼다(최대 3600). `resume`은 새 값을 주지 않으면 그 값을 그대로 쓴다.
+- **출력과 디스크:** 모델 호출이나 검사가 64 MiB 넘게 출력하면 멈추고, 그 로그는 끝의 1 MiB만 남긴다. 이유는 `status`에 나온다. 바뀐 코드의 검사에서 이런 일이 생기면 `resume`은 같은 검사를 다시 돌리지 않고 모델에게 이유를 알린다. 모델이나 검사가 만드는 파일의 크기는 제한하지 않지만, 작업 폴더가 있는 디스크의 빈 공간이 1 GiB보다 적어지면 멈춘다. 임시 폴더는 `/tmp` 아래에 있다. 그곳이 다른 디스크이면 빈 공간을 살피지 않는다. patch는 256 MiB까지 담으며, 그보다 큰 변경은 저장하지 못한다.
 
 검사가 통과했다는 것이 목표를 이뤘다는 증명은 아니다. 결과의 `check_before`가 `passed`면 고치기 전에도 통과하던 검사이므로, 기존 동작을 깨지 않았다는 것만 알 수 있다. 모델은 시험 파일이나 시험이 부르는 코드를 고쳐 검사를 통과시킬 수도 있다. `tests_changed`와 patch를 읽고 적용한다.
 
@@ -110,7 +121,7 @@ git -C ../my-app apply "$PWD/fix/change.patch"
 - 악의적인 저장소를 막는 경계는 아니다. 모델의 실수와 검사 우회를 막는 장치다.
 - macOS에서 확인했다. Linux에서는 실제 샌드박스로 확인하지 않았다.
 
-상태는 보고서 작업과 같다. `unknown`이면 `resume`이 남은 모델 프로세스를 끝내고 이어 간다. `stale`은 완료한 뒤 `change.patch`가 바뀌었다는 뜻이고, `resume`이 검사한 patch로 되돌린다. 기록과 모델의 명령 로그는 `<workspace>/.ariadne-task/`에 남는다. 사본은 `<workspace>/ariadne-copies/`에 만들고 다 쓰면 지운다.
+상태는 보고서 작업과 같다. `unknown`이면 `resume`이 남은 모델 프로세스를 끝내고 이어 간다. `stale`은 완료한 뒤 `change.patch`가 바뀌었다는 뜻이고, `resume`이 검사한 patch로 되돌린다. 기록과 모델의 명령 로그는 `<workspace>/.ariadne-task/`에 남는다. 사본은 `<workspace>/ariadne-copies/`에 만들고 다 쓰면 지운다. 중간에 죽어서 남은 사본은 `resume`이 지운다.
 
 ## 메모리 서비스
 

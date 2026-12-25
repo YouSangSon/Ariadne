@@ -5,7 +5,7 @@ import {
   type ApplyCompactionDeps,
   type ApplyCompactionInput,
 } from "../../src/application/usecases/apply-compaction.js";
-import type { MemoryWriteCoordinator, MemoryWriteScope } from "../../src/application/ports/memory-write.js";
+import { MemoryWriteBusyError, type MemoryWriteCoordinator, type MemoryWriteScope } from "../../src/application/ports/memory-write.js";
 import type { SearchMemoryResult } from "../../src/domain/model/memory.js";
 import type { CompactionRunRow, MemoryArchiveRepository } from "../../src/application/ports/memory-archive.js";
 
@@ -665,6 +665,7 @@ describe("applyCompaction (deduplicates records appearing in both duplicate and 
       id: 2,
       content: "duplicate fact",
       importance: 1, // low importance → decay-eligible
+      durability: "ephemeral",
       createdAt: "2025-01-01T00:00:00.000Z", // old
       memoryType: "fact",
     });
@@ -757,8 +758,25 @@ describe("compaction planning under record locks", () => {
     expect(result.applyStats.skipped).toBe(1);
   });
 
+  it("skips a record that another write holds and still finishes the run", async () => {
+    const records = [1, 2].map((id) => makeRecord({ id, content: `note ${id}`, importance: 1, durability: "ephemeral", createdAt: "2025-01-01T00:00:00.000Z" }));
+    const { repo, applyCompactionRecord } = makeRepoMocks();
+    applyCompactionRecord.mockResolvedValue({ archived: true, archiveId: 7, qdrantPointIds: [] });
+    const vectorIndex = makeVectorIndex();
+    const writes = {
+      record: vi.fn(async (_org: string, ids: number[], work: (scope: MemoryWriteScope) => Promise<unknown>) => {
+        if (ids.includes(1)) throw new MemoryWriteBusyError();
+        return work({ repository: { getMemoryRecordById: async () => records[1] }, archiveRepository: repo, vectorIndex, writes } as unknown as MemoryWriteScope);
+      }),
+    } as unknown as MemoryWriteCoordinator;
+    const result = await applyCompaction(makeInput({ records, dryRun: false }), makeDeps(repo, vectorIndex, { writes }));
+    expect(result.archivedIds).toEqual(["2"]);
+    expect(result.applyStats).toMatchObject({ archived: 1, skipped: 1 });
+    expect(repo.completeCompactionRun).toHaveBeenCalledWith(expect.objectContaining({ status: "completed", archivedCount: 1 }));
+  });
+
   it("cleans record vectors while the lock is held even without mapped point IDs", async () => {
-    const record = makeRecord();
+    const record = makeRecord({ importance: 1, durability: "ephemeral", createdAt: "2025-01-01T00:00:00.000Z" });
     const { repo, applyCompactionRecord, markQdrantStatus } = makeRepoMocks();
     applyCompactionRecord.mockResolvedValue({ archived: true, archiveId: 7, qdrantPointIds: [] });
     let locked = false;

@@ -40,12 +40,15 @@
 - `--changed` — 쉼표로 구분된 변경 파일(`--base`/`--head`와 상호 배타).
 - `--changed-from` — `git diff --name-only -z`가 쓴 것처럼 NUL로 구분한 변경 경로 파일. 이름에 쉼표나 줄바꿈이 있을 수 있으면 사용한다.
 - 삭제되거나 이름이 바뀐 파일은 그 파일이 있던 마지막 index run을 기준으로 분석한다. CI에서는 base revision에서 먼저 `parallax index`를 실행하고, 이어서 head revision에서 실행한다. 한 번도 index되지 않은 채 삭제된 파일은 현재 index에서 그 경로를 가리키는 import로 판단한다. 그런 import가 없으면 `Not checked`로 표시되고 gate를 실패시키지 않는다.
-- 영향을 알 수 없으면 `--fail-on none`이 아닌 한 0이 아닌 코드로 종료한다. 변경된 소스 파일이 index에 없거나 `--max-file-bytes`를 넘거나 읽을 수 없는 경우, 또는 변경 파일을 import할 수 있는 다른 파일을 읽지 못한 경우다. 읽었지만 너무 깊게 중첩돼 파싱하지 못한, 변경되지 않은 파일은 import에 쓰일 이름이 본문에 있을 때만 해당한다. 그 이름은 확장자를 뺀 변경 파일 이름이고, `index`, `__init__`, `mod`와 Go 파일은 디렉터리 이름이다. 그 이름이 드러나지 않는 alias로 import하면 놓친다. git이 무시하는 경로는 읽지 못해도 해당하지 않는다. gate를 실패시키는 파일은 `Impact unknown`, 나머지는 `Not checked`로 표시하며, stdout(`--json`이면 stderr), report의 `unchecked` 목록, SARIF에 나온다.
+- 영향을 알 수 없으면 `--fail-on none`이 아닌 한 0이 아닌 코드로 종료한다. 변경된 소스 파일이 index에 없거나 `--max-file-bytes`를 넘거나 읽을 수 없는 경우, 또는 변경 파일을 import할 수 있는 다른 파일이 읽히지 않거나, 너무 깊게 중첩돼 파싱되지 않거나, index보다 새로운 경우다. git이 무시하는 경로는 읽지 못해도 해당하지 않는다. gate를 실패시키는 파일은 `Impact unknown`, 나머지는 `Not checked`로 표시하며, stdout(`--json`이면 stderr), report의 `unchecked` 목록, SARIF에 나온다.
+- index 이후에 추가되거나 바뀐 소스 파일은 변경 파일이나 변경이 닿는 파일을 import할 수 있을 때만 gate를 실패시킨다. `parallax index`를 다시 실행하면 확인된다. 그 밖의 새로운 파일은 경고만 남긴다. 변경 파일 자체만 새로우면 다시 index하지 않아도 된다.
+- 다른 파일을 import할 수 있는지는 본문으로 판단한다. import가 그 파일의 경로나 확장자를 뺀 이름을 쓰면 해당한다. `index`, `__init__`, `mod`와 Go 파일은 디렉터리 이름을 본다. Java, Kotlin, C#, shell, GraphQL 파일은 그 이름이 나오기만 해도 해당한다. 이름이 드러나지 않는 alias는 `tsconfig.json`에 정의된 것만 따라간다.
+- index가 오래됐거나 fan-out 한도에 닿았다는 것 같은 경고는 stderr에 나온다.
 - `--max-file-bytes`를 넘는 lockfile 같은 데이터 파일이 변경되면 `Not checked`로 표시되고, index된 파일이 import하지 않는 한 gate를 실패시키지 않는다.
 - index는 `build`, `dist`, `vendor`, `target`, `coverage` 같은 디렉터리를 건너뛴다. 그 안의 파일이나 저장소 밖을 가리키는 symlink가 변경되면 그것을 import하는 index된 파일을 영향으로 판정하고, 없으면 `Not checked`로 표시한다. 건너뛴 디렉터리의 변경되지 않은 파일은 보지 못하므로, 그 안에 있는 importer는 보고되지 않는다.
 - `--base` / `--head` — Git ref; `--head`는 `--base`를 요구한다. `--base`/`--head`/`--changed`가 없으면 positional 파일 경로를 받는다.
 - `--depth` — ripple 계산의 최대 traversal 깊이.
-- `--max-fanout` — traversal 중 노드당 최대 fan-out.
+- `--max-fanout` — 노드마다 따라갈 관계의 최대 개수(기본 200, 최대 2000). 더 많으면 `proven` 관계를 `inferred`, `heuristic`보다 먼저 남긴다. 제외된 의존 파일이나 그 뒤의 파일이 표시된 모든 파일보다 확실할 수 있으면 그 노드를 `Impact unknown`으로 표시한다.
 - `--json` — 요약 대신 전체 report JSON을 출력하고, report를 저장소에 쓰지 않는다. 출력은 발행된 [report JSON Schema](report-schema.ko.md)에 대해 검증된다.
 - `--sarif-output <path>` — GitHub Code Scanning upload용 SARIF 2.1.0 projection을 예쁘게 포맷한 JSON 파일로 쓴다. projection에는 affected-file finding, index coverage gap(`Impact unknown`은 warning, `Not checked`는 note), cross-repo contract-break warning, recommended verification-action note, adapter known-gap note가 포함된다. 부모 디렉터리는 생성된다. stdout에는 일반 human summary를 유지하며 `--json`과 함께 쓸 수 없다.
 - `--sarif-category <category>` — SARIF run automation id / GitHub Code Scanning category를 설정한다. GitHub Action 같은 wrapper가 넘기지 않으면 category는 비워 둔다.

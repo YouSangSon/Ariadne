@@ -115,6 +115,13 @@ sweeper(`src/application/usecases/ingest-sweeper.ts`, `INGEST_SWEEP_ENABLED` opt
 catch 블록(option-A 삭제: CASCADE가 레코드·chunk·job을 제거, 고아 없음)을
 통해 처리되므로 `add_memory` 의 성공/실패 의미는 변경되지 않습니다.
 
+잠금 순서: 모든 쓰기는 같은 순서로 잠그므로 동시에 실행해도 deadlock이 생기지
+않습니다. archive 잠금, id 오름차순의 record 잠금, 그 record의 행, 종류와 글자
+순서로 정렬한 `entities` 행의 순서입니다. `entities` 행은 조직 전체가 함께 씁니다.
+공유 테이블의 여러 행을 잠그는 새 코드도 정렬해야 합니다.
+`tests/store/memory-write-concurrency.integration.test.ts` 는 모든 종류의 쓰기를
+한꺼번에 실행하고 deadlock이 생기면 실패합니다.
+
 쓰기 전: `src/domain/policies/secret-scrub.ts` 의 `assertNoSecrets(content)` —
 provider API key / PEM / bearer/JWT / 자격증명이 포함된 데이터베이스 URL 패턴
 매칭 시 거부. `writeCanonicalMemory` 의 어떤 store touch보다도 앞에서 실행 →
@@ -329,14 +336,16 @@ canonical 레코드 자체에서 (DELETE의 RETURNING) 읽음 — 토큰의 바�
 ## Audit trail
 
 모든 도구 호출은 `src/application/tools/tool-registry-instrumentation.ts` 의 `instrument()`
-wrapper를 통해 `audit_log` 행 생성. 행에는 org, actor, 도구 이름, project
-key, outcome (`ok`/`error`), 에러 메시지, duration ms, request id 포함;
-destructive operation 의 경우 `metadata` JSONB 에 구조화된 디테일 (archive id,
-run id 등).
+wrapper를 통해 `audit_log` 행을 만듭니다. HTTP 서버는 403으로
+거부한 호출도 한 행씩 남깁니다. 각 필드는
+[API 레퍼런스](api-reference.ko.md#list_audit_log--감사-로그-읽기)에 있습니다.
 
-`list_audit_log` 읽기는 org-scoped — 다른 org의 entry는 누출되지 않음.
-쓰기는 best-effort (실패해도 사용자 요청은 차단 안 함) 이지만 error 레벨
-로그로 ops가 audit-stream 이슈 감지 가능.
+성공한 호출은 행을 쓴 뒤에 답하므로, 답한 직후 서버가 멈춰도 행이 남습니다.
+행을 쓰지 못해도 호출은 실패하지 않습니다. 이때 서버는 `audit.record_failed` 를
+로그에 남기고 `akasha_audit_write_failures_total` 을 올립니다. 빠짐없는 기록이
+필요하면 이 값에 경보를 거세요.
+
+`list_audit_log` 읽기는 org-scoped이며 다른 org의 entry는 누출되지 않습니다.
 
 ## 벡터 백엔드 플러거빌리티
 

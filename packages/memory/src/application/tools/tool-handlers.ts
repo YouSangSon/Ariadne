@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import { assertNoSecrets } from "../../domain/policies/secret-scrub.js";
 import { validateMemoryRevalidation } from "../../domain/policies/memory-revalidation.js";
 import { inspectMemoryImpact } from "./memory-revalidation.js";
@@ -35,6 +36,7 @@ import {
   assertObject,
 } from "./tool-registry-validation.js";
 import { createRepositoryAccess } from "./tool-repository-access.js";
+import { mayUseScope } from "./user-scope.js";
 import { assertAllowedValue, assertOptionalAllowedValue, assertOptionalPositiveInteger, assertOptionalPostgresInteger, assertPositiveInteger, assertProvidedScopeIdentifiers, ensureGovernanceCanonicalMode, normalizeLimit, optionalNonBlankText, requireProjectKey, requireUserScopeId, summarize, SUPPORTED_DURABILITY_VALUES, SUPPORTED_MEMORY_KINDS, SUPPORTED_SCOPE_TYPES, toMemoryType } from "./tool-utils.js";
 
 export function createToolHandlers(input: {
@@ -55,11 +57,43 @@ export function createToolHandlers(input: {
       : undefined;
   const auditLogForListing = options.auditLog ?? serviceBackedAuditLog;
   const { withCanonicalRepository, withRepositories } = createRepositoryAccess({
-      runtime: runtime,
-    cwd,
     options,
     withCanonicalServices,
   });
+
+  function findUserScopeId(explicitUserScopeId: string | undefined): string | undefined {
+    return runtime.resolveUserScopeId({
+      cwd,
+      explicitUserScopeId,
+      defaultUserScopeId: options.defaultUserScopeId,
+    });
+  }
+
+  // Without a user scope a search covers the project only, unless the request asked for user memories.
+  function findSearchUserScopeId(input: {
+    userScopeId?: string;
+    includeUser?: boolean;
+  }): string | undefined {
+    if (input.includeUser === false) {
+      return undefined;
+    }
+    const userScopeId = findUserScopeId(input.userScopeId);
+    return input.includeUser ? requireUserScopeId(userScopeId) : userScopeId;
+  }
+
+  // Another person's user memory gets the answer of an id that does not exist.
+  async function isHiddenRecord(
+    services: CanonicalServices,
+    memoryId: number,
+    organizationId: string,
+  ): Promise<boolean> {
+    const caller = runtime.caller();
+    if (!caller?.ownUserScopeOnly) {
+      return false;
+    }
+    const record = await services.repository.getMemoryRecordById(memoryId, organizationId);
+    return record !== null && !mayUseScope(caller, record);
+  }
 
   async function retrieveRecordsWithCanonicalServices(
     services: CanonicalServices,
@@ -96,16 +130,7 @@ export function createToolHandlers(input: {
     const limit = normalizeLimit(input.limit);
     const projectKey = requireProjectKey(input.projectKey, "project");
     const organizationId = input.organizationId?.trim();
-    const userScopeId =
-      input.includeUser === false
-        ? undefined
-        : requireUserScopeId(
-            runtime.resolveUserScopeId({
-              cwd,
-              explicitUserScopeId: input.userScopeId,
-              defaultUserScopeId: options.defaultUserScopeId,
-            }),
-          );
+    const userScopeId = findSearchUserScopeId(input);
 
     if (options.retrieveMemory) {
       return options.retrieveMemory({
@@ -121,7 +146,6 @@ export function createToolHandlers(input: {
       return withRepositories(
         {
           projectKey,
-          userScopeId,
           includeUser: input.includeUser,
         },
         ({ projectRepository, userRepository }) =>
@@ -158,20 +182,16 @@ export function createToolHandlers(input: {
 
       const scope = toolInput.scope ?? "project";
       const projectKey =
-        toolInput.projectKey === undefined
+        scope === "user" && toolInput.projectKey === undefined
           ? undefined
           : requireProjectKey(toolInput.projectKey, "project");
-      const userScopeId = runtime.resolveUserScopeId({
-        cwd,
-        explicitUserScopeId: toolInput.userScopeId,
-        defaultUserScopeId: options.defaultUserScopeId,
-      });
+      const userScopeId =
+        scope === "user" ? findUserScopeId(toolInput.userScopeId) : undefined;
 
       const createdRecord = hasOverrides
         ? await withRepositories(
             {
               projectKey,
-              userScopeId,
               includeUser: scope === "user",
             },
             ({ projectRepository, userRepository }) => {
@@ -263,16 +283,7 @@ export function createToolHandlers(input: {
               organizationId,
               projectKey,
               query: task,
-              userScopeId:
-                toolInput.includeUser === false
-                  ? undefined
-                  : requireUserScopeId(
-                      runtime.resolveUserScopeId({
-                        cwd,
-                        explicitUserScopeId: toolInput.userScopeId,
-                        defaultUserScopeId: options.defaultUserScopeId,
-                      }),
-                    ),
+              userScopeId: findSearchUserScopeId(toolInput),
               limit: normalizeLimit(toolInput.limit),
             });
             const result = buildContextPackResult({ projectKey, task, records, maxOutputBytes: toolInput.maxOutputBytes });
@@ -320,16 +331,11 @@ export function createToolHandlers(input: {
         toolInput.tag === undefined ? undefined : toolInput.tag.trim();
       assertOptionalPositiveInteger(toolInput.limit, "limit", 5000);
       const scope = toolInput.scope ?? "project";
-      const userScopeId = runtime.resolveUserScopeId({
-        cwd,
-        explicitUserScopeId: toolInput.userScopeId,
-        defaultUserScopeId: options.defaultUserScopeId,
-      });
       const scopeRef =
         scope === "user"
           ? {
               scopeType: "user" as const,
-              scopeId: requireUserScopeId(userScopeId),
+              scopeId: requireUserScopeId(findUserScopeId(toolInput.userScopeId)),
             }
           : {
               scopeType: "project" as const,
@@ -371,16 +377,11 @@ export function createToolHandlers(input: {
         5000,
       );
       const scope = toolInput.scope ?? "project";
-      const userScopeId = runtime.resolveUserScopeId({
-        cwd,
-        explicitUserScopeId: toolInput.userScopeId,
-        defaultUserScopeId: options.defaultUserScopeId,
-      });
       const scopeRef =
         scope === "user"
           ? {
               scopeType: "user" as const,
-              scopeId: requireUserScopeId(userScopeId),
+              scopeId: requireUserScopeId(findUserScopeId(toolInput.userScopeId)),
             }
           : {
               scopeType: "project" as const,
@@ -415,14 +416,14 @@ export function createToolHandlers(input: {
       const organizationId = toolInput.organizationId?.trim() ?? "default";
       const scopeRef = toolInput.scope === "project"
         ? { scopeType: "project" as const, scopeId: requireProjectKey(toolInput.projectKey, "project") }
-        : { scopeType: "user" as const, scopeId: requireUserScopeId(runtime.resolveUserScopeId({cwd, explicitUserScopeId:toolInput.userScopeId, defaultUserScopeId:options.defaultUserScopeId})) };
+        : { scopeType: "user" as const, scopeId: requireUserScopeId(findUserScopeId(toolInput.userScopeId)) };
       const ids = toolInput.changedMemoryIds ?? [];
       const refs = toolInput.changedSourceRefs ?? [];
-      if (!Array.isArray(ids) || ids.length > 64 || !Array.isArray(refs) || refs.length > 64 || ids.length + refs.length === 0) throw new Error("provide bounded changedMemoryIds or changedSourceRefs");
+      if (!Array.isArray(ids) || ids.length > 64 || !Array.isArray(refs) || refs.length > 64 || ids.length + refs.length === 0) throw new CallerError("provide bounded changedMemoryIds or changedSourceRefs");
       ids.forEach((id) => assertPositiveInteger(id, "changedMemoryIds"));
-      refs.forEach((ref) => { assertNonBlankText(ref, "changedSourceRefs"); assertNoSecrets(ref); if(ref.length > 1024) throw new Error("source ref too long"); });
+      refs.forEach((ref) => { assertNonBlankText(ref, "changedSourceRefs"); assertNoSecrets(ref); if(ref.length > 1024) throw new CallerError("source ref too long"); });
       const limit = toolInput.limit ?? 100;
-      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("limit must be 1..1000");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new CallerError("limit must be 1..1000");
       const snapshot = await withCanonicalRepository((repository) => {
         if (!repository.listMemoryRevalidationSnapshot) throw new Error("canonical revalidation snapshot unavailable");
         return repository.listMemoryRevalidationSnapshot(scopeRef, { organizationId, limit });
@@ -454,11 +455,14 @@ export function createToolHandlers(input: {
           : optionalNonBlankText(toolInput.summary);
 
       if (toolInput.revalidation !== undefined) {
-        if (!toolInput.expectedRecordDigest || !/^[a-f0-9]{64}$/.test(toolInput.expectedRecordDigest)) throw new Error("expectedRecordDigest required for revalidation write");
+        if (!toolInput.expectedRecordDigest || !/^[a-f0-9]{64}$/.test(toolInput.expectedRecordDigest)) throw new CallerError("expectedRecordDigest required for revalidation write");
         if (toolInput.revalidation !== null) validateMemoryRevalidation(toolInput.revalidation);
       }
       const organizationId = toolInput.organizationId?.trim() ?? "default";
       return await withMemoryRecordWrite(withCanonicalServices, organizationId, [toolInput.memoryId], async (services) => {
+        if (await isHiddenRecord(services, toolInput.memoryId, organizationId)) {
+          return { ok: true, updated: false };
+        }
         const refresh = shouldRefreshMemoryIndex(toolInput);
         const { memory, job } = await updateWithIndexIntent(services, {
           id: toolInput.memoryId,
@@ -507,6 +511,9 @@ export function createToolHandlers(input: {
       assertPositiveInteger(toolInput.memoryId, "memoryId");
       const organizationId = toolInput.organizationId?.trim() ?? "default";
       return await withMemoryRecordWrite(withCanonicalServices, organizationId, [toolInput.memoryId], async (services) => {
+        if (await isHiddenRecord(services, toolInput.memoryId, organizationId)) {
+          return { ok: true, archived: false, qdrantPointsDeleted: 0, qdrantPointsPending: 0 };
+        }
         let job: IngestJob | undefined;
         const archiveInput = {
           id: toolInput.memoryId,
@@ -569,6 +576,9 @@ export function createToolHandlers(input: {
       assertNonBlankTags(toolInput.tags);
       const organizationId = toolInput.organizationId?.trim() ?? "default";
       return await withMemoryRecordWrite(withCanonicalServices, organizationId, [toolInput.memoryId], async (services) => {
+        if (await isHiddenRecord(services, toolInput.memoryId, organizationId)) {
+          return { ok: true, updated: false };
+        }
         const { memory, job } = await updateWithIndexIntent(services, {
           id: toolInput.memoryId,
           organizationId,
@@ -625,7 +635,7 @@ function assertNonBlankTags(tags: readonly string[] | undefined): void {
     return;
   }
   if (!Array.isArray(tags)) {
-    throw new Error("tags must be an array");
+    throw new CallerError("tags must be an array");
   }
   for (const tag of tags) {
     assertNonBlankText(tag, "tag");

@@ -167,6 +167,18 @@ describe("withPgAdvisoryLock", () => {
     expect(release).toHaveBeenCalledWith(true);
   });
 
+  it("says that the memory is busy when the lock limit of PostgreSQL ends the wait", async () => {
+    const { pool, query, release } = makePool();
+    const work = vi.fn();
+    query.mockRejectedValueOnce(Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" }));
+
+    await expect(withPgAdvisoryLock(pool, "key", work)).rejects.toThrow(
+      "another write to this memory is still running; try again",
+    );
+    expect(work).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("unlocks and discards the client when work fails", async () => {
     const { pool, query, release } = makePool();
     const failure = new Error("work failed");
@@ -223,6 +235,55 @@ describe("withPgAdvisoryLock", () => {
     ).rejects.toBe(workError);
     expect(release).toHaveBeenCalledTimes(1);
     expect(release).toHaveBeenCalledWith(true);
+  });
+});
+
+
+describe("limit of the write coordinator", () => {
+  const coordinator = (pool: PgPool, maxSessions: number) => createMemoryWriteCoordinator({
+    pool, maxSessions, vectorIndexForPool: () => ({}) as never, embeddings: {} as never, embedding: {} as never,
+  });
+
+  it("lets waiting writes in one after the other", async () => {
+    const { pool, connect } = makePool();
+    const writes = coordinator(pool, 1);
+    const finished: number[] = [];
+    let finishFirst!: () => void;
+    const first = writes.record("org", [1], () => new Promise<void>((resolve) => { finishFirst = resolve; }));
+    const others = [2, 3].map((id) => writes.record("org", [id], async () => { finished.push(id); }));
+    await vi.waitFor(() => expect(finishFirst).toBeDefined());
+    expect(connect).toHaveBeenCalledTimes(1);
+
+    finishFirst();
+    await Promise.all([first, ...others]);
+    expect(finished).toEqual([2, 3]);
+  });
+
+  it("lets a write that is already running write again on its own connection", async () => {
+    const { pool, connect } = makePool();
+    await expect(coordinator(pool, 1).record("org", [1], (scope) => scope.writes.record("org", [2], async () => "done")))
+      .resolves.toBe("done");
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a write that found no place for 30 seconds to try again, and forgets it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { pool, connect } = makePool();
+      const writes = coordinator(pool, 1);
+      let finishFirst!: () => void;
+      const first = writes.record("org", [1], () => new Promise<void>((resolve) => { finishFirst = resolve; }));
+      const second = writes.record("org", [2], async () => "written").catch((error: Error) => error.message);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await second).toBe("too many writes are running; try again");
+
+      finishFirst();
+      await first;
+      await expect(writes.record("org", [3], async () => "written")).resolves.toBe("written");
+      expect(connect).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

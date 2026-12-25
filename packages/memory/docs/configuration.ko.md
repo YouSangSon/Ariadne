@@ -54,9 +54,14 @@ compose 번들 Postgres가 기본. 외부 인스턴스를 가리키려면 `DATAB
 | `POSTGRES_DB` | `memory_os` | |
 | `POSTGRES_HOST` | `127.0.0.1` (호스트 프로세스) / `postgres` (compose) | |
 | `POSTGRES_PORT` | `5432` | |
-| `PG_POOL_MAX` | `10` | Node process pool당 최대 연결 수. Postgres connection 용량이 충분할 때만 늘리세요. |
+| `PG_POOL_MAX` | `10` | Node process pool당 최대 연결 수. Postgres connection 용량이 충분할 때만 늘리세요. 쓰기는 이 중 절반까지만 씁니다. [Qdrant와 OpenAI 호출](#qdrant와-openai-호출)을 보세요. |
 | `PG_IDLE_TIMEOUT_MS` | `30000` | idle client를 닫기 전 대기 시간(ms). |
 | `PG_CONNECT_TIMEOUT_MS` | `5000` | 새 pool connection을 얻기 전까지 기다리는 시간(ms). |
+| `PG_KEEPALIVE_DELAY_MS` | `30000` | 이만큼(ms) 조용하면 TCP keep-alive로 상대가 살아 있는지 확인합니다. |
+| `PG_STATEMENT_TIMEOUT_MS` | `30000` | 이보다 오래(ms) 실행되는 문장을 Postgres가 취소합니다. |
+| `PG_LOCK_TIMEOUT_MS` | `10000` | 이보다 오래(ms) lock을 기다리는 문장을 Postgres가 취소합니다. 다른 쓰기가 같은 기억을 바꾸고 있을 때가 그 예입니다. 호출자는 503을 받고 다시 시도하면 됩니다. |
+| `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `60000` | 트랜잭션을 연 채 이보다 오래(ms) 아무 문장도 보내지 않는 세션을 Postgres가 닫습니다. |
+| `PG_QUERY_TIMEOUT_MS` | `PG_STATEMENT_TIMEOUT_MS` + `5000` | 이보다 오래(ms) 쿼리에 답이 없는 연결을 서버가 버리고 새 연결을 엽니다. |
 
 compose 관리 Postgres 사용 시 `DATABASE_URL` 은 `POSTGRES_*` 부분에서
 자동 빌드됩니다 (네트워크 내부 host=`postgres`). 호스트에서 마이그레이션
@@ -66,6 +71,36 @@ compose 관리 Postgres 사용 시 `DATABASE_URL` 은 `POSTGRES_*` 부분에서
 service와 migration이 사용하는 Node Postgres client pool을 조정합니다.
 일반 십진수 양의 정수만 허용하며, whitespace, 소수, scientific notation,
 prefix가 붙은 숫자 형식은 시작 시 거부됩니다.
+
+### 시간 제한
+
+`PG_KEEPALIVE_DELAY_MS` 부터 아래 설정은 `0` 부터 `2147483647` 까지의 정수를
+받습니다. `0` 은 그 제한을 끕니다.
+
+제한은 요청에 답하는 연결과 sweeper의 연결에 적용됩니다. migration, 시작할 때의
+인덱스 준비, `reindex_memory` 는 몇 분씩 걸릴 수 있습니다. 그래서 서버 프로세스마다
+이런 제한이 없는 연결을 최대 두 개 더 씁니다. `npm run db:migrate` 와 `pg_dump` 에도
+제한이 없습니다.
+
+네트워크가 아무 신호 없이 끊기면 데이터베이스 호스트는 자기 쪽 TCP keep-alive가
+알아챌 때까지 끊긴 세션과 그 lock을 붙잡고 있습니다. Linux에서는 Postgres의
+`tcp_keepalives_idle` 을 줄이지 않으면 두 시간쯤 걸립니다.
+
+### PgBouncer
+
+session pooling을 쓰세요. 서버는 여러 문장에 걸쳐 advisory lock을 잡고 있는데,
+transaction pooling에서는 이 lock이 깨집니다.
+
+서버는 연결할 때 statement, lock, idle-in-transaction 제한을 함께 보냅니다.
+`pgbouncer.ini` 에서 허용하기 전에는 PgBouncer가 연결을 거부합니다
+(`unsupported startup parameter`).
+
+```ini
+ignore_startup_parameters = statement_timeout,lock_timeout,idle_in_transaction_session_timeout
+```
+
+세 설정을 `0` 으로 두어도 됩니다. 두 경우 모두 Postgres는 세 제한을 적용하지
+않습니다. `PG_QUERY_TIMEOUT_MS` 는 그대로 동작합니다.
 
 ## 벡터 백엔드
 
@@ -141,6 +176,22 @@ collection은 약 32초 걸렸습니다.
 compose 기본 자격증명은 로컬 개발 전용입니다. production 운영자는 첫 배포 전에
 `POSTGRES_PASSWORD`, `QDRANT_API_KEY`, `MEMORY_API_TOKENS` 의 모든 값을
 생성한 secret으로 교체해야 합니다.
+
+## Qdrant와 OpenAI 호출
+
+| 변수 | 기본값 | 메모 |
+|---|---|---|
+| `REMOTE_CALL_TIMEOUT_MS` | `10000` | Qdrant나 OpenAI embeddings API 호출 하나가 걸려도 되는 시간(ms). `1` 부터 `600000` 까지의 정수. |
+
+실패하거나 너무 오래 걸린 OpenAI 호출은 한 번만 다시 합니다. OpenAI가 더 오래
+기다리라고 해도 두 번을 합쳐 이 시간의 두 배를 넘지 않습니다. Qdrant 호출은 다시
+하지 않지만, [ingest sweeper](#ingest-sweeper)가 인덱싱을 다시 합니다. 서비스를 열 때
+collection을 준비하는 호출은 각각 30초까지 기다립니다.
+
+쓰기는 이 호출을 기다리는 동안 Postgres 연결을 잡고 있습니다. 모든 쓰기를 합쳐
+`PG_POOL_MAX` 의 절반까지만 쓰므로, Qdrant나 OpenAI가 멈춰도 Postgres만 읽는 호출은
+빈 연결을 얻습니다. 그러려면 `PG_POOL_MAX` 가 2 이상이어야 합니다. 나머지 쓰기는
+차례를 기다리고, 30초가 지나면 503을 받으며 다시 시도하면 됩니다.
 
 ## 서버 바인드 (HTTP API)
 
@@ -218,9 +269,8 @@ QDRANT_COLLECTION_NAME=memory_multilingual_experiment_v1
 `MEMORY_API_TOKENS` 는 콤마 구분 bearer 토큰 리스트. 각 토큰은 `:` 문법으로
 organization에 옵션 바인딩 가능:
 
-토큰 값 자체에는 `:` 를 넣지 마세요. Akasha는 단일 콜론을 옵션
-`token:org` 구분자로 처리하며, `:` 가 두 개 이상인 entry는 시작 시
-거부합니다.
+토큰 값 자체에는 `:` 를 넣지 마세요. Akasha는 항목을
+`token`, `token:org`, `token:org:role` 로 읽고, 다른 형식은 시작할 때 거부합니다.
 
 ```bash
 # 단일 토큰, 어느 org든:
@@ -234,7 +284,25 @@ MEMORY_API_TOKENS=alpha-token:dev-team,beta-token:finance-team
 
 # 혼합:
 MEMORY_API_TOKENS=alpha-token:dev-team,legacy-token
+
+# 역할 지정:
+MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 ```
+
+토큰은 `openssl rand -hex 32` 의 출력처럼 길고 무작위인 값을 쓰세요. 감사 기록은 토큰을 짧은
+해시로 표시하므로, 짧거나 흔한 토큰은 그 해시로 추측할 수 있습니다.
+
+### 토큰 역할
+
+| 역할 | 부를 수 있는 도구 |
+| --- | --- |
+| `read` | 검색, 목록, 그래프와 영향, context pack, goal run 읽기, 압축 미리 보기 |
+| `write` | 위에 더해 기억 저장과 goal run 기록 |
+| `admin` | 수정, 삭제, 태그, 보관 해제, 재색인, 압축 적용, 감사 기록을 포함한 모든 도구 |
+| 없음 | `admin` 과 같음 |
+
+역할을 넘는 호출은 **403** `insufficient_scope` 로 거부하고 감사 기록에 남깁니다. 역할은
+OAuth scope와 같지만, `akasha:write` 만으로는 읽을 수 없다는 점이 다릅니다.
 
 설정된 콤마 리스트 안의 빈 항목은 거부됩니다. 앞/뒤 콤마, 반복 콤마,
 whitespace-only 항목은 invalid 입니다. 전체 값을 비운
@@ -404,8 +472,41 @@ row는 횟수를 쓰지 않는다. 백오프는 지수 증가:
 | 변수 | 기본값 | 메모 |
 |---|---|---|
 | `LOG_LEVEL` | production은 `info`, 그 외는 `debug` | 대소문자를 구분하지 않는 pino 로그 레벨: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`. MCP stdio JSON-RPC를 깨지 않도록 로그는 stderr로 출력. |
-| `DEVELOPER_MEMORY_USER_ID` | `git config user.email` 기반 해시, 없으면 OS username | 도구가 user memory를 필요로 하고 `userScopeId`가 명시되지 않았을 때 쓰는 안정적인 user-scope id. 설정한다면 non-whitespace text가 필요합니다. |
+| `DEVELOPER_MEMORY_USER_ID` | [User scope](#user-scope) 참고 | `userScopeId`를 적지 않은 호출이 쓰는 user scope. 적지 않은 모두가 함께 쓰게 되므로 한 사람만 쓰는 서버에서만 설정하세요. 설정한다면 non-whitespace text가 필요합니다. |
 | `DMO_CWD` | `process.cwd()` | MCP stdio 시작 작업 디렉토리 override. 빌드된 CLI를 다른 디렉토리에서 실행할 때 유용. 설정한다면 non-whitespace text가 필요합니다. |
+
+### User scope
+
+`scope: "user"` 인 기억과 goal run은 한 사람의 것입니다. 누구의 것인지는 호출한
+자격증명이 정합니다.
+
+| 호출자 | scope를 적지 않았을 때 | 다른 `userScopeId` 지정 |
+|---|---|---|
+| OAuth 토큰 | 본인 것: `oauth-` 와 issuer·subject의 해시 | `akasha:admin` 이 있을 때만 |
+| Static token | `DEVELOPER_MEMORY_USER_ID`. 없으면 400으로 실패 | 같은 조직 안에서 모두 가능 |
+| 토큰 없음 (loopback 서버, MCP stdio) | `DEVELOPER_MEMORY_USER_ID`, 없으면 Git 이메일, 그다음 OS username | 가능 |
+
+Static token은 사람을 가리키지 않습니다. 토큰을 가진 사람은 그 조직의 모든 user scope를
+읽을 수 있으므로, 한 서버에 여러 사람이 개인 기억을 둔다면 OAuth를 쓰세요. 쓸 scope가
+없는 검색은 project 기억만 돌려줍니다.
+
+아래 명령은 OAuth 사용자 `alice` 의 scope를 앞의 `oauth-` 없이 출력합니다. issuer는
+마지막 `/` 없이 적습니다.
+
+```bash
+printf '%s\n%s' https://issuer.example alice | shasum -a 256 | cut -c1-32
+```
+
+이 규칙이 생기기 전에는 여러 사람이 쓰는 서버가 모두의 user 기억을 서버를 실행한 계정의
+scope 하나에 넣었습니다. 그런 scope는 이렇게 찾습니다.
+
+```sql
+SELECT scope_id, count(*) FROM memory_records WHERE scope_type = 'user' GROUP BY scope_id;
+```
+
+Static token을 쓴다면 `DEVELOPER_MEMORY_USER_ID` 를 그 scope로 설정해 계속 쓸 수
+있습니다. OAuth를 쓴다면 `akasha:admin` 권한을 가진 사람이 `userScopeId` 로 목록을
+보고, 각자 자기 것을 다시 저장합니다.
 
 ## Restore smoke
 

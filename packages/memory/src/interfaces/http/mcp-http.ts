@@ -5,6 +5,7 @@ import {
   assertFunction,
   assertObject,
 } from "../../application/tools/tool-registry-validation.js";
+import { runAsCaller } from "../../infrastructure/identity/tool-caller.js";
 import type { Logger } from "../../infrastructure/observability/logger.js";
 import { createMcpServer } from "../mcp/server.js";
 import {
@@ -12,6 +13,7 @@ import {
   type BearerToken,
   type OAuthTokenVerifier,
 } from "./middleware/bearer-auth.js";
+import { hideInternalErrors } from "./middleware/internal-errors.js";
 import { JsonBodyError, readJsonBody } from "./middleware/json-body.js";
 import {
   createMcpToolAuthorizer,
@@ -21,6 +23,9 @@ import {
   assertRateLimitDecision,
   type RateLimiter,
 } from "./middleware/rate-limit.js";
+import { isAllowedOrigin, validateHostHeader } from "./middleware/request-source.js";
+import type { RefusedRequests } from "./middleware/refused-requests.js";
+import { toolCallerFor, type RequestOrigin } from "./middleware/tool-caller.js";
 import {
   setOAuthWwwAuthenticateHeader,
   type OAuthProtectedResourceConfig,
@@ -34,6 +39,8 @@ export type HandleMcpHttpRequestOptions = {
   oauthTokenVerifier: OAuthTokenVerifier | null;
   rateLimiter: RateLimiter | null;
   logger: Logger;
+  origin?: RequestOrigin;
+  refused?: RefusedRequests;
   oauthProtectedResource?: OAuthProtectedResourceConfig | null;
   allowedHostnames?: readonly string[];
 };
@@ -51,6 +58,8 @@ export async function handleMcpHttpRequest(
     oauthTokenVerifier,
     rateLimiter,
     logger,
+    origin = {},
+    refused,
     oauthProtectedResource = null,
     allowedHostnames,
   } = options;
@@ -84,11 +93,13 @@ export async function handleMcpHttpRequest(
     );
     if (!matchedToken) {
       setOAuthWwwAuthenticateHeader(res, oauthProtectedResource);
+      refused?.unauthorized(toolCallerFor(null, origin), "/mcp");
       sendJsonRpcError(res, 401, -32001, "Unauthorized");
       return;
     }
   }
 
+  const caller = toolCallerFor(matchedToken, origin);
   if (rateLimiter) {
     const key = matchedToken?.token ?? "anonymous";
     const decision = rateLimiter.check(key);
@@ -98,24 +109,30 @@ export async function handleMcpHttpRequest(
         "Retry-After",
         Math.ceil(decision.retryAfterMs / 1000).toString(),
       );
+      refused?.rateLimited(caller, "/mcp");
       sendJsonRpcError(res, 429, -32002, "Rate limit exceeded");
       return;
     }
   }
 
-  const guardedRegistry = matchedToken
-    ? withAuthenticatedRegistry(registry, matchedToken, oauthProtectedResource, res)
-    : registry;
+  const onDenied = (tool: string, reason: string, toolInput: Record<string, unknown>) =>
+    refused?.denied({ tool, reason, auth: matchedToken, caller, toolInput });
+  const guardedRegistry = hideInternalErrors(
+    matchedToken
+      ? withAuthenticatedRegistry(registry, matchedToken, oauthProtectedResource, res, onDenied)
+      : registry,
+    logger,
+  );
 
   const server = createMcpServer({
     registry: guardedRegistry,
-    defaultActor: "mcp-http",
     ...(matchedToken
       ? {
           authorizeTool: createMcpToolAuthorizer(
             matchedToken,
             oauthProtectedResource,
             res,
+            onDenied,
           ),
         }
       : {}),
@@ -146,7 +163,9 @@ export async function handleMcpHttpRequest(
       req.method === "POST"
         ? await readJsonBody(req, { oversizedStatus: 413 })
         : undefined;
-    await transport.handleRequest(req, res, parsedBody);
+    await runAsCaller(caller, () =>
+      transport.handleRequest(req, res, parsedBody),
+    );
     cleanupInFinally = false;
   } catch (error: unknown) {
     logger.error({ event: "mcp_http.error", err: error }, "MCP HTTP request failed");
@@ -262,43 +281,6 @@ function assertNonBlankString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
     throw new Error(`${fieldName} must contain non-whitespace text`);
   }
-}
-
-function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return true;
-  try {
-    const parsed = new URL(origin);
-    return (
-      parsed.hostname === "localhost" ||
-      parsed.hostname === "127.0.0.1" ||
-      parsed.hostname === "::1" ||
-      parsed.hostname === "[::1]"
-    );
-  } catch (_err: unknown) {
-    return false;
-  }
-}
-
-function validateHostHeader(
-  hostHeader: string | undefined,
-  allowedHostnames: readonly string[],
-): string | null {
-  if (!hostHeader) {
-    return "Missing Host header";
-  }
-
-  let hostname: string;
-  try {
-    hostname = new URL(`http://${hostHeader}`).hostname;
-  } catch (_err: unknown) {
-    return `Invalid Host header: ${hostHeader}`;
-  }
-
-  if (!allowedHostnames.includes(hostname)) {
-    return `Invalid Host: ${hostname}`;
-  }
-
-  return null;
 }
 
 function sendJsonRpcError(

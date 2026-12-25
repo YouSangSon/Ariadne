@@ -14,7 +14,7 @@ const TASK = fileURLToPath(new URL('../modules/loop/task-cli.mjs', import.meta.u
 
 // Stands in for the paid CLI: logs each call, quotes the first line of a source, cites every fact. `mode` makes it misbehave.
 const FAKE = `#!/usr/bin/env node
-const { readFileSync, appendFileSync, existsSync, writeFileSync } = require('node:fs')
+const { readFileSync, appendFileSync, existsSync, writeFileSync, writeSync } = require('node:fs')
 const dir = __dirname, args = process.argv.slice(2), prompt = readFileSync(0, 'utf8')
 const mode = existsSync(dir + '/mode') ? readFileSync(dir + '/mode', 'utf8') : ''
 const source = /<source>\\n([^\\n]*)/.exec(prompt)?.[1]
@@ -26,6 +26,7 @@ if (mode === 'change a' && !source) writeFileSync(dir + '/a.md', 'a costs 7\\n')
 if (mode === 'limit') console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: 'usage limit reached, resets at 3pm' }))
 else if (mode === 'crash') { console.error('error: unknown option --effort'); process.exitCode = 1 }
 else if (mode === 'hang ' + step) setInterval(() => {}, 1000)
+else if (mode === 'flood') { for (let i = 0; i < 80; i++) writeSync(1, 'x'.repeat(1 << 20)); setInterval(() => {}, 1000) }
 else if (mode === 'split' && !source) {
   const bytes = Buffer.from(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '요금은 1달러 [1.1]', total_cost_usd: 0.01 })), at = bytes.indexOf(Buffer.from('요')) + 1
   process.stdout.write(bytes.subarray(0, at)); setTimeout(() => process.stdout.write(bytes.subarray(at)), 200)
@@ -108,6 +109,39 @@ test('a failed call reports what the model program said', (t) => {
     assert.equal(task.cli('run', task.run).status, 1)
     assert.match(task.cli('status').json.reason, said)
   }
+})
+
+test('a model that never stops printing is stopped with that reason', (t) => {
+  const task = setup(t)
+  task.mode('flood')
+  assert.equal(task.cli('run', [...task.run, '--timeout-seconds', '60']).status, 1)
+  assert.equal(task.cli('status').json.reason, 'source 1: it printed more than 64 MiB')
+  assert.throws(() => process.kill(task.calls()[0].pid, 0))
+})
+
+test('resume keeps the time limit of run until it gets another one', { timeout: 120_000 }, async (t) => {
+  const task = setup(t)
+  task.mode('hang a costs 1')
+  const reason = async (action, extra) => { await exited(task.start(action, extra)); return task.cli('status').json.reason }
+  assert.equal(await reason('run', [...task.run, '--timeout-seconds', '2']), 'source 1: no answer within 2s')
+  assert.equal(await reason('resume'), 'source 1: no answer within 2s')
+  assert.equal(await reason('resume', ['--timeout-seconds', '3']), 'source 1: no answer within 3s')
+  assert.equal(await reason('resume', ['--max-budget-usd', '5']), 'source 1: no answer within 3s')
+})
+
+test('a source that is not UTF-8 text is named', (t) => {
+  const task = setup(t)
+  writeFileSync(join(task.dir, 'b.md'), Buffer.from([0xb0, 0xa1]))
+  const refused = task.cli('run', task.run)
+  assert.equal(refused.status, 2)
+  assert.match(refused.stderr, /b\.md must be UTF-8 text/)
+  assert.deepEqual(task.calls(), [])
+})
+
+test('resume cannot allow a change in a task that changes no files', (t) => {
+  const task = setup(t)
+  assert.equal(task.cli('run', task.run).status, 0)
+  assert.equal(task.cli('resume', ['--allow-change', 'a.md']).status, 2)
 })
 
 test('stop ends the running model process and resume continues', async (t) => {

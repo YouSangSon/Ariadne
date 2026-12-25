@@ -1,3 +1,4 @@
+import type { ToolMetrics } from "../../application/ports/tool-runtime.js";
 import type {
   SweeperRowOutcome,
   SweeperTickObservation,
@@ -23,7 +24,7 @@ export type HttpRequestObservation = {
   durationSeconds: number;
 };
 
-export type MetricsRegistry = {
+export type MetricsRegistry = ToolMetrics & {
   observeHttpRequest(observation: HttpRequestObservation): void;
   observeSweeperTick(observation: SweeperTickObservation): void;
   setDependencyReport(report: DependencyReport): void;
@@ -100,9 +101,22 @@ export function createMetricsRegistry(): MetricsRegistry {
   const httpSamples = new Map<string, HttpMetricSample>();
   const sweeperTickSamples = new Map<string, SweeperTickSample>();
   const sweeperRowSamples = new Map<string, SweeperRowSample>();
+  const toolCalls = new Map<string, { tool: string; outcome: string; count: number }>();
+  let auditWriteFailures = 0;
   let latestDependencyReport: DependencyReport | null = null;
 
   return {
+    observeToolCall(tool, outcome) {
+      const key = `${tool}\u0000${outcome}`;
+      const sample = toolCalls.get(key) ?? { tool, outcome, count: 0 };
+      sample.count += 1;
+      toolCalls.set(key, sample);
+    },
+
+    observeAuditWriteFailure() {
+      auditWriteFailures += 1;
+    },
+
     observeHttpRequest(observation) {
       assertHttpRequestObservation(observation);
       const method = normalizeHttpMethod(observation.method);
@@ -165,6 +179,8 @@ export function createMetricsRegistry(): MetricsRegistry {
     render(backlog) {
       assertOptionalBackgroundQueueBacklog(backlog);
       return renderMetrics({
+        toolCalls: [...toolCalls.values()],
+        auditWriteFailures,
         httpSamples: [...httpSamples.values()],
         sweeperTickSamples: [...sweeperTickSamples.values()],
         sweeperRowSamples: [...sweeperRowSamples.values()],
@@ -193,6 +209,8 @@ function buildHttpSampleKey(
 }
 
 function renderMetrics(input: {
+  toolCalls: { tool: string; outcome: string; count: number }[];
+  auditWriteFailures: number;
   httpSamples: HttpMetricSample[];
   sweeperTickSamples: SweeperTickSample[];
   sweeperRowSamples: SweeperRowSample[];
@@ -233,6 +251,17 @@ function renderMetrics(input: {
       )}`,
     );
   }
+
+  lines.push(
+    "# HELP akasha_tool_calls_total Tool calls by outcome.",
+    "# TYPE akasha_tool_calls_total counter",
+    ...input.toolCalls
+      .map(({ tool, outcome, count }) => `akasha_tool_calls_total${renderLabels({ tool, outcome })} ${count}`)
+      .sort(),
+    "# HELP akasha_audit_write_failures_total Audit rows that could not be written.",
+    "# TYPE akasha_audit_write_failures_total counter",
+    `akasha_audit_write_failures_total ${input.auditWriteFailures}`,
+  );
 
   appendSweeperMetrics(
     lines,

@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import type { Socket } from "node:net";
 
 import { rootLogger } from "../observability/logger.js";
 
@@ -29,13 +30,23 @@ export type PgPool = PgQueryable & {
   end(): Promise<void>;
 };
 
+type NodePostgresClient = Required<PgPoolClient> & {
+  readyForQuery: boolean;
+  connection: { stream: Socket };
+};
+
 type PgPoolConstructor = new (config: {
   connectionString: string;
   max: number;
   idleTimeoutMillis: number;
   connectionTimeoutMillis: number;
+  keepAlive: boolean;
+  keepAliveInitialDelayMillis?: number;
+  statement_timeout?: number;
+  lock_timeout?: number;
+  idle_in_transaction_session_timeout?: number;
 }) => PgPool & {
-  on(event: "connect", listener: (client: Required<PgPoolClient>) => void): unknown;
+  on(event: "connect", listener: (client: NodePostgresClient) => void): unknown;
   on(event: "error", listener: () => void): unknown;
 };
 
@@ -47,30 +58,53 @@ export type PgPoolOptions = {
   max: number;
   idleTimeoutMillis: number;
   connectionTimeoutMillis: number;
+  // 0 turns each of these off. A limit without a value is off too.
+  keepAliveInitialDelayMillis?: number;
+  statementTimeoutMillis?: number;
+  lockTimeoutMillis?: number;
+  idleInTransactionTimeoutMillis?: number;
+  queryTimeoutMillis?: number;
 };
 
 export type CreatePgPoolInput = {
   connectionString: string;
 } & Partial<PgPoolOptions>;
 
-export const DEFAULT_PG_POOL_OPTIONS: PgPoolOptions = {
+export const DEFAULT_PG_POOL_OPTIONS = {
   max: 10,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
-};
+  keepAliveInitialDelayMillis: 30_000,
+} satisfies PgPoolOptions;
 
 export function createPgPool(input: CreatePgPoolInput): PgPool {
   assertCreatePgPoolInput(input);
   const options = resolvePgPoolOptions(input);
+  const { queryTimeoutMillis } = input;
 
   const pool = new NodePostgresPool({
     connectionString: input.connectionString.trim(),
     ...options,
+    keepAlive: Boolean(options.keepAliveInitialDelayMillis),
+    // Startup parameters: behind a pooler a SET would stay on a connection that other clients use next.
+    statement_timeout: input.statementTimeoutMillis,
+    lock_timeout: input.lockTimeoutMillis,
+    idle_in_transaction_session_timeout: input.idleInTransactionTimeoutMillis,
   });
   // An "error" event without a listener ends the process. The pool listens only while a client is idle.
   pool.on("connect", (client) => {
     client.on("error", (err) => {
       rootLogger.warn({ event: "postgres.connection_lost", err }, "PostgreSQL connection lost");
+    });
+    if (!queryTimeoutMillis) return;
+    // After a silent network cut nothing answers, not even a cancel request. Without its connection
+    // the query fails, a rollback behind it fails too, and the pool drops the client on release.
+    const { stream } = client.connection;
+    stream.setTimeout(queryTimeoutMillis);
+    stream.on("timeout", () => {
+      if (!client.readyForQuery) {
+        stream.destroy(new Error(`PostgreSQL did not answer within ${queryTimeoutMillis} ms`));
+      }
     });
   });
   pool.on("error", () => {});
@@ -101,6 +135,9 @@ function resolvePgPoolOptions(input: CreatePgPoolInput): PgPoolOptions {
     connectionTimeoutMillis:
       input.connectionTimeoutMillis ??
       DEFAULT_PG_POOL_OPTIONS.connectionTimeoutMillis,
+    keepAliveInitialDelayMillis:
+      input.keepAliveInitialDelayMillis ??
+      DEFAULT_PG_POOL_OPTIONS.keepAliveInitialDelayMillis,
   };
 }
 

@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import type { ScopeType } from "../../domain/model/memory.js";
 import { buildGoalContextPack } from "../../domain/policies/build-goal-context.js";
 import {
@@ -9,6 +10,7 @@ import { assertNoSecrets } from "../../domain/policies/secret-scrub.js";
 import type { CanonicalServices, ToolRegistry, WithCanonicalServices } from "../contracts/tools.js";
 import type { ToolRuntime } from "../ports/tool-runtime.js";
 import { withMemoryRecordWrite } from "./memory-write-services.js";
+import { onlyUserScopeId } from "./user-scope.js";
 import { assertAllowedValue, assertOptionalAllowedValue, assertOptionalPositiveInteger, assertPositiveInteger, assertPositiveIntegerArray, assertProvidedScopeIdentifiers, ensureGovernanceCanonicalMode, optionalNonBlankText, requireProjectKey, requireUserScopeId, SUPPORTED_GOAL_RUN_OUTCOMES, SUPPORTED_GOAL_RUN_STATUSES, SUPPORTED_SCOPE_TYPES } from "./tool-utils.js";
 
 type GoalRunToolHandlers = Pick<
@@ -95,6 +97,7 @@ export function createGoalRunToolHandlers(input: {
         const iteration = await services.goalRuns.recordIteration({
           organizationId,
           goalRunId: toolInput.goalRunId,
+          onlyUserScopeId: onlyUserScopeId(input.runtime.caller()),
           attempt,
           outcome: toolInput.outcome,
           summary,
@@ -115,6 +118,7 @@ export function createGoalRunToolHandlers(input: {
         const goalRun = await services.goalRuns.get({
           organizationId: toolInput.organizationId?.trim() ?? "default",
           goalRunId: toolInput.goalRunId,
+          onlyUserScopeId: onlyUserScopeId(input.runtime.caller()),
         });
         return { ok: true, goalRun };
       });
@@ -156,6 +160,7 @@ export function createGoalRunToolHandlers(input: {
         const goalRun = await services.goalRuns.complete({
           organizationId: toolInput.organizationId?.trim() ?? "default",
           goalRunId: toolInput.goalRunId,
+          onlyUserScopeId: onlyUserScopeId(input.runtime.caller()),
           note: resolution,
         });
         return { ok: true, goalRun };
@@ -173,6 +178,7 @@ export function createGoalRunToolHandlers(input: {
         const goalRun = await services.goalRuns.abandon({
           organizationId: toolInput.organizationId?.trim() ?? "default",
           goalRunId: toolInput.goalRunId,
+          onlyUserScopeId: onlyUserScopeId(input.runtime.caller()),
           note: reason,
         });
         return { ok: true, goalRun };
@@ -188,6 +194,7 @@ export function createGoalRunToolHandlers(input: {
         const goalRun = await services.goalRuns.get({
           organizationId,
           goalRunId: toolInput.goalRunId,
+          onlyUserScopeId: onlyUserScopeId(input.runtime.caller()),
         });
         if (!goalRun) {
           return {
@@ -226,6 +233,7 @@ export function createGoalRunToolHandlers(input: {
         const goalRun = await services.goalRuns.get({
           organizationId,
           goalRunId: toolInput.goalRunId,
+          onlyUserScopeId: onlyUserScopeId(input.runtime.caller()),
         });
         if (!goalRun) {
           return { ok: true, found: false, repeat: false, threshold, matches: [] };
@@ -282,7 +290,7 @@ function resolveRepeatThreshold(threshold: number | undefined): number {
     return DEFAULT_REPEAT_THRESHOLD;
   }
   if (!Number.isFinite(threshold) || threshold <= 0 || threshold > 1) {
-    throw new Error("threshold must be greater than 0 and at most 1");
+    throw new CallerError("threshold must be greater than 0 and at most 1");
   }
   return threshold;
 }

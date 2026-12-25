@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { closeSync, existsSync, fstatSync, openSync, readSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, statfsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { claudeAnswer } from './claude-text.mjs'
-import { absolutePath, cleanEnv, runProcess, startedAt } from './process.mjs'
+import { absolutePath, cleanEnv, runProcess, startedAt, tail } from './process.mjs'
 
 const MAX_OUTPUT = 8000
 const NODE = dirname(process.execPath)
@@ -17,7 +17,12 @@ function limits({ workspace, repo, folder, tmp }) {
   const runtime = [NODE, join(dirname(NODE), 'lib/node_modules')].filter(existsSync)
   return { denyRead: [homedir(), workspace, repo], allowRead: [folder, tmp, ...runtime], allowWrite: [folder, tmp], denyWrite: SHARED }
 }
+/** One word for a shell. */
+export const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`
 const env = (tmp) => ({ ...cleanEnv(), PATH: `${NODE}:${absolutePath()}`, TMPDIR: tmp })
+
+// The size of files is not limited, so a loop that writes one is stopped here, while the change and the records can still be saved.
+const almostFull = (workspace) => { const { bavail, bsize } = statfsSync(workspace); return bavail * bsize < 1024 ** 3 && 'less than 1 GiB is free on the disk of the workspace' }
 
 export function claudeEdit({ command, model, effort, timeout, workspace, repo }) {
   startedAt(process.pid)
@@ -32,16 +37,10 @@ export function claudeEdit({ command, model, effort, timeout, workspace, repo })
     try {
       const run = await runProcess(command, ['-p', '--model', model, '--effort', effort, '--output-format', 'stream-json', '--verbose', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk',
         '--tools', 'Bash,Read,Edit,Write', '--allowedTools', 'Bash,Edit(./**),Write(./**)', '--settings', JSON.stringify(settings), '--max-budget-usd', String(allowance_usd)],
-      { cwd: folder, env: { ...env(tmp), CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stdout: out, stderr: errors, timeout, stopped, onStart })
-      return claudeAnswer(run, tail(out, Infinity).split('\n').map((line) => { try { return JSON.parse(line) } catch { return null } }), tail(errors))
+      { cwd: folder, env: { ...env(tmp), CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stdout: out, stderr: errors, timeout, limit: () => almostFull(workspace), stopped, onStart })
+      return claudeAnswer(run, tail(out, Infinity).split('\n').map((line) => { try { return JSON.parse(line) } catch { return null } }), tail(errors, MAX_OUTPUT))
     } finally { closeSync(out); closeSync(errors) }
   }
-}
-
-function tail(fd, max = MAX_OUTPUT) {
-  const { size } = fstatSync(fd), length = Math.min(size, max), bytes = Buffer.alloc(length)
-  readSync(fd, bytes, 0, length, size - length)
-  return bytes.toString()
 }
 
 /** Runs the check in Anthropic's sandbox runtime. It is in beta, so only the version this was tested with is accepted. */
@@ -49,16 +48,18 @@ export function sandboxedCheck({ command, version, timeout, workspace, repo, scr
   const found = spawnSync(command, ['--version'], { encoding: 'utf8' }).stdout?.trim()
   if (found !== version) throw new Error(`the check needs srt ${version}, found ${found || 'none'}; run: npm install -g @anthropic-ai/sandbox-runtime@${version}`)
   return async ({ folder, tmp, log, command: check, onStart, stopped }) => {
-    const settings = `${log}.json`
+    const settings = `${log}.json`, waiting = join(tmp, 'waiting')
     writeFileSync(settings, JSON.stringify({ network: { allowedDomains: [], deniedDomains: [], allowLocalBinding: true }, filesystem: limits({ workspace, repo, folder, tmp }) }))
+    // The command removes this file first. If it is still there afterwards, srt failed before it, for example because a busy computer took too long to find the shell.
+    writeFileSync(waiting, '')
     const out = openSync(log, 'w+')
     try {
       // srt replaces TMPDIR with a shared folder, so the command sets it again. srt also exits 0 when its command is ended by a signal,
       // so only an exit code printed after the check, behind a mark, counts. The mark comes through stdin: arguments are visible to the check.
       const mark = `ariadne-${randomUUID()}`
-      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR='${tmp.replaceAll("'", "'\\''")}'\nIFS= read -r mark\n(\n${check}\n) < /dev/null\nprintf '\\n%s %s\\n' "$mark" "$?"`], { input: `${mark}\n`, cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, stopped, onStart })
-      const [output, code] = tail(out).split(`\n${mark} `)
-      return { ...run, code: code === undefined ? undefined : parseInt(code, 10), output: scrub(output) }
+      const run = await runProcess(command, ['-s', settings, '-c', `export TMPDIR=${quoted(tmp)}\nrm ${quoted(waiting)}\nIFS= read -r mark\n(\n${check}\n) < /dev/null\nprintf '\\n%s %s\\n' "$mark" "$?"`], { input: `${mark}\n`, cwd: folder, env: env(tmp), stdout: out, stderr: out, timeout, limit: () => almostFull(workspace), stopped, onStart })
+      const [output, code] = tail(out, MAX_OUTPUT).split(`\n${mark} `)
+      return { ...run, started: !existsSync(waiting), code: code === undefined ? undefined : parseInt(code, 10), output: scrub(output) }
     } finally { closeSync(out) }
   }
 }

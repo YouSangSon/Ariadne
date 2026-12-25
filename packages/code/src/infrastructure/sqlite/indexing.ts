@@ -70,9 +70,6 @@ function persistCollectedIndexRun(input: {
   collected: CollectedIndexRun;
   priorRun: PriorIndexRun | null;
   delta: IndexDelta;
-  mainBranch: { id: string; head_tx_id: string | null };
-  memoryTxId: string;
-  memoryTs: string;
   commitHistory: readonly (readonly string[])[];
   inputSnapshotHash: string;
 }): IndexResult {
@@ -80,11 +77,10 @@ function persistCollectedIndexRun(input: {
     throw new Error('carry-forward requires unchanged indexed content');
   }
   const stmts = prepareStatements(input.db);
-  const persistCtx: Omit<PersistContext, 'adapterRunId' | 'adapterId'> = {
+  const persistCtx: Omit<PersistContext, 'adapterRunId' | 'adapterId' | 'memoryTxId'> = {
     stmts,
     repoId: input.repoId,
     indexRunId: input.indexRunId,
-    memoryTxId: input.memoryTxId,
     fileIdByPath: new Map<string, number>(),
     fileContentHashByPath: new Map(
       input.indexedFiles.map((file) => [file.relativePath, file.hash])
@@ -125,31 +121,35 @@ function persistCollectedIndexRun(input: {
     const currentRun = input.db.prepare(
       "SELECT id FROM index_runs WHERE repo_id = ? AND status = 'completed' ORDER BY id DESC LIMIT 1"
     ).get(input.repoId) as { id: number } | undefined;
-    const currentBranch = input.db.prepare(
-      "SELECT id, head_tx_id FROM branches WHERE name = 'main'"
-    ).get() as { id: string; head_tx_id: string | null } | undefined;
     if ((currentRun?.id ?? null) !== (input.priorRun?.runId ?? null) ||
-        (currentRun !== undefined && currentRun.id >= input.indexRunId) ||
-        !currentBranch || currentBranch.id !== input.mainBranch.id ||
-        currentBranch.head_tx_id !== input.mainBranch.head_tx_id) {
+        (currentRun !== undefined && currentRun.id >= input.indexRunId)) {
       throw new Error('index publication baseline changed; retry indexing');
     }
+    // A fact remembered since the run started moves main and leaves the plan valid.
+    const mainBranch = input.db.prepare(
+      "SELECT id, head_tx_id FROM branches WHERE name = 'main'"
+    ).get() as { id: string; head_tx_id: string | null } | undefined;
+    if (!mainBranch) {
+      throw new Error('main branch missing from agent memory schema (schema v4 not applied)');
+    }
+    const memoryTs = new Date().toISOString();
+    const memoryTxId = contentHash(mainBranch.head_tx_id ?? '', mainBranch.id, memoryTs, 'indexer');
     input.db
       .prepare(
         'INSERT OR IGNORE INTO transactions (id, parent_tx_id, branch_id, ts, agent, index_run_id) VALUES (?, ?, ?, ?, ?, ?)'
       )
       .run(
-        input.memoryTxId,
-        input.mainBranch.head_tx_id,
-        input.mainBranch.id,
-        input.memoryTs,
+        memoryTxId,
+        mainBranch.head_tx_id,
+        mainBranch.id,
+        memoryTs,
         'indexer',
         input.indexRunId
       );
-    if (input.mainBranch.head_tx_id) {
+    if (mainBranch.head_tx_id) {
       input.db
         .prepare('INSERT OR IGNORE INTO transaction_parents (tx_id, parent_tx_id) VALUES (?, ?)')
-        .run(input.memoryTxId, input.mainBranch.head_tx_id);
+        .run(memoryTxId, mainBranch.head_tx_id);
     }
 
     const filesToReplay = input.delta.mode === 'incremental' ? [] : input.indexedFiles;
@@ -198,6 +198,7 @@ function persistCollectedIndexRun(input: {
     for (const collectedEvent of input.collected.events) {
       const adapterPersistCtx: PersistContext = {
         ...persistCtx,
+        memoryTxId,
         adapterRunId: collectedEvent.adapterRunId,
         adapterId: collectedEvent.adapterId
       };
@@ -271,7 +272,7 @@ function persistCollectedIndexRun(input: {
             upsertAttributeDef: stmts.upsertAttributeDef,
             insertFact: stmts.insertFact,
             insertReassertion: stmts.insertReassertion,
-            memoryTxId: input.memoryTxId,
+            memoryTxId,
             upsertTextAttribute: stmts.upsertTextAttribute,
             insertFactProvenance: stmts.insertFactProvenance,
           });
@@ -291,13 +292,14 @@ function persistCollectedIndexRun(input: {
       }
     }
 
+    deleteOldRunRows(input.db, input.repoId, input.indexRunId);
     input.db
       .prepare(`UPDATE index_runs SET status = ?, finished_at = datetime('now'),
         input_snapshot_hash = ? WHERE id = ?`)
       .run('completed', completeInputs ? input.inputSnapshotHash : null, input.indexRunId);
     input.db
       .prepare('UPDATE branches SET head_tx_id = ? WHERE id = ?')
-      .run(input.memoryTxId, input.mainBranch.id);
+      .run(memoryTxId, mainBranch.id);
   });
 
   void input.fileAdapterByPath;
@@ -672,6 +674,27 @@ function carryForwardUnchanged(
     WHERE index_run_id = ?`).run(newRunId, priorRunId);
 }
 
+// Publication moves every row that is still true to the new run, so older runs keep only what
+// is gone. Of that, analysis of a deleted file needs the last run that contained the file.
+// Facts, transactions and index_runs are history and stay.
+function deleteOldRunRows(db: Db, repoId: number, indexRunId: number): void {
+  const isOld = 'index_run_id IN (SELECT id FROM index_runs WHERE repo_id = :repo AND id < :run)';
+  const isUnused = `${isOld} AND index_run_id NOT IN (SELECT index_run_id FROM files WHERE repo_id = :repo)`;
+  for (const sql of [
+    `DELETE FROM index_coverage WHERE ${isOld}`,
+    `DELETE FROM entity_versions WHERE ${isOld}`,
+    `DELETE FROM symbols WHERE ${isOld}`,
+    `DELETE FROM evidence WHERE ${isOld}`,
+    `DELETE FROM contract_versions WHERE ${isOld} AND NOT EXISTS (
+      SELECT 1 FROM contracts c JOIN files f ON f.repo_id = c.repo_id AND f.path = c.path
+      WHERE c.id = contract_versions.contract_id AND f.index_run_id = contract_versions.index_run_id)`,
+    `DELETE FROM edges WHERE ${isUnused}`,
+    `DELETE FROM relation_evidence WHERE relation_id IN (SELECT id FROM relations WHERE ${isUnused})
+      OR (${isOld} AND index_run_id <> (SELECT r.index_run_id FROM relations r WHERE r.id = relation_id))`,
+    `DELETE FROM relations WHERE ${isUnused}`
+  ]) db.prepare(sql).run({ repo: repoId, run: indexRunId });
+}
+
 function prepareStatements(db: Db): PreparedStatements {
   return {
     upsertAttributeDef: db.prepare(
@@ -687,14 +710,15 @@ function prepareStatements(db: Db): PreparedStatements {
     insertFact: db.prepare(
       'INSERT OR IGNORE INTO facts (id, entity_id, attribute, value_blob, op, tx_id, redacted) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ),
-    // Only when no assertion on main exists yet, so repeated runs add no rows.
+    // Only when no assertion on main exists yet, so repeated runs add no rows. Unary + keeps
+    // the planner on the primary key: by branch it would read the whole history for each fact.
     insertReassertion: db.prepare(`
       INSERT OR IGNORE INTO fact_reassertions (fact_id, tx_id)
       SELECT f.id, main_tx.id
       FROM facts f, transactions main_tx
       WHERE f.id = ? AND main_tx.id = ? AND NOT EXISTS (
         SELECT 1 FROM transactions t
-        WHERE t.branch_id = main_tx.branch_id AND t.id IN (
+        WHERE +t.branch_id = main_tx.branch_id AND t.id IN (
           SELECT f.tx_id UNION ALL SELECT fr.tx_id FROM fact_reassertions fr WHERE fr.fact_id = f.id
         )
       )`
@@ -1142,7 +1166,6 @@ export function openIndexingSession(repoRoot: string): IndexingSession {
   db.exec('PRAGMA synchronous = NORMAL;');
   let repoId: number;
   try { repoId = ensureRepo(db, repoRoot); } catch (error) { db.close(); throw error; }
-  let baseline: { mainBranch: { id: string; head_tx_id: string | null }; memoryTs: string; memoryTxId: string } | null = null;
   return {
     reuseCleanIndex: (snapshot, extractorVersion, options) => reuseCleanGitIndexIfUnchanged(
       db, repoId, repoRoot, snapshot.commitSha, snapshot.isDirty, extractorVersion, options
@@ -1176,19 +1199,6 @@ export function openIndexingSession(repoRoot: string): IndexingSession {
       adapterRunIds.set(group.adapter, Number(adapterRunInsert.lastInsertRowid));
     }
 
-    const mainBranch = db
-      .prepare("SELECT id, head_tx_id FROM branches WHERE name = 'main'")
-      .get() as { id: string; head_tx_id: string | null } | undefined;
-    if (!mainBranch) {
-      throw new Error('main branch missing from agent memory schema (schema v4 not applied)');
-    }
-    const memoryTs = new Date().toISOString();
-    const memoryTxId = contentHash(
-      mainBranch.head_tx_id ?? '',
-      mainBranch.id,
-      memoryTs,
-      'indexer'
-    );
     const stmts = prepareStatements(db);
     for (const { file: skipped, adapterId } of skippedCoverage) {
       stmts.insertCoverage.run(
@@ -1225,7 +1235,6 @@ export function openIndexingSession(repoRoot: string): IndexingSession {
       );
     }
 
-      baseline = { mainBranch, memoryTs, memoryTxId };
       return adapterRunIds;
     },
     audit(indexRunId) {
@@ -1242,8 +1251,7 @@ export function openIndexingSession(repoRoot: string): IndexingSession {
       };
     },
     publish(input) {
-      if (!baseline) throw new Error('index publication has no prepared baseline');
-      return persistCollectedIndexRun({ ...input, db, repoId, repoRoot, ...baseline });
+      return persistCollectedIndexRun({ ...input, db, repoId, repoRoot });
     },
     failRun(indexRunId, message) {
       failRunningAdapterRuns(db, indexRunId, message);

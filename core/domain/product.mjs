@@ -54,16 +54,18 @@ export function commandPlan(command, args, codeCommand) {
     return node('packages/code/dist/src/cli.js', forwarded, { module: 'code' })
   }
   if (command === 'memory') {
-    if (!args.length || ['--help', '-h'].includes(args[0])) return { kind: 'help' }
+    // --content accepts any text, so a flag right after it is a value.
+    if (!args.length || args.some((arg, index) => ['--help', '-h'].includes(arg) && args[index - 1] !== '--content')) return { kind: 'help' }
     if (args[0] === 'init') return { kind: 'memory-init', path: 'packages/memory/dist/src/cli.js', args, module: 'memory' }
-    if (args[0] === 'backup-create') return { kind: 'process', command: 'sh', path: 'packages/memory/scripts/create-backup.sh', args: args.slice(1), cwd: 'packages/memory' }
     const services = {
       serve: 'src/app/server.js', worker: 'src/app/worker.js', mcp: 'src/mcp/server.js',
       migrate: 'src/db/migrate.js', 'backup-verify': 'scripts/backup-verify.js',
       'restore-smoke': 'scripts/restore-smoke.js',
     }
     const service = Object.hasOwn(services, args[0]) ? services[args[0]] : undefined
-    if (service) return node(`packages/memory/dist/${service}`, args.slice(1), { module: 'memory', ...(args[0] === 'restore-smoke' ? { cwd: 'packages/memory' } : {}) })
+    if ((service || args[0] === 'backup-create') && args.length > 1) throw new Error(`memory ${args[0]} takes no arguments; it reads its settings from environment variables`)
+    if (args[0] === 'backup-create') return { kind: 'process', command: 'sh', path: 'packages/memory/scripts/create-backup.sh', args: [], cwd: 'packages/memory' }
+    if (service) return node(`packages/memory/dist/${service}`, [], { module: 'memory', ...(args[0] === 'restore-smoke' ? { cwd: 'packages/memory' } : {}) })
     return node('packages/memory/dist/src/cli.js', args, { module: 'memory' })
   }
   throw new Error(`unknown command: ${command}`)

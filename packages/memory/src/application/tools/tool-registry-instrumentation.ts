@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
+import type { AuditLogEntry } from "../ports/audit-log.js";
+import { clientMessage } from "../../domain/errors.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
+import { loggableInput } from "../../domain/policies/tool-input.js";
 import type {
   CreateToolRegistryOptions,
   ToolRegistry,
   WithCanonicalServices,
 } from "../contracts/tools.js";
 import type { ToolRuntime } from "../ports/tool-runtime.js";
+import { auditMetadata } from "./audit-metadata.js";
 import { createServiceBackedAuditLog } from "./canonical-services.js";
 
 export function instrumentToolRegistry(input: {
@@ -37,6 +41,9 @@ export function instrumentToolRegistry(input: {
     },
     run: () => Promise<T>,
   ): Promise<T> {
+    const { input: loggable, refusal } = loggableInput(toolInput);
+    if (refusal) run = () => Promise.reject(refusal);
+    toolInput = loggable;
     let organizationId = "default";
     if (toolInput.organizationId !== undefined) {
       assertNonBlankText(toolInput.organizationId, "organizationId");
@@ -46,74 +53,65 @@ export function instrumentToolRegistry(input: {
     optionalStringField(toolInput.userScopeId, "userScopeId");
 
     const start = Date.now();
-    const requestId = randomUUID();
+    const caller = input.runtime.caller();
+    const actor = caller?.actor ?? defaultActor;
+    const requestId = caller?.requestId ?? randomUUID();
     const log = baseLogger.child({
       requestId,
       tool: toolName,
+      organizationId,
+      actor,
       projectKey,
       scope: toolInput.scope,
     });
-    const warnAuditFailure = (
-      err: unknown,
-      auditOutcome: "ok" | "error",
-    ): void => {
-      log.warn(
-        {
-          event: "audit.record_failed",
-          auditOutcome,
-          err,
+    const audit = async (
+      entry: Pick<AuditLogEntry, "outcome" | "errorMessage" | "durationMs">,
+      result?: unknown,
+    ): Promise<void> => {
+      options.metrics?.observeToolCall(toolName, entry.outcome);
+      try {
+        await auditLog?.record({
+          organizationId,
+          actor,
           tool: toolName,
-        },
-        "audit record failed; continuing without blocking tool result",
-      );
+          projectKey: projectKey ?? null,
+          requestId,
+          ...entry,
+          metadata: auditMetadata({ tool: toolName, toolInput, result, caller }),
+        });
+      } catch (err: unknown) {
+        options.metrics?.observeAuditWriteFailure();
+        log.warn(
+          {
+            event: "audit.record_failed",
+            auditOutcome: entry.outcome,
+            err,
+            tool: toolName,
+          },
+          "audit record failed; continuing without blocking tool result",
+        );
+      }
     };
 
     log.info({ event: "tool.start" }, "tool invoked");
+    let result: T;
     try {
-      const result = await run();
-      const durationMs = Date.now() - start;
-      log.info({ event: "tool.complete", durationMs }, "tool completed");
-
-      // Best-effort audit write; audit infrastructure outages must not fail
-      // the caller.
-      void auditLog
-        ?.record({
-          organizationId,
-          actor: defaultActor,
-          tool: toolName,
-          projectKey: projectKey ?? null,
-          outcome: "ok",
-          durationMs,
-          requestId,
-        })
-        .catch((err: unknown) => warnAuditFailure(err, "ok"));
-
-      return result;
+      result = await run();
     } catch (error: unknown) {
       const durationMs = Date.now() - start;
       log.error(
         { event: "tool.error", durationMs, err: error },
         "tool failed",
       );
-
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-
-      void auditLog
-        ?.record({
-          organizationId,
-          actor: defaultActor,
-          tool: toolName,
-          projectKey: projectKey ?? null,
-          outcome: "error",
-          errorMessage,
-          durationMs,
-          requestId,
-        })
-        .catch((err: unknown) => warnAuditFailure(err, "error"));
-
+      // Not awaited: after a database failure this write may wait for the same database.
+      void audit({ outcome: "error", errorMessage: clientMessage(error), durationMs });
       throw error;
     }
+    const durationMs = Date.now() - start;
+    log.info({ event: "tool.complete", durationMs }, "tool completed");
+    // Awaited, so that a stop right after the answer loses no row. A failed write does not fail the call.
+    await audit({ outcome: "ok", durationMs }, result);
+    return result;
   }
 
   return {

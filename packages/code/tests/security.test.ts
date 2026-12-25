@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readdir, readFile, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -6,6 +7,7 @@ import { test } from 'node:test';
 
 // @ts-expect-error The audit gate is intentionally runnable by plain Node.js.
 import { gateDependencyAudit } from '../scripts/dependency-audit.js';
+import { redactSecretPatterns } from '../src/domain/security/redaction.js';
 import { analyzeDiff, indexProject, initProject, redactSecrets, resolveInsideRoot } from '../src/index.js';
 
 const knownAuditReport = {
@@ -225,6 +227,58 @@ test('redactSecrets removes common token and private key shapes', () => {
   assert.equal(redacted.includes(dbUrl), false);
   assert.doesNotMatch(redacted, /BEGIN PRIVATE KEY/);
   assert.match(redacted, /\[REDACTED/);
+});
+
+// Every secret filter in the repository runs this file.
+const shapes = JSON.parse(
+  readFileSync(new URL('../../../contracts/core/secret-shapes-v1/cases.json', import.meta.url), 'utf8')
+) as { around: [head: string, tail: string][]; secrets: { name: string; parts: (string | [unit: string, length: number])[] }[]; clean: string[]; marker: string[]; repeat: (string | [head: string, tail: string])[] };
+const partText = (part: string | [string, number]) => typeof part === 'string' ? part : part[0].repeat(part[1]).slice(0, part[1]);
+// Eight characters that stay behind are part of the secret.
+const leaks = (text: string, value: string) =>
+  Array.from({ length: value.length - 7 }, (_, at) => value.slice(at, at + 8)).some((piece) => text.includes(piece));
+
+test('redaction removes every shared secret shape wherever it stands and keeps the text around it', () => {
+  for (const { name, parts } of shapes.secrets) {
+    for (const [head, tail] of shapes.around) {
+      const redacted = redactSecretPatterns(head + parts.map(partText).join('') + tail);
+      const found = `${name} in ${JSON.stringify([head, tail])}: ${redacted.slice(0, 400)}`;
+      assert.ok(redacted.includes('[REDACTED_'), found);
+      for (const part of parts) if (typeof part !== 'string') assert.ok(!leaks(redacted, partText(part)), found);
+      assert.ok(redacted.startsWith(head) && redacted.endsWith(tail), found);
+    }
+  }
+});
+
+test('redaction leaves ordinary text alone, including names that contain sk- or ghs_', () => {
+  for (const text of [...shapes.clean, ...shapes.marker]) assert.equal(redactSecretPatterns(text), text);
+});
+
+// Compares the fastest runs, which leaves out the ones that other work or a slow core held up.
+function growth(make: (size: number) => string, run: (input: string) => unknown): number {
+  const time = (input: string) => {
+    const started = process.cpuUsage();
+    run(input);
+    const { user, system } = process.cpuUsage(started);
+    return user + system;
+  };
+  const short = make(65_536);
+  const long = make(262_144);
+  let fastestShort = Infinity;
+  let fastestLong = Infinity;
+  for (let round = 1; round <= 10 && (round <= 3 || fastestLong > 8 * fastestShort); round += 1) {
+    fastestShort = Math.min(fastestShort, time(short));
+    fastestLong = Math.min(fastestLong, time(long));
+  }
+  return fastestLong / fastestShort;
+}
+
+test('redaction of repeated markers does not take quadratic time', () => {
+  for (const unit of shapes.repeat) {
+    const [head, tail] = typeof unit === 'string' ? ['', unit] : unit;
+    const times = growth((size) => head + tail.repeat(Math.ceil(size / tail.length)), redactSecretPatterns);
+    assert.ok(times <= 8, `${JSON.stringify(unit)}: ${times.toFixed(1)} times slower for four times the text`);
+  }
 });
 
 test('redactSecrets redacts before truncation', () => {

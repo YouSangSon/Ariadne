@@ -70,6 +70,7 @@ export function contextPackRequestHash(
     String(request.maxDepth),
     String(request.maxFanout),
     JSON.stringify(fileHashes),
-    JSON.stringify(gitSnapshot)
+    JSON.stringify(gitSnapshot),
+    JSON.stringify(pack.warnings ?? []) // They also tell what other files changed after the index run.
   );
 }

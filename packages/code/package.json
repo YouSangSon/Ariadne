@@ -2,7 +2,7 @@
   "name": "parallax",
   "version": "0.1.0",
   "description": "Local-first code impact analysis for agentic coding workflows.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "author": "YouSangSon",
   "repository": {
     "type": "git",

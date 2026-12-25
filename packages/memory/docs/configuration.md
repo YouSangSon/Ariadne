@@ -57,9 +57,14 @@ at an external instance.
 | `POSTGRES_DB` | `memory_os` | |
 | `POSTGRES_HOST` | `127.0.0.1` (host process) / `postgres` (compose) | |
 | `POSTGRES_PORT` | `5432` | |
-| `PG_POOL_MAX` | `10` | Maximum connections per Node process pool. Increase only when Postgres has matching connection capacity. |
+| `PG_POOL_MAX` | `10` | Maximum connections per Node process pool. Increase only when Postgres has matching connection capacity. Writes use at most half of them, see [Calls to Qdrant and OpenAI](#calls-to-qdrant-and-openai). |
 | `PG_IDLE_TIMEOUT_MS` | `30000` | Milliseconds before an idle client is closed. |
 | `PG_CONNECT_TIMEOUT_MS` | `5000` | Milliseconds to wait for a new pool connection before failing. |
+| `PG_KEEPALIVE_DELAY_MS` | `30000` | Milliseconds of silence before TCP keep-alive probes check that the other side is still there. |
+| `PG_STATEMENT_TIMEOUT_MS` | `30000` | Postgres cancels a statement that runs longer. |
+| `PG_LOCK_TIMEOUT_MS` | `10000` | Postgres cancels a statement that waits longer for a lock, for example while another write changes the same memory. That caller gets a 503 and can try again. |
+| `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `60000` | Postgres closes a session that leaves a transaction open for longer without a statement. |
+| `PG_QUERY_TIMEOUT_MS` | `PG_STATEMENT_TIMEOUT_MS` + `5000` | The server gives up on a connection that does not answer a query for longer, and opens a new one. |
 
 When the compose-managed Postgres is used, `DATABASE_URL` is auto-built from
 the `POSTGRES_*` parts (with host=`postgres` inside the network). When running
@@ -70,6 +75,36 @@ the migration script from the host, `install.sh` rewrites the host to
 Node Postgres client pool used by runtime services and migrations. They are
 plain decimal positive integers; whitespace, fractional, scientific, or
 prefixed number formats are rejected at startup.
+
+### Time limits
+
+The settings from `PG_KEEPALIVE_DELAY_MS` on take whole numbers from `0` to
+`2147483647`. `0` turns a limit off.
+
+The limits apply to the connections that answer requests and run the sweepers.
+Migrations, the index setup at startup, and `reindex_memory` may take minutes.
+They use up to two more connections per server process, which have no such
+limits. `npm run db:migrate` and `pg_dump` have none either.
+
+When the network drops without a word, the database host keeps the lost sessions
+and their locks until its own TCP keep-alive notices. On Linux that takes about
+two hours unless you lower `tcp_keepalives_idle` in Postgres.
+
+### PgBouncer
+
+Use session pooling. The server holds advisory locks across statements, and
+transaction pooling breaks them.
+
+The server sends the statement, lock, and idle-in-transaction limits when it
+connects. PgBouncer refuses the connection (`unsupported startup parameter`)
+until you allow them in `pgbouncer.ini`:
+
+```ini
+ignore_startup_parameters = statement_timeout,lock_timeout,idle_in_transaction_session_timeout
+```
+
+You can also set the three settings to `0`. Postgres then applies none of the
+three in both cases. `PG_QUERY_TIMEOUT_MS` still works.
 
 ## Vector backend
 
@@ -148,6 +183,24 @@ collection took about 32 seconds.
 The compose defaults are for local development only. Production operators
 should replace `POSTGRES_PASSWORD`, `QDRANT_API_KEY`, and every
 `MEMORY_API_TOKENS` value with generated secrets before the first deploy.
+
+## Calls to Qdrant and OpenAI
+
+| Variable | Default | Notes |
+|---|---|---|
+| `REMOTE_CALL_TIMEOUT_MS` | `10000` | How long one call to Qdrant or to the OpenAI embeddings API may take. A whole number from `1` to `600000`. |
+
+A call to OpenAI that fails or takes too long is repeated once. Both together
+take at most twice the limit, even when OpenAI asks for a longer pause. Calls to
+Qdrant are not repeated, but the [ingest sweeper](#ingest-sweeper) repeats the
+indexing. The calls that prepare the collection when the services open have 30
+seconds each.
+
+A write keeps its Postgres connection while it waits for these calls. All writes
+together use at most half of `PG_POOL_MAX`, so calls that only read from Postgres
+still find a free connection when Qdrant or OpenAI hangs. Set `PG_POOL_MAX` to 2
+or more for this. Further writes wait for their turn. After 30 seconds they get a
+503 and can be tried again.
 
 ## Server bind (HTTP API)
 
@@ -229,9 +282,9 @@ independently validate repeat judgments before using them for automation.
 `MEMORY_API_TOKENS` is a comma-separated list of bearer tokens. Each token may
 optionally be bound to an organization with `:` syntax:
 
-The token value itself must not contain `:`. Akasha treats a single colon as
-the optional `token:org` separator and rejects entries with more than one
-colon at startup.
+The token value itself must not contain `:`. Akasha reads an
+entry as `token`, `token:org` or `token:org:role` and rejects any other form at
+startup.
 
 ```bash
 # Single token, any org:
@@ -245,7 +298,26 @@ MEMORY_API_TOKENS=alpha-token:dev-team,beta-token:finance-team
 
 # Mixed:
 MEMORY_API_TOKENS=alpha-token:dev-team,legacy-token
+
+# With a role:
+MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 ```
+
+Use long random tokens, such as the output of `openssl rand -hex 32`. The audit log
+names a token by a short hash, and a short or common token could be guessed from it.
+
+### Token roles
+
+| Role | Can call |
+| --- | --- |
+| `read` | Search, lists, graph and impact, context packs, goal run reads, compaction preview |
+| `write` | The same, and save memories and record goal runs |
+| `admin` | Every tool, including update, delete, tag, unarchive, reindex, applied compaction and the audit log |
+| none | The same as `admin` |
+
+A call beyond the role answers **403** `insufficient_scope` and is recorded in
+the audit log. The roles match the OAuth scopes, except that `akasha:write` alone
+does not include reading.
 
 Blank entries inside a configured comma list are rejected: leading commas,
 trailing commas, repeated commas, and whitespace-only entries are invalid.
@@ -424,8 +496,41 @@ See [docs/operations.md](operations.md) for the backup/restore workflow.
 | Variable | Default | Notes |
 |---|---|---|
 | `LOG_LEVEL` | `info` in production, `debug` otherwise | Case-insensitive pino log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, or `silent`. Logs go to stderr so MCP stdio JSON-RPC stays clean. |
-| `DEVELOPER_MEMORY_USER_ID` | derived from `git config user.email`, then OS username | Stable user-scope id used when a tool needs user memory and no explicit `userScopeId` is supplied. If set, it must contain non-whitespace text. |
+| `DEVELOPER_MEMORY_USER_ID` | see [User scopes](#user-scopes) | User scope for calls that name none. Set it only on a server that one person uses, because everyone who names none shares it. If set, it must contain non-whitespace text. |
 | `DMO_CWD` | `process.cwd()` | MCP stdio startup working directory override; mainly useful when launching the built CLI from another directory. If set, it must contain non-whitespace text. |
+
+### User scopes
+
+A memory or goal run with `scope: "user"` belongs to one person. The credential of
+the call decides whose it is:
+
+| Caller | Scope when the call names none | May name another `userScopeId` |
+|---|---|---|
+| OAuth token | The person's own: `oauth-` and a hash of issuer and subject | Only with `akasha:admin` |
+| Static token | `DEVELOPER_MEMORY_USER_ID`; if unset, the call fails with 400 | Yes, any in its organization |
+| No token (loopback server, MCP stdio) | `DEVELOPER_MEMORY_USER_ID`, then the Git email, then the OS username | Yes |
+
+A static token names no person. Whoever holds it can read every user scope of its
+organization, so use OAuth when several people keep private memories on one
+server. A search without a scope to use returns project memories only.
+
+This prints the scope of the OAuth user `alice`, without the prefix `oauth-`. Write
+the issuer without a final slash:
+
+```bash
+printf '%s\n%s' https://issuer.example alice | shasum -a 256 | cut -c1-32
+```
+
+Before this rule existed, a shared server put the user memories of everyone into the
+scope of the account it runs under. Find such scopes with:
+
+```sql
+SELECT scope_id, count(*) FROM memory_records WHERE scope_type = 'user' GROUP BY scope_id;
+```
+
+With static tokens, set `DEVELOPER_MEMORY_USER_ID` to that scope to keep using it.
+With OAuth, someone with `akasha:admin` can list it by `userScopeId`, and each person
+saves their own part again.
 
 ## Restore smoke
 

@@ -70,6 +70,7 @@
         { "id": "static-reindex-unbound-no-org", "method": "POST", "target": "/v1/memory/reindex", "headers": [["Authorization", "Bearer beta"]], "body": "{\"projectKey\":\"p\"}" },
         { "id": "static-reindex-unbound-null-org", "method": "POST", "target": "/v1/memory/reindex", "headers": [["Authorization", "Bearer beta"]], "body": "{\"projectKey\":\"p\",\"organizationId\":null}" },
         { "id": "static-reindex-bound-no-org", "method": "POST", "target": "/v1/memory/reindex", "headers": [["Authorization", "Bearer alpha"]], "body": "{\"projectKey\":\"p\"}" },
+        { "id": "foreign-host-without-allowlist", "method": "POST", "target": "/v1/memory/search", "headers": [["Host", "evil.example"], ["Authorization", "Bearer alpha"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" },
         { "id": "mcp-no-host-allowlist", "method": "POST", "target": "/mcp", "headers": [["Host", "evil.example"]] },
         { "id": "mcp-query-is-rest", "method": "POST", "target": "/mcp?x=1", "headers": [["Authorization", "Bearer alpha"]], "body": "{}" }
       ]
@@ -82,7 +83,10 @@
         { "id": "open-header-org", "method": "POST", "target": "/v1/memory/search", "headers": [["x-organization-id", " org-open "]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" },
         { "id": "open-ignores-authorization", "method": "POST", "target": "/v1/memory/search", "headers": [["Authorization", "Bearer anything"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" },
         { "id": "open-metadata-not-configured", "method": "GET", "target": "/.well-known/oauth-protected-resource", "headers": [] },
-        { "id": "open-not-found", "method": "POST", "target": "/v1/nope", "headers": [], "body": "{}" }
+        { "id": "open-not-found", "method": "POST", "target": "/v1/nope", "headers": [], "body": "{}" },
+        { "id": "open-evil-origin", "method": "POST", "target": "/v1/memory/search", "headers": [["Origin", "https://evil.example"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" },
+        { "id": "open-null-origin", "method": "POST", "target": "/v1/memory/search", "headers": [["Origin", "null"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" },
+        { "id": "open-localhost-origin", "method": "POST", "target": "/v1/memory/search", "headers": [["Origin", "http://localhost:5173"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" }
       ]
     },
     {
@@ -130,7 +134,13 @@
         { "id": "mcp-wrong-token", "method": "POST", "target": "/mcp", "headers": [["Authorization", "Bearer nope"]] },
         { "id": "mcp-get-no-auth", "method": "GET", "target": "/mcp", "headers": [] },
         { "id": "mcp-delete-no-auth", "method": "DELETE", "target": "/mcp", "headers": [] },
-        { "id": "mcp-initialize", "method": "POST", "target": "/mcp", "headers": [["Authorization", "Bearer alpha"], ["Accept", "application/json, text/event-stream"], ["Content-Type", "application/json"]], "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"fixture\",\"version\":\"1\"}}}", "expect_gate_passed": true }
+        { "id": "mcp-initialize", "method": "POST", "target": "/mcp", "headers": [["Authorization", "Bearer alpha"], ["Accept", "application/json, text/event-stream"], ["Content-Type", "application/json"]], "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"fixture\",\"version\":\"1\"}}}", "expect_gate_passed": true },
+        { "id": "v1-evil-host", "method": "POST", "target": "/v1/memory/search", "headers": [["Host", "evil.example"], ["Authorization", "Bearer alpha"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" },
+        { "id": "v1-evil-host-before-auth", "method": "POST", "target": "/v1/memory/search", "headers": [["Host", "Evil.Example:8080"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" },
+        { "id": "v1-evil-host-unknown-path", "method": "POST", "target": "/nope", "headers": [["Host", "evil.example"], ["Authorization", "Bearer alpha"]], "body": "" },
+        { "id": "v1-missing-host-http10", "method": "POST", "target": "/v1/memory/search", "headers": [["Authorization", "Bearer alpha"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}", "http10": true, "omit_host": true },
+        { "id": "v1-localhost-port", "method": "POST", "target": "/v1/memory/search", "headers": [["Host", "localhost:3000"], ["Authorization", "Bearer alpha"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" },
+        { "id": "v1-public-origin-with-token", "method": "POST", "target": "/v1/memory/search", "headers": [["Origin", "https://memory.example"], ["Authorization", "Bearer alpha"]], "body": "{\"query\":\"q\",\"projectKey\":\"p\"}" }
       ]
     }
   ]

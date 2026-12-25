@@ -2752,6 +2752,17 @@ test('analyzeDiff surfaces persisted cross-repo breaking consumers for changed p
   }
 });
 
+test('analyzeDiff still finds the consumers of a contract that was deleted several index runs ago', async () => {
+  const { providerRoot } = await setupProviderOwnedWorkspaceWithBreakingOpenApiLink();
+  await unlink(path.join(providerRoot, 'contracts/openapi.yaml'));
+  for (const line of ['one', 'two', 'three']) {
+    await writeFile(path.join(providerRoot, 'README.md'), `${line}\n`);
+    await indexProject({ repoRoot: providerRoot });
+  }
+  const report = await analyzeDiff({ repoRoot: providerRoot, changedFiles: ['contracts/openapi.yaml'] });
+  assert.deepEqual(report.crossRepoImpacts?.map((impact) => [impact.consumer.serviceName, impact.consumer.path]), [['web', 'src/client.ts']]);
+});
+
 test('analyzeDiff preserves multiple cross-repo breaking changes in the same consumer file', async () => {
   const { consumerRoot, providerRoot } = await setupProviderOwnedWorkspaceWithBreakingOpenApiLinks([
     '/api/admin',

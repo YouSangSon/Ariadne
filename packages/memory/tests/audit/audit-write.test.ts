@@ -156,7 +156,8 @@ describe("audit logging at the tool boundary", () => {
       expect.objectContaining({
         tool: "add_memory",
         outcome: "error",
-        errorMessage: "repository down",
+        // Clients read this row; the reason is in the log under the same request ID.
+        errorMessage: "internal server error",
       }),
     );
   });

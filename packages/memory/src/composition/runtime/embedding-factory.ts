@@ -16,6 +16,7 @@ export type CreateEmbeddingProviderInput = {
   config: EmbeddingProviderConfig;
   // OpenAI provider needs the API key. Only required when provider="openai".
   openaiApiKey?: string;
+  timeoutMs?: number;
 };
 
 export function createEmbeddingProvider(
@@ -36,6 +37,7 @@ export function createEmbeddingProvider(
       return createOpenAiEmbeddingClient({
         apiKey: input.openaiApiKey,
         model: input.config.model,
+        timeoutMs: input.timeoutMs,
       });
     }
     case "local": {

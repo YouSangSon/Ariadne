@@ -16,6 +16,7 @@ import type {
   ScopeType,
   SearchMemoryResult,
 } from "../../domain/model/memory.js";
+import { CallerError } from "../../domain/errors.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
 import { refreshCanonicalMemoryIndex } from "../indexing/canonical-indexing.js";
 import { chunkForEmbedding } from "../indexing/chunk-for-embedding.js";
@@ -30,6 +31,8 @@ export type UnarchiveCompactionInput = {
   archiveIds: number[];
   organizationId: string;
   actor: string;
+  /** Answers false for the memory of a person the caller may not act for. */
+  mayRestore?: (archive: { scopeType: string; scopeId: string }) => boolean;
 };
 
 export type UnarchiveOutcome =
@@ -50,6 +53,8 @@ export type UnarchiveOutcome =
       archiveId: number;
       status: "failed";
       error: string;
+      /** The caller can correct the cause. Without it only the server log may hold `error`. */
+      forCaller?: true;
     };
 
 export type UnarchiveResult = {
@@ -99,15 +104,17 @@ export async function unarchiveCompaction(
   // returned (org mismatch or simply missing).
   const found = new Map(archives.map((a) => [a.id, a]));
   const outcomes: UnarchiveOutcome[] = [];
+  const visible = (archive: ArchiveRow | undefined) =>
+    archive && (input.mayRestore?.(archive) ?? true) ? archive : undefined;
 
   for (const archiveId of input.archiveIds) {
     try {
       const outcome = deps.writes
         ? await deps.writes.archive(scopedOrganizationId, archiveId, async (scope) => {
           const [archive] = await scope.archiveRepository.findArchiveByIds([archiveId], scopedOrganizationId);
-          return restoreArchive(archiveId, archive, scopedOrganizationId, { ...deps, ...scope });
+          return restoreArchive(archiveId, visible(archive), scopedOrganizationId, { ...deps, ...scope });
         })
-        : await restoreArchive(archiveId, found.get(archiveId), scopedOrganizationId, deps);
+        : await restoreArchive(archiveId, visible(found.get(archiveId)), scopedOrganizationId, deps);
       outcomes.push(outcome);
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : String(err);
@@ -119,7 +126,7 @@ export async function unarchiveCompaction(
         },
         "unarchive failed for archive row",
       );
-      outcomes.push({ archiveId, status: "failed", error: errorMessage });
+      outcomes.push({ archiveId, status: "failed", error: errorMessage, ...(err instanceof CallerError && { forCaller: true as const }) });
     }
   }
 

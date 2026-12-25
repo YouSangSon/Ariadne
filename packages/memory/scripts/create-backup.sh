@@ -2,6 +2,11 @@
 set -eu
 umask 077
 
+if [ "$#" -gt 0 ]; then
+  echo "create-backup.sh takes no arguments; it reads its settings from environment variables" >&2
+  exit 2
+fi
+
 timestamp="${BACKUP_TIMESTAMP:-$(date -u +%Y%m%d-%H%M)}"
 vector_backend="${VECTOR_BACKEND:-qdrant}"
 

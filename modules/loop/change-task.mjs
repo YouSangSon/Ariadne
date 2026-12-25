@@ -10,9 +10,10 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
     report(`${attempt.step}: an earlier run ended without a result; its cost is unknown`)
   }
   const lastCheck = journal.events().findLast((event) => event.type === 'checking')
-  if (lastCheck) { endRecorded(lastCheck); folders.remove(`check-${lastCheck.seq}`) }
+  if (lastCheck) endRecorded(lastCheck)
+  folders.clear(nextAction(journal.events()).do === 'save' ? `attempt-${attempts(journal.events()).length}` : undefined)
   const config = journal.events().findLast((event) => event.type === 'configured')
-  const { goal, budget_usd, include } = config
+  const { goal, budget_usd, include, allow } = config
   const stopRequested = () => journal.stopRequested()
   let called = false
 
@@ -30,13 +31,16 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
     async check({ attempt, saved }, events) {
       // A new name for every run: a check that outlived its run can still write to its own folder.
       const checking = journal.add('checking', { attempt }), name = `check-${checking}`
-      report(attempt ? 'checking the change in a new copy' : 'checking the unchanged code')
-      const { ended, error, code, output } = await check({ ...folders.build(name, saved), command: config.check, onStart: (child) => journal.update(checking, child), stopped: stopRequested })
+      const before = events.findLast((event) => event.type === 'blocked')
+      report(attempt ? 'checking the change in a new copy' : `checking the unchanged code${before ? ` again (${before.reason})` : ''}`)
+      const { ended, error, started, code, output } = await check({ ...folders.build(name, saved), command: config.check, onStart: (child) => journal.update(checking, child), stopped: stopRequested })
       folders.remove(name)
       if (ended?.outcome === 'stopped') throw stopped()
-      const problem = ended?.reason ?? error?.message ?? (code === undefined ? 'it ended without an exit code' : undefined)
+      // This says nothing about the code, so it is not a result: the next run checks again and does not pay for another attempt.
+      if (!ended && !started) throw failure(`the sandbox of the check did not start: ${error?.message ?? output.trim()}`)
+      const problem = ended?.reason ?? (code === undefined ? 'it ended without an exit code' : undefined)
       if (problem && !attempt) throw failure(`the check gave no result on the unchanged code: ${problem}`)
-      journal.add('checked', { attempt, passed: !problem && code === 0, output: [output, problem].filter(Boolean).join('\n') })
+      journal.add('checked', { attempt, passed: !problem && code === 0, problem, output })
       report(`the check ${!problem && code === 0 ? 'passed' : 'failed'}`)
     },
     async call({ reason }, events) {
@@ -48,7 +52,7 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
       const saved = events.findLast((event) => event.type === 'saved')
       const checked = (seq) => events.findLast((event) => event.type === 'checked' && event.attempt === seq)
       const prompt = changePrompt({
-        goal, check: config.check, include, instructions: folders.instructions(), before: checked(0),
+        goal, check: config.check, include, allow, instructions: folders.instructions(), before: checked(0),
         previous: last && { reason, open: last.end.outcome === 'answered' ? [] : openCommands(folders.log(`attempt-${number - 1}`)), output: checked(last.seq)?.output, diff: folders.patch(saved) },
       })
       const place = folders.build(`attempt-${number}`, saved)

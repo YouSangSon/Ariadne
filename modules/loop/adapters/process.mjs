@@ -1,7 +1,9 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { fstatSync, ftruncateSync, readSync, writeSync } from 'node:fs'
 import { delimiter, isAbsolute } from 'node:path'
 
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
+const MAX_PRINTED = 64 * 1024 * 1024, KEPT = 1024 * 1024, PRINTED_TOO_MUCH = 'it printed more than 64 MiB'
 
 // lstart is text in the local time zone and language, so both are fixed to compare runs from different shells.
 export function startedAt(pid) {
@@ -41,27 +43,43 @@ export const absolutePath = () => (process.env.PATH ?? '').split(delimiter).filt
 
 export const cleanEnv = () => Object.fromEntries(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'].filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
 
-/** Runs one command in its own process group until it ends, times out, is stopped or is interrupted. `ended` says which of the last three. */
-export function runProcess(command, args, { cwd, env, input = '', stdout = 'pipe', stderr = 'ignore', timeout, stopped, onStart }) {
+/** The end of an open file. */
+export function tail(fd, max) {
+  const { size } = fstatSync(fd), length = Math.min(size, max), bytes = Buffer.alloc(length)
+  readSync(fd, bytes, 0, length, size - length)
+  return bytes.toString()
+}
+
+/**
+ * Runs one command in its own process group until it ends, times out, prints too much, meets a `limit`, is stopped or is interrupted.
+ * `ended` says why it did not end by itself. Of an output that is too long only the end stays, because errors are there.
+ */
+export function runProcess(command, args, { cwd, env, input = '', stdout = 'pipe', stderr = 'ignore', timeout, limit, stopped, onStart }) {
   return new Promise((resolve) => {
     let child
     try { child = spawn(command, args, { cwd, env, stdio: ['pipe', stdout, stderr], detached: true }) } catch (error) { return resolve({ error, output: '' }) }
     let output = '', ended
+    const files = [...new Set([stdout, stderr])].filter(Number.isInteger), tooLong = (fd) => fstatSync(fd).size > MAX_PRINTED
     const end = (outcome, reason) => { ended ??= { outcome, reason }; if (child.pid) endGroup(child); child.stdout?.destroy() }
     const interrupt = () => end('stopped', 'interrupted')
     for (const signal of SIGNALS) process.on(signal, interrupt)
     const timer = setTimeout(() => end('failed', `no answer within ${timeout / 1000}s`), timeout)
-    const poll = setInterval(() => { if (stopped()) end('stopped', 'stop requested') }, 300)
+    const poll = setInterval(() => {
+      const why = files.some(tooLong) ? PRINTED_TOO_MUCH : limit?.()
+      if (why) end('failed', why)
+      else if (stopped()) end('stopped', 'stop requested')
+    }, 300)
     let settled = false
     const settle = (error, code) => {
       if (settled) return
       settled = true
       clearTimeout(timer); clearInterval(poll); for (const signal of SIGNALS) process.off(signal, interrupt)
       if (child.pid) endGroup(child)
+      for (const fd of files.filter(tooLong)) { const kept = tail(fd, KEPT); ftruncateSync(fd); writeSync(fd, kept, 0) }
       resolve({ ended, error, code, output, pid: child.pid })
     }
     child.stdout?.setEncoding('utf8')
-    child.stdout?.on('data', (chunk) => { output += chunk })
+    child.stdout?.on('data', (chunk) => { output += chunk; if (output.length > MAX_PRINTED) end('failed', PRINTED_TOO_MUCH) })
     child.stdin.on('error', () => {})
     child.once('error', (error) => settle(error))
     child.once('close', (code) => settle(undefined, code))

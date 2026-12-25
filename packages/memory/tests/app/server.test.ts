@@ -1,5 +1,7 @@
 import { MemoryRecordConflictError } from "../../src/application/tools/memory-revalidation.js";
+import { MemoryWriteBusyError } from "../../src/application/ports/memory-write.js";
 import { EmbeddingInputTooLongError } from "../../src/infrastructure/embedding/transformers-embedding.js";
+import { GoalRunNotActiveError } from "../../src/infrastructure/postgres/goal-run-repository.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createConnection, type AddressInfo } from "node:net";
 import {
@@ -215,6 +217,18 @@ describe("createOperatorServer", () => {
     vi.mocked(registry.update_memory).mockRejectedValueOnce(new MemoryRecordConflictError());
     const conflict=await fetch(`${handle.baseUrl}/v1/memory/update`,{method:"POST",headers:{authorization:"Bearer token-aaa","content-type":"application/json"},body:JSON.stringify({memoryId:1,revalidation:null,expectedRecordDigest:"a".repeat(64)})});
     expect(conflict.status).toBe(409);
+  });
+
+  it("asks the caller to try again while another write holds the memory", async () => {
+    vi.mocked(registry.update_memory).mockRejectedValueOnce(new MemoryWriteBusyError());
+    const res = await fetch(`${handle.baseUrl}/v1/memory/update`, {
+      method: "POST",
+      headers: { authorization: "Bearer token-aaa", "content-type": "application/json" },
+      body: JSON.stringify({ memoryId: 1, content: "new text" }),
+    });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("1");
+    expect(await res.json()).toEqual({ success: false, error: { message: "another write to this memory is still running; try again" } });
   });
 
   it("GET /healthz returns 200 with envelope without bearer", async () => {
@@ -903,6 +917,19 @@ describe("createOperatorServer", () => {
       query: "anything",
       organizationId: "org-a",
     });
+  });
+
+  it("returns 404 for work on a goal run that is missing or already closed", async () => {
+    vi.mocked(registry.record_iteration).mockRejectedValueOnce(new GoalRunNotActiveError(9));
+    const res = await fetch(`${handle.baseUrl}/v1/goal-run/iteration`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${tokens[0]}` },
+      body: JSON.stringify({ goalRunId: 9, attempt: "try", outcome: "success" }),
+    });
+    expect(res.status).toBe(404);
+    expect((await res.json() as { error: { message: string } }).error.message).toBe(
+      "Goal run 9 is not an active run for this organization",
+    );
   });
 
   it("returns an actionable 400 for an overlong embedding query", async () => {
@@ -2027,6 +2054,7 @@ describe("selectDependencyProbes", () => {
           connectionTimeoutMillis: 5_000,
         },
       },
+      remoteCallTimeoutMs: 10_000,
       vectorBackend,
       qdrant: { url: "http://qdrant.local:6333", apiKey: "key-aaa", collectionName: "col" },
       openai: { apiKey: provider === "openai" ? "sk-test" : "" },

@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import type { GoalRunRepository } from "../../application/ports/memory-repositories.js";
 import type { CloseGoalRunInput, GoalRun, GoalRunIteration, GoalRunIterationOutcome, GoalRunScopeType, GoalRunStatus, GoalRunWithIterations, ListGoalRunsInput, RecordIterationInput, StartGoalRunInput } from "../../domain/model/memory.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
@@ -8,11 +9,11 @@ import { requireSingleRow, toIsoString, toNumber } from "./db-utils.js";
 // caller's organization, or that has already been completed/abandoned. Callers
 // (tool handlers, HTTP routes) translate this into a not-found / conflict
 // response rather than a 500.
-export class GoalRunNotActiveError extends Error {
+export class GoalRunNotActiveError extends CallerError {
   readonly goalRunId: number;
 
   constructor(goalRunId: number) {
-    super(`Goal run ${goalRunId} is not an active run for this organization`);
+    super(`Goal run ${goalRunId} is not an active run for this organization`, "not_found");
     this.name = "GoalRunNotActiveError";
     this.goalRunId = goalRunId;
   }
@@ -131,7 +132,8 @@ export function createGoalRunRepository(pool: PgPool): GoalRunRepository {
         await client.query("BEGIN");
 
         // Conditional bump locks the run row and atomically yields the next
-        // index. No row back => run missing, wrong org, or already closed.
+        // index. No row back => run missing, wrong org or person, or already closed.
+        const bumpParams: unknown[] = [input.goalRunId, organizationId];
         const bump = await client.query<{ iteration_count: number | string }>(
           `
             UPDATE goal_runs
@@ -140,9 +142,10 @@ export function createGoalRunRepository(pool: PgPool): GoalRunRepository {
             WHERE id = $1
               AND organization_id = $2
               AND status = 'active'
+              ${ownUserScope(bumpParams, input.onlyUserScopeId)}
             RETURNING iteration_count
           `,
-          [input.goalRunId, organizationId],
+          bumpParams,
         );
 
         const bumped = bump.rows[0];
@@ -179,15 +182,17 @@ export function createGoalRunRepository(pool: PgPool): GoalRunRepository {
         if (input.memoryIds && input.memoryIds.length > 0) {
           // Link supplied memories to this run so the compaction pin protects
           // them while the run is active. Org-scoped so callers cannot annex
-          // another tenant's records.
+          // another tenant's records, or those of another person.
+          const linkParams: unknown[] = [input.goalRunId, input.memoryIds, organizationId];
           await client.query(
             `
               UPDATE memory_records
               SET goal_run_id = $1
               WHERE id = ANY($2::bigint[])
                 AND organization_id = $3
+                ${ownUserScope(linkParams, input.onlyUserScopeId)}
             `,
-            [input.goalRunId, input.memoryIds, organizationId],
+            linkParams,
           );
         }
 
@@ -208,13 +213,15 @@ export function createGoalRunRepository(pool: PgPool): GoalRunRepository {
       assertGetInput(input);
       const organizationId = input.organizationId.trim();
 
+      const runParams: unknown[] = [input.goalRunId, organizationId];
       const runResult = await pool.query<GoalRunRow>(
         `
           SELECT ${RUN_COLUMNS}
           FROM goal_runs
           WHERE id = $1 AND organization_id = $2
+            ${ownUserScope(runParams, input.onlyUserScopeId)}
         `,
-        [input.goalRunId, organizationId],
+        runParams,
       );
 
       const runRow = runResult.rows[0];
@@ -279,6 +286,14 @@ export function createGoalRunRepository(pool: PgPool): GoalRunRepository {
   };
 }
 
+function ownUserScope(params: unknown[], onlyUserScopeId: string | undefined): string {
+  if (onlyUserScopeId === undefined) {
+    return "";
+  }
+  params.push(onlyUserScopeId);
+  return `AND (scope_type <> 'user' OR scope_id = $${params.length})`;
+}
+
 async function closeRun(
   pool: PgPool,
   input: CloseGoalRunInput,
@@ -289,6 +304,7 @@ async function closeRun(
   const note =
     input.note === undefined || input.note === null ? null : input.note.trim();
 
+  const params: unknown[] = [input.goalRunId, organizationId, status, note];
   const result = await pool.query<GoalRunRow>(
     `
       UPDATE goal_runs
@@ -299,9 +315,10 @@ async function closeRun(
       WHERE id = $1
         AND organization_id = $2
         AND status = 'active'
+        ${ownUserScope(params, input.onlyUserScopeId)}
       RETURNING ${RUN_COLUMNS}
     `,
-    [input.goalRunId, organizationId, status, note],
+    params,
   );
 
   const row = result.rows[0];

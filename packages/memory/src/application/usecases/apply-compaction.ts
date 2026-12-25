@@ -18,6 +18,7 @@
 // connection, then recheck the planning snapshot before archiving.
 
 import { randomUUID } from "node:crypto";
+import { CallerError } from "../../domain/errors.js";
 import type { CompactMemoryToolResult, DuplicateGroupView } from "../../domain/model/compaction.js";
 import type { SearchMemoryResult } from "../../domain/model/memory.js";
 import {
@@ -30,7 +31,7 @@ import { findSemanticDuplicates } from "../../domain/policies/semantic-duplicate
 import type { EmbeddingClient } from "../ports/indexing.js";
 import type { Logger } from "../ports/logger.js";
 import type { ArchiveReason, MemoryArchiveRepository } from "../ports/memory-archive.js";
-import type { MemoryWriteCoordinator } from "../ports/memory-write.js";
+import { MemoryWriteBusyError, type MemoryWriteCoordinator } from "../ports/memory-write.js";
 import type { VectorIndex } from "../ports/vector-index.js";
 
 export type ApplyRateLimitConfig = {
@@ -45,11 +46,12 @@ const DEFAULT_APPLY_RATE_LIMIT: ApplyRateLimitConfig = {
   maxRuns: 1,
 };
 
-export class CompactionRateLimitError extends Error {
+export class CompactionRateLimitError extends CallerError {
   readonly retryAfterMs: number;
   constructor(retryAfterMs: number) {
     super(
       `compaction apply is rate-limited; retry in ${Math.ceil(retryAfterMs / 1000)}s`,
+      "rate_limited",
     );
     this.name = "CompactionRateLimitError";
     this.retryAfterMs = retryAfterMs;
@@ -294,6 +296,10 @@ export async function applyCompaction(
           }
         }
         await applyCandidate({ ...deps, ...scope });
+      }).catch((err: unknown) => {
+        // The other write makes the plan for this record stale, and the rest of the run does not need it.
+        if (!(err instanceof MemoryWriteBusyError)) throw err;
+        skippedCount += 1;
       });
     } else {
       await applyCandidate(deps);

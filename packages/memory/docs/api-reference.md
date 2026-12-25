@@ -56,10 +56,14 @@ Failure modes:
 
 | Status | Reason |
 |---|---|
+| 400 | The input is not valid. The message says what to change |
 | 401 | Missing / unknown / wrong-format `Authorization` header |
-| 403 | Token bound to a different org than body / header asks for, or OAuth token lacks the required scope (`insufficient_scope`) |
+| 403 | Token bound to a different org than body / header asks for, OAuth token lacks the required scope (`insufficient_scope`), or `userScopeId` belongs to another user |
+| 404 | The goal run is missing or already closed |
+| 409 | The memory changed since you read its `expectedRecordDigest` |
 | 429 | Per-token rate limit exhausted |
-| 503 | `/readyz` saw a dependency outage (see health section) |
+| 500 | A failure that you cannot correct. The message is always `internal server error`; the reason is in the server log. MCP tools over HTTP answer with the same text |
+| 503 | `/readyz` saw a dependency outage (see health section), another write kept the memory busy for longer than `PG_LOCK_TIMEOUT_MS`, or a write waited 30 seconds for other writes. In the last two cases nothing was changed; try again after `Retry-After` seconds |
 
 ## Response shapes
 
@@ -74,6 +78,12 @@ All HTTP responses use a consistent envelope:
 ```
 
 MCP responses use the SDK's native shape — no envelope.
+
+`userScopeId` is optional for an OAuth user, who gets their own scope. With a static
+token a user-scope call must name it, or the server needs
+`DEVELOPER_MEMORY_USER_ID`; otherwise the answer is 400. A memory or goal run of
+another user looks like one that does not exist. See
+[User scopes](configuration.md#user-scopes).
 
 Tool results are also exposed to MCP clients as both:
 
@@ -147,7 +157,7 @@ type AddMemoryInput = {
   organizationId?: string;       // overridden by token binding
   projectKey?: string;           // required for project scope
   scope?: "project" | "user";    // default "project"
-  userScopeId?: string;          // required for user scope
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   kind: "decision" | "summary" | "fact"; // decision | summary | fact
   content: string;               // free-form text; secret-scrubbed at write
 };
@@ -184,7 +194,7 @@ type SearchMemoryInput = {
   organizationId?: string;
   projectKey: string;            // required
   query: string;
-  userScopeId?: string;          // include user-scoped hits
+  userScopeId?: string;          // whose user memories to include
   includeUser?: boolean;         // default true; set false to suppress user-scope hits
   limit?: number;                // default 10
 };
@@ -345,7 +355,7 @@ type ListMemoryInput = {
   organizationId?: string;
   projectKey?: string;           // required for project scope
   scope?: "project" | "user";    // default "project"
-  userScopeId?: string;          // required for user scope
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   includeArchived?: boolean;
   tag?: string;
   limit?: number;                // max 5000
@@ -380,7 +390,7 @@ type InspectMemoryGraphInput = {
   organizationId?: string;
   projectKey?: string;           // required for project scope
   scope?: "project" | "user";    // default "project"
-  userScopeId?: string;          // required for user scope
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   kind?: EntityKind;
   query?: string;                // filters normalized/display text
   includeArchived?: boolean;
@@ -610,7 +620,7 @@ type CompactMemoryInput = {
   userScopeId?: string;
   dryRun?: boolean;              // default true; STRICT boolean check
   limit?: number;
-  decayThreshold?: number;       // default 0.5
+  decayThreshold?: number;       // default 0.5; records without an importance and durable records never decay
   halfLifeDays?: number;         // default 30
   semanticDedupThreshold?: number; // (0, 1]; replaces exact-match when set
 };
@@ -698,7 +708,11 @@ sweeper retries. Retrying unarchive skips that already-restored archive.
 ```ts
 type ListAuditLogInput = {
   organizationId?: string;
-  limit?: number;                // default 100
+  limit?: number;                // default 100, at most 1000
+  tool?: string;
+  actor?: string;
+  memoryId?: number;             // calls that read or changed this memory
+  beforeId?: number;             // older entries: the last id of the page before
 };
 
 type ListAuditLogResult = {
@@ -714,6 +728,18 @@ type ListAuditLogResult = {
     errorMessage: string | null;
     durationMs: number;
     requestId: string | null;
+    metadata: {
+      memoryIds?: number[];      // read, changed or archived
+      archiveIds?: number[];
+      goalRunIds?: number[];
+      changedFields?: string[];  // update_memory
+      via?: "http" | "mcp";
+      address?: string;          // behind a proxy, the proxy
+      issuer?: string;
+      denied?: true;             // refused with 403
+      requestedOrganizationId?: string;
+      // counts and flags of the tool, such as chunkCount and dryRun
+    } | null;
     createdAt: string;
   }>;
 };
@@ -722,6 +748,20 @@ type ListAuditLogResult = {
 HTTP: `POST /v1/audit/list`
 
 Read-only. Org-scoped by token binding; entries from other orgs never leak.
+
+- `actor` is `oauth:<subject>` or `token:<first 12 digits of the SHA-256 of the
+  token>`. Print the second one with
+  `printf %s "$TOKEN" | shasum -a 256 | cut -c1-12`. Calls without a credential
+  are `anonymous`, `stdio` or `cli`. Give each person or service its own token, or
+  the log cannot tell them apart. Use long random tokens: a short one can be
+  guessed from its fingerprint.
+- `requestId` is also in the `x-request-id` header of the answer and in the server
+  log.
+- `metadata` holds IDs, counts and field names, never memory text, tags or
+  queries. Rows written before this version have no metadata.
+`errorMessage` is `internal server error` when the caller could not correct the
+cause; the server log has it under the same `requestId`. Rows written by older
+versions keep the text they were stored with.
 
 ---
 
@@ -732,7 +772,7 @@ type StartGoalRunInput = {
   organizationId?: string;
   scope?: "project" | "user";    // default "project"
   projectKey?: string;           // required for project scope
-  userScopeId?: string;          // resolved like memory user-scope tools
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   goal: string;                  // secret-scrubbed
   terminationCriteria?: string | null; // secret-scrubbed when present
 };
@@ -840,7 +880,7 @@ type ListGoalRunsInput = {
   organizationId?: string;
   scope?: "project" | "user";    // default "project"
   projectKey?: string;           // required for project scope
-  userScopeId?: string;          // resolved like memory user-scope tools
+  userScopeId?: string;          // user scope: see "User scopes" in configuration
   status?: "active" | "completed" | "abandoned";
 };
 
@@ -974,7 +1014,8 @@ Unauthenticated. Probes live dependencies and returns:
 
 - **200** with each probe's status when all pass
 - **503** with the same envelope when any dependency is unreachable (drains a
-  load balancer or fails a Kubernetes readiness check)
+  load balancer or fails a Kubernetes readiness check). The reason is in the
+  server log as `readyz.failed`, because this route needs no token
 
 The built-in production server (`startOperatorServer`) wires the following
 probes automatically:
@@ -1008,6 +1049,9 @@ Emitted HTTP metrics:
 
 Emitted background sweeper metrics (only after a loop tick has run):
 
+- `akasha_tool_calls_total{tool,outcome}` — tool calls that ended `ok`, `error` or
+  `denied`.
+- `akasha_audit_write_failures_total` — audit rows that could not be written.
 - `akasha_sweeper_ticks_total{worker,status}` — compaction/ingest sweeper tick
   counter.
 - `akasha_sweeper_tick_duration_seconds_count{worker,status}` — sweeper tick

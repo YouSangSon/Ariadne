@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
@@ -44,6 +44,9 @@ function rows(db: Db): Record<string, unknown[]> {
   );
 }
 
+const copies = (dbPath: string) => readdirSync(path.dirname(dbPath)).filter((name) => /^impact\.v/.test(name)).sort();
+const schemaVersion = (dbPath: string) => raw(dbPath, (db) => db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v);
+
 const current = (root: string, branch = 'main') => withAgentMemoryDb(root, true, (db) =>
   recall(db, { entity: 'decision:cache', branch, currentOnly: true }).facts.map((fact) => `${fact.attribute}=${fact.value}`).sort());
 
@@ -55,7 +58,7 @@ test('upgrading a v17 database keeps every row and restores hidden memory', () =
     raw(dbPath, (db) => {
       assert.deepEqual(rows(db), before);
       assert.equal(db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
-      assert.equal(db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v, 18);
+      assert.equal(db.prepare('SELECT max(version) AS v FROM schema_versions').get()?.v, 19);
       for (const [table, id] of [['entities', 'entity_id'], ['relation_evidence', 'evidence_id'], ['facts', 'fact_id']]) {
         const fts = db.prepare(`SELECT rowid, ${id} AS id FROM search_${table}_fts ORDER BY rowid`).all();
         assert.ok(fts.length > 0);
@@ -63,6 +66,64 @@ test('upgrading a v17 database keeps every row and restores hidden memory', () =
       }
     });
     assert.deepEqual(current(root), ['owner=platform team', 'ttl=60s']);
+  });
+});
+
+test('an upgrade first keeps a copy of the database as it was', (t) => {
+  withV17((root, dbPath) => {
+    chmodSync(dbPath, 0o600);
+    const before = raw(dbPath, rows);
+    const remembered = current(root);
+    const notices = t.mock.method(console, 'error', () => {}).mock;
+    openDatabase(root).close();
+    openDatabase(root).close();
+    assert.deepEqual(copies(dbPath), ['impact.v17.db'], 'only the upgrade makes a copy');
+    assert.equal(notices.calls.length, 1);
+    assert.match(String(notices.calls[0]?.arguments[0]), /schema v17 to v\d+\b.*\.parallax\/impact\.v17\.db/s);
+
+    const copy = path.join(root, '.parallax', 'impact.v17.db');
+    assert.equal(statSync(copy).mode & 0o777, 0o600, 'the copy is as private as the database');
+    assert.equal(schemaVersion(copy), 17);
+    raw(copy, (db) => {
+      assert.deepEqual(rows(db), before);
+      assert.equal(db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
+    });
+    copyFileSync(copy, dbPath);
+    assert.deepEqual(current(root), remembered, 'an older build can go on with the copy');
+  });
+  withRepo((root, dbPath) => {
+    openDatabase(root).close();
+    assert.deepEqual(copies(dbPath), [], 'a new database has nothing to copy');
+  });
+});
+
+test('a later upgrade from the same version does not touch the earlier copy', () => {
+  withV17((root, dbPath) => {
+    const earlier = path.join(root, '.parallax', 'impact.v17.db');
+    writeFileSync(earlier, 'an earlier copy with other facts');
+    openDatabase(root).close();
+    assert.equal(readFileSync(earlier, 'utf8'), 'an earlier copy with other facts');
+    assert.deepEqual(copies(dbPath), ['impact.v17.2.db', 'impact.v17.db']);
+    assert.equal(schemaVersion(path.join(root, '.parallax', 'impact.v17.2.db')), 17);
+  });
+});
+
+test('without a complete copy the upgrade does not start', () => {
+  withV17((root, dbPath) => {
+    const before = raw(dbPath, rows);
+    const obstacle = path.join(root, '.parallax', 'impact.v17.db.partial');
+    mkdirSync(obstacle);
+    assert.throws(() => openDatabase(root), /impact\.v17\.db.*Nothing was changed/s);
+    assert.equal(schemaVersion(dbPath), 17);
+    assert.deepEqual(raw(dbPath, rows), before);
+    assert.deepEqual(current(root), ['ttl=60s'], 'reading needs no upgrade');
+
+    rmSync(obstacle, { recursive: true });
+    writeFileSync(obstacle, 'left by a process that was killed while it copied');
+    writeFileSync(`${obstacle}-journal`, 'left as well');
+    openDatabase(root).close();
+    assert.deepEqual(copies(dbPath), ['impact.v17.db']);
+    assert.equal(schemaVersion(path.join(root, '.parallax', 'impact.v17.db')), 17);
   });
 });
 
@@ -124,6 +185,7 @@ test('an upgrade that fails part-way leaves the database as it was', () => {
     const before = snapshot();
     assert.throws(() => openDatabase(root), /simulated crash/);
     assert.deepEqual(snapshot(), before);
+    assert.deepEqual(copies(dbPath), [], 'the copy of an unchanged database is not kept');
 
     raw(dbPath, (db) => db.exec('DROP TRIGGER crash'));
     openDatabase(root).close();

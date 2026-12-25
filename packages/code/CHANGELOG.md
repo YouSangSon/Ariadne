@@ -6,7 +6,7 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 
 ## [Unreleased]
 
-[Back up](docs/operations.md#back-up-memory) `.parallax/impact.db` before you upgrade. The first write moves the database to schema v18. Installed Git hooks are copies, so run `parallax install-hook` again.
+The first write moves the database to schema v19. Before that, a [copy of the old database](docs/operations.md#copy-before-a-schema-upgrade) stays next to it as `.parallax/impact.v17.db`, so you need free disk space of the same size. Delete the copy when you no longer need it. Installed Git hooks are copies, so run `parallax install-hook` again.
 
 ### Added
 
@@ -27,10 +27,17 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 
 - The local UI server rejects foreign `Host` headers. A web page could point its own domain at 127.0.0.1 and read local reports.
 - Every `PRIVATE KEY` block and AWS secret keys in quoted, lowercase and `SecretAccessKey` form are redacted.
+- Redaction missed current token formats. A GitHub Actions token in the form used since October 2026 kept its signature in the output. GitLab, PyPI, Hugging Face, Vault and Azure tokens, temporary AWS keys, Basic credentials and a private key cut before its end line were not redacted at all.
+- A repeated marker in one file could stall redaction for minutes.
 
 ### Fixed
 
-- Memories longer than 500 characters were taken for secrets and stored as `[REDACTED]`. Values already stored that way cannot be recovered.
+- The impact gate passed when many documents mentioned the name of a changed module. The mentions used up the fan-out limit, and the files that import the module were left out. Importers are now kept first.
+- `analyze` and `pr triage` passed on an old index without a word, so a new file that imports the changed one was missed. They now print the warnings, and they fail when such a file exists until you run `parallax index` again.
+- An index run failed when a fact was remembered while it ran. It now completes on top of that fact.
+- A command that met another Parallax process writing said only `database is locked`. It now waits 10 seconds instead of 5, and then says what happened.
+- `analyze` could pass when the fan-out limit left out a document or another weak dependent that a proven dependent stands behind.
+- Memories longer than 500 characters, or with a name such as `task-queue-worker-processor`, were taken for secrets and stored as `[REDACTED]`. Values already stored that way cannot be recovered. Reports damaged such names too.
 - Recall missed facts from merged and forked-from branches, facts remembered again, and facts remembered while a session import ran.
 - Branch GC hid facts that an active branch still used, and branches that were just forked.
 - Retracted and superseded facts came back after the clock stepped back.
@@ -39,6 +46,7 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 - Impact analysis missed deleted, renamed and non-ASCII files, and files in directories the index skips, such as `build`.
 - A changed symlink that leads outside the repository stopped the analysis.
 - One unreadable or too deeply nested file stopped the whole index.
+- An index run after a small change took several times longer than the first run, and longer still with many remembered facts. The database also grew with every run. A file that is already large keeps its size until you [shrink it](docs/operations.md#database-size).
 
 ## [0.1.0] - Initial release
 

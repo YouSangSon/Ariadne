@@ -71,9 +71,10 @@ spelling.
 ### `SecretDetectedError: <category>` (HTTP 400)
 
 Your `add_memory` content matched a secret pattern. Categories:
-`aws-access-key`, `github-token`, `anthropic-key`, `openai-key`,
-`private-key-block`, `bearer-token`, `jwt`, `gcp-api-key`, `stripe-key`,
-`slack-token`, `db-connection-string`.
+`aws-access-key`, `aws-secret-key`, `github-token`, `anthropic-key`,
+`openai-key`, `private-key-block`, `bearer-token`, `basic-auth`, `jwt`,
+`gcp-api-key`, `stripe-key`, `slack-token`, `npm-token`, `provider-token`,
+`db-connection-string`.
 
 The check is intentional — secrets shouldn't end up in vector indexes
 or backups. Redact the secret from your content (replace with
@@ -115,6 +116,9 @@ A dependency is unreachable. The response body lists which:
 ```json
 { "success": false, "data": { "checks": [{"name":"qdrant","status":"fail",...}] } }
 ```
+
+The reason, such as a refused connection or a wrong password, is in the server
+log: `docker compose logs app | grep readyz.failed`.
 
 Fix the failing dependency. The app process doesn't need a restart —
 the next request after recovery rebuilds the singleton.

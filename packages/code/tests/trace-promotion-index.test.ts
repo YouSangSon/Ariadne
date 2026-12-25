@@ -68,6 +68,9 @@ test('ingestTraces promotes a heuristic co-change relation to proven', async () 
 
     const db = openDatabase(repoRoot);
     try {
+      assert.equal(db.prepare(`SELECT count(*) AS n FROM relation_evidence e
+        JOIN relations r ON r.id = e.relation_id AND r.index_run_id = e.index_run_id
+        WHERE e.snippet LIKE 'confirmed by runtime trace%'`).get()?.n, 1, 'the second ingestion is recorded for the current run');
       const graphState = () => Object.fromEntries([
         'files', 'entities', 'entity_versions', 'relations', 'relation_evidence',
         'evidence', 'edges', 'symbols', 'contracts', 'contract_versions',

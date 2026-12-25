@@ -21,7 +21,9 @@
 
 ### 인증
 
-`MEMORY_API_TOKENS` 의 bearer 토큰 (콤마 구분, 옵션 `:org` 바인딩).
+`MEMORY_API_TOKENS` 의 bearer 토큰 (콤마 구분, 옵션 `:org` 바인딩과 `:read`,
+`:write`, `:admin` 역할). 역할이 없는 토큰은 모든 도구를 부를 수 있으므로 에이전트에는
+[역할](configuration.ko.md#토큰-역할)을 주세요.
 `timingSafeEqual` constant-time 비교로 timing leak 방지. 다중 토큰 로테이션
 지원 (old + new 배포 → 클라이언트 로테이션 → old 제거).
 
@@ -49,15 +51,33 @@ OAuth scope는 tool 경계에서 강제됩니다:
 OAuth scope가 부족하면 HTTP 403과 함께 클라이언트가 요청해야 할 scope를 담은
 Bearer `insufficient_scope` `WWW-Authenticate` challenge를 반환합니다.
 
+### User 기억
+
+OAuth를 쓰면 각자 자기 user scope의 기억, archive된 기억, goal run만 읽고 바꿀 수
+있습니다. 호출에 scope를 적든 id를 적든 같습니다. `akasha:admin` 은 이 제한을 받지 않고
+`akasha:memory` 는 받습니다. Static token은 사람을 가리키지 않으므로, 토큰을 가진 사람은
+그 조직의 모든 user scope를 쓸 수 있습니다. Project 기억은 조직이 함께 씁니다.
+[User scope](configuration.ko.md#user-scope)를 보세요.
+
 ### HTTP attack surface
 
 `/mcp` 는 MCP Streamable HTTP 엔드포인트이며 로컬 MCP stdio가 아니라 `/v1/*`
 처럼 취급해야 합니다. Static token 또는 OAuth token validation이 설정되어 있으면
 `/mcp` 에 bearer auth가 필요합니다. `/mcp` 는 JSON HTTP 와 같은 rate limiter를
-공유합니다. Loopback bind에서는 Host validation이 자동 적용되어 `/mcp` 가 auth,
-rate limiting, MCP transport에 도달하기 전에 `localhost`, `127.0.0.1`,
-`[::1]` hostname만 허용합니다. `src/app/mcp-http.ts` 의 Origin validation은 계속
-신뢰하지 않는 browser-origin 요청을 MCP transport에 도달하기 전에 거부합니다.
+공유합니다.
+
+방문한 웹 페이지도 내 컴퓨터의 서버로 요청을 보낼 수 있습니다. 그래서 서버는 인증과
+rate limiting보다 먼저 요청이 어디서 왔는지 확인합니다.
+
+- Loopback bind에서 `/mcp` 와 `/v1/*` 는 `Host` 로 `localhost`, `127.0.0.1`,
+  `[::1]` 만 받습니다. 자기 도메인이 내 컴퓨터를 가리키게 바꾸는 페이지(DNS
+  rebinding)를 막습니다.
+- `/mcp` 는 `Origin` 이 없거나 loopback일 때만 받습니다. `/v1/*` 는 토큰과 OAuth가 모두
+  없을 때 같은 규칙을 적용합니다. 토큰이 있으면 페이지는 토큰이 없어 실패하고,
+  `/admin/memory` 는 공개 이름에서도 동작합니다.
+
+둘 다 403을 반환합니다. 코드는
+`src/interfaces/http/middleware/request-source.ts` 에 있습니다.
 
 `/healthz`, `/readyz` 는 계속 인증이 없습니다. 빈 토큰 목록은 loopback 로컬
 개발에서만 허용되며, non-loopback bind는 fail closed 됩니다.
@@ -107,8 +127,7 @@ Zod를 4.6.7로 고정합니다. 각각
 확인하는 것이며, HTTP body 크기 제한이나 애플리케이션의 입력 검증을 대체하지
 않습니다.
 
-OpenAI SDK는 Zod 4를 지원하는 6.0.0을 씁니다. 재시도와 오류 처리는 별도 HTTP
-어댑터로 재구현하지 않고 SDK에 맡기며, `src/infrastructure/embedding/openai-embeddings.ts`의
+재시도와 오류 처리는 별도 HTTP 어댑터로 재구현하지 않고 OpenAI SDK에 맡기며, `src/infrastructure/embedding/openai-embeddings.ts`의
 단건·배치 인터페이스가 그 위에 있습니다. 라이선스는 OpenAI SDK가 Apache-2.0,
 Zod가 MIT입니다.
 
@@ -127,19 +146,26 @@ secret 마운트나 Docker socket 마운트는 피하세요.
 
 ### Secret 스크럽
 
-메모리가 Postgres 또는 Qdrant 에 도달하기 전 `src/store/secret-scrub.ts` 의
-`assertNoSecrets(content)` 가 다음을 스캔하고 거부:
+태그, 키, 검색어를 포함해 도구 호출의 모든 글은 저장하거나 로그에 남기거나 임베딩
+서비스로 보내기 전에 `src/domain/policies/secret-scrub.ts` 를 거칩니다. 알려진 형식의
+자격증명이 있으면 거부합니다.
 
-- OpenAI / Anthropic API key 패턴 (`sk-…`, `sk-ant-…`)
-- AWS access key 패턴 (`AKIA…`)
-- GitHub 토큰 패턴 (`ghp_…`, `ghs_…` 등)
-- GCP API key 패턴 (`AIza…`)
-- Stripe secret key 패턴 (`sk_live_…`, `sk_test_…`)
-- Slack 토큰 패턴 (`xoxb-…`, `xoxp-…` 등)
-- 자격증명이 포함된 DB 연결 문자열 (`://user:pass@host`)
-- PEM 블록 (private key, certificate)
-- bearer-token-shaped 문자열 (`Authorization: Bearer …`)
-- JWT-shaped 문자열 (header.body.sig)
+- OpenAI, Anthropic 키 (`sk-…`, `sk-ant-…`)
+- AWS access key (`AKIA…`, `ASIA…`)와 secret access key
+- GitHub 토큰 (`ghp_…`, `github_pat_…`, 그리고 옛 형식과 현재 형식의 `ghs_…`)
+- GCP API key (`AIza…`)
+- Stripe secret·restricted key (`sk_live_…`, `rk_live_…`)
+- Slack 토큰 (`xoxb-…`, `xapp-…`)과 webhook URL
+- npm, PyPI, GitLab, Hugging Face, Vault, Databricks, DigitalOcean, SendGrid,
+  Atlassian, Google OAuth, Azure, age, Grafana, Linear, Notion, Perplexity,
+  Shopify, Terraform Cloud, Groq, xAI, Docker Hub, Tailscale 토큰과 키, 그리고
+  webhook 서명 비밀값(`whsec_…`)
+- 비밀번호가 든 DB 연결 문자열과 그 밖의 URL (`://user:pass@host`)
+- PEM, PGP private key 블록
+- Bearer·Basic 자격증명과 JWT
+
+평범한 문장 속 비밀번호나 이 목록에 없는 토큰 형식은 알아보지 못합니다. 이
+검사만 믿지 마세요.
 
 매칭 시 `SecretDetectedError` (HTTP 400) 발생 — 카테고리 이름은 포함, 값은
 포함하지 않음. 스크럽 도입 이전 레코드는 재스크럽 안 됨 — 오염 의심 시 명시적
@@ -155,9 +181,12 @@ reverse-proxy 또는 edge limiter를 사용하세요. Apply 경로는 추가로 
 
 ### Audit log
 
-모든 도구 호출이 `audit_log` 에 기록 (org, actor, tool, outcome, duration,
-request id). Destructive 작업은 구조화된 `metadata` JSONB 첨부 (run id,
-archive id 등). 읽기 접근은 org 바인딩으로 scope.
+모든 도구 호출을 `audit_log` 에 기록합니다: 누가 어디서 어떤 도구로 어떤 기억을
+다뤘고 어떻게 끝났는지입니다. 403으로 거부한 호출도 들어갑니다. 토큰이 틀린
+요청(401)과 요청 한도를 넘은 요청(429)은 서버 로그에만 `auth.rejected`,
+`rate_limit.exceeded` 로 각각 분당 10줄까지 남습니다. 읽기는 org 바인딩으로
+제한합니다. [list_audit_log](api-reference.ko.md#list_audit_log--감사-로그-읽기)를
+보세요.
 
 ### Cascade-delete 인덱스
 

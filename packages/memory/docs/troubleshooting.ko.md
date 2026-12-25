@@ -67,9 +67,10 @@ EMBEDDING_PROVIDER=local          # CI / 오프라인 스텁
 ### `SecretDetectedError: <category>` (HTTP 400)
 
 `add_memory` 컨텐츠가 secret 패턴 매칭. 카테고리:
-`aws-access-key`, `github-token`, `anthropic-key`, `openai-key`,
-`private-key-block`, `bearer-token`, `jwt`, `gcp-api-key`, `stripe-key`,
-`slack-token`, `db-connection-string`.
+`aws-access-key`, `aws-secret-key`, `github-token`, `anthropic-key`,
+`openai-key`, `private-key-block`, `bearer-token`, `basic-auth`, `jwt`,
+`gcp-api-key`, `stripe-key`, `slack-token`, `npm-token`, `provider-token`,
+`db-connection-string`.
 
 의도적 — secret이 vector 인덱스나 백업에 들어가면 안 됨. 컨텐츠에서 secret을
 redact (`<REDACTED>` 로 대체) 후 재시도.
@@ -107,6 +108,9 @@ org 요청. 둘 중 하나:
 ```json
 { "success": false, "data": { "checks": [{"name":"qdrant","status":"fail",...}] } }
 ```
+
+연결 거부나 틀린 비밀번호 같은 이유는 서버 로그에 있습니다:
+`docker compose logs app | grep readyz.failed`.
 
 실패한 의존성 수정. 앱 프로세스 재시작 불필요 — 복구 후 다음 요청이 singleton
 재구축.

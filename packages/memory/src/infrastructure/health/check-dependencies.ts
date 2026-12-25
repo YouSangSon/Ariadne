@@ -101,11 +101,20 @@ function elapsedMs(start: bigint): number {
 
 export function buildPostgresProbe(
   pool: PostgresProbePool,
+  timeoutMs = 2_000,
 ): () => Promise<void> {
   assertPostgresProbePool(pool);
 
   return async () => {
-    await pool.query("SELECT 1");
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`postgres did not answer within ${timeoutMs} ms`)), timeoutMs);
+    });
+    try {
+      await Promise.race([pool.query("SELECT 1"), late]);
+    } finally {
+      clearTimeout(timer);
+    }
   };
 }
 

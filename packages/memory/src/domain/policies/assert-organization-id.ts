@@ -6,6 +6,7 @@
  * Production wiring sets allowLegacyAnonymous from
  * `process.env.LEGACY_ANONYMOUS_SEARCH === "true"` at call time.
  */
+import { CallerError } from "../errors.js";
 import { assertNonBlankText } from "./memory-content.js";
 
 export function assertOrganizationId(
@@ -17,7 +18,7 @@ export function assertOrganizationId(
     if (allowLegacyAnonymous) {
       return;
     }
-    throw new Error(
+    throw new CallerError(
       `${fnName} requires organizationId. Bind your bearer token to ` +
         "an org with the `token:org` syntax in MEMORY_API_TOKENS, send the " +
         "`x-organization-id` header (or `organizationId` in the request " +

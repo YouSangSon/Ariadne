@@ -56,6 +56,7 @@ Code는 Ariadne 안의 단일 경계 컨텍스트다. 영향 분석, 인덱싱, 
 5. 각 adapter는 `entity`, `relation`, `diagnostic` event를 yield한다.
 6. indexer는 file entity, adapter entity, relation, relation evidence, coverage row, canonical scan evidence를 저장한다.
 7. adapter가 실패하면 현재 run은 failed가 되고, 직전 completed current-state snapshot이 복구된다.
+8. publication은 여전히 유효한 행을 모두 새 run으로 옮기고, 이전 run에만 있던 행을 지운다. 지금은 삭제된 파일이 있던 마지막 run은 그 파일을 분석할 때 읽으므로 남긴다. fact, transaction, `index_runs`, `adapter_runs`는 이력이므로 지우지 않는다.
 
 ## Adapter 확장 계약
 
@@ -85,7 +86,7 @@ Multi-language regex adapter는 catch-all이므로 기본 registry의 마지막�
 | Context surface | `context_tool_runs`, `context_resource_accesses`, `context_packs` | MCP context-pack 재사용과 telemetry를 기록한다. |
 | Search | FTS5 projection table | entity, evidence, fact에 대한 keyword search를 지원한다. |
 
-모든 migration은 additive다. 새 DDL은 `src/infrastructure/sqlite/store.ts`의 allowlist migration 스타일을 따라야 한다.
+모든 migration은 additive다. 새 DDL은 `src/infrastructure/sqlite/store.ts`의 allowlist migration 스타일을 따라야 한다. `openDatabase`는 기존 데이터베이스의 schema를 새 버전으로 올리기 전에 [복사본](operations.ko.md#스키마-업그레이드-전-복사본)을 남긴다.
 
 ## 분석 경로
 

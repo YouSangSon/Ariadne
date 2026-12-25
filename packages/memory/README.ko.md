@@ -9,7 +9,7 @@
 세션이 바뀌어도 결정 사항, 제약 조건, 요약을 이어 갑니다.<br/>
 자체 호스팅 저장소, 로컬 임베딩, MCP로 코딩 작업에 연결하세요.
 
-[![Source inspection only](https://img.shields.io/badge/License-Permission_required-lightgrey)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
 [![MCP](https://img.shields.io/badge/MCP-compatible-blue.svg)](https://modelcontextprotocol.io/)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org/)
 
@@ -319,4 +319,4 @@ npm run backup:create:pgvector # Postgres 단독 pgvector 백업 명시적 실�
 
 ## 라이선스
 
-소스는 열람 목적으로 공개합니다. 사용·복제·수정·재배포에는 저작권자의 사전 서면 허가가 필요합니다. 법률·플랫폼 약관·기존 라이선스가 부여한 권리와 제3자 라이선스는 유지됩니다. 자세한 조건은 [LICENSE](LICENSE)를 확인하세요.
+Copyright 2026 YouSangSon. Apache License 2.0으로 배포합니다. [LICENSE](LICENSE)의 조건을 지키면 자유롭게 사용·수정·재배포할 수 있습니다. 제3자 자료에는 각자의 라이선스가 적용됩니다.

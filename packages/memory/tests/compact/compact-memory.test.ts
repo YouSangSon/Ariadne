@@ -84,6 +84,7 @@ describe("buildCompactionPlan", () => {
       id: 99,
       content: "stale note",
       importance: 1,
+      durability: "ephemeral",
       createdAt: "2025-01-01T00:00:00.000Z", // ~1.3 years before NOW
       memoryType: "fact",
     });
@@ -108,6 +109,7 @@ describe("buildCompactionPlan", () => {
       id: 7,
       content: "old fact",
       importance: 1,
+      durability: "ephemeral",
       createdAt: "2025-01-01T00:00:00.000Z",
       memoryType: "fact",
     });
@@ -121,6 +123,43 @@ describe("buildCompactionPlan", () => {
     });
 
     expect(result.decayCandidates).toHaveLength(1);
+  });
+
+  it("does not treat a record that nobody scored as decayed, whatever its age", () => {
+    const unscored = [
+      makeRecord({ id: 1, content: "added a second ago", durability: "ephemeral" }),
+      makeRecord({ id: 2, content: "added years ago", durability: "ephemeral", createdAt: "2020-01-01T00:00:00.000Z" }),
+      makeRecord({ id: 3, content: "no importance", durability: "ephemeral", importance: undefined }),
+      makeRecord({ id: 4, content: "added a second ago", durability: "ephemeral" }),
+    ];
+
+    const result = buildCompactionPlan({
+      records: unscored,
+      scope: "project",
+      scopeLabel: "project-alpha",
+      dryRun: false,
+      now: NOW,
+    });
+
+    expect(result.decayCandidates).toEqual([]);
+    expect(result.duplicateGroups).toEqual([{ keepId: "1", archiveIds: ["4"] }]);
+  });
+
+  it("does not let a durable record decay", () => {
+    const old = { importance: 1, createdAt: "2025-01-01T00:00:00.000Z" };
+
+    const result = buildCompactionPlan({
+      records: [
+        makeRecord({ id: 1, content: "keep this", durability: "durable", ...old }),
+        makeRecord({ id: 2, content: "passing note", durability: "ephemeral", ...old }),
+      ],
+      scope: "project",
+      scopeLabel: "project-alpha",
+      dryRun: true,
+      now: NOW,
+    });
+
+    expect(result.decayCandidates.map(({ id }) => id)).toEqual(["2"]);
   });
 
   it("returns dryRun=false summary line when caller asks to apply", () => {

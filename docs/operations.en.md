@@ -79,7 +79,7 @@ When the task is not running, `status` lists the steps the next `resume` would c
 
 The list is a maximum. Fewer calls are made if the new facts match the old ones or the run stops early. Editing a source after `status` changes the list, so check it again. `resume` reads all sources once at the start, prints the same list and then calls the model right away. A source that changes during the run is not used in that run; the task reports `stale`. The list ignores the remaining budget: once it is used up, `resume` needs a larger `--max-budget-usd` to make these calls. If a source cannot be read, the folder is a copy, or an earlier model process is still alive, `next_blocked` gives the reason instead of `next_calls`.
 
-`--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. A folder restored from a backup may be refused too; start again with `run`. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
+`--max-budget-usd` caps the whole task, and each call may use only its share, the cap divided by the number of steps. A call whose cost was not observed is charged its full share and counted in `unknown_calls`. The CLI enforces the cap, so the last response can exceed it slightly. A call may take 5 minutes; change it with `--timeout-seconds` (at most 3600), and `resume` keeps the value. A workspace that was copied or received from someone else cannot be resumed, so the source paths recorded in it are never read and sent. A folder restored from a backup may be refused too; start again with `run`. Records stay in `<workspace>/.ariadne-task/` and contain sentences taken from the sources.
 
 ## Fix code
 
@@ -90,15 +90,26 @@ npm install -g @anthropic-ai/sandbox-runtime@0.0.84
 node /path/to/Ariadne/bin/Ariadne.mjs task run --workspace ./fix --repo ../my-app \
   --goal "Return an error for an empty name" --check "npm test" --include node_modules \
   --model claude-opus-5-6 --max-budget-usd 2
-git -C ../my-app apply "$PWD/fix/change.patch"
+git -C "$(git -C ../my-app rev-parse --show-toplevel)" apply "$PWD/fix/change.patch"
 ```
 
 - **What is copied:** only the `HEAD` commit and the paths given with `--include`. Uncommitted changes are left out, and their number is shown. A repository with submodules is not supported.
+- **A folder below the top:** `--repo ../my-app/packages/app` still copies the whole repository. The check runs at the top, and the paths of `--include`, `--protect` and `--allow-change` start there.
 - **When it completes:** the exit code of `--check` in the new copy decides, not what the model says. `--include` paths such as `node_modules` come from the first copy, not from the one the model used.
-- **What a patch never holds:** files that decide what the check runs, such as `package.json`, lockfiles and test settings, files whose path is written in `--check`, links and nested repositories. If the model changes one, that part is undone and the task ends as `blocked`. If the work needs such a change, open it at the start with `--allow-change package.json`. `--protect test` adds a path to protect.
-- **Resuming:** `run` and `resume` call the model at most once each. After a crash, `resume` moves the remaining change to a new copy and gives the model the commands whose result is unknown, so that it can judge how to go on. After a crash during the check, only the check is repeated, and the model is called only if that check fails. If a change cannot be saved, the folder that the model used is kept and the task ends as `blocked`; fix the cause, leave that folder, and `resume` saves it again without a call. `next_calls` in `status` gives the reason.
+- **What a patch never holds without your word:** files that decide what the check runs, such as `package.json`, lockfiles and test settings, and files whose path is written in `--check`. Also files that take effect outside the sandbox once you apply or push the patch, because the check does not run them:
+  - CI: `.github/`, `.gitlab-ci.yml`, `.circleci/`, `Jenkinsfile`, `azure-pipelines.yml`
+  - Git hooks: `.husky/`, `.githooks/`, `.pre-commit-config.yaml`, `lefthook.yml`
+  - editors: `.vscode/`, `.idea/`, `.devcontainer/`
+  - agents: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.cursor/`, `.mcp.json`
+
+  If the model changes one, that part is undone and the task ends as `blocked` with the path as the reason. If the work needs such a change, allow the path with `--allow-change .github/workflows`, at the start or with `resume`. `--protect test` adds a path to protect. No such list is complete, so read the patch before you apply it.
+- **What it never holds at all:** links and nested repositories.
+- **What `--allow-change` cannot open:** Claude Code has its own list of [protected paths](https://code.claude.com/docs/en/permission-modes#protected-paths) and refuses the model's edits there, whatever you allow. `.husky/`, `.pre-commit-config.yaml`, `lefthook.yml`, `.npmrc`, `.vscode/`, `.claude/` and `.mcp.json` are on it. Change these yourself.
+- **Applying:** `apply` in the result and in `status` is the command with full paths. It works from any folder. Do not run a plain `git apply` in a folder below the top of the repository: Git [leaves out the files outside that folder](https://git-scm.com/docs/git-apply) without an error.
+- **Resuming:** `run` and `resume` call the model at most once each. After a crash, `resume` moves the remaining change to a new copy and gives the model the commands whose result is unknown, so that it can judge how to go on. After a crash during the check, or when its sandbox did not start, only the check is repeated, and the model is called only if that check fails. If a change cannot be saved, the folder that the model used is kept and the task ends as `blocked`; fix the cause, leave that folder, and `resume` saves it again without a call. `next_calls` in `status` gives the reason.
 - **Cost:** one call may use at most half of the remaining budget. A call whose cost was not observed is charged its full share.
-- **Time:** a model call and a check may take 30 minutes each. Change it with `--timeout-seconds` (at most 3600).
+- **Time:** a model call and a check may take 30 minutes each. Change it with `--timeout-seconds` (at most 3600). `resume` keeps the value unless you give another one.
+- **Output and disk:** a model call or a check that prints more than 64 MiB is stopped, and only the last 1 MiB of its log is kept. `status` shows the reason. If this happens to the check of a change, `resume` gives the reason to the model instead of running the same check again. The size of the files that the model or the check writes is not limited, but a run is stopped when less than 1 GiB is free on the disk of the workspace. The temporary folders are below `/tmp`; if that is another disk, it is not watched. A patch holds at most 256 MiB, and a larger change cannot be saved.
 
 A passing check does not prove that the goal is met. If `check_before` in the result is `passed`, the check already passed before the fix, so it only shows that nothing it covers broke. The model can also make a check pass by editing a test or the code that a test calls. Read `tests_changed` and the patch before you apply it.
 
@@ -110,7 +121,7 @@ The model's commands and the check run in a sandbox. They cannot read your home,
 - This is not a boundary against a malicious repository. It guards against model mistakes and against a check that was worked around.
 - It was tested on macOS. It was not tested with the real sandbox on Linux.
 
-The states are the same as for a report. For `unknown`, `resume` ends the remaining model process and goes on. `stale` means that `change.patch` changed after completion, and `resume` restores the patch that was checked. The records and the log of the model's commands stay in `<workspace>/.ariadne-task/`. The copies are made in `<workspace>/ariadne-copies/` and removed after use.
+The states are the same as for a report. For `unknown`, `resume` ends the remaining model process and goes on. `stale` means that `change.patch` changed after completion, and `resume` restores the patch that was checked. The records and the log of the model's commands stay in `<workspace>/.ariadne-task/`. The copies are made in `<workspace>/ariadne-copies/` and removed after use; `resume` removes what a killed run left there.
 
 ## Memory service
 

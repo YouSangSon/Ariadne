@@ -278,9 +278,10 @@ var catalog = []Tool{
 	},
 	{
 		Name:        "list_audit_log",
-		Description: "Return recent audit log entries scoped to a single organization.",
-		Input:       object(organizationID, Field{"limit", optional(positiveInteger(1000))}),
-		Output:      object(okTrue, Field{"organizationId", text}, Field{"entries", list(passthrough)}),
+		Description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
+		Input: object(organizationID, Field{"limit", optional(positiveInteger(1000))}, Field{"tool", optional(nonBlankText)}, Field{"actor", optional(nonBlankText)},
+			Field{"memoryId", optional(positiveInteger(maxSafeInteger))}, Field{"beforeId", optional(positiveInteger(maxSafeInteger))}),
+		Output: object(okTrue, Field{"organizationId", text}, Field{"entries", list(passthrough)}),
 	},
 	{
 		Name:        "start_goal_run",

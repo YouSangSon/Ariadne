@@ -167,6 +167,11 @@ curl -X POST http://localhost:8787/v1/memory/compact \
   -d '{"projectKey": "my-project", "dryRun": false}' | jq
 ```
 
+Exact duplicates are archived down to one copy. Decay archives a record only when
+someone gave it an `importance` with `update_memory`, it is not `durable`, and its
+score is below `decayThreshold`. The score is `importance` halved every
+`halfLifeDays`. A record without an importance never decays.
+
 Default rate limit: 1 apply / hour / org. Tune via custom orchestrator
 deps if needed.
 
@@ -343,6 +348,27 @@ curl -X POST http://localhost:8787/v1/memory/unarchive \
 The restored records get fresh BIGSERIAL ids; the response maps each to
 its original `sourceRecordId` so callers can update references.
 
+## Erase
+
+`delete_memory` archives a memory and keeps its text. To remove the text itself,
+such as a leaked credential or the data of a person who left, run this on the
+server. It needs the database settings of the server and shows what it would
+remove:
+
+```bash
+node --env-file=.env dist/src/cli.js erase --organization-id dev-team --memory 42
+```
+
+Name one target: `--memory <id>`, `--project <key>`, `--user <scope id>` or
+`--all` for the whole organization. Add `--apply` to erase. This cannot be undone.
+
+It removes the memories, their archived copies, vectors, goal runs and context
+packs. If it stops halfway, run it again. `sameTextMemoryIds` lists other memories
+with the same text; erase them too if needed.
+
+These copies stay, so handle them separately: backups and Qdrant snapshots, server
+logs, and audit log rows, which hold IDs and callers but no memory text.
+
 ## Monitoring
 
 ### Process logs
@@ -363,9 +389,13 @@ Key event names to monitor:
 | `compact.sweep_giveup` | warn | Manual investigation (see "Stuck rows"). |
 | `ingest.sweep_giveup` | warn | Manual investigation (see ingest failed rows). |
 | `compact.unarchive_failed` | error | Per-archive failure; check the response outcomes. |
+| `readyz.failed` | warn | A dependency check failed; `reason` has the driver message. Logged once until it recovers or the reason changes. |
+| `tool.error` | error | A tool call failed; `err` has the reason that the caller does not see. |
 | `http.unhandled` | error | Unexpected exception in an HTTP handler. |
 | `compact.sweep_tick_failed` | error | Sweeper threw; loop continues. |
 | `ingest.sweep_tick_failed` | error | Ingest sweeper threw; loop continues. |
+| `ingest.sweep_record_busy` | warn | Another write holds the memory; a later sweep retries it. |
+| `postgres.connection_lost` | warn | A Postgres connection ended or did not answer in time; the next call opens a new one. |
 
 ### Health probes
 
@@ -374,7 +404,8 @@ Key event names to monitor:
   Qdrant when `VECTOR_BACKEND=qdrant` and OpenAI when
   `EMBEDDING_PROVIDER=openai`. `VECTOR_BACKEND=pgvector` deployments do not
   require Qdrant for readiness. Returns 200 when all active probes pass, 503
-  when any active dependency is unreachable.
+  when any active dependency is unreachable or takes longer than 2 seconds
+  (OpenAI: 3).
 
 ### Metrics
 
@@ -387,6 +418,8 @@ Key series:
 - `akasha_http_requests_total{method,route,status}`
 - `akasha_http_request_duration_seconds_count{method,route,status}`
 - `akasha_http_request_duration_seconds_sum{method,route,status}`
+- `akasha_tool_calls_total{tool,outcome}`
+- `akasha_audit_write_failures_total`
 - `akasha_sweeper_ticks_total{worker,status}`
 - `akasha_sweeper_tick_duration_seconds_count{worker,status}`
 - `akasha_sweeper_tick_duration_seconds_sum{worker,status}`

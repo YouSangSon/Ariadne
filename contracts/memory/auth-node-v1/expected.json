@@ -3,18 +3,18 @@
   "source_manifest": {
     "runtime": "v24.22.2",
     "sources_sha256": {
-      "packages/memory/src/domain/policies/assert-organization-id.ts": "cfd9397cdd1dae5a78efadf771b5a3ab236016951110eda3758bbd852ac89668",
+      "packages/memory/src/domain/policies/assert-organization-id.ts": "80b0bfe8e961f9ac861fba478f0f7877302da699164f0500bd75d87a86901b47",
       "packages/memory/src/domain/policies/memory-content.ts": "30af1693e6534f4cb20004863104b0a69d8ee59fbae1bad6d92d11abf2a9d6cf",
-      "packages/memory/src/application/tools/tool-registry-validation.ts": "ce41b58f8f1bd0bbaeb1f0af5176544e6d3a52447bb0e3de36fc96d4257bd6c7",
-      "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "3f08e1d8fc60418dee4899d3e58466b9bcea5a789cf07cba964764a1c6f948bb",
-      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "001fce69cce1c88df89dbae390641ff9764ca3891ea5f0303e8a8511ca0db207",
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "d5b19d14e8b8f901e2b3484bdcf1f370d96527b17bfcba34dd7178c26577f38d",
+      "packages/memory/src/application/tools/tool-registry-validation.ts": "a2a10202b1c3e89bdc9ffbde0d340144427eedf9054388ab14d4640ddb858359",
+      "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "9e62ccaaa156cc8abe483cd7882abcb3817425d0aaf269c0ea4426e02def69dd",
+      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "179a0b2127ff716a5007d7dce15eb3a931b735362daf63e43104fcf93c49a68a",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "0ad10b6cd06e579be3d884474e4823c0f760514c8cfbe3d982dc8ad211ce8afb",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/http/server.ts": "51ceb9f6bbd6ad22634648e0b80e3ff65f4bc51ab5df5a66ef38190a7498601b",
+      "packages/memory/src/interfaces/http/server.ts": "2e10c80bff351385cfa7600b6edf3b00e11a3974551044149ae23b0c84d3f4a0",
       "packages/memory/scripts/auth-contract-goldens.ts": "65b539c71b9af4c2796249b2610e6f34e869b29e9ebd18d3bbc2aa5b9d9672a0"
     },
-    "inputs_sha256": "f107df32e68b3d341c8f413709825abca876354fc03416dad91c514bb2d94b7e"
+    "inputs_sha256": "27ed237a94de54aa9e62a8e7dda9ac0e5e66bf1f86c8690607b5a9ffc414bfc9"
   },
   "challenge_metadata_url": "https://memory.example/.well-known/oauth-protected-resource/mcp",
   "cases": [
@@ -83,7 +83,44 @@
     },
     {
       "id": "tokens-two-colons",
-      "error": "Invalid MEMORY_API_TOKENS entry: tokens may contain at most one colon"
+      "error": "Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role with the role read, write or admin"
+    },
+    {
+      "id": "tokens-roles",
+      "tokens": [
+        {
+          "token": "a",
+          "organizationId": "dev"
+        },
+        {
+          "token": "b",
+          "organizationId": "dev"
+        },
+        {
+          "token": "c",
+          "organizationId": "dev"
+        }
+      ]
+    },
+    {
+      "id": "tokens-unknown-role",
+      "error": "Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role with the role read, write or admin"
+    },
+    {
+      "id": "tokens-empty-role",
+      "error": "Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role with the role read, write or admin"
+    },
+    {
+      "id": "tokens-inherited-name-as-role",
+      "error": "Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role with the role read, write or admin"
+    },
+    {
+      "id": "tokens-role-without-org",
+      "error": "Invalid MEMORY_API_TOKENS entry: organization id is empty"
+    },
+    {
+      "id": "tokens-three-colons",
+      "error": "Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role with the role read, write or admin"
     },
     {
       "id": "tokens-empty-token",
@@ -125,7 +162,7 @@
     },
     {
       "id": "tokens-later-error-wins-over-earlier-valid",
-      "error": "Invalid MEMORY_API_TOKENS entry: tokens may contain at most one colon"
+      "error": "Invalid MEMORY_API_TOKENS entry: use token, token:org or token:org:role with the role read, write or admin"
     },
     {
       "id": "auth-static-bound",
@@ -144,6 +181,43 @@
         "organizationId": null,
         "authType": "static",
         "scopes": null
+      },
+      "verifier_calls": []
+    },
+    {
+      "id": "auth-static-role-read",
+      "principal": {
+        "token": "alpha",
+        "organizationId": "dev-team",
+        "authType": "static",
+        "scopes": [
+          "akasha:read"
+        ]
+      },
+      "verifier_calls": []
+    },
+    {
+      "id": "auth-static-role-write",
+      "principal": {
+        "token": "alpha",
+        "organizationId": "dev-team",
+        "authType": "static",
+        "scopes": [
+          "akasha:read",
+          "akasha:write"
+        ]
+      },
+      "verifier_calls": []
+    },
+    {
+      "id": "auth-static-role-admin",
+      "principal": {
+        "token": "alpha",
+        "organizationId": "dev-team",
+        "authType": "static",
+        "scopes": [
+          "akasha:admin"
+        ]
       },
       "verifier_calls": []
     },
@@ -551,6 +625,24 @@
     {
       "id": "scope-static-skips",
       "ok": true
+    },
+    {
+      "id": "scope-static-role-allowed",
+      "ok": true
+    },
+    {
+      "id": "scope-static-role-refused",
+      "ok": false,
+      "kind": "admin",
+      "challengeScope": "akasha:admin",
+      "insufficient_scope_header": null
+    },
+    {
+      "id": "scope-static-role-compact-apply",
+      "ok": false,
+      "kind": "admin",
+      "challengeScope": "akasha:admin",
+      "insufficient_scope_header": null
     },
     {
       "id": "scope-static-unknown-tool",

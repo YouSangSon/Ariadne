@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { under } from '../change.mjs'
+import { fold, under } from '../change.mjs'
 import { absolutePath, endInside } from './process.mjs'
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -16,7 +16,7 @@ function git(args, { cwd, env = {}, input, refuse } = {}) {
   const { status, error, stdout, stderr } = spawnSync('git', [...QUIET, ...args], {
     cwd, input, maxBuffer: 256 * 1024 * 1024, env: { PATH: absolutePath(), HOME: process.env.HOME, LC_ALL: 'C', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env },
   })
-  if (error || status !== 0 || refuse?.test(stderr)) throw Object.assign(new Error(`git ${args[0]}: ${error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
+  if (error || status !== 0 || refuse?.test(stderr)) throw Object.assign(new Error(`git ${args[0]}: ${error?.code === 'ENOBUFS' ? 'its output is larger than 256 MiB' : error?.message ?? stderr.toString().trim()}`), { stderr: stderr?.toString() })
   return stdout
 }
 const text = (...args) => git(...args).toString().trim()
@@ -112,9 +112,14 @@ export function changeFolders({ workspace, state, include, base }) {
         }
         if (!nested.length) throw error
       }
+      const paths = git(['ls-files', '--cached', '-z'], at).toString().split('\0').filter(Boolean)
+      // On macOS every Unicode form of a name opens the same file, and git adds a file of the commit with a decomposed name once more under the composed one.
+      const added = new Set(changes().filter(({ old }) => old === '000000').map(({ path }) => path)), file = (path) => lstatSync(join(folder, path)).ino
+      const known = new Map(paths.filter((path) => !added.has(path)).map((path) => [fold(path), path]))
+      const again = [...added].filter((path) => known.has(fold(path)) && file(path) === file(known.get(fold(path))))
+      const left = [...paths.filter((path) => under(path, include)), ...again]
       // Not git rm: it looks into a nested repository, and there git runs the commands that its settings name.
-      const included = git(['ls-files', '--cached', '-z'], at).toString().split('\0').filter((path) => path && under(path, include))
-      if (included.length) git(['update-index', '--force-remove', '-z', '--stdin'], { ...at, input: included.join('\0') })
+      if (left.length) git(['update-index', '--force-remove', '-z', '--stdin'], { ...at, input: left.join('\0') })
       const refused = refuse(changes())
       if (refused.length) git(['--literal-pathspecs', 'restore', '--staged', `--source=${base}`, '--pathspec-from-file=-', '--pathspec-file-nul'], { ...at, input: refused.map(({ path }) => path).join('\0') })
       const patch = git(['diff', '--cached', '--binary', '--full-index', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', base], at), patch_sha256 = hash(patch)
@@ -124,6 +129,11 @@ export function changeFolders({ workspace, state, include, base }) {
     patch: (saved) => saved?.patch_sha256 ? readPatch(saved).toString() : '',
     log: (name) => { try { return readFileSync(join(state, `${name}.log`), 'utf8') } catch { return '' } },
     remove: discard,
+    /** Removes what a killed run left of its copies. Only the folder in `keep` still holds something that is not saved. */
+    clear(keep) {
+      const names = existsSync(copies) ? readdirSync(copies).map((entry) => /^((attempt|check)-\d+)(\.partial)?$/.exec(entry)?.[1]) : []
+      for (const name of new Set(names)) if (name && name !== keep) discard(name)
+    },
     /** Project rules come from the commit, never from a file that an attempt could have changed. */
     instructions: () => ['AGENTS.md', 'CLAUDE.md'].flatMap((name) => text(['ls-tree', base, '--', name], within()) ? { name, text: text(['cat-file', 'blob', `${base}:${name}`], within()) } : []),
     unpublish: () => remove(output),

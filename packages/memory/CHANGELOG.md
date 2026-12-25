@@ -10,6 +10,29 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `compact_memory` with `dryRun: false` archived every memory of the project,
+  even one added a second before, because a memory without an importance scored 0.
+  Now only memories with an importance decay, and `durable` ones never do. To
+  bring archived memories back, see
+  [Unarchive](docs/operations.md#unarchive).
+- Text with a NUL character or half of a surrogate pair answers 400, not 500.
+- Agents that saved notes about the same files at the same time got a 500, and
+  the note was lost. PostgreSQL ended one of the saves because of a deadlock.
+- After a database outage or a silent network cut, every call could fail until a
+  restart while `/readyz` still answered 200, and the worker stopped without a
+  message. Postgres connections now have
+  [time limits](docs/configuration.md#time-limits).
+- When Qdrant or the embedding service hung, ten waiting saves took every
+  database connection and nobody could even list memories. Half of the
+  connections now stay free for reads.
+- `npm run db:migrate -- --dry-run` ignored the flag and changed the schema.
+  `db:migrate` and `backup:create` now refuse arguments.
+- The memory CLI answers a usage error in one line with exit code 2 instead of
+  a stack trace.
+- Every call that could use user memories started a `git` process and blocked the
+  server for that time. The Git email is now read once.
+- Work on a goal run that is missing or already closed answers 404, not 500.
+  Input that only the tool itself can check answers 400 with what to change.
 - `backup:create` failed silently: when `pg_dump` failed, it wrote an empty
   dump with a valid checksum and exited 0. It now fails and writes nothing.
   Check each older dump: `gunzip -t FILE` must pass, and
@@ -30,10 +53,60 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   does not wait for a running backup. `npm run db:migrate` always applies it.
 - The production restore steps stop at the first error. They restore into a new
   database and swap the names, so a bad dump leaves the current data in place.
+- Notes with URLs such as `http://localhost:4873/@acme/ui` were refused as
+  database credentials.
 
 ### Changed
 
-- Calls to Qdrant and the OpenAI embeddings API time out after 30 seconds.
+- A server, worker or CLI from before a schema change refuses to start on a newer
+  database. It used to apply its own SQL again and mark the database as old. This
+  protects against builds from now on, not against earlier ones.
+- Postgres now ends a statement of the server after 30 seconds and a wait for a
+  lock after 10 seconds. A write that waits longer for another write to the same
+  memory gets a 503 and can be tried again. Behind PgBouncer the server cannot
+  connect until you [allow the new limits](docs/configuration.md#pgbouncer).
+- A call to Qdrant or the OpenAI embeddings API ends after 10 seconds, and a call
+  to OpenAI is repeated once instead of twice. Raise
+  [`REMOTE_CALL_TIMEOUT_MS`](docs/configuration.md#calls-to-qdrant-and-openai) if
+  yours are slower.
+
+### Security
+
+- No command removed the text of a memory; `delete_memory` only archives it. The new
+  `erase` command [removes it for good](docs/operations.md#erase).
+- A static token could always delete memories and read the audit log. Add a role,
+  as in `token:org:write`, to [limit what it can call](docs/configuration.md#token-roles).
+  A token without a role keeps full access.
+- Tags, project keys and search queries skipped the secret filter, so a
+  credential in them was stored, logged or sent to the embedding service.
+- One search for a 100 KB text of hyphenated words held the server for 40 seconds.
+- The audit log could not answer who changed a memory: every HTTP caller was
+  `http-api`. A row now names the token or the OAuth subject, the memories, the
+  changed fields and the address, and calls refused with 403 are recorded. Filter
+  `list_audit_log` by tool, actor or memory. Answers carry an `x-request-id` that is
+  also in the log.
+- On a server that several people use, their `scope: "user"` memories went into one
+  scope that everyone in the organization could read and change. An OAuth user now
+  has a scope of their own, and reaching another needs `akasha:admin`. With static
+  tokens, pass `userScopeId` or set `DEVELOPER_MEMORY_USER_ID`; a user-scope call
+  without either now fails with 400. To keep using earlier user memories, see
+  [User scopes](docs/configuration.md#user-scopes).
+- A web page could read and write the memories of a server on your machine
+  through `/v1/*`, which lacked the Host and Origin checks of `/mcp`. On a
+  loopback bind `/v1/*` now accepts only loopback names in `Host`, and without
+  tokens or OAuth it also refuses a foreign `Origin`. If a proxy on the same host
+  forwards your public name, rewrite `Host` as
+  [Behind a reverse proxy](docs/deployment.md#behind-a-reverse-proxy) shows.
+- The secret filter missed current token formats, among them GitHub Actions
+  tokens since October 2026, GitLab, PyPI, npm, Hugging Face, Vault and Azure
+  tokens, temporary AWS keys and Basic credentials. It refuses them now. See
+  [the full list](docs/security.md#secret-scrubbing). Memories stored earlier
+  are not scanned again.
+- One 1 MB request with a repeated marker could hold the server for minutes in
+  the secret filter.
+- MCP tools over HTTP and `/readyz`, which needs no token, showed driver messages
+  with the database account and internal addresses. The reason is now only in the
+  server log.
 
 ## [1.0.0]
 

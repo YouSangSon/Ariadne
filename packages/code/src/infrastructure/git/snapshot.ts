@@ -55,6 +55,18 @@ export function gitIgnoredPaths(repoRoot: string, paths: readonly string[]): Set
   }
 }
 
+/** Files that differ from this commit or that Git does not track, or null when Git cannot tell. */
+export function pathsChangedSinceCommit(repoRoot: string, commitSha: string): string[] | null {
+  if (!/^[0-9a-f]{40,64}$/.test(commitSha)) return null; // It comes from the database file, and Git must not read it as an option.
+  try {
+    const changed = gitRaw(repoRoot, ['diff', '--name-only', '-z', '--no-renames', '--relative', '--ignore-submodules=none', commitSha, '--']);
+    const untracked = gitRaw(repoRoot, ['ls-files', '--others', '--exclude-standard', '-z']);
+    return `${changed}${untracked}`.split('\0').filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
 function readCommitSha(repoRoot: string): string | null {
   try {
     return git(repoRoot, ['rev-parse', 'HEAD']) || null;
@@ -120,6 +132,7 @@ function gitRaw(repoRoot: string, args: string[], input = ''): string {
     cwd: repoRoot,
     encoding: 'utf8',
     input,
+    maxBuffer: 64 * 1024 * 1024,
     stdio: ['pipe', 'pipe', 'ignore']
   });
 }

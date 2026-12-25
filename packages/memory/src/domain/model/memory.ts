@@ -206,6 +206,8 @@ export type StartGoalRunInput = {
 export type RecordIterationInput = {
   organizationId: string;
   goalRunId: number;
+  /** Set when the caller may use no user scope but this one. */
+  onlyUserScopeId?: string;
   attempt: string;
   outcome: GoalRunIterationOutcome;
   summary?: string | null;
@@ -223,5 +225,6 @@ export type ListGoalRunsInput = {
 export type CloseGoalRunInput = {
   organizationId: string;
   goalRunId: number;
+  onlyUserScopeId?: string;
   note?: string | null;
 };

@@ -157,7 +157,7 @@ func scenarioHandler(t *testing.T, scenario fixtureScenario, handled *any, mcpPa
 		w.WriteHeader(http.StatusOK)
 	})
 	if scenario.Server.LoopbackConfig {
-		options.MCPAllowedHosts = LoopbackMCPHosts
+		options.AllowedHosts = LoopbackHosts
 	}
 	return NewHandler(options)
 }

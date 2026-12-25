@@ -6,7 +6,7 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 
 ## [Unreleased]
 
-업그레이드하기 전에 `.parallax/impact.db`를 [백업](docs/operations.ko.md#memory-백업)하세요. 처음 쓸 때 데이터베이스가 schema v18로 바뀝니다. 설치한 Git hook은 복사본이므로 `parallax install-hook`을 다시 실행하세요.
+처음 쓸 때 데이터베이스가 schema v19로 바뀝니다. 그 전에 [이전 데이터베이스의 복사본](docs/operations.ko.md#스키마-업그레이드-전-복사본)을 `.parallax/impact.v17.db`로 남기므로 같은 크기의 디스크 여유 공간이 필요합니다. 필요 없어지면 직접 삭제하세요. 설치한 Git hook은 복사본이므로 `parallax install-hook`을 다시 실행하세요.
 
 ### 추가
 
@@ -27,10 +27,17 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 
 - 로컬 UI 서버가 다른 `Host` 헤더를 거절합니다. 전에는 웹 페이지가 자기 도메인을 127.0.0.1로 돌려 로컬 리포트를 읽을 수 있었습니다.
 - 모든 `PRIVATE KEY` 블록과, 따옴표로 감싸거나 소문자 또는 `SecretAccessKey` 형태로 쓴 AWS 비밀 키를 가립니다.
+- 지금 쓰이는 토큰 형식을 가리지 못하던 문제. 2026년 10월부터 쓰는 GitHub Actions 토큰은 서명이 출력에 그대로 남았습니다. GitLab, PyPI, Hugging Face, Vault, Azure 토큰, AWS 임시 키, Basic 자격증명, 끝 줄이 잘린 private key는 전혀 가리지 못했습니다.
+- 한 파일에 같은 표식이 반복되면 가리는 데 몇 분이 걸리던 문제.
 
 ### 수정
 
-- 500자가 넘는 기억이 비밀값으로 오인되어 `[REDACTED]`로 저장되던 문제. 이미 그렇게 저장된 값은 복구할 수 없습니다.
+- 변경된 모듈의 이름을 언급한 문서가 많으면 impact gate가 통과하던 문제. 언급이 fan-out 한도를 다 채워, 모듈을 import하는 파일이 빠졌습니다. 이제 import하는 파일을 먼저 남깁니다.
+- 인덱스가 오래돼도 `analyze`와 `pr triage`가 아무 말 없이 통과해, 변경 파일을 import하는 새 파일을 놓치던 문제. 이제 경고를 출력하고, 그런 파일이 있으면 `parallax index`를 다시 실행할 때까지 실패합니다.
+- 인덱싱하는 동안 fact를 기억하면 인덱싱이 실패하던 문제. 이제 그 fact 위에서 끝까지 진행합니다.
+- 다른 Parallax 프로세스가 쓰는 중이면 `database is locked`라고만 나오던 문제. 이제 5초 대신 10초를 기다리고, 그래도 안 되면 이유를 알려 줍니다.
+- fan-out 한도로 빠진 문서 같은 약한 의존 파일 뒤에 확실한 의존 파일이 있어도 `analyze`가 통과할 수 있던 문제.
+- 500자가 넘거나 `task-queue-worker-processor` 같은 이름이 든 기억이 비밀값으로 오인되어 `[REDACTED]`로 저장되던 문제. 이미 그렇게 저장된 값은 복구할 수 없습니다. 리포트에서도 그런 이름이 깨졌습니다.
 - 병합하거나 분기한 branch의 fact, 다시 기억한 fact, 세션을 가져오는 동안 기억한 fact가 recall에 나오지 않던 문제.
 - branch GC가 active branch에서 쓰는 fact나 방금 분기한 branch를 숨기던 문제.
 - 시계가 뒤로 가면 철회하거나 대체한 fact가 다시 나타나던 문제.
@@ -39,6 +46,7 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 - impact 분석이 삭제되거나 이름이 바뀐 파일과 비ASCII 이름의 파일, `build`처럼 인덱스가 건너뛰는 디렉터리의 파일을 놓치던 문제.
 - 저장소 밖을 가리키는 symlink가 변경되면 분석이 중단되던 문제.
 - 읽을 수 없거나 너무 깊게 중첩된 파일 하나 때문에 인덱싱 전체가 멈추던 문제.
+- 조금만 바꿔도 다시 인덱싱하는 데 처음보다 몇 배 오래 걸리고, 기억한 fact가 많을수록 더 느려지던 문제. 인덱싱할 때마다 데이터베이스도 커졌습니다. 이미 커진 파일은 [직접 줄이기](docs/operations.ko.md#데이터베이스-크기) 전까지 크기가 그대로입니다.
 
 ## [0.1.0] - 첫 릴리스
 

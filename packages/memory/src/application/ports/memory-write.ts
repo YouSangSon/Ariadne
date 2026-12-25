@@ -1,3 +1,4 @@
+import { CallerError } from "../../domain/errors.js";
 import type { AddMemoryInput, IngestJob, SearchMemoryResult } from "../../domain/model/memory.js";
 import type { ChunkEmbeddingConfig, EmbeddingClient, MemoryChunkRepository } from "./indexing.js";
 import type { ArchiveRow, MemoryArchiveRepository } from "./memory-archive.js";
@@ -16,6 +17,14 @@ export type MemoryWriteScope = {
   vectorIndex: VectorIndex;
   writes: MemoryWriteCoordinator;
 };
+
+// A write waited too long, for the lock of the memory or for its turn. Nothing was changed.
+export class MemoryWriteBusyError extends CallerError {
+  constructor(message = "another write to this memory is still running; try again", options?: ErrorOptions) {
+    super(message, "busy", options);
+    this.name = "MemoryWriteBusyError";
+  }
+}
 
 export type MemoryWriteCoordinator = {
   record<T>(organizationId: string, recordIds: readonly number[], work: (scope: MemoryWriteScope) => Promise<T>): Promise<T>;

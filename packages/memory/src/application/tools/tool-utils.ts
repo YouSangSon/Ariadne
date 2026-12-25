@@ -1,4 +1,6 @@
+import { CallerError } from "../../domain/errors.js";
 import type { AddMemoryInput, ScopeType } from "../../domain/model/memory.js";
+import { UserScopeRequiredError } from "./user-scope.js";
 
 export const SUPPORTED_MEMORY_KINDS = ["decision", "summary", "fact"] as const;
 export const SUPPORTED_DURABILITY_VALUES = [
@@ -34,16 +36,16 @@ export function requireProjectKey(
   scope: ScopeType,
 ): string {
   if (projectKey === undefined) {
-    throw new Error(
+    throw new CallerError(
       `projectKey is required for ${scope} scope operations and must contain non-whitespace text`,
     );
   }
   if (typeof projectKey !== "string") {
-    throw new Error("projectKey must be a string");
+    throw new CallerError("projectKey must be a string");
   }
   const normalized = projectKey.trim();
   if (normalized.length === 0) {
-    throw new Error(
+    throw new CallerError(
       `projectKey is required for ${scope} scope operations and must contain non-whitespace text`,
     );
   }
@@ -53,14 +55,14 @@ export function requireProjectKey(
 
 export function requireUserScopeId(userScopeId: unknown): string {
   if (userScopeId === undefined) {
-    throw new Error("userScopeId could not be resolved to non-whitespace text");
+    throw new UserScopeRequiredError();
   }
   if (typeof userScopeId !== "string") {
-    throw new Error("userScopeId must be a string");
+    throw new CallerError("userScopeId must be a string");
   }
   const normalized = userScopeId.trim();
   if (normalized.length === 0) {
-    throw new Error("userScopeId could not be resolved to non-whitespace text");
+    throw new CallerError("userScopeId could not be resolved to non-whitespace text");
   }
 
   return normalized;
@@ -71,10 +73,10 @@ export function normalizeLimit(limit: number | undefined): number {
     return 10;
   }
   if (typeof limit !== "number") {
-    throw new Error("limit must be a number");
+    throw new CallerError("limit must be a number");
   }
   if (!Number.isInteger(limit) || limit <= 0 || limit > 100) {
-    throw new Error("limit must be a positive integer up to 100");
+    throw new CallerError("limit must be a positive integer up to 100");
   }
   return limit;
 }
@@ -87,7 +89,7 @@ export function optionalNonBlankText(
     return null;
   }
   if (typeof value !== "string") {
-    throw new Error(`${fieldName} must be a string`);
+    throw new CallerError(`${fieldName} must be a string`);
   }
   const normalized = value.trim();
   return normalized.length === 0 ? null : normalized;
@@ -101,7 +103,7 @@ export function assertPositiveIntegerArray(
     return;
   }
   if (!Array.isArray(values)) {
-    throw new Error(`${fieldName} must be an array`);
+    throw new CallerError(`${fieldName} must be an array`);
   }
   for (const value of values) {
     assertPositiveInteger(value, fieldName);
@@ -110,7 +112,7 @@ export function assertPositiveIntegerArray(
 
 export function assertPositiveInteger(value: number, fieldName: string): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error(`${fieldName} must be a positive safe integer`);
+    throw new CallerError(`${fieldName} must be a positive safe integer`);
   }
 }
 
@@ -124,7 +126,7 @@ export function assertOptionalPositiveInteger(
   }
   assertPositiveInteger(value, fieldName);
   if (max !== undefined && value > max) {
-    throw new Error(`${fieldName} must be at most ${max}`);
+    throw new CallerError(`${fieldName} must be at most ${max}`);
   }
 }
 
@@ -140,7 +142,7 @@ export function assertOptionalPostgresInteger(
     value < POSTGRES_INTEGER_MIN ||
     value > POSTGRES_INTEGER_MAX
   ) {
-    throw new Error(`${fieldName} must be a Postgres integer`);
+    throw new CallerError(`${fieldName} must be a Postgres integer`);
   }
 }
 
@@ -153,7 +155,7 @@ export function assertOptionalAllowedValue(
     return;
   }
   if (!allowedValues.includes(value)) {
-    throw new Error(
+    throw new CallerError(
       `${fieldName} must be one of: ${allowedValues.join(", ")}`,
     );
   }
@@ -165,7 +167,7 @@ export function assertAllowedValue(
   allowedValues: readonly string[],
 ): void {
   if (value === undefined || !allowedValues.includes(value)) {
-    throw new Error(
+    throw new CallerError(
       `${fieldName} must be one of: ${allowedValues.join(", ")}`,
     );
   }
@@ -179,7 +181,7 @@ export function assertOptionalNonNegativeFiniteNumber(
     return;
   }
   if (!Number.isFinite(value) || value < 0) {
-    throw new Error(`${fieldName} must be a non-negative finite number`);
+    throw new CallerError(`${fieldName} must be a non-negative finite number`);
   }
 }
 
@@ -192,10 +194,10 @@ export function assertOptionalPositiveFiniteNumber(
     return;
   }
   if (!Number.isFinite(value) || value <= 0) {
-    throw new Error(`${fieldName} must be a positive finite number`);
+    throw new CallerError(`${fieldName} must be a positive finite number`);
   }
   if (max !== undefined && value > max) {
-    throw new Error(`${fieldName} must be at most ${max}`);
+    throw new CallerError(`${fieldName} must be at most ${max}`);
   }
 }
 
@@ -213,7 +215,7 @@ export function assertProvidedScopeIdentifiers(input: {
 
 export function ensureGovernanceCanonicalMode(hasOverrides: boolean): void {
   if (hasOverrides) {
-    throw new Error(
+    throw new CallerError(
       "memory governance tools require canonical services (Postgres + vector index); " +
         "legacy repository or retrieval overrides are not supported.",
     );
@@ -222,7 +224,7 @@ export function ensureGovernanceCanonicalMode(hasOverrides: boolean): void {
 
 export function toMemoryType(kind: string): AddMemoryInput["memoryType"] {
   if (typeof kind !== "string") {
-    throw new Error("memory kind must be a string");
+    throw new CallerError("memory kind must be a string");
   }
 
   switch (kind) {
@@ -231,13 +233,13 @@ export function toMemoryType(kind: string): AddMemoryInput["memoryType"] {
     case "fact":
       return kind;
     default:
-      throw new Error(`Unsupported memory kind: ${kind}`);
+      throw new CallerError(`Unsupported memory kind: ${kind}`);
   }
 }
 
 export function summarize(content: string): string {
   if (typeof content !== "string") {
-    throw new Error("content must be a string");
+    throw new CallerError("content must be a string");
   }
 
   return content.slice(0, 80);

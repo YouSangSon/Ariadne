@@ -55,10 +55,14 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 
 | 상태 | 이유 |
 |---|---|
+| 400 | 입력이 올바르지 않음. 메시지에 고칠 점이 나옴 |
 | 401 | `Authorization` 헤더 누락 / 알 수 없음 / 잘못된 형식 |
-| 403 | 토큰이 다른 org에 바인딩됨 (body / 헤더와 불일치), 또는 OAuth token에 필요한 scope 없음 (`insufficient_scope`) |
+| 403 | 토큰이 다른 org에 바인딩됨 (body / 헤더와 불일치), OAuth token에 필요한 scope 없음 (`insufficient_scope`), 또는 `userScopeId` 가 다른 사용자의 것 |
+| 404 | goal run이 없거나 이미 닫힘 |
+| 409 | `expectedRecordDigest` 를 읽은 뒤에 기억이 바뀜 |
 | 429 | 토큰별 rate limit 소진 |
-| 503 | `/readyz` 가 의존성 outage 감지 (아래 health 섹션 참조) |
+| 500 | 호출자가 고칠 수 없는 실패. 메시지는 항상 `internal server error` 이고 이유는 서버 로그에 남음. HTTP로 부른 MCP 도구도 같은 문구로 답함 |
+| 503 | `/readyz` 가 의존성 outage 감지 (아래 health 섹션 참조). 또는 다른 쓰기가 `PG_LOCK_TIMEOUT_MS` 보다 오래 그 기억을 잡고 있거나, 쓰기가 다른 쓰기를 30초 동안 기다림. 뒤의 두 경우에는 바뀐 것이 없으니 `Retry-After` 초 뒤에 다시 시도 |
 
 ## 응답 shape
 
@@ -73,6 +77,11 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 ```
 
 MCP 응답은 SDK 네이티브 shape을 사용 — envelope 없음.
+
+OAuth 사용자는 본인 scope를 쓰므로 `userScopeId` 를 적지 않아도 됩니다. Static token으로
+user scope를 쓰려면 `userScopeId` 를 적거나 서버에 `DEVELOPER_MEMORY_USER_ID` 가
+있어야 하며, 둘 다 없으면 400입니다. 다른 사용자의 기억이나 goal run은 없는 것처럼
+응답합니다. [User scope](configuration.ko.md#user-scope)를 보세요.
 
 도구 결과는 MCP 클라이언트에 다음 두 형태로도 노출됩니다:
 
@@ -146,7 +155,7 @@ type AddMemoryInput = {
   organizationId?: string;       // 토큰 바인딩이 있으면 덮어씀
   projectKey?: string;           // project scope 시 필수
   scope?: "project" | "user";    // 기본 "project"
-  userScopeId?: string;          // user scope 시 필수
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   kind: "decision" | "summary" | "fact"; // decision | summary | fact
   content: string;               // 자유 텍스트; 쓰기 시 secret-scrub 적용
 };
@@ -183,7 +192,7 @@ type SearchMemoryInput = {
   organizationId?: string;
   projectKey: string;            // 필수
   query: string;
-  userScopeId?: string;          // user-scope 결과 포함
+  userScopeId?: string;          // 함께 찾을 user 기억의 주인
   includeUser?: boolean;         // 기본 true; false로 설정 시 user-scope 결과 제외
   limit?: number;                // 기본 10
 };
@@ -343,7 +352,7 @@ type ListMemoryInput = {
   organizationId?: string;
   projectKey?: string;           // project scope 시 필수
   scope?: "project" | "user";    // 기본 "project"
-  userScopeId?: string;          // user scope 시 필수
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   includeArchived?: boolean;
   tag?: string;
   limit?: number;                // 최대 5000
@@ -378,7 +387,7 @@ type InspectMemoryGraphInput = {
   organizationId?: string;
   projectKey?: string;           // project scope 시 필수
   scope?: "project" | "user";    // 기본 "project"
-  userScopeId?: string;          // user scope 시 필수
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   kind?: EntityKind;
   query?: string;                // normalized/display text 필터
   includeArchived?: boolean;
@@ -586,7 +595,7 @@ type CompactMemoryInput = {
   userScopeId?: string;
   dryRun?: boolean;              // 기본 true; STRICT boolean 체크
   limit?: number;
-  decayThreshold?: number;       // 기본 0.5
+  decayThreshold?: number;       // 기본 0.5. importance가 없거나 durable인 기록은 decay되지 않음
   halfLifeDays?: number;         // 기본 30
   semanticDedupThreshold?: number; // (0, 1]; 설정 시 exact-match 대체
 };
@@ -671,7 +680,11 @@ id와 매핑됩니다. 복원 레코드·재시도 작업·아카이브의 복�
 ```ts
 type ListAuditLogInput = {
   organizationId?: string;
-  limit?: number;                // 기본 100
+  limit?: number;                // 기본 100, 최대 1000
+  tool?: string;
+  actor?: string;
+  memoryId?: number;             // 이 기억을 읽거나 바꾼 호출
+  beforeId?: number;             // 더 오래된 entry: 앞 쪽의 마지막 id
 };
 
 type ListAuditLogResult = {
@@ -687,6 +700,18 @@ type ListAuditLogResult = {
     errorMessage: string | null;
     durationMs: number;
     requestId: string | null;
+    metadata: {
+      memoryIds?: number[];      // 읽거나 바꾸거나 archive한 기억
+      archiveIds?: number[];
+      goalRunIds?: number[];
+      changedFields?: string[];  // update_memory
+      via?: "http" | "mcp";
+      address?: string;          // proxy 뒤에서는 proxy 주소
+      issuer?: string;
+      denied?: true;             // 403으로 거부함
+      requestedOrganizationId?: string;
+      // chunkCount, dryRun 같은 도구별 건수와 표시
+    } | null;
     createdAt: string;
   }>;
 };
@@ -695,6 +720,18 @@ type ListAuditLogResult = {
 HTTP: `POST /v1/audit/list`
 
 읽기 전용. 토큰 바인딩으로 org-scope; 다른 org의 entry는 누출되지 않음.
+
+- `actor` 는 `oauth:<subject>` 또는 `token:<토큰 SHA-256의 앞 12자리>` 입니다. 뒤의
+  값은 `printf %s "$TOKEN" | shasum -a 256 | cut -c1-12` 로 확인합니다. 자격증명이
+  없는 호출은 `anonymous`, `stdio`, `cli` 입니다. 사람이나 서비스마다 토큰을 따로
+  주어야 기록에서 구분됩니다. 짧은 토큰은 이 값으로 추측할 수 있으니 길고 무작위인
+  토큰을 쓰세요.
+- `requestId` 는 응답의 `x-request-id` 헤더와 서버 로그에도 있습니다.
+- `metadata` 에는 ID, 건수, 필드 이름만 있고 기억의 글, 태그, 검색어는 없습니다. 이
+  버전 전에 쓴 행에는 metadata가 없습니다.
+호출자가 고칠 수 없는 원인이면 `errorMessage`는 `internal server error`이고, 실제
+이유는 같은 `requestId`의 서버 로그에 있습니다. 이전 버전이 남긴 행은 저장된 문구를
+그대로 보여 줍니다.
 
 ---
 
@@ -705,7 +742,7 @@ type StartGoalRunInput = {
   organizationId?: string;
   scope?: "project" | "user";    // 기본 "project"
   projectKey?: string;           // project scope 시 필수
-  userScopeId?: string;          // memory user-scope tool과 같은 방식으로 resolve
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   goal: string;                  // secret-scrubbed
   terminationCriteria?: string | null; // 있으면 secret-scrubbed
 };
@@ -812,7 +849,7 @@ type ListGoalRunsInput = {
   organizationId?: string;
   scope?: "project" | "user";    // 기본 "project"
   projectKey?: string;           // project scope 시 필수
-  userScopeId?: string;          // memory user-scope tool과 같은 방식으로 resolve
+  userScopeId?: string;          // user scope: configuration의 "User scope" 참고
   status?: "active" | "completed" | "abandoned";
 };
 
@@ -944,7 +981,8 @@ candidate attempt를 embedding하고 같은 goal run의 이전 failed iteration�
 
 - **200** — 모든 프로브 통과 시 (각 상태 포함)
 - **503** — 의존성 하나라도 연결 불가 시 (load balancer drain 또는 Kubernetes
-  readiness 실패)
+  readiness 실패). 이 경로는 토큰 없이 부를 수 있으므로 이유는 서버 로그에
+  `readyz.failed` 로 남깁니다
 
 내장 프로덕션 서버(`startOperatorServer`)는 다음 프로브를 자동으로 연결합니다:
 
@@ -977,6 +1015,8 @@ Kubernetes readiness probe, Docker `HEALTHCHECK`, 외부 업타임 모니터에 
 
 노출되는 background sweeper metrics (loop tick이 실제로 돈 뒤에만 생성):
 
+- `akasha_tool_calls_total{tool,outcome}` — `ok`, `error`, `denied` 로 끝난 도구 호출.
+- `akasha_audit_write_failures_total` — 쓰지 못한 감사 행.
 - `akasha_sweeper_ticks_total{worker,status}` — compaction/ingest sweeper tick
   counter.
 - `akasha_sweeper_tick_duration_seconds_count{worker,status}` — sweeper tick

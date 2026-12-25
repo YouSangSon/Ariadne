@@ -123,7 +123,7 @@ func assemble(c Config) (*Server, error) {
 		options.Resource, options.Metadata = &resource, metadata
 	}
 	if domain.IsLoopbackHost(c.Host) {
-		options.MCPAllowedHosts = httpapi.LoopbackMCPHosts // Node's DNS rebinding defense for a loopback bind
+		options.AllowedHosts = httpapi.LoopbackHosts // Node's DNS rebinding defense for a loopback bind
 	}
 	// MCP tool calls share the REST executor and resource, so insufficient_scope names the gate's metadata URL.
 	options.MCP = httpapi.NewMCPHandler(application.ToolCaller{Execute: c.Execute, Resource: options.Resource}, logger)

@@ -2,7 +2,7 @@
   "name": "ariadne",
   "version": "0.1.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "type": "module",
   "description": "An integrated agent harness for user goals, context, tools and verified outcomes.",
   "engines": { "node": ">=24.22.2" },

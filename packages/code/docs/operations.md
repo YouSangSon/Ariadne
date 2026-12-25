@@ -37,9 +37,12 @@ Re-indexing restores only what comes from the repository. Remembered facts, memo
 
 Symptom:
 
-- `analyze` warns that the latest index was created from a different git commit.
-- `analyze` warns that the working tree dirty state changed after indexing.
+- `analyze` or `pr triage` warns that the latest index was created from a different git commit.
+- `analyze` or `pr triage` warns that the working tree dirty state changed after indexing.
 - A changed file is missing from the latest index.
+- A file is listed as `Impact unknown` because it was added or changed after the index run.
+
+The warnings alone do not fail the gate. The last two do, because the report could miss a file that the change affects.
 
 Fix:
 
@@ -185,6 +188,28 @@ node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec(\
 Do not copy `impact.db` with `cp` while it is in use: recent writes can still be in `impact.db-wal`. Keep the copy outside `.parallax` and out of version control.
 
 To restore, stop every process that uses the database, move the current `.parallax` aside, run `parallax init`, copy the backup over `.parallax/impact.db`, then run `parallax index`.
+
+### Copy before a schema upgrade
+
+The first write with a newer version can move the database to a newer schema. Before that, Parallax keeps a copy of the old database next to it, for example `.parallax/impact.v17.db`, and prints where the copy is.
+
+- The copy needs about as much free disk space as `impact.db` uses. If the copy fails, the upgrade does not start, nothing is changed, and the error says why. Commands that only read still work.
+- An earlier copy is never overwritten. The next copy gets a number, such as `impact.v17.2.db`.
+- Parallax never deletes a copy. Delete it when you no longer need it.
+- Other commands wait up to 5 seconds during the upgrade and can then fail with `database is locked`. Run them again.
+
+To go back to the older version, stop every process that uses the database. Move `impact.db`, `impact.db-wal` and `impact.db-shm` out of `.parallax` (the last two may not exist), then copy `impact.v17.db` to `impact.db`. Facts remembered after the upgrade are only in the newer database.
+
+## Database size
+
+An index run replaces the rows of the run before it, so the size of `impact.db` follows the repository and its memory, not the number of runs. Two things stay: the last run that contained a file that is now deleted, which analysis of that file needs, and the history of remembered facts.
+
+The space of deleted rows is used again, but the file does not get smaller by itself. A database that grew with an older version can be shrunk. Stop every process that uses it, then run:
+
+```bash
+node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec('VACUUM')"
+parallax index
+```
 
 ## Recovery rule
 

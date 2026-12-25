@@ -8,8 +8,9 @@ import type { AdapterRunInsight, EntityRef, Evidence } from "../../domain/model.
 import { redactSecrets } from "../../domain/security/redaction.js";
 import { createImportResolver, importPathCandidates } from "../extractors/multi-language-regex.js";
 import { makeEvidence } from "../filesystem/impact-sources.js";
+import { sourcesChangedSince } from "../filesystem/index-scan.js";
 import { resolveInsideRoot } from "../filesystem/security.js";
-import { readGitSnapshot } from "../git/snapshot.js";
+import { pathsChangedSinceCommit, readGitSnapshot } from "../git/snapshot.js";
 import { loadCrossRepoImpactsForChangedContract } from "./cross-repo-impact.js";
 import { ensureRepo, getRepoId, latestCompletedIndexRun, openDatabase } from "./store.js";
 
@@ -235,7 +236,8 @@ function loadCanonicalReverseRows(
           AND r.target_entity_id = ?
           AND r.index_run_id = ?
           AND source.path IS NOT NULL
-        ORDER BY source.path, r.kind, r.id
+        ORDER BY CASE r.confidence WHEN 'proven' THEN 0 WHEN 'inferred' THEN 1 WHEN 'heuristic' THEN 2 ELSE 3 END,
+          source.path, r.kind, r.id
         LIMIT ?
       )
       SELECT
@@ -330,23 +332,31 @@ function loadLegacyImpactRows(
   });
 }
 
-function loadUnresolvedImporters(
+function loadImportResolver(
   db: ReturnType<typeof openDatabase>,
   repoRoot: string,
   repoId: number,
-  indexRunId: number,
-  files: readonly string[],
-  features: AnalyzerSchemaFeatures
-): Map<string, CanonicalImpactRow[]> {
+  indexRunId: number
+): ReturnType<typeof createImportResolver> {
   const configs = db.prepare("SELECT path FROM files WHERE repo_id = ? AND index_run_id = ? AND (path = 'tsconfig.json' OR path LIKE '%/tsconfig.json') ORDER BY path")
     .all(repoId, indexRunId) as Array<{ path: string }>;
-  const resolver = createImportResolver(configs.flatMap(({ path }) => {
+  return createImportResolver(configs.flatMap(({ path }) => {
     try {
       return [{ relativePath: path, content: readFileSync(resolveInsideRoot(repoRoot, path), 'utf8') }];
     } catch {
       return []; // Without the file its aliases no longer resolve anything.
     }
   }));
+}
+
+function loadUnresolvedImporters(
+  db: ReturnType<typeof openDatabase>,
+  repoId: number,
+  indexRunId: number,
+  files: readonly string[],
+  resolver: ReturnType<typeof createImportResolver>,
+  features: AnalyzerSchemaFeatures
+): Map<string, CanonicalImpactRow[]> {
   const imports = db.prepare(`
     SELECT r.source_entity_id AS source, source.path AS source_path, r.target_entity_id AS target, r.provenance AS specifier
     FROM relations r
@@ -354,6 +364,7 @@ function loadUnresolvedImporters(
     JOIN entities target ON target.id = r.target_entity_id
     WHERE r.repo_id = ? AND r.index_run_id = ? AND r.kind = 'DEPENDS_ON'
       AND source.path IS NOT NULL AND target.kind = 'external_entity'
+    ORDER BY source.path, r.id
   `).all(repoId, indexRunId) as Array<{ source: string; source_path: string; target: string; specifier: string }>;
   const wanted = new Set(files);
   const importers = new Map<string, CanonicalImpactRow[]>();
@@ -377,12 +388,31 @@ function loadUnresolvedImporters(
   return importers;
 }
 
+function loadChangedSources(
+  db: ReturnType<typeof openDatabase>,
+  repoRoot: string,
+  repoId: number,
+  indexRunId: number,
+  features: AnalyzerSchemaFeatures
+): string[] {
+  const { started_at: startedAt } = db.prepare('SELECT started_at FROM index_runs WHERE id = ?').get(indexRunId) as { started_at: string };
+  const snapshot = features.gitSnapshotColumns
+    ? db.prepare('SELECT git_commit_sha, git_branch_name, git_is_dirty FROM index_runs WHERE id = ?').get(indexRunId) as IndexRunSnapshotRow
+    : undefined;
+  const indexed = db.prepare('SELECT path FROM files WHERE repo_id = ? AND index_run_id = ?').all(repoId, indexRunId) as Array<{ path: string }>;
+  // What a dirty tree held is not known to Git, so only a clean index can be compared with its commit.
+  const gitPaths = snapshot?.git_commit_sha && snapshot.git_is_dirty === 0 ? pathsChangedSinceCommit(repoRoot, snapshot.git_commit_sha) : null;
+  return sourcesChangedSince(repoRoot, Date.parse(`${startedAt.replace(' ', 'T')}Z`), new Set(indexed.map((file) => file.path)), gitPaths);
+}
+
 export function openAnalysisSession(repoRoot: string, readOnly: boolean): AnalysisSession {
   const db = openDatabase(repoRoot, readOnly ? { readOnly: true } : {});
   try {
     const repoId = readOnly ? getRepoId(db, repoRoot) : ensureRepo(db, repoRoot);
     const indexRunId = latestCompletedIndexRun(db, repoId);
     const features = detectAnalyzerSchemaFeatures(db);
+    let resolver: ReturnType<typeof createImportResolver> | undefined;
+    const importResolver = () => resolver ??= loadImportResolver(db, repoRoot, repoId, indexRunId);
     const viewAt = (runId: number): AnalysisView => ({
       inboundRelations: (entityId, limit) => loadCanonicalReverseRows(db, repoId, runId, entityId, limit, features),
       legacyImpacts: (file) => loadLegacyImpactRows(db, repoRoot, repoId, runId, file),
@@ -398,7 +428,9 @@ export function openAnalysisSession(repoRoot: string, readOnly: boolean): Analys
       skippedFiles: () => (db.prepare("SELECT path, reason FROM index_coverage WHERE index_run_id = ? AND status = 'skipped' ORDER BY path")
         .all(indexRunId) as Array<{ path: string; reason: string }>)
         .map((row) => ({ path: pathBeforeDiagnosticMarker(row.path), reason: row.reason })),
-      unresolvedImporters: (files) => loadUnresolvedImporters(db, repoRoot, repoId, indexRunId, files, features),
+      unresolvedImporters: (files) => loadUnresolvedImporters(db, repoId, indexRunId, files, importResolver(), features),
+      aliasTargets: (sourcePath, specifier) => importResolver().resolve(sourcePath, specifier),
+      changedSources: () => loadChangedSources(db, repoRoot, repoId, indexRunId, features),
       gitWarnings() {
         const warnings: string[] = [];
         if (features.gitSnapshotColumns) appendGitSnapshotWarnings(db, repoId, indexRunId, repoRoot, warnings);

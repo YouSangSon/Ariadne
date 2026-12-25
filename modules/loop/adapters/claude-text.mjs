@@ -1,8 +1,8 @@
-import { closeSync, fstatSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scrub } from '../../../lib/scrub.mjs'
-import { cleanEnv, runProcess, startedAt } from './process.mjs'
+import { cleanEnv, runProcess, startedAt, tail } from './process.mjs'
 
 /** Turns the last result event of the CLI into an outcome. A cost that was not observed stays undefined. */
 export function claudeAnswer({ ended, error, pid }, events, errors) {
@@ -34,9 +34,7 @@ export function claudeText({ command, model, effort, timeout }) {
         { cwd, env: { ...cleanEnv(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stderr, timeout, stopped, onStart })
       let events = []
       try { events = [JSON.parse(run.output)].flat() } catch { /* no result: usage stays unknown */ }
-      const errors = Buffer.alloc(fstatSync(stderr).size)
-      readSync(stderr, errors, 0, errors.length, 0)
-      return claudeAnswer(run, events, errors.toString())
+      return claudeAnswer(run, events, tail(stderr, 8000))
     } finally { closeSync(stderr); rmSync(cwd, { recursive: true, force: true }) }
   }
 }

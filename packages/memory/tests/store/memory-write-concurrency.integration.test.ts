@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import http from "node:http";
+import net from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { eraseMemory } from "../../src/application/usecases/erase-memory.js";
+import type { ErasureTarget } from "../../src/application/ports/memory-erasure.js";
+import { createMemoryErasureRepository } from "../../src/infrastructure/postgres/memory-erasure.js";
 import { applyCompaction } from "../../src/application/usecases/apply-compaction.js";
 import { runIngestSweep } from "../../src/application/usecases/ingest-sweeper.js";
+import { runOutboxSweep } from "../../src/application/usecases/outbox-sweeper.js";
 import { unarchiveCompaction } from "../../src/application/usecases/unarchive-compaction.js";
 import {
   createPgPool,
@@ -15,12 +22,15 @@ import { createGoalRunRepository } from "../../src/infrastructure/postgres/goal-
 import { createIngestJobRepository } from "../../src/infrastructure/postgres/ingest-job-repository.js";
 import { rootLogger } from "../../src/infrastructure/observability/logger.js";
 import { createMemoryChunkRepository } from "../../src/infrastructure/postgres/canonical-indexing.js";
-import { refreshCanonicalMemoryIndex, writeCanonicalMemory } from "../../src/application/indexing/canonical-indexing.js";
+import { refreshCanonicalMemoryIndex, reindexCanonicalMemory, writeCanonicalMemory } from "../../src/application/indexing/canonical-indexing.js";
 import { type ChunkEmbeddingConfig, type EmbeddingClient } from "../../src/application/ports/indexing.js";
 import { createMemoryArchiveRepository } from "../../src/infrastructure/postgres/memory-archive-repository.js";
 import { createMemoryRepository } from "../../src/infrastructure/postgres/memory-repository.js";
 import { createMemoryWriteCoordinator } from "../../src/infrastructure/postgres/memory-write-coordinator.js";
 import { createPendingIndexJob } from "../../src/application/indexing/pending-index-job.js";
+import { bootstrapCanonicalServices } from "../../src/composition/runtime/canonical-services.js";
+import { createToolRegistry } from "../../src/interfaces/mcp/server.js";
+import { startIngestSweeper } from "../../src/interfaces/worker/ingest-sweeper-loop.js";
 import { type MemoryWriteScope } from "../../src/application/ports/memory-write.js";
 import type { AddMemoryInput, IngestJob } from "../../src/domain/model/memory.js";
 import { createPgVectorIndex } from "../../src/infrastructure/vector/pgvector-index.js";
@@ -60,23 +70,32 @@ async function beforeTaskEnds<T>(signal: Promise<T>, task: Promise<unknown>): Pr
   ]);
 }
 
-async function waitForAdvisoryWait(pool: PgPool, pid: number, task: Promise<unknown>): Promise<void> {
-  const ended = task.then(() => { throw new Error("competing writer did not wait for the advisory lock"); });
+async function waitForLockWait(
+  db: PgQueryable,
+  pid: number,
+  task: Promise<unknown>,
+  lockType = "%",
+): Promise<void> {
+  const ended = task.then(() => { throw new Error("competing writer did not wait for the lock"); });
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     const result = await Promise.race([
-      pool.query<{ waiting: boolean }>(
+      db.query<{ waiting: boolean }>(
         `SELECT EXISTS (
            SELECT 1 FROM pg_locks
-           WHERE pid = $1 AND locktype = 'advisory' AND NOT granted
+           WHERE pid = $1 AND locktype LIKE $2 AND NOT granted
          ) AS waiting`,
-        [pid],
+        [pid, lockType],
       ),
       ended,
     ]);
     if (result.rows[0]?.waiting) return;
   }
-  throw new Error(`backend ${pid} did not expose an advisory-lock wait`);
+  throw new Error(`backend ${pid} did not expose a lock wait`);
+}
+
+function waitForAdvisoryWait(pool: PgPool, pid: number, task: Promise<unknown>): Promise<void> {
+  return waitForLockWait(pool, pid, task, "advisory");
 }
 
 function observeQueries(
@@ -157,6 +176,38 @@ function externalVectorStore(makeGate: () => ReturnType<typeof gate>) {
       return { entered: entered.promise, release: release.open };
     },
   };
+}
+
+// A network path to PostgreSQL that can go silent: nothing arrives any more, and nobody hears that the connection is gone.
+async function withNetworkPath<T>(
+  connectionString: string,
+  work: (path: { connectionString: string; goSilent(): void }) => Promise<T>,
+): Promise<T> {
+  const target = new URL(connectionString);
+  const connections: { client: net.Socket; upstream: net.Socket; silent: boolean }[] = [];
+  const server = net.createServer((client) => {
+    const upstream = net.connect(Number(target.port), target.hostname);
+    const connection = { client, upstream, silent: false };
+    connections.push(connection);
+    for (const [from, to] of [[client, upstream], [upstream, client]] as const) {
+      from.on("data", (bytes) => { if (!connection.silent) to.write(bytes); });
+      from.on("close", () => { if (!connection.silent) to.destroy(); });
+      from.on("error", () => {});
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = new URL(connectionString);
+  url.hostname = "127.0.0.1";
+  url.port = String((server.address() as net.AddressInfo).port);
+  try {
+    return await work({
+      connectionString: url.toString(),
+      goSilent() { for (const connection of connections) connection.silent = true; },
+    });
+  } finally {
+    server.close();
+    for (const { client, upstream } of connections) { client.destroy(); upstream.destroy(); }
+  }
 }
 
 function testPool(connectionString: string): PgPool {
@@ -595,7 +646,7 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
   it("rechecks an active-goal pin under the record lock after compaction planning", async () => {
     await withFixture(databaseUrl, async (test) => {
       const { a, b, organizationId } = test;
-      const record = await a.repository.addMemory(memoryInput(organizationId));
+      const record = await a.repository.addMemory({ ...memoryInput(organizationId), durability: "ephemeral", importance: 1 });
       const planned = await a.repository.listMemory(scopeRef, { organizationId, excludePinnedGoalRuns: true });
       expect(planned).toHaveLength(1);
       const goal = await a.goalRuns.start({ ...scopeRef, organizationId, goal: "protect current work" });
@@ -612,7 +663,7 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       await beforeTaskEnds(pinned.promise, pin);
       const apply = test.track(applyCompaction({
         records: planned, scope: scopeRef.scopeType, scopeLabel: scopeRef.scopeId,
-        organizationId, actor: "integration-test", dryRun: false,
+        organizationId, actor: "integration-test", dryRun: false, decayThreshold: 2,
       }, { ...b, logger: rootLogger, applyRateLimit: { windowMs: 0, maxRuns: 1 } }));
       await waitForAdvisoryWait(test.observer, pidB, apply);
       release.open();
@@ -626,6 +677,515 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       expect(archives.rows[0]!.count).toBe("0");
     });
   }, 15_000);
+
+  it("keeps a person's goal run and memories out of reach of another person", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { a, organizationId } = test;
+      const alice = { scopeType: "user" as const, scopeId: `alice-${randomUUID()}` };
+      const memory = await a.repository.addMemory({
+        ...memoryInput(organizationId), ...alice, source: { ...alice, sourceType: "document", sourceRef: `test://${randomUUID()}` },
+      });
+      const personal = await a.goalRuns.start({ ...alice, organizationId, goal: "alice's goal" });
+      const shared = await a.goalRuns.start({ ...scopeRef, organizationId, goal: "the project's goal" });
+      const bob = { organizationId, onlyUserScopeId: "bob" };
+      const work = { attempt: "try", outcome: "partial" as const, memoryIds: [memory.id] };
+      const linkedRun = async () => (await test.observer.query<{ goal_run_id: string | null }>(
+        "SELECT goal_run_id FROM memory_records WHERE id = $1", [memory.id])).rows[0]!.goal_run_id;
+
+      expect(await a.goalRuns.get({ ...bob, goalRunId: personal.id })).toBeNull();
+      await expect(a.goalRuns.recordIteration({ ...bob, ...work, goalRunId: personal.id })).rejects.toThrow("not an active run");
+      await expect(a.goalRuns.complete({ ...bob, goalRunId: personal.id })).rejects.toThrow("not an active run");
+      await expect(a.goalRuns.abandon({ ...bob, goalRunId: personal.id })).rejects.toThrow("not an active run");
+      await a.goalRuns.recordIteration({ ...bob, ...work, goalRunId: shared.id });
+      expect(await linkedRun()).toBeNull();
+
+      const own = { organizationId, onlyUserScopeId: alice.scopeId, goalRunId: personal.id };
+      await a.goalRuns.recordIteration({ ...own, ...work });
+      expect(await linkedRun()).toBe(String(personal.id));
+      expect((await a.goalRuns.get(own))?.iterations).toHaveLength(1);
+      expect((await a.goalRuns.complete(own)).status).toBe("completed");
+      expect((await a.goalRuns.get({ ...bob, goalRunId: shared.id }))?.iterations).toHaveLength(1);
+    });
+  }, 15_000);
+
+  it("stores two memories that name the same files in opposite order at the same time", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { a, b, organizationId } = test;
+      const files = ["src/alpha.ts", "src/middle.ts", "src/omega.ts"];
+      await a.repository.addMemory(memoryInput(organizationId, files.join(" ")));
+      const [pidA, pidB] = [await test.pid(test.poolA), await test.pid(test.poolB)];
+      const holder = await test.observer.connect();
+      try {
+        // Both writers stop at a row somebody else holds, so each already owns the rows before it.
+        await holder.query("BEGIN");
+        await holder.query(
+          "SELECT id FROM entities WHERE organization_id = $1 AND normalized = $2 FOR UPDATE",
+          [organizationId, files[1]],
+        );
+        const forward = test.track(a.repository.addMemory(memoryInput(organizationId, files.join(" "))));
+        const backward = test.track(b.repository.addMemory(memoryInput(organizationId, [...files].reverse().join(" "))));
+        await waitForLockWait(holder, pidA, forward);
+        await waitForLockWait(holder, pidB, backward);
+        await holder.query("COMMIT");
+
+        await expect(Promise.all([forward, backward])).resolves.toHaveLength(2);
+      } finally {
+        await holder.query("ROLLBACK");
+        holder.release();
+      }
+    });
+  }, 15_000);
+
+  it("takes the lock of a new record before the rows of its entities", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { b, organizationId } = test;
+      const goal = await b.goalRuns.start({ ...scopeRef, organizationId, goal: "link two notes" });
+      const existing = await b.repository.addMemory(memoryInput(organizationId, "src/shared.ts"));
+      // The next record gets a lower ID than the existing one, as after two commits in reverse order.
+      await test.observer.query(
+        "SELECT setval(pg_get_serial_sequence('memory_records', 'id'), $1)", [existing.id + 9],
+      );
+      const later = await b.repository.addMemory(memoryInput(organizationId, "src/shared.ts"));
+      const nextId = later.id - 5;
+      await test.observer.query(
+        "SELECT setval(pg_get_serial_sequence('memory_records', 'id'), $1)", [nextId - 1],
+      );
+
+      const beforeNewLock = test.gate();
+      const allowNewLock = test.gate();
+      const creator = test.actor(observeQueries(test.poolA, async (sql) => {
+        if (!sql.includes("pg_advisory_lock")) return;
+        beforeNewLock.open();
+        await allowNewLock.promise;
+      }));
+      const editorPool = testPool(databaseUrl);
+      try {
+        const editor = test.actor(editorPool);
+        const [linkerPid, editorPid] = [await test.pid(test.poolB), await test.pid(editorPool)];
+        const editing = test.gate();
+        const startEdit = test.gate();
+        const edit = test.track(editor.writes.record(organizationId, [later.id], async (scope) => {
+          editing.open();
+          await startEdit.promise;
+          return scope.repository.updateMemoryRecord({ id: later.id, organizationId, content: "src/shared.ts again" });
+        }));
+        await beforeTaskEnds(editing.promise, edit);
+        const create = test.track(creator.writes.create(
+          memoryInput(organizationId, "src/shared.ts"), async (_scope, record) => record.id,
+        ));
+        await beforeTaskEnds(beforeNewLock.promise, create);
+        const link = test.track(b.writes.record(organizationId, [later.id, nextId], (scope) => scope.goalRuns.recordIteration({
+          organizationId, goalRunId: goal.id, attempt: "link", outcome: "partial", memoryIds: [later.id, nextId],
+        })));
+        await waitForLockWait(test.observer, linkerPid, link);
+        startEdit.open();
+        await Promise.race([edit, waitForLockWait(test.observer, editorPid, edit).catch(() => undefined)]);
+        allowNewLock.open();
+
+        const [updated, created] = await Promise.all([edit, create, link]);
+        expect(updated?.content).toBe("src/shared.ts again");
+        expect(created).toBe(nextId);
+      } finally {
+        allowNewLock.open();
+        await editorPool.end();
+      }
+    });
+  }, 15_000);
+
+  it("counts cleanup attempts of two overlapping sweeps at the same time", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { a, b, organizationId } = test;
+      const run = await a.archiveRepository.createCompactionRun({
+        organizationId, actor: "integration-test", scopeType: scopeRef.scopeType,
+        scopeId: scopeRef.scopeId, dryRun: false, planGeneratedAt: new Date(), idempotencyKey: randomUUID(),
+      });
+      const inserted = await test.observer.query<{ id: string }>(
+        `INSERT INTO memory_archive (
+           compaction_run_id, source_record_id, organization_id, scope_type, scope_id, kind, content,
+           durability, importance, original_created_at, original_updated_at, archive_reason, qdrant_status
+         )
+         SELECT $1, n, $2, $3, $4, 'fact', 'archived', 'ephemeral', 0, NOW(), NOW(), 'decay', 'pending'
+         FROM generate_series(1, 2000) AS n
+         RETURNING id`,
+        [run.id, organizationId, scopeRef.scopeType, scopeRef.scopeId],
+      );
+      const ids = inserted.rows.map((row) => Number(row.id)).sort((left, right) => left - right);
+      const pair = [ids[4]!, ids[1_000]!];
+      // The first row of the pair moves behind the second one on disk.
+      await test.observer.query("UPDATE memory_archive SET qdrant_last_error = 'retry' WHERE id = $1", [pair[0]]);
+      await test.observer.query("ANALYZE memory_archive");
+      const [pidA, pidB] = [await test.pid(test.poolA), await test.pid(test.poolB)];
+      const holder = await test.observer.connect();
+      try {
+        await holder.query("BEGIN");
+        await holder.query("SELECT id FROM memory_archive WHERE id = ANY($1::bigint[]) FOR UPDATE", [pair]);
+        const few = test.track(a.archiveRepository.startQdrantCleanupAttempt(pair));
+        await waitForLockWait(holder, pidA, few);
+        const all = test.track(b.archiveRepository.startQdrantCleanupAttempt(ids));
+        await waitForLockWait(holder, pidB, all);
+        await holder.query("COMMIT");
+
+        expect((await Promise.all([few, all])).map((rows) => rows.length)).toEqual([2, 2_000]);
+      } finally {
+        await holder.query("ROLLBACK");
+        holder.release();
+      }
+    });
+  }, 15_000);
+
+  it("runs every kind of write on the same records and names at once without a deadlock", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, observer } = test;
+      const deadlocks = async () => Number((await observer.query<{ deadlocks: string }>(
+        "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
+      )).rows[0]!.deadlocks);
+      const deadlocksBefore = await deadlocks();
+      const pool = createPgPool({ connectionString: databaseUrl, max: 10, connectionTimeoutMillis: 60_000 });
+      try {
+        if (HAS_PGVECTOR_URL) await observer.query("CREATE EXTENSION IF NOT EXISTS vector");
+        const db = HAS_PGVECTOR_URL
+          ? test.actor(pool, (owner) => createPgVectorIndex(owner, { tableName: "write_load_vectors" }))
+          : test.actor(pool);
+        await db.vectorIndex.ensureCollection(embedding.dimensions);
+        const names = ["src/a.ts", "src/b.ts", "src/c.ts", "docs/d.md", "Nebula", "Ariadne", "HTTP", "2026-10-01"];
+        const shuffled = <T,>(items: readonly T[], turn: number): T[] => {
+          const at = turn % items.length;
+          const rotated = [...items.slice(at), ...items.slice(0, at)];
+          return turn % 2 === 0 ? rotated : rotated.reverse();
+        };
+        const memory = (turn: number, note = "") => memoryInput(organizationId, `${shuffled(names, turn).join(", ")} ${note}`);
+        const store = (turn: number, note?: string) => writeCanonicalMemory({ ...db, memory: memory(turn, note) });
+        const ids: number[] = [];
+        for (let turn = 0; turn < 6; turn += 1) ids.push((await store(turn)).id);
+        const goal = await db.goalRuns.start({ ...scopeRef, organizationId, goal: "link the notes" });
+        // Work for both sweepers: jobs that are due, and archived duplicates whose cleanup is due.
+        for (let turn = 0; turn < 4; turn += 1) {
+          const job = await db.writes.create(memory(turn, "job"), async (_scope, _record, created) => created);
+          await db.ingestJobs.markQdrantPending({ jobId: job.id, attempts: 0, nextRetryAt: new Date(0) });
+        }
+        const compact = async () => applyCompaction({
+          records: await db.repository.listMemory(scopeRef, { organizationId, excludePinnedGoalRuns: true }),
+          scope: scopeRef.scopeType, scopeLabel: scopeRef.scopeId, organizationId, actor: "integration-test", dryRun: false,
+        }, {
+          ...db, logger: rootLogger, applyRateLimit: { windowMs: 0, maxRuns: 1 },
+          now: () => new Date(Date.now() + 60_000), // the clock of the database may be ahead
+        });
+        for (let copy = 0; copy < 5; copy += 1) await store(0, "same text");
+        expect((await compact()).applyStats).toMatchObject({ archived: 4 });
+        const archiveIds = (await observer.query<{ id: string }>(
+          `UPDATE memory_archive
+           SET qdrant_status = 'pending', qdrant_next_retry_at = NOW(), archived_at = NOW() - INTERVAL '2 minutes'
+           WHERE organization_id = $1 RETURNING id`, [organizationId],
+        )).rows.map((row) => Number(row.id));
+        for (let copy = 0; copy < 5; copy += 1) await store(1, "other text");
+
+        const turns = [...Array(12).keys()];
+        const outcomes = await Promise.allSettled([
+          ...turns.flatMap((turn) => [
+            store(turn, `new ${turn}`),
+            db.writes.record(organizationId, [ids[turn % ids.length]!], async (scope) => {
+              const id = ids[turn % ids.length]!;
+              let job: IngestJob | undefined;
+              const record = await scope.repository.updateMemoryRecord({
+                id, organizationId, content: shuffled(names, turn + 3).join(" "), tags: shuffled(["one", "two", "three"], turn),
+              }, async () => { job = await createPendingIndexJob(scope.ingestJobs, id, organizationId); });
+              await refreshCanonicalMemoryIndex({ ...scope, record: record!, job });
+            }),
+            db.writes.record(organizationId, shuffled(ids, turn), (scope) => scope.goalRuns.recordIteration({
+              organizationId, goalRunId: goal.id, attempt: `turn ${turn}`, outcome: "partial", memoryIds: shuffled(ids, turn),
+            })),
+          ]),
+          ...[archiveIds, [...archiveIds].reverse()].map((order) => unarchiveCompaction(
+            { organizationId, archiveIds: order, actor: "integration-test" }, { ...db, logger: rootLogger },
+          )),
+          compact(), compact(),
+          reindexCanonicalMemory({ ...db, organizationId, scopes: [scopeRef] }),
+          reindexCanonicalMemory({ ...db, organizationId, scopes: [scopeRef] }),
+          runIngestSweep({ ...db, logger: rootLogger }), runIngestSweep({ ...db, logger: rootLogger }),
+          runOutboxSweep({ ...db, logger: rootLogger }), runOutboxSweep({ ...db, logger: rootLogger }),
+        ]);
+
+        expect(outcomes.flatMap((outcome) => outcome.status === "rejected" ? [String(outcome.reason)] : [])).toEqual([]);
+      } finally {
+        await pool.end();
+      }
+      // A sweeper logs and retries a failed row, so only the server knows about its deadlocks.
+      expect(await deadlocks() - deadlocksBefore).toBe(0);
+    });
+  }, 60_000);
+
+  it("ends a slow statement, a long wait for a row and a forgotten transaction at their limits", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, a } = test;
+      const record = await a.repository.addMemory(memoryInput(organizationId));
+      const limited = createPgPool({
+        connectionString: databaseUrl, max: 1,
+        statementTimeoutMillis: 1_000, lockTimeoutMillis: 300, idleInTransactionTimeoutMillis: 300,
+      });
+      const holder = await test.poolB.connect();
+      try {
+        await expect(limited.query("SELECT pg_sleep(20)")).rejects.toMatchObject({ code: "57014" });
+
+        await holder.query("BEGIN");
+        await holder.query("SELECT 1 FROM memory_records WHERE id = $1 FOR UPDATE", [record.id]);
+        await expect(limited.query("UPDATE memory_records SET title = 'x' WHERE id = $1", [record.id]))
+          .rejects.toMatchObject({ code: "55P03" });
+
+        const forgotten = await limited.connect();
+        const [{ pid }] = (await forgotten.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows;
+        await forgotten.query("BEGIN");
+        await expect.poll(async () => (await test.observer.query("SELECT 1 FROM pg_stat_activity WHERE pid = $1", [pid])).rows,
+          { timeout: 10_000 }).toEqual([]);
+        await expect(forgotten.query("COMMIT")).rejects.toThrow();
+        forgotten.release();
+
+        expect((await limited.query("SELECT 1 AS alive")).rows).toEqual([{ alive: 1 }]);
+      } finally {
+        await holder.query("ROLLBACK").finally(() => holder.release());
+        await limited.end();
+      }
+    });
+  }, 30_000);
+
+  it("keeps working after its connections to PostgreSQL went silent", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, a, vectors } = test;
+      await withNetworkPath(databaseUrl, async (path) => {
+        const pool = createPgPool({ connectionString: path.connectionString, max: 1, queryTimeoutMillis: 1_000 });
+        const server = test.actor(pool);
+        const events: string[] = [];
+        const record = ({ event }: { event: string }) => { events.push(event); };
+        const logger = { info: record, warn: record, error: record } as unknown as typeof rootLogger;
+        const job = await a.writes.create(memoryInput(organizationId), async (_scope, _record, created) => created);
+        await a.ingestJobs.markQdrantPending({ jobId: job.id, attempts: 0, nextRetryAt: new Date(0) });
+        await pool.query("SELECT 1"); // the pool holds a connection before the cut
+        path.goSilent();
+
+        const worker = startIngestSweeper({ ...server, logger, intervalMs: 1_000 });
+        try {
+          await expect.poll(() => vectors.points.size, { timeout: 20_000 }).toBe(1);
+          expect(events).toContain("ingest.sweep_tick_failed");
+        } finally {
+          const stopped = await Promise.race([worker.stop().then(() => "stopped"), delay(5_000, "still running")]);
+          expect(stopped).toBe("stopped");
+          await pool.end();
+        }
+      });
+    });
+  }, 40_000);
+
+  it("lets other organizations read while every write waits for a Qdrant that does not answer", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, a } = test;
+      const readers = `${organizationId}-readers`;
+      const waitingCalls: string[] = [];
+      const qdrant = http.createServer((request, response) => {
+        // The collection is there, but nothing that touches points gets an answer.
+        if (request.url!.includes("/points")) waitingCalls.push(request.url!);
+        else response.setHeader("content-type", "application/json").end('{"version":"1.14.1","result":{"exists":true}}');
+      });
+      await new Promise<void>((resolve) => qdrant.listen(0, "127.0.0.1", resolve));
+      const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined); // the client warns about http
+      for (const [name, value] of Object.entries({
+        DATABASE_URL: databaseUrl, VECTOR_BACKEND: "qdrant", QDRANT_API_KEY: "test-only",
+        QDRANT_URL: `http://127.0.0.1:${(qdrant.address() as net.AddressInfo).port}`,
+        EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8",
+        PG_POOL_MAX: "4", REMOTE_CALL_TIMEOUT_MS: "60000",
+      })) vi.stubEnv(name, value);
+      const services = await bootstrapCanonicalServices();
+      let writes: Promise<unknown>[] = [];
+      try {
+        await a.repository.addMemory(memoryInput(readers));
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services) });
+        writes = Array.from({ length: 8 }, (_, index) => test.track(registry.add_memory({
+          organizationId, scope: "project", projectKey: scopeRef.scopeId, kind: "decision", content: `note ${index}`,
+        })));
+        await expect.poll(() => waitingCalls.length, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+
+        const lists = await Promise.all([1, 2, 3].map(() => registry.list_memory({
+          organizationId: readers, scope: "project", projectKey: scopeRef.scopeId,
+        })));
+        expect(lists.map((list) => list.memories.length)).toEqual([1, 1, 1]);
+        expect(waitingCalls).toHaveLength(2); // half of the pool, and still waiting
+      } finally {
+        qdrant.closeAllConnections();
+        qdrant.close();
+        await Promise.allSettled(writes);
+        await services.close?.();
+        vi.unstubAllEnvs();
+        consoleWarn.mockRestore();
+        await test.observer.query("DELETE FROM sources WHERE organization_id = $1", [readers]);
+      }
+    });
+  }, 60_000);
+
+  it.skipIf(!HAS_PGVECTOR_URL)("limits how long a request waits, but not a migration or a reindex", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, a, observer } = test;
+      await observer.query("CREATE EXTENSION IF NOT EXISTS vector");
+      const record = await a.repository.addMemory(memoryInput(organizationId));
+      for (const [name, value] of Object.entries({
+        DATABASE_URL: databaseUrl, VECTOR_BACKEND: "pgvector", EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8",
+        PG_LOCK_TIMEOUT_MS: "300", PG_STATEMENT_TIMEOUT_MS: "1000", PG_QUERY_TIMEOUT_MS: "1500",
+      })) vi.stubEnv(name, value);
+      const longerThanEveryLimit = 2_500;
+      const migration = await test.poolB.connect();
+      let services: Awaited<ReturnType<typeof bootstrapCanonicalServices>> | undefined;
+      try {
+        // Another process applies the same new schema.
+        await migration.query("DELETE FROM applied_schema");
+        await migration.query("SELECT pg_advisory_lock($1, $2)", [0x41524941, 0x4d494752]);
+        const starting = test.track(bootstrapCanonicalServices());
+        await Promise.race([delay(longerThanEveryLimit), starting]);
+        await migration.query("SELECT pg_advisory_unlock_all()");
+        services = await starting;
+
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services!) });
+        const busy = test.gate();
+        const locked = test.gate();
+        const writer = test.track(a.writes.record(organizationId, [record.id], async () => { locked.open(); await busy.promise; }));
+        await beforeTaskEnds(locked.promise, writer);
+        await expect(registry.update_memory({ organizationId, memoryId: record.id, content: "too late" }))
+          .rejects.toThrow("another write to this memory is still running; try again");
+        const reindex = test.track(registry.reindex_memory({ organizationId, projectKey: scopeRef.scopeId }));
+        await Promise.race([delay(longerThanEveryLimit), reindex]);
+        busy.open();
+        expect(await reindex).toMatchObject({ ok: true, chunkCount: 1 });
+        expect((await a.repository.getMemoryRecordById(record.id, organizationId))?.content).toBe("initial memory");
+      } finally {
+        vi.unstubAllEnvs();
+        migration.release();
+        await services?.close?.();
+      }
+    });
+  }, 60_000);
+
+  describe("erase", () => {
+    // Every row of every table that holds text, as one string.
+    async function storedText(pool: PgPool, organizationId: string, skip = ""): Promise<string> {
+      const tables = await pool.query<{ table_name: string }>(
+        "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'organization_id'",
+      );
+      const rows = await Promise.all(tables.rows.filter((row) => row.table_name !== skip).map(async ({ table_name: table }) =>
+        (await pool.query(`SELECT * FROM "${table}" WHERE organization_id = $1`, [organizationId])).rows));
+      expect(rows.length).toBeGreaterThanOrEqual(8);
+      return JSON.stringify(rows);
+    }
+
+    async function seed(test: ReturnType<typeof fixture>, organizationId: string, scope: typeof scopeRef | { scopeType: "user"; scopeId: string }, word: string) {
+      const run = await test.a.goalRuns.start({ ...scope, organizationId, goal: `${word} goal` });
+      await test.a.goalRuns.recordIteration({ organizationId, goalRunId: run.id, attempt: `${word} attempt`, outcome: "success" });
+      const memory = (text: string) => ({
+        ...memoryInput(organizationId, `${text} in src/${word}/file.ts`), ...scope, title: `${word} title`,
+        projectKey: scope.scopeType === "project" ? scope.scopeId : undefined,
+        source: { ...scope, sourceType: "document" as const, sourceRef: `test://${word}/${randomUUID()}`, title: `${word} source` },
+      });
+      const kept = await writeCanonicalMemory({ ...test.a, memory: memory(`${word} one`) });
+      const copy = await writeCanonicalMemory({ ...test.a, memory: memory(`${word} one`) });
+      await writeCanonicalMemory({ ...test.a, memory: memory(`${word} two`) });
+      await applyCompaction({
+        records: await test.a.repository.listMemory(scope, { organizationId }),
+        scope: scope.scopeType, scopeLabel: scope.scopeId, organizationId, actor: "integration-test", dryRun: false,
+      }, { ...test.a, logger: rootLogger, applyRateLimit: { windowMs: 0, maxRuns: 1 }, now: () => new Date(Date.now() + 60_000) });
+      await test.observer.query("UPDATE memory_records SET goal_run_id = $2 WHERE id = $1", [kept.id, run.id]);
+      await test.a.chunkRepository.createContextPackRun({
+        organizationId, projectKey: "another-project", task: `${word} task`, selectedMemoryIds: [String(kept.id), String(copy.id)], packMarkdown: `${word} pack`,
+      });
+      return { kept, copy };
+    }
+
+    const run = (test: ReturnType<typeof fixture>, organizationId: string, target: ErasureTarget, apply: boolean) =>
+      eraseMemory({ organizationId, target, apply, erasure: createMemoryErasureRepository(test.observer), writes: test.b.writes! });
+
+    it.each([["project", scopeRef], ["user", { scopeType: "user" as const, scopeId: "alice" }], ["organization", "organization" as const]])(
+      "leaves no text of a %s, and everything else",
+      async (_name, target) => {
+        await withFixture(databaseUrl, async (test) => {
+          const { organizationId, observer, vectors } = test;
+          const others = `${organizationId}-others`;
+          try {
+            await seed(test, organizationId, target === "organization" ? scopeRef : target, "unwanted");
+            await seed(test, others, scopeRef, "neighbour");
+            await seed(test, organizationId, { scopeType: "user", scopeId: "bob" }, target === "organization" ? "unwanted" : "bystander");
+            const before = await storedText(observer, organizationId);
+            // Entities that only an archived copy named are unused and go too.
+            const neighbours = async () => (await storedText(observer, organizationId, "entities")).match(/bystander/g);
+            const neighboursBefore = await neighbours();
+            const othersBefore = await storedText(observer, others);
+
+            const preview = await run(test, organizationId, target, false);
+            expect(preview).toMatchObject({ applied: false, found: { archivedCopies: target === "organization" ? 2 : 1 } });
+            expect(await storedText(observer, organizationId)).toBe(before);
+
+            expect(await run(test, organizationId, target, true)).toEqual({ ...preview, applied: true });
+            const after = await storedText(observer, organizationId);
+            expect(after).not.toMatch(/unwanted/);
+            expect(await neighbours()).toEqual(neighboursBefore);
+            expect(await storedText(observer, others)).toBe(othersBefore);
+            const vectorText = JSON.stringify([...vectors.points.values()]);
+            expect(vectorText).not.toMatch(/unwanted/);
+            expect(vectorText).toMatch(/neighbour/);
+            expect((await run(test, organizationId, target, true)).found).toEqual({ memories: 0, archivedCopies: 0, contextPacks: 0, goalRuns: 0 });
+          } finally {
+            await run(test, others, "organization", true);
+          }
+        });
+      },
+      30_000,
+    );
+
+    it("erases one memory and names the copies of its text", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId, observer } = test;
+        const { kept, copy } = await seed(test, organizationId, scopeRef, "single");
+        const [erased, left] = (await test.a.repository.getMemoryRecordById(kept.id, organizationId)) ? [kept.id, copy.id] : [copy.id, kept.id];
+
+        expect(await run(test, organizationId, { memoryId: erased }, true)).toEqual({
+          applied: true, found: { memories: 1, archivedCopies: 0, contextPacks: 1, goalRuns: 0 }, sameTextMemoryIds: [left],
+        });
+        expect(await storedText(observer, organizationId)).toMatch(/single one/);
+        expect(await run(test, organizationId, { memoryId: left }, true)).toMatchObject({ found: { archivedCopies: 1 }, sameTextMemoryIds: [] });
+        expect(await storedText(observer, organizationId)).not.toMatch(/single one|single pack/);
+        expect(await storedText(observer, organizationId)).toMatch(/single two/);
+        await run(test, organizationId, "organization", true);
+      });
+    }, 30_000);
+
+    it("keeps the rows when the vector store fails, so that a second run finishes", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId, vectors } = test;
+        const record = await writeCanonicalMemory({ ...test.a, memory: memoryInput(organizationId, "stubborn text") });
+        const remove = vi.spyOn(vectors.index, "deleteByRecordIds").mockRejectedValueOnce(new Error("vector store is down"));
+
+        await expect(run(test, organizationId, scopeRef, true)).rejects.toThrow("vector store is down");
+        expect(await test.a.repository.getMemoryRecordById(record.id, organizationId)).not.toBeNull();
+        expect((await run(test, organizationId, scopeRef, true)).found.memories).toBe(1);
+        expect(vectors.points.size).toBe(0);
+        remove.mockRestore();
+      });
+    }, 30_000);
+
+    it("keeps a source and an entity that a running write starts to use", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId, observer } = test;
+        const first = memoryInput(organizationId, "see src/shared/file.ts");
+        const old = await writeCanonicalMemory({ ...test.a, memory: first });
+        const held = test.gate();
+        const written = test.gate();
+        const second = { ...first, content: "also src/shared/file.ts" };
+        const writer = test.track(test.a.repository.addMemory(second, async () => { written.open(); await held.promise; }));
+        await beforeTaskEnds(written.promise, writer);
+        const erase = test.track(run(test, organizationId, { memoryId: old.id }, true));
+        await Promise.race([delay(500), erase]);
+        held.open();
+        const [created] = await Promise.all([writer, erase]);
+
+        expect((await test.a.repository.getMemoryRecordById(created.id, organizationId))?.content).toBe("also src/shared/file.ts");
+        const mentions = await observer.query("SELECT 1 FROM memory_entity_mentions WHERE memory_record_id = $1", [created.id]);
+        expect(mentions.rows).toHaveLength(1);
+      });
+    }, 30_000);
+  });
 
   it.skipIf(!HAS_PGVECTOR_URL)("uses the reserved max:1 connection for pgvector indexing and cleanup", async () => {
     await withFixture(databaseUrl, async (test) => {

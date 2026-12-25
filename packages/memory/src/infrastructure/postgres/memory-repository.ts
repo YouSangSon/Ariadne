@@ -275,19 +275,19 @@ export function createMemoryRepository(
           memoryRow.id,
           "memory id",
         );
+        const record = mapPostgresSearchResult({
+          ...memoryRow,
+          ...sourceRow,
+          tags: [],
+        });
+        // The callback locks the new record. Every writer takes record locks before entity rows.
+        await beforeCommit?.(record);
         await persistPostgresEntityGraph(client, {
           input: scopedInput,
           organizationId,
           memoryRecordId,
           sourceRow,
         });
-
-        const record = mapPostgresSearchResult({
-          ...memoryRow,
-          ...sourceRow,
-          tags: [],
-        });
-        await beforeCommit?.(record);
         await client.query("COMMIT");
 
         return record;
@@ -1641,7 +1641,11 @@ async function upsertPostgresEntities(
   mentions: readonly EntityMention[],
 ): Promise<Map<string, PostgresEntityRow>> {
   const params: unknown[] = [];
-  const values = mentions.map((mention) => {
+  // The whole organization shares these rows. One order for every writer, or two of them deadlock.
+  const ordered = [...mentions].sort((left, right) =>
+    entityMentionKey(left) < entityMentionKey(right) ? -1 : 1,
+  );
+  const values = ordered.map((mention) => {
     const organizationIndex = params.push(organizationId);
     const kindIndex = params.push(mention.kind);
     const normalizedIndex = params.push(mention.normalized);
