@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AuditLogEntry } from "../ports/audit-log.js";
 import { clientMessage } from "../../domain/errors.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
-import { assertStorableInput } from "../../domain/policies/tool-input.js";
+import { loggableInput } from "../../domain/policies/tool-input.js";
 import type {
   CreateToolRegistryOptions,
   ToolRegistry,
@@ -41,13 +41,9 @@ export function instrumentToolRegistry(input: {
     },
     run: () => Promise<T>,
   ): Promise<T> {
-    const refusal = refusalOf(toolInput);
-    if (refusal) {
-      run = () => Promise.reject(refusal);
-      // The log and the audit row of the refusal must not hold the refused text either.
-      const { organizationId: owner } = toolInput;
-      toolInput = refusalOf(owner) ? {} : { organizationId: owner };
-    }
+    const { input: loggable, refusal } = loggableInput(toolInput);
+    if (refusal) run = () => Promise.reject(refusal);
+    toolInput = loggable;
     let organizationId = "default";
     if (toolInput.organizationId !== undefined) {
       assertNonBlankText(toolInput.organizationId, "organizationId");
@@ -208,15 +204,6 @@ function hasRepositoryOverrides(options: CreateToolRegistryOptions): boolean {
       options.userRepository ||
       options.resolveRepository,
   );
-}
-
-function refusalOf(input: unknown): unknown {
-  try {
-    assertStorableInput(input);
-    return undefined;
-  } catch (error: unknown) {
-    return error;
-  }
 }
 
 function optionalStringField(

@@ -179,6 +179,21 @@ describe("audit trail of the HTTP server", () => {
     expect(JSON.stringify([rows, logged])).not.toContain(awsKey);
   });
 
+  it.each([
+    ["a secret", () => awsKey],
+    ["a NUL character", () => "other\0"],
+    ["a secret as a field name", () => "other", () => ({ [awsKey]: 1 })],
+    ["text for a flag", () => "other", () => ({ dryRun: "x".repeat(5_000) })],
+  ])("records a denied call with %s, without that text", async (_name, organization, extra = () => ({})) => {
+    const body = { organizationId: organization(), memoryId: 7, content: "c", ...extra() };
+    expect((await rest("memory/update", body)).status).toBe(403);
+    await mcp("update_memory", body);
+
+    await vi.waitFor(() => expect(rows).toHaveLength(2));
+    for (const row of rows) expect(row).toMatchObject({ organizationId: "team", metadata: { denied: true } });
+    expect(JSON.stringify([rows, logged])).not.toMatch(new RegExp(`${awsKey}|u0000|x{100}`));
+  });
+
   it.each(["a\0b", "half of a pair \ud83d"])("answers 400 to text that Postgres cannot store: %j", async (projectKey) => {
     expect((await rest("memory/list", { projectKey })).status).toBe(400);
   });

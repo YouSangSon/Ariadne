@@ -1,6 +1,7 @@
 import type { AuditLogRepository } from "../../../application/ports/audit-log.js";
 import type { ToolCaller, ToolMetrics } from "../../../application/ports/tool-runtime.js";
 import { auditMetadata } from "../../../application/tools/audit-metadata.js";
+import { loggableInput } from "../../../domain/policies/tool-input.js";
 import type { Logger } from "../../../infrastructure/observability/logger.js";
 import type { BearerToken } from "./bearer-auth.js";
 import { createTokenBucketLimiter } from "./rate-limit.js";
@@ -32,7 +33,8 @@ export function createRefusedRequests(input: {
   };
 
   return {
-    denied({ tool, reason, auth, caller, toolInput }) {
+    denied({ tool, reason, auth, caller, ...call }) {
+      const toolInput: Record<string, unknown> = loggableInput(call.toolInput).input;
       const requested =
         typeof toolInput.organizationId === "string" ? toolInput.organizationId.trim().slice(0, 200) : undefined;
       const organizationId = auth?.organizationId ?? (requested || "default");

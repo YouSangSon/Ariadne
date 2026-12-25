@@ -10,6 +10,25 @@ export function assertStorableInput(value: unknown): void {
     }
     assertNoSecrets(value);
   } else if (typeof value === "object" && value !== null) {
-    Object.values(value).forEach(assertStorableInput);
+    Object.entries(value).flat().forEach(assertStorableInput);
+  }
+}
+
+/** What a log may keep of the input: all of it, or only the organization when some text may not be stored. */
+export function loggableInput<T extends { organizationId?: unknown }>(
+  input: T,
+): { input: T | { organizationId?: unknown }; refusal?: unknown } {
+  const refusal = refusalOf(input);
+  if (!refusal) return { input };
+  const { organizationId } = input;
+  return { input: refusalOf(organizationId) ? {} : { organizationId }, refusal };
+}
+
+function refusalOf(input: unknown): unknown {
+  try {
+    assertStorableInput(input);
+    return undefined;
+  } catch (error: unknown) {
+    return error;
   }
 }

@@ -39,7 +39,7 @@ export function auditMetadata(input: {
     ...(archiveIds.length > 0 ? { archiveIds } : {}),
     ...(goalRunIds.length > 0 ? { goalRunIds } : {}),
     ...(input.tool === "update_memory" ? { changedFields: changedFields(toolInput) } : {}),
-    ...present(toolInput, ["dryRun"]),
+    ...(typeof toolInput.dryRun === "boolean" ? { dryRun: toolInput.dryRun } : {}),
     ...present(result, [
       "updated", "archived", "chunkCount", "compactionRunId",
       "restoredCount", "skippedCount", "failedCount",
@@ -67,6 +67,7 @@ function present(fields: Fields, names: readonly string[]): AuditMetadata {
 }
 
 function changedFields(toolInput: Fields): string[] {
-  const target = new Set(["organizationId", "memoryId", "expectedRecordDigest"]);
-  return Object.keys(toolInput).filter((name) => !target.has(name) && toolInput[name] !== undefined).sort();
+  // A denied call is not validated yet, so it may name any field.
+  return ["content", "durability", "importance", "kind", "revalidation", "summary", "tags", "title"]
+    .filter((name) => toolInput[name] !== undefined);
 }
