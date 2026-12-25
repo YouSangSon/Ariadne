@@ -4,16 +4,16 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
-      "packages/memory/src/interfaces/http/server.ts": "7fc072a8e03f4023024b4c442044b3e5e0faeb0802dbbaf559110f7232c01524",
-      "packages/memory/src/interfaces/http/mcp-http.ts": "81a2c244bea0edc083faf6b2c2296eaa4fab4bbdc4469ac5e2d8a0305e43bc2c",
+      "packages/memory/src/interfaces/http/server.ts": "2e10c80bff351385cfa7600b6edf3b00e11a3974551044149ae23b0c84d3f4a0",
+      "packages/memory/src/interfaces/http/mcp-http.ts": "98203cc2fc3b1e61d2dc431bb567db4eca864dad04223abbf49d33d9e69e9c1b",
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",
-      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "ef98133229e3c11799887753ba858f8d26d98a6831dd92685434fd0b1db9ee37",
+      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "179a0b2127ff716a5007d7dce15eb3a931b735362daf63e43104fcf93c49a68a",
       "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "d5b19d14e8b8f901e2b3484bdcf1f370d96527b17bfcba34dd7178c26577f38d",
-      "packages/memory/src/interfaces/mcp/server.ts": "66d80ecde65477c1a8cee83ac9f423ec3f2f50c01c8c5d67524fdca90ecb8728",
+      "packages/memory/src/interfaces/mcp/server.ts": "d10c6bbdaecddc9ff6df989336d7441d81c47079233cce83d7017026c4b14ed8",
       "packages/memory/src/interfaces/mcp/service-tools.ts": "8d2b9203673656c208f649c1abda7b49778e3e6000c9d891cd46559933bf87e8",
       "packages/memory/src/interfaces/mcp/context-tools.ts": "9fa4efa2df7946d320f42cb41a407b4a334ce704574b6d085269fa24e9155797",
       "packages/memory/src/interfaces/mcp/tool-result.ts": "d5755cd1a66c14232d14b0d90b8a549e3dcfcc424ef1b4c4781e68fef69715c9",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "172e8ee22f259cebe71fd4093e1342b58cc5df0b42d6978b14d48de4b2ea7e4b",
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "a8ef56877fd59aa2013385186c2c3c3ebcad4b39233e1e6306638c01e7c8c15e",
       "packages/memory/src/application/tools/tool-utils.ts": "7cb4e1066edae88c450bcdf35a6c460e6b7db077f796fb9d4a8e40c229b18993",
       "packages/memory/src/domain/policies/entity-extraction.ts": "55036b5441c35d38cf0be3b7b059dac6d1696cdb1d7f9c7028f28a73040469c6",
       "packages/memory/src/domain/policies/memory-revalidation.ts": "f725a728d3671b62fe3bbe4ddb197dd2104b5c9ac52c17a92951e6c877c97068",
@@ -4557,7 +4557,7 @@
                     },
                     {
                       "name": "list_audit_log",
-                      "description": "Return recent audit log entries scoped to a single organization.",
+                      "description": "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -4570,6 +4570,24 @@
                             "type": "integer",
                             "exclusiveMinimum": 0,
                             "maximum": 1000
+                          },
+                          "tool": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "actor": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "memoryId": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "beforeId": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
                           }
                         }
                       },
@@ -9068,7 +9086,7 @@
                     },
                     {
                       "name": "list_audit_log",
-                      "description": "Return recent audit log entries scoped to a single organization.",
+                      "description": "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -9081,6 +9099,24 @@
                             "type": "integer",
                             "exclusiveMinimum": 0,
                             "maximum": 1000
+                          },
+                          "tool": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "actor": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "memoryId": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "beforeId": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
                           }
                         }
                       },
@@ -16010,7 +16046,7 @@
                     },
                     {
                       "name": "list_audit_log",
-                      "description": "Return recent audit log entries scoped to a single organization.",
+                      "description": "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -16023,6 +16059,24 @@
                             "type": "integer",
                             "exclusiveMinimum": 0,
                             "maximum": 1000
+                          },
+                          "tool": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "actor": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "memoryId": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "beforeId": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
                           }
                         }
                       },
@@ -20961,7 +21015,7 @@
                     },
                     {
                       "name": "list_audit_log",
-                      "description": "Return recent audit log entries scoped to a single organization.",
+                      "description": "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -20974,6 +21028,24 @@
                             "type": "integer",
                             "exclusiveMinimum": 0,
                             "maximum": 1000
+                          },
+                          "tool": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "actor": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "memoryId": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "beforeId": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
                           }
                         }
                       },

@@ -341,14 +341,17 @@ token's bound org disagrees with a record's org.
 ## Audit trail
 
 Every tool invocation produces an `audit_log` row via the `instrument()`
-wrapper in `src/application/tools/tool-registry-instrumentation.ts`. The row captures org,
-actor, tool name, project key, outcome (`ok`/`error`), error message, duration
-ms, request id, and (for destructive operations) `metadata` JSONB with
-structured detail (archived ids, run ids, etc.).
+wrapper in `src/application/tools/tool-registry-instrumentation.ts`. The HTTP
+server adds a row for each call that it denies with 403. The fields are in the
+[API reference](api-reference.md#list_audit_log--read-the-audit-trail).
 
-Reads via `list_audit_log` are org-scoped — entries from other orgs never
-leak. Writes are best-effort (failures don't block the user request) but
-logged at error level so ops can detect audit-stream issues.
+A successful call is answered after its row is written, so a stop right after the
+answer loses no row. A row that cannot be written does not fail the call: the
+server logs `audit.record_failed` and counts it in
+`akasha_audit_write_failures_total`. Set an alert on that counter if you need a
+complete trail.
+
+Reads via `list_audit_log` are org-scoped: entries from other orgs never leak.
 
 ## Vector backend pluggability
 

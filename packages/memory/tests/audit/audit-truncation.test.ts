@@ -469,6 +469,7 @@ describe("createAuditLogRepository — error_message truncation", () => {
       "repository down",
       42,
       "req-1",
+      null,
     ]);
   });
 

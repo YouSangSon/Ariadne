@@ -5,13 +5,13 @@
     "sources_sha256": {
       "packages/memory/src/domain/policies/assert-organization-id.ts": "80b0bfe8e961f9ac861fba478f0f7877302da699164f0500bd75d87a86901b47",
       "packages/memory/src/domain/policies/memory-content.ts": "30af1693e6534f4cb20004863104b0a69d8ee59fbae1bad6d92d11abf2a9d6cf",
-      "packages/memory/src/application/tools/tool-registry-validation.ts": "ce41b58f8f1bd0bbaeb1f0af5176544e6d3a52447bb0e3de36fc96d4257bd6c7",
+      "packages/memory/src/application/tools/tool-registry-validation.ts": "a2a10202b1c3e89bdc9ffbde0d340144427eedf9054388ab14d4640ddb858359",
       "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "3f08e1d8fc60418dee4899d3e58466b9bcea5a789cf07cba964764a1c6f948bb",
-      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "ef98133229e3c11799887753ba858f8d26d98a6831dd92685434fd0b1db9ee37",
+      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "179a0b2127ff716a5007d7dce15eb3a931b735362daf63e43104fcf93c49a68a",
       "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "d5b19d14e8b8f901e2b3484bdcf1f370d96527b17bfcba34dd7178c26577f38d",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/http/server.ts": "7fc072a8e03f4023024b4c442044b3e5e0faeb0802dbbaf559110f7232c01524",
+      "packages/memory/src/interfaces/http/server.ts": "2e10c80bff351385cfa7600b6edf3b00e11a3974551044149ae23b0c84d3f4a0",
       "packages/memory/scripts/auth-contract-goldens.ts": "65b539c71b9af4c2796249b2610e6f34e869b29e9ebd18d3bbc2aa5b9d9672a0"
     },
     "inputs_sha256": "f107df32e68b3d341c8f413709825abca876354fc03416dad91c514bb2d94b7e"

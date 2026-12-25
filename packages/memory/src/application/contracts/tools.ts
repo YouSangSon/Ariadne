@@ -12,9 +12,10 @@ import type {
   ContextPackSelectionRationale,
 } from "../../domain/policies/build-context-pack.js";
 import type { EntityKind } from "../../domain/policies/entity-extraction.js";
-import type { AuditLogRepository, AuditOutcome } from "../ports/audit-log.js";
+import type { AuditLogFilter, AuditLogRepository, AuditMetadata, AuditOutcome } from "../ports/audit-log.js";
 import type { EmbeddingClient, MemoryChunkRepository } from "../ports/indexing.js";
 import type { Logger } from "../ports/logger.js";
+import type { ToolMetrics } from "../ports/tool-runtime.js";
 import type { MemoryArchiveRepository } from "../ports/memory-archive.js";
 import type { CanonicalMemoryRepository, GoalRunRepository, IngestJobRepository, MemoryRepository } from "../ports/memory-repositories.js";
 import type { MemoryWriteCoordinator } from "../ports/memory-write.js";
@@ -191,9 +192,8 @@ export type TagMemoryToolResult = {
   memory?: SearchMemoryResult;
 };
 
-export type ListAuditLogToolInput = {
+export type ListAuditLogToolInput = AuditLogFilter & {
   organizationId?: string;
-  limit?: number;
 };
 
 export type AuditLogEntryView = {
@@ -206,6 +206,7 @@ export type AuditLogEntryView = {
   errorMessage: string | null;
   durationMs: number;
   requestId: string | null;
+  metadata: AuditMetadata | null;
   createdAt: string;
 };
 
@@ -423,9 +424,9 @@ export type CreateToolRegistryOptions = {
   // When provided, every tool invocation writes an audit row (best-effort —
   // failures are swallowed so audit infra outages never break user operations).
   auditLog?: AuditLogRepository;
-  // Identifies the caller (typically derived from bearer token mapping or
-  // git email). Defaults to "anonymous" when missing.
+  // Names calls without a credential of their own. Defaults to "anonymous".
   defaultActor?: string;
+  metrics?: ToolMetrics;
 };
 
 export type CanonicalServices = {

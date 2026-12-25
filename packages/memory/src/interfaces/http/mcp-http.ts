@@ -24,7 +24,8 @@ import {
   type RateLimiter,
 } from "./middleware/rate-limit.js";
 import { isAllowedOrigin, validateHostHeader } from "./middleware/request-source.js";
-import { toolCallerFor } from "./middleware/tool-caller.js";
+import type { RefusedRequests } from "./middleware/refused-requests.js";
+import { toolCallerFor, type RequestOrigin } from "./middleware/tool-caller.js";
 import {
   setOAuthWwwAuthenticateHeader,
   type OAuthProtectedResourceConfig,
@@ -38,6 +39,8 @@ export type HandleMcpHttpRequestOptions = {
   oauthTokenVerifier: OAuthTokenVerifier | null;
   rateLimiter: RateLimiter | null;
   logger: Logger;
+  origin?: RequestOrigin;
+  refused?: RefusedRequests;
   oauthProtectedResource?: OAuthProtectedResourceConfig | null;
   allowedHostnames?: readonly string[];
 };
@@ -55,6 +58,8 @@ export async function handleMcpHttpRequest(
     oauthTokenVerifier,
     rateLimiter,
     logger,
+    origin = {},
+    refused,
     oauthProtectedResource = null,
     allowedHostnames,
   } = options;
@@ -88,11 +93,13 @@ export async function handleMcpHttpRequest(
     );
     if (!matchedToken) {
       setOAuthWwwAuthenticateHeader(res, oauthProtectedResource);
+      refused?.unauthorized(toolCallerFor(null, origin), "/mcp");
       sendJsonRpcError(res, 401, -32001, "Unauthorized");
       return;
     }
   }
 
+  const caller = toolCallerFor(matchedToken, origin);
   if (rateLimiter) {
     const key = matchedToken?.token ?? "anonymous";
     const decision = rateLimiter.check(key);
@@ -102,27 +109,30 @@ export async function handleMcpHttpRequest(
         "Retry-After",
         Math.ceil(decision.retryAfterMs / 1000).toString(),
       );
+      refused?.rateLimited(caller, "/mcp");
       sendJsonRpcError(res, 429, -32002, "Rate limit exceeded");
       return;
     }
   }
 
+  const onDenied = (tool: string, reason: string, toolInput: Record<string, unknown>) =>
+    refused?.denied({ tool, reason, auth: matchedToken, caller, toolInput });
   const guardedRegistry = hideInternalErrors(
     matchedToken
-      ? withAuthenticatedRegistry(registry, matchedToken, oauthProtectedResource, res)
+      ? withAuthenticatedRegistry(registry, matchedToken, oauthProtectedResource, res, onDenied)
       : registry,
     logger,
   );
 
   const server = createMcpServer({
     registry: guardedRegistry,
-    defaultActor: "mcp-http",
     ...(matchedToken
       ? {
           authorizeTool: createMcpToolAuthorizer(
             matchedToken,
             oauthProtectedResource,
             res,
+            onDenied,
           ),
         }
       : {}),
@@ -153,7 +163,7 @@ export async function handleMcpHttpRequest(
       req.method === "POST"
         ? await readJsonBody(req, { oversizedStatus: 413 })
         : undefined;
-    await runAsCaller(toolCallerFor(matchedToken), () =>
+    await runAsCaller(caller, () =>
       transport.handleRequest(req, res, parsedBody),
     );
     cleanupInFinally = false;

@@ -6,6 +6,7 @@ import http, {
 import { pathToFileURL } from "node:url";
 
 import type { ToolRegistry } from "../../application/contracts/tools.js";
+import type { AuditLogRepository } from "../../application/ports/audit-log.js";
 import {
   assertFunction,
   assertObject,
@@ -61,7 +62,8 @@ import {
   LOOPBACK_HOSTNAMES,
   rejectForeignSource,
 } from "./middleware/request-source.js";
-import { toolCallerFor } from "./middleware/tool-caller.js";
+import { createRefusedRequests } from "./middleware/refused-requests.js";
+import { requestOrigin, toolCallerFor } from "./middleware/tool-caller.js";
 import {
   assertOAuthProtectedResourceConfig,
   isOAuthProtectedResourceMetadataPath,
@@ -80,6 +82,8 @@ type BackgroundWorkerStarter = typeof startBackgroundWorkers;
 export type CreateOperatorServerOptions = {
   config?: ServiceConfig;
   registry?: ToolRegistry;
+  // Receives denied calls when a registry is injected. The default registry brings its own.
+  auditLog?: AuditLogRepository;
   logger?: Logger;
   // Override env-derived tokens. Pass [] to explicitly disable auth in tests.
   // Accepts either raw token strings (legacy: no org binding) or full
@@ -186,15 +190,22 @@ export function createOperatorServer(
           loadOAuthTokenVerifierConfig(process.env, oauthProtectedResource),
         )
       : options.oauthTokenVerifier;
-  const registry = options.registry ?? createDefaultToolRegistry(log);
+  const metrics = options.metrics ?? createMetricsRegistry();
+  const defaults = options.registry ? undefined : createDefaultToolRegistry(log, metrics);
+  const registry = options.registry ?? defaults!.registry;
+  const refused = createRefusedRequests({
+    logger: log,
+    auditLog: options.auditLog ?? defaults?.auditLog,
+    metrics,
+  });
   const allowedHostnames =
     config && isLoopbackHost(config.host) ? LOOPBACK_HOSTNAMES : undefined;
   const routes: Route[] = createMemoryRoutes({
     registry,
     logger: log,
+    refused,
     oauthProtectedResource,
   });
-  const metrics = options.metrics ?? createMetricsRegistry();
   const backgroundQueueMetrics = options.backgroundQueueMetrics ?? null;
   const failingChecks = new Map<string, string | undefined>();
 
@@ -216,6 +227,7 @@ export function createOperatorServer(
   const server = http.createServer(
     async (req: IncomingMessage, res: ServerResponse) => {
       const requestPath = parseRequestPath(req.url);
+      const origin = requestOrigin(req, res, requestPath === "/mcp" ? "mcp" : "http");
       observeRequestMetrics(req, res, metrics, requestPath === null
         ? "unknown"
         : routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }));
@@ -319,6 +331,8 @@ export function createOperatorServer(
             oauthTokenVerifier,
             rateLimiter,
             logger: log,
+            origin,
+            refused,
             oauthProtectedResource,
             allowedHostnames,
           });
@@ -350,11 +364,13 @@ export function createOperatorServer(
             if (requestPath.startsWith("/v1/")) {
               setOAuthWwwAuthenticateHeader(res, oauthProtectedResource);
             }
+            refused.unauthorized(toolCallerFor(null, origin), routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }));
             sendError(res, 401, "unauthorized");
             return;
           }
         }
 
+        const caller = toolCallerFor(matchedToken, origin);
         // Rate-limit gate. /healthz and /readyz are handled above and exempt.
         // Key by token (or "anonymous" if auth disabled) so each caller has
         // its own bucket — a single noisy client cannot drain everyone else.
@@ -363,6 +379,7 @@ export function createOperatorServer(
           const decision = rateLimiter.check(key);
           assertRateLimitDecision(decision);
           if (!decision.allowed) {
+            refused.rateLimited(caller, routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }));
             res.writeHead(429, {
               "content-type": "application/json",
               "retry-after": Math.ceil(decision.retryAfterMs / 1000).toString(),
@@ -386,7 +403,7 @@ export function createOperatorServer(
           return;
         }
 
-        await runAsCaller(toolCallerFor(matchedToken), () => route.handle(req, res, matchedToken));
+        await runAsCaller(caller, () => route.handle(req, res, matchedToken));
       } catch (error: unknown) {
         log.error(
           { event: "http.unhandled", err: error },
@@ -455,16 +472,21 @@ function parseRequestPath(url: string | undefined): string | null {
   }
 }
 
-function createDefaultToolRegistry(log: Logger): ToolRegistry {
+function createDefaultToolRegistry(
+  log: Logger,
+  metrics: MetricsRegistry,
+): { registry: ToolRegistry; auditLog: AuditLogRepository } {
   const withCanonicalServices = createCanonicalServicesResolver({});
   const auditLog = createServiceBackedAuditLog(withCanonicalServices);
 
-  return createToolRegistry({
+  const registry = createToolRegistry({
     logger: log,
-    defaultActor: "http-api",
+    defaultActor: "anonymous",
     withCanonicalServices,
     auditLog,
+    metrics,
   });
+  return { registry, auditLog };
 }
 
 // Pure helper: select which dependency probes to register based on config

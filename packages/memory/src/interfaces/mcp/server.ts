@@ -55,7 +55,7 @@ export function createMcpServer(
 }
 
 export async function startStdioServer(options: CreateMcpServerOptions = {}) {
-  const server = createMcpServer(options);
+  const server = createMcpServer({ defaultActor: "stdio", ...options });
   const transport = new StdioServerTransport();
   await server.connect(transport);
   return server;

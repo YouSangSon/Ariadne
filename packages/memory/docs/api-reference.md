@@ -708,7 +708,11 @@ sweeper retries. Retrying unarchive skips that already-restored archive.
 ```ts
 type ListAuditLogInput = {
   organizationId?: string;
-  limit?: number;                // default 100
+  limit?: number;                // default 100, at most 1000
+  tool?: string;
+  actor?: string;
+  memoryId?: number;             // calls that read or changed this memory
+  beforeId?: number;             // older entries: the last id of the page before
 };
 
 type ListAuditLogResult = {
@@ -724,6 +728,18 @@ type ListAuditLogResult = {
     errorMessage: string | null;
     durationMs: number;
     requestId: string | null;
+    metadata: {
+      memoryIds?: number[];      // read, changed or archived
+      archiveIds?: number[];
+      goalRunIds?: number[];
+      changedFields?: string[];  // update_memory
+      via?: "http" | "mcp";
+      address?: string;          // behind a proxy, the proxy
+      issuer?: string;
+      denied?: true;             // refused with 403
+      requestedOrganizationId?: string;
+      // counts and flags of the tool, such as chunkCount and dryRun
+    } | null;
     createdAt: string;
   }>;
 };
@@ -732,6 +748,17 @@ type ListAuditLogResult = {
 HTTP: `POST /v1/audit/list`
 
 Read-only. Org-scoped by token binding; entries from other orgs never leak.
+
+- `actor` is `oauth:<subject>` or `token:<first 12 digits of the SHA-256 of the
+  token>`. Print the second one with
+  `printf %s "$TOKEN" | shasum -a 256 | cut -c1-12`. Calls without a credential
+  are `anonymous`, `stdio` or `cli`. Give each person or service its own token, or
+  the log cannot tell them apart. Use long random tokens: a short one can be
+  guessed from its fingerprint.
+- `requestId` is also in the `x-request-id` header of the answer and in the server
+  log.
+- `metadata` holds IDs, counts and field names, never memory text, tags or
+  queries. Rows written before this version have no metadata.
 `errorMessage` is `internal server error` when the caller could not correct the
 cause; the server log has it under the same `requestId`. Rows written by older
 versions keep the text they were stored with.
@@ -1022,6 +1049,9 @@ Emitted HTTP metrics:
 
 Emitted background sweeper metrics (only after a loop tick has run):
 
+- `akasha_tool_calls_total{tool,outcome}` — tool calls that ended `ok`, `error` or
+  `denied`.
+- `akasha_audit_write_failures_total` — audit rows that could not be written.
 - `akasha_sweeper_ticks_total{worker,status}` — compaction/ingest sweeper tick
   counter.
 - `akasha_sweeper_tick_duration_seconds_count{worker,status}` — sweeper tick

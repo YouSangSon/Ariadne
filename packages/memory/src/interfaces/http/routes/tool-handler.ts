@@ -8,6 +8,7 @@ import {
 import type { BearerToken } from "../middleware/bearer-auth.js";
 import { sendError, sendOk } from "../middleware/envelope.js";
 import { JsonBodyError, readJsonBody } from "../middleware/json-body.js";
+import { currentCaller } from "../../../infrastructure/identity/tool-caller.js";
 import { checkOAuthScopes } from "../middleware/oauth-token-auth.js";
 import {
   normalizeUnresolvedOrganizationId,
@@ -52,12 +53,18 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
         return;
       }
 
+      const deny = (reason: string, toolInput: Record<string, unknown>) => {
+        const caller = currentCaller();
+        if (caller) ctx.refused?.denied({ tool: toolName, reason, auth, caller, toolInput });
+        sendError(res, 403, reason);
+      };
+
       if (resolved.conflict) {
-        sendError(
-          res,
-          403,
-          "organizationId mismatch: token is bound to a different organization",
-        );
+        const header = req.headers["x-organization-id"];
+        deny("organizationId mismatch: token is bound to a different organization", {
+          ...bodyRecord,
+          organizationId: bodyRecord.organizationId ?? header,
+        });
         return;
       }
 
@@ -78,7 +85,7 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
           ctx.oauthProtectedResource ?? null,
           scopeCheck.challengeScope,
         );
-        sendError(res, 403, "insufficient_scope");
+        deny("insufficient_scope", enrichedInput);
         return;
       }
 

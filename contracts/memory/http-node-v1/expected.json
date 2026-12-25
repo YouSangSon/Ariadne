@@ -4,10 +4,10 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
-      "packages/memory/src/interfaces/http/server.ts": "7fc072a8e03f4023024b4c442044b3e5e0faeb0802dbbaf559110f7232c01524",
-      "packages/memory/src/interfaces/http/mcp-http.ts": "81a2c244bea0edc083faf6b2c2296eaa4fab4bbdc4469ac5e2d8a0305e43bc2c",
+      "packages/memory/src/interfaces/http/server.ts": "2e10c80bff351385cfa7600b6edf3b00e11a3974551044149ae23b0c84d3f4a0",
+      "packages/memory/src/interfaces/http/mcp-http.ts": "98203cc2fc3b1e61d2dc431bb567db4eca864dad04223abbf49d33d9e69e9c1b",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
-      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "df3ea049a5da7d0d13d70dd474decc40d72119fd55c31f5094fbecc20031baf7",
+      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "19216807fcc3b5c4fe2f325c57bc60404ab72922c61f9447107a592552997376",
       "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "3f08e1d8fc60418dee4899d3e58466b9bcea5a789cf07cba964764a1c6f948bb",
       "packages/memory/src/interfaces/http/middleware/envelope.ts": "0f74e07bd21d21abcc5ddd24c8548e062c1884dab7b5a400a01fb8cb4d425cad",
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",
@@ -15,7 +15,7 @@
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
       "packages/memory/src/interfaces/http/middleware/request-source.ts": "c570b2691c5ed5bd30101fe4c979e2b36cb78e3b9addb5de4604acb5ee4d4590",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "172e8ee22f259cebe71fd4093e1342b58cc5df0b42d6978b14d48de4b2ea7e4b",
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "a8ef56877fd59aa2013385186c2c3c3ebcad4b39233e1e6306638c01e7c8c15e",
       "packages/memory/scripts/http-contract-goldens.ts": "b637182137468b8c8d8bd06f929c311b0614d653ce0d41c4b2cb612144c855a4"
     },
     "inputs_sha256": "bd524bd85729b42f8cc5c8342864ebc948ee187fa906f0745dc4d199b0acfdbb"

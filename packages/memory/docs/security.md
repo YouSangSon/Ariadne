@@ -180,9 +180,12 @@ configurable in `applyCompaction` deps).
 
 ### Audit log
 
-Every tool invocation writes to `audit_log` (org, actor, tool, outcome,
-duration, request id). Destructive operations attach structured `metadata`
-JSONB (run id, archived ids, etc.). Read access scoped by org binding.
+Every tool invocation writes to `audit_log`: who called, which tool, which memories,
+from where, and how it ended. Calls refused with 403 are in it too. Requests with a
+wrong token (401) or over the rate limit (429) reach only the server log, as
+`auth.rejected` and `rate_limit.exceeded`, at most 10 lines a minute each. Read
+access is scoped by org binding. See
+[list_audit_log](api-reference.md#list_audit_log--read-the-audit-trail).
 
 ### Cascade-delete indexes
 

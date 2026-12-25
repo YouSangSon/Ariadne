@@ -680,7 +680,11 @@ id와 매핑됩니다. 복원 레코드·재시도 작업·아카이브의 복�
 ```ts
 type ListAuditLogInput = {
   organizationId?: string;
-  limit?: number;                // 기본 100
+  limit?: number;                // 기본 100, 최대 1000
+  tool?: string;
+  actor?: string;
+  memoryId?: number;             // 이 기억을 읽거나 바꾼 호출
+  beforeId?: number;             // 더 오래된 entry: 앞 쪽의 마지막 id
 };
 
 type ListAuditLogResult = {
@@ -696,6 +700,18 @@ type ListAuditLogResult = {
     errorMessage: string | null;
     durationMs: number;
     requestId: string | null;
+    metadata: {
+      memoryIds?: number[];      // 읽거나 바꾸거나 archive한 기억
+      archiveIds?: number[];
+      goalRunIds?: number[];
+      changedFields?: string[];  // update_memory
+      via?: "http" | "mcp";
+      address?: string;          // proxy 뒤에서는 proxy 주소
+      issuer?: string;
+      denied?: true;             // 403으로 거부함
+      requestedOrganizationId?: string;
+      // chunkCount, dryRun 같은 도구별 건수와 표시
+    } | null;
     createdAt: string;
   }>;
 };
@@ -704,6 +720,15 @@ type ListAuditLogResult = {
 HTTP: `POST /v1/audit/list`
 
 읽기 전용. 토큰 바인딩으로 org-scope; 다른 org의 entry는 누출되지 않음.
+
+- `actor` 는 `oauth:<subject>` 또는 `token:<토큰 SHA-256의 앞 12자리>` 입니다. 뒤의
+  값은 `printf %s "$TOKEN" | shasum -a 256 | cut -c1-12` 로 확인합니다. 자격증명이
+  없는 호출은 `anonymous`, `stdio`, `cli` 입니다. 사람이나 서비스마다 토큰을 따로
+  주어야 기록에서 구분됩니다. 짧은 토큰은 이 값으로 추측할 수 있으니 길고 무작위인
+  토큰을 쓰세요.
+- `requestId` 는 응답의 `x-request-id` 헤더와 서버 로그에도 있습니다.
+- `metadata` 에는 ID, 건수, 필드 이름만 있고 기억의 글, 태그, 검색어는 없습니다. 이
+  버전 전에 쓴 행에는 metadata가 없습니다.
 호출자가 고칠 수 없는 원인이면 `errorMessage`는 `internal server error`이고, 실제
 이유는 같은 `requestId`의 서버 로그에 있습니다. 이전 버전이 남긴 행은 저장된 문구를
 그대로 보여 줍니다.
@@ -990,6 +1015,8 @@ Kubernetes readiness probe, Docker `HEALTHCHECK`, 외부 업타임 모니터에 
 
 노출되는 background sweeper metrics (loop tick이 실제로 돈 뒤에만 생성):
 
+- `akasha_tool_calls_total{tool,outcome}` — `ok`, `error`, `denied` 로 끝난 도구 호출.
+- `akasha_audit_write_failures_total` — 쓰지 못한 감사 행.
 - `akasha_sweeper_ticks_total{worker,status}` — compaction/ingest sweeper tick
   counter.
 - `akasha_sweeper_tick_duration_seconds_count{worker,status}` — sweeper tick

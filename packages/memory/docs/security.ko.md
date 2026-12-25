@@ -179,9 +179,12 @@ reverse-proxy 또는 edge limiter를 사용하세요. Apply 경로는 추가로 
 
 ### Audit log
 
-모든 도구 호출이 `audit_log` 에 기록 (org, actor, tool, outcome, duration,
-request id). Destructive 작업은 구조화된 `metadata` JSONB 첨부 (run id,
-archive id 등). 읽기 접근은 org 바인딩으로 scope.
+모든 도구 호출을 `audit_log` 에 기록합니다: 누가 어디서 어떤 도구로 어떤 기억을
+다뤘고 어떻게 끝났는지입니다. 403으로 거부한 호출도 들어갑니다. 토큰이 틀린
+요청(401)과 요청 한도를 넘은 요청(429)은 서버 로그에만 `auth.rejected`,
+`rate_limit.exceeded` 로 각각 분당 10줄까지 남습니다. 읽기는 org 바인딩으로
+제한합니다. [list_audit_log](api-reference.ko.md#list_audit_log--감사-로그-읽기)를
+보세요.
 
 ### Cascade-delete 인덱스
 

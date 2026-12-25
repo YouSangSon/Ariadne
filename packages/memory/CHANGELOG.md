@@ -52,6 +52,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The audit log could not answer who changed a memory: every HTTP caller was
+  `http-api`. A row now names the token or the OAuth subject, the memories, the
+  changed fields and the address, and calls refused with 403 are recorded. Filter
+  `list_audit_log` by tool, actor or memory. Answers carry an `x-request-id` that is
+  also in the log.
 - On a server that several people use, their `scope: "user"` memories went into one
   scope that everyone in the organization could read and change. An OAuth user now
   has a scope of their own, and reaching another needs `akasha:admin`. With static

@@ -9,6 +9,19 @@ export type ToolCaller = {
   userScopeId?: string;
   /** True when the caller may use no user scope but its own. */
   ownUserScopeOnly: boolean;
+  /** `oauth:<subject>` or `token:<fingerprint>`. Undefined without a credential. */
+  actor?: string;
+  issuer?: string;
+  via?: "http" | "mcp";
+  /** The peer of the connection. Behind a proxy this is the proxy. */
+  address?: string;
+  /** The same value as in the x-request-id header of the answer. */
+  requestId?: string;
+};
+
+export type ToolMetrics = {
+  observeToolCall(tool: string, outcome: "ok" | "error" | "denied"): void;
+  observeAuditWriteFailure(): void;
 };
 
 export type ToolRuntime = {

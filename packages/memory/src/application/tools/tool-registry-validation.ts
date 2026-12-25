@@ -17,6 +17,7 @@ export function assertCreateToolRegistryOptions(
   assertOptionalObject(candidate.userRepository, "userRepository");
   assertOptionalObject(candidate.logger, "logger");
   assertOptionalObject(candidate.auditLog, "auditLog");
+  assertOptionalObject(candidate.metrics, "metrics");
 
   assertOptionalFunction(candidate.resolveRepository, "resolveRepository");
   assertOptionalFunction(

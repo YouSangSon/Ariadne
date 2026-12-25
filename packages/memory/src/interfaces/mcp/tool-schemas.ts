@@ -455,10 +455,14 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "list_audit_log",
-    description: "Return recent audit log entries scoped to a single organization.",
+    description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
       limit: z.number().int().positive().max(1000).optional(),
+      tool: nonBlankTextInputSchema.optional(),
+      actor: nonBlankTextInputSchema.optional(),
+      memoryId: positiveSafeIntegerInputSchema.optional(),
+      beforeId: positiveSafeIntegerInputSchema.optional(),
     },
     outputSchema: {
       ok: z.literal(true),

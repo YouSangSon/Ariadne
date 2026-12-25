@@ -388,6 +388,8 @@ docker compose logs --since 1h app | jq 'select(.level >= 40)'  # warn+
 - `akasha_http_requests_total{method,route,status}`
 - `akasha_http_request_duration_seconds_count{method,route,status}`
 - `akasha_http_request_duration_seconds_sum{method,route,status}`
+- `akasha_tool_calls_total{tool,outcome}`
+- `akasha_audit_write_failures_total`
 - `akasha_sweeper_ticks_total{worker,status}`
 - `akasha_sweeper_tick_duration_seconds_count{worker,status}`
 - `akasha_sweeper_tick_duration_seconds_sum{worker,status}`

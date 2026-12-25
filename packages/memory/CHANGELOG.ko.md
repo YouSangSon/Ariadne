@@ -51,6 +51,10 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 보안
 
+- 감사 기록으로 누가 기억을 바꿨는지 알 수 없던 문제. HTTP 호출자가 모두
+  `http-api` 였습니다. 이제 토큰이나 OAuth 사용자, 대상 기억, 바뀐 필드, 주소를
+  남기고 403으로 거부한 호출도 기록합니다. `list_audit_log` 는 도구, actor, 기억으로
+  거를 수 있습니다. 응답의 `x-request-id` 는 기록에도 있습니다.
 - 여러 사람이 쓰는 서버에서 각자의 `scope: "user"` 기억이 scope 하나에 섞여, 조직의
   누구나 읽고 바꿀 수 있던 문제. 이제 OAuth 사용자는 자기 scope를 쓰고, 다른 사람의
   scope에는 `akasha:admin` 이 필요합니다. Static token을 쓴다면 `userScopeId` 를 적거나

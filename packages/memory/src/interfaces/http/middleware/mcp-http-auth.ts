@@ -13,11 +13,14 @@ import { checkOAuthScopes } from "./oauth-token-auth.js";
 const ORGANIZATION_MISMATCH_ERROR =
   "organizationId mismatch: token is bound to a different organization";
 
+type DeniedCallListener = (toolName: string, reason: string, input: Record<string, unknown>) => void;
+
 export function withAuthenticatedRegistry(
   registry: ToolRegistry,
   auth: BearerToken,
   oauthProtectedResource: OAuthProtectedResourceConfig | null,
   res: ServerResponse,
+  onDenied?: DeniedCallListener,
 ): ToolRegistry {
   const wrap =
     <
@@ -28,6 +31,10 @@ export function withAuthenticatedRegistry(
       handler: (input: TInput) => Promise<TResult>,
     ) =>
     async (input: TInput): Promise<TResult> => {
+      const deny = (reason: string): never => {
+        onDenied?.(toolName, reason, input);
+        throw new CallerError(reason, "forbidden");
+      };
       const scopeCheck = checkOAuthScopes(
         auth,
         toolName,
@@ -40,7 +47,7 @@ export function withAuthenticatedRegistry(
           oauthProtectedResource,
           scopeCheck.challengeScope,
         );
-        throw new CallerError("insufficient_scope", "forbidden");
+        deny("insufficient_scope");
       }
 
       if (
@@ -48,7 +55,7 @@ export function withAuthenticatedRegistry(
         input.organizationId !== undefined &&
         input.organizationId.trim() !== auth.organizationId
       ) {
-        throw new CallerError(ORGANIZATION_MISMATCH_ERROR, "forbidden");
+        deny(ORGANIZATION_MISMATCH_ERROR);
       }
       const enriched =
         auth.organizationId !== undefined
@@ -92,8 +99,13 @@ export function createMcpToolAuthorizer(
   auth: BearerToken,
   oauthProtectedResource: OAuthProtectedResourceConfig | null,
   res: ServerResponse,
+  onDenied?: DeniedCallListener,
 ): McpToolAuthorizer {
   return ({ toolName, input }) => {
+    const deny = (reason: string): never => {
+      onDenied?.(toolName, reason, input);
+      throw new CallerError(reason, "forbidden");
+    };
     const scopeCheck = checkOAuthScopes(
       auth,
       toolName,
@@ -106,7 +118,7 @@ export function createMcpToolAuthorizer(
         oauthProtectedResource,
         scopeCheck.challengeScope,
       );
-      throw new CallerError("insufficient_scope", "forbidden");
+      deny("insufficient_scope");
     }
 
     if (
@@ -114,7 +126,7 @@ export function createMcpToolAuthorizer(
       typeof input.organizationId === "string" &&
       input.organizationId.trim() !== auth.organizationId
     ) {
-      throw new CallerError(ORGANIZATION_MISMATCH_ERROR, "forbidden");
+      deny(ORGANIZATION_MISMATCH_ERROR);
     }
   };
 }

@@ -33,6 +33,7 @@ export async function runCli(
     normalizedOptions.registry ??
     createToolRegistry({
       cwd,
+      defaultActor: "cli",
       withCanonicalServices: (callback) => {
         services ??= bootstrapCanonicalServices();
         const operation = services.then(callback);

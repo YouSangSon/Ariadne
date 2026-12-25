@@ -107,7 +107,7 @@ async function post(route: string, body: unknown, token = "shared-token") {
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
   });
-  return { status: response.status, body: (await response.json()) as Record<string, any> };
+  return { status: response.status, body: (await response.json()) as { data: { outcomes?: unknown }; error: { message: string } } };
 }
 
 async function callMcp(name: string, args: unknown, token: string) {

@@ -374,6 +374,10 @@
       "context": "memory",
       "target": "src/application/tools/audit-handlers.ts"
     },
+    "src/application/tools/audit-metadata.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
     "src/application/tools/audit-handlers.ts": {
       "layer": "application",
       "context": "memory"
@@ -834,6 +838,10 @@
       "target": "src/interfaces/http/middleware/envelope.ts"
     },
     "src/interfaces/http/middleware/envelope.ts": {
+      "layer": "interfaces",
+      "context": "memory"
+    },
+    "src/interfaces/http/middleware/refused-requests.ts": {
       "layer": "interfaces",
       "context": "memory"
     },
