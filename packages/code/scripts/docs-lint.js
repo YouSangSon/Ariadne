@@ -24,7 +24,7 @@ const forbidden = [
   { label: 'local machine path', pattern: /\/Users\/[^\s)]+/ },
   { label: 'local .gstack metadata', pattern: /\.gstack/ },
   { label: 'restore-point metadata', pattern: /restore point/i },
-  { label: 'OpenAI API key', pattern: /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/ },
+  { label: 'OpenAI API key', pattern: /(?:(?<![A-Za-z0-9])|(?<=\\(?:[nrt]|x[\dA-Fa-f]{2}|u[\dA-Fa-f]{4})|%(?:25){0,2}[0-7][\dA-Fa-f]))sk-[A-Za-z0-9_-]{20,}/ },
   { label: 'Stripe key', pattern: /(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}/ },
   { label: 'GitHub gh token', pattern: /gh[opsru]_[A-Za-z0-9_]+/ },
   { label: 'GitHub fine-grained PAT', pattern: /github_pat_[A-Za-z0-9_]+/ },

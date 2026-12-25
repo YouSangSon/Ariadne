@@ -28,6 +28,7 @@ type SecretSample = {
 
 const runtimeSecretSamples: SecretSample[] = [
   { name: 'OpenAI API key', docsLabel: 'OpenAI API key', sample: `OpenAI key: sk-${'z'.repeat(20)}` },
+  { name: 'OpenAI API key after an escape', docsLabel: 'OpenAI API key', sample: `"key:\\nsk-${'z'.repeat(20)}"` },
   { name: 'Stripe live key', docsLabel: 'Stripe key', sample: `Stripe live key: sk_live_${'a'.repeat(20)}` },
   { name: 'Stripe test key', docsLabel: 'Stripe key', sample: `Stripe test key: sk_test_${'m'.repeat(20)}` },
   { name: 'Stripe restricted key', docsLabel: 'Stripe key', sample: `Stripe restricted key: rk_test_${'b'.repeat(20)}` },

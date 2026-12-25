@@ -4122,7 +4122,7 @@ describe.skipIf(!process.env.POSTGRES_HOST)("reported revalidation integration",
       const row = { organizationId: "audit-a", actor: "oauth:alice", tool: "update_memory", outcome: "ok" as const, durationMs: 1 };
       await log.record({ ...row, metadata: { memoryIds: [5, 7], changedFields: ["content"] } });
       await log.record({ ...row, tool: "delete_memory", metadata: { memoryIds: [57] } });
-      await log.record({ ...row, actor: "token:0123456789ab" });
+      await log.record({ ...row, actor: "token:fingerprint" });
       await log.record({ ...row, organizationId: "audit-b", metadata: { memoryIds: [7] } });
 
       const all = await log.listByOrganization("audit-a");

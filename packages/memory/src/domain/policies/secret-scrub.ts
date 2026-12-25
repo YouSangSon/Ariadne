@@ -110,6 +110,11 @@ function jwtStart(run: string): number {
 const PORT =
   /^(?:\d{1,5}|%d|(?:[$%{(<]+[\w.]*)?(?:[Pp]ort|PORT))[/?,;|)\]}>\\"'`]/;
 
+// `localhost:3000,` holds a port. Any other name may be a user, so its port
+// counts only in a web address, before a path or a closing mark.
+const LOCAL_HOST = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})$/i;
+const WEB = /(?:https?|wss?)$/i;
+
 // One string was closed and the next one began, so the `@` belongs to a mail
 // address in that one.
 const NEXT_STRING = /["'`](?:[,;:}\])>]|\\[nrt])[^"'`]*["'`]|mailto:/;
@@ -136,7 +141,15 @@ const PLACEHOLDER = new RegExp(
 const DEFAULT_VALUE =
   /^["'`]{0,2}[$#%]\{(?:(?:[\w.]+:[-=]|[A-Z\d_]+[-=])[^$}]|[\w.]{4,}:[^$}?+=-]|[^}]*(?:\|\||\?\?)["'`])/;
 
-function isPassword(user: string, value: string): boolean {
+function isPort(scheme: string, host: string, text: string): boolean {
+  const port = PORT.exec(text)?.[0];
+  return (
+    port !== undefined &&
+    (LOCAL_HOST.test(host) || (WEB.test(scheme) && !/[,;|]$/.test(port)))
+  );
+}
+
+function isPassword(scheme: string, user: string, value: string): boolean {
   let password = value;
   const variable = user.lastIndexOf("${");
   if (variable > user.lastIndexOf("}")) {
@@ -149,7 +162,7 @@ function isPassword(user: string, value: string): boolean {
   }
   if (
     password === "" ||
-    PORT.test(password) ||
+    isPort(scheme, user, password) ||
     NEXT_STRING.test(`${user}:${value}`)
   ) {
     return false;
@@ -237,7 +250,8 @@ const PATTERNS: readonly Pattern[] = [
     category: "db-connection-string",
     regex:
       /(:\\*\/\\*\/)(?!\[)([^\s:@/]*):((?:(?!:\\*\/\\*\/)[^\s@]){1,512})@(?!sha256:)[^\s/]/g,
-    accept: ([, , user = "", value = ""]) => isPassword(user, value),
+    accept: ({ 2: user = "", 3: value = "", index }, content) =>
+      isPassword(content.slice(Math.max(0, index - 5), index), user, value),
   },
 ];
 

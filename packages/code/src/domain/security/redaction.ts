@@ -80,6 +80,10 @@ function jwtStart(run: string): number {
 const AUTHORIZATION = String.raw`authorization[\\"'*\x60]*\s*[:=,][\\"'*\x60\s]*`;
 
 const PORT = /^(?:\d{1,5}|%d|(?:[$%{(<]+[\w.]*)?(?:[Pp]ort|PORT))[/?,;|)\]}>\\"'`]/;
+// `localhost:3000,` holds a port. Any other name may be a user, so its port counts only in a web address, before a path
+// or a closing mark.
+const LOCAL_HOST = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})$/i;
+const WEB = /(?:https?|wss?):\\*\/\\*\/$/i;
 
 // One string was closed and the next one began, so the `@` belongs to a mail address in that one.
 const NEXT_STRING = /["'`](?:[,;:}\])>]|\\[nrt])[^"'`]*["'`]|mailto:/;
@@ -102,7 +106,12 @@ const PLACEHOLDER = new RegExp(String.raw`^["'\x60]{0,2}(?:${PLACEHOLDERS.join('
 // A default is a literal password: ${DB_PASSWORD:-hunter2}, ${db.password:hunter2}, ${process.env.PW||'hunter2'}
 const DEFAULT_VALUE = /^["'`]{0,2}[$#%]\{(?:(?:[\w.]+:[-=]|[A-Z\d_]+[-=])[^$}]|[\w.]{4,}:[^$}?+=-]|[^}]*(?:\|\||\?\?)["'`])/;
 
-function isPassword(user: string, value: string): boolean {
+function isPort(address: string, host: string, text: string): boolean {
+  const port = PORT.exec(text)?.[0];
+  return port !== undefined && (LOCAL_HOST.test(host) || (WEB.test(address) && !/[,;|]$/.test(port)));
+}
+
+function isPassword(address: string, user: string, value: string): boolean {
   let password = value;
   const variable = user.lastIndexOf('${');
   if (variable > user.lastIndexOf('}')) {
@@ -110,7 +119,7 @@ function isPassword(user: string, value: string): boolean {
     const end = value.indexOf('}') + 1;
     password = value[end] === ':' ? value.slice(end + 1) : `${user.slice(variable)}:${value}`;
   }
-  if (password === '' || PORT.test(password) || NEXT_STRING.test(`${user}:${value}`)) return false;
+  if (password === '' || isPort(address, user, password) || NEXT_STRING.test(`${user}:${value}`)) return false;
   return !PLACEHOLDER.test(password) || DEFAULT_VALUE.test(password);
 }
 
@@ -120,7 +129,7 @@ function urlWithPassword(scheme: string, mark: string): SecretPattern {
   return [
     new RegExp(String.raw`((\\(?:u[\dA-Fa-f]{4}|x[\dA-Fa-f]{2}|[a-z]))?${scheme}:\\*\/\\*\/)(?!\[)([^\s:@/]*):((?:(?!:\\*\/\\*\/)[^\s@]){1,512})@(?!sha256:)[^\s/]+`, 'g'),
     mark,
-    ({ 0: url, 2: escape = '', 3: user = '', 4: value = '', index }) => (isPassword(user, value) ? [index + escape.length, index + url.length] : undefined)
+    ({ 0: url, 1: address = '', 2: escape = '', 3: user = '', 4: value = '', index }) => (isPassword(address, user, value) ? [index + escape.length, index + url.length] : undefined)
   ];
 }
 

@@ -228,6 +228,10 @@ const placeholderName = `[A-Za-z_]+|[a-z\d]*_[a-z\d_]*|[A-Z\d]*_[A-Z\d_]*`
 
 var (
 	port = regexp.MustCompile(`^(?:\d{1,5}|%d|(?:[$%{(<]+[\w.]*)?(?:[Pp]ort|PORT))[/?,;|)\]}>\\"'\x60]`)
+	// `localhost:3000,` holds a port. Any other name may be a user, so its port counts only in a web address, before a
+	// path or a closing mark.
+	localHost = regexp.MustCompile(`^(?:[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|\d{1,3}(?:\.\d{1,3}){3})$`)
+	web       = regexp.MustCompile(`(?:[Hh][Tt][Tt][Pp][Ss]?|[Ww][Ss][Ss]?)$`)
 	// One string was closed and the next one began, so the `@` belongs to a mail address in that one.
 	nextString  = regexp.MustCompile(`["'\x60](?:[,;:}\])>]|\\[nrt])[^"'\x60]*["'\x60]|mailto:`)
 	placeholder = regexp.MustCompile(`^["'\x60]{0,2}(?:` + strings.Join([]string{
@@ -246,7 +250,12 @@ var (
 	defaultValue = regexp.MustCompile(`^["'\x60]{0,2}[$#%]\{(?:(?:[\w.]+:[-=]|[A-Z\d_]+[-=])[^$}]|[\w.]{4,}:[^$}?+=-]|[^}]*(?:\|\||\?\?)["'\x60])`)
 )
 
-func isPassword(user, value string) bool {
+func isPort(address, host, text string) bool {
+	end := port.FindStringIndex(text)
+	return end != nil && (localHost.MatchString(host) || web.MatchString(address) && !strings.ContainsRune(",;|", rune(text[end[1]-1])))
+}
+
+func isPassword(address, user, value string) bool {
 	password := value
 	if variable := strings.LastIndex(user, "${"); variable > strings.LastIndex(user, "}") {
 		// The first colon of `${DB_USER:-app}:password` belongs to the variable.
@@ -256,7 +265,7 @@ func isPassword(user, value string) bool {
 			password = user[variable:] + ":" + value
 		}
 	}
-	if password == "" || port.MatchString(password) || nextString.MatchString(user+":"+value) {
+	if password == "" || isPort(address, user, password) || nextString.MatchString(user+":"+value) {
 		return false
 	}
 	return !placeholder.MatchString(password) || defaultValue.MatchString(password)
@@ -296,7 +305,7 @@ var beforePassword = regexp.MustCompile(spell(`(:\\*/\\*/)((?:[^\s:@/\[][^\s:@/]
 func urlWithPassword(content string) bool {
 	return anyAccepted(content, beforePassword, func(at []int) bool {
 		value, end := credentials(content[at[1]:])
-		return end >= 0 && isPassword(content[at[4]:at[5]], value)
+		return end >= 0 && isPassword(content[max(0, at[0]-5):at[0]], content[at[4]:at[5]], value)
 	})
 }
 
