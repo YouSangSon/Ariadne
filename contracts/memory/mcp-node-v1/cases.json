@@ -10570,7 +10570,7 @@
     {
       "id": "update_memory/revalidation:secret_jwt",
       "tool": "update_memory",
-      "arguments": "{\"memoryId\":1,\"revalidation\":{\"schemaVersion\":1,\"recheck\":{\"method\":\"eyJa.eyJb.cccccccccccccccccccc\",\"trigger\":\"t\",\"boundContentDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+      "arguments": "{\"memoryId\":1,\"revalidation\":{\"schemaVersion\":1,\"recheck\":{\"method\":\"eyJhbGciOiJub25lIn0.eyJb.cccccccccccccccccccc\",\"trigger\":\"t\",\"boundContentDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
     },
     {
       "id": "update_memory/revalidation:secret_gcp",

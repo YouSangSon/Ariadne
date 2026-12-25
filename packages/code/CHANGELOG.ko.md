@@ -27,10 +27,12 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 
 - 로컬 UI 서버가 다른 `Host` 헤더를 거절합니다. 전에는 웹 페이지가 자기 도메인을 127.0.0.1로 돌려 로컬 리포트를 읽을 수 있었습니다.
 - 모든 `PRIVATE KEY` 블록과, 따옴표로 감싸거나 소문자 또는 `SecretAccessKey` 형태로 쓴 AWS 비밀 키를 가립니다.
+- 지금 쓰이는 토큰 형식을 가리지 못하던 문제. 2026년 10월부터 쓰는 GitHub Actions 토큰은 서명이 출력에 그대로 남았습니다. GitLab, PyPI, Hugging Face, Vault, Azure 토큰, AWS 임시 키, Basic 자격증명, 끝 줄이 잘린 private key는 전혀 가리지 못했습니다.
+- 한 파일에 같은 표식이 반복되면 가리는 데 몇 분이 걸리던 문제.
 
 ### 수정
 
-- 500자가 넘는 기억이 비밀값으로 오인되어 `[REDACTED]`로 저장되던 문제. 이미 그렇게 저장된 값은 복구할 수 없습니다.
+- 500자가 넘거나 `task-queue-worker-processor` 같은 이름이 든 기억이 비밀값으로 오인되어 `[REDACTED]`로 저장되던 문제. 이미 그렇게 저장된 값은 복구할 수 없습니다. 리포트에서도 그런 이름이 깨졌습니다.
 - 병합하거나 분기한 branch의 fact, 다시 기억한 fact, 세션을 가져오는 동안 기억한 fact가 recall에 나오지 않던 문제.
 - branch GC가 active branch에서 쓰는 fact나 방금 분기한 branch를 숨기던 문제.
 - 시계가 뒤로 가면 철회하거나 대체한 fact가 다시 나타나던 문제.

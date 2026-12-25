@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   assertNoSecrets,
@@ -135,6 +136,87 @@ describe("scanForSecrets", () => {
       );
     },
   );
+});
+
+describe("shared secret shapes", () => {
+  type Part = string | [unit: string, length: number];
+  const shapes = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../../contracts/core/secret-shapes-v1/cases.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as {
+    around: [head: string, tail: string][];
+    secrets: { name: string; parts: Part[] }[];
+    clean: string[];
+    marker: string[];
+    repeat: (string | [head: string, tail: string])[];
+  };
+  const build = (parts: Part[]) =>
+    parts
+      .map((part) =>
+        typeof part === "string"
+          ? part
+          : part[0].repeat(part[1]).slice(0, part[1]),
+      )
+      .join("");
+
+  it.each(shapes.secrets)("refuses $name", ({ parts }) => {
+    const stored = shapes.around.filter(
+      ([head, tail]) => scanForSecrets(head + build(parts) + tail).length === 0,
+    );
+    expect(stored).toEqual([]);
+  });
+
+  it.each([
+    ...shapes.clean,
+    "We use bearer oauth2-client-credentials-grant tokens",
+    "Bearer docs/guides/oauth2-client-credentials.md",
+  ])("accepts %s", (text) => {
+    expect(scanForSecrets(text)).toEqual([]);
+  });
+
+  it.each(shapes.marker)("refuses text that names a private key: %s", (text) => {
+    expect(scanForSecrets(text)).toEqual([{ category: "private-key-block" }]);
+  });
+
+  // Compares the fastest runs, which leaves out the ones that other work or a
+  // slow core held up.
+  function growth(make: (size: number) => string): number {
+    const time = (input: string) => {
+      const started = process.cpuUsage();
+      scanForSecrets(input);
+      const { user, system } = process.cpuUsage(started);
+      return user + system;
+    };
+    const short = make(65_536);
+    const long = make(262_144);
+    let fastestShort = Infinity;
+    let fastestLong = Infinity;
+    for (
+      let round = 1;
+      round <= 10 && (round <= 3 || fastestLong > 8 * fastestShort);
+      round += 1
+    ) {
+      fastestShort = Math.min(fastestShort, time(short));
+      fastestLong = Math.min(fastestLong, time(long));
+    }
+    return fastestLong / fastestShort;
+  }
+
+  // One 1 MB request used to hold the event loop for minutes.
+  it("scans repeated markers without quadratic time", () => {
+    for (const unit of shapes.repeat) {
+      const [head, tail] = typeof unit === "string" ? ["", unit] : unit;
+      const times = growth(
+        (size) => head + tail.repeat(Math.ceil(size / tail.length)),
+      );
+      expect(times, JSON.stringify(unit)).toBeLessThanOrEqual(8);
+    }
+  }, 120_000);
 });
 
 describe("assertNoSecrets", () => {

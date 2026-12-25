@@ -67,9 +67,10 @@ EMBEDDING_PROVIDER=local          # CI / 오프라인 스텁
 ### `SecretDetectedError: <category>` (HTTP 400)
 
 `add_memory` 컨텐츠가 secret 패턴 매칭. 카테고리:
-`aws-access-key`, `github-token`, `anthropic-key`, `openai-key`,
-`private-key-block`, `bearer-token`, `jwt`, `gcp-api-key`, `stripe-key`,
-`slack-token`, `db-connection-string`.
+`aws-access-key`, `aws-secret-key`, `github-token`, `anthropic-key`,
+`openai-key`, `private-key-block`, `bearer-token`, `basic-auth`, `jwt`,
+`gcp-api-key`, `stripe-key`, `slack-token`, `npm-token`, `provider-token`,
+`db-connection-string`.
 
 의도적 — secret이 vector 인덱스나 백업에 들어가면 안 됨. 컨텐츠에서 secret을
 redact (`<REDACTED>` 로 대체) 후 재시도.

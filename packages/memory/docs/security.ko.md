@@ -107,8 +107,7 @@ Zod를 4.6.7로 고정합니다. 각각
 확인하는 것이며, HTTP body 크기 제한이나 애플리케이션의 입력 검증을 대체하지
 않습니다.
 
-OpenAI SDK는 Zod 4를 지원하는 6.0.0을 씁니다. 재시도와 오류 처리는 별도 HTTP
-어댑터로 재구현하지 않고 SDK에 맡기며, `src/infrastructure/embedding/openai-embeddings.ts`의
+재시도와 오류 처리는 별도 HTTP 어댑터로 재구현하지 않고 OpenAI SDK에 맡기며, `src/infrastructure/embedding/openai-embeddings.ts`의
 단건·배치 인터페이스가 그 위에 있습니다. 라이선스는 OpenAI SDK가 Apache-2.0,
 Zod가 MIT입니다.
 
@@ -127,19 +126,26 @@ secret 마운트나 Docker socket 마운트는 피하세요.
 
 ### Secret 스크럽
 
-메모리가 Postgres 또는 Qdrant 에 도달하기 전 `src/store/secret-scrub.ts` 의
-`assertNoSecrets(content)` 가 다음을 스캔하고 거부:
+메모리가 Postgres 또는 Qdrant 에 도달하기 전에
+`src/domain/policies/secret-scrub.ts` 가 알려진 형식의 자격증명이 든 글을
+거부합니다.
 
-- OpenAI / Anthropic API key 패턴 (`sk-…`, `sk-ant-…`)
-- AWS access key 패턴 (`AKIA…`)
-- GitHub 토큰 패턴 (`ghp_…`, `ghs_…` 등)
-- GCP API key 패턴 (`AIza…`)
-- Stripe secret key 패턴 (`sk_live_…`, `sk_test_…`)
-- Slack 토큰 패턴 (`xoxb-…`, `xoxp-…` 등)
-- 자격증명이 포함된 DB 연결 문자열 (`://user:pass@host`)
-- PEM 블록 (private key, certificate)
-- bearer-token-shaped 문자열 (`Authorization: Bearer …`)
-- JWT-shaped 문자열 (header.body.sig)
+- OpenAI, Anthropic 키 (`sk-…`, `sk-ant-…`)
+- AWS access key (`AKIA…`, `ASIA…`)와 secret access key
+- GitHub 토큰 (`ghp_…`, `github_pat_…`, 그리고 옛 형식과 현재 형식의 `ghs_…`)
+- GCP API key (`AIza…`)
+- Stripe secret·restricted key (`sk_live_…`, `rk_live_…`)
+- Slack 토큰 (`xoxb-…`, `xapp-…`)과 webhook URL
+- npm, PyPI, GitLab, Hugging Face, Vault, Databricks, DigitalOcean, SendGrid,
+  Atlassian, Google OAuth, Azure, age, Grafana, Linear, Notion, Perplexity,
+  Shopify, Terraform Cloud, Groq, xAI, Docker Hub, Tailscale 토큰과 키, 그리고
+  webhook 서명 비밀값(`whsec_…`)
+- 비밀번호가 든 DB 연결 문자열과 그 밖의 URL (`://user:pass@host`)
+- PEM, PGP private key 블록
+- Bearer·Basic 자격증명과 JWT
+
+평범한 문장 속 비밀번호나 이 목록에 없는 토큰 형식은 알아보지 못합니다. 이
+검사만 믿지 마세요.
 
 매칭 시 `SecretDetectedError` (HTTP 400) 발생 — 카테고리 이름은 포함, 값은
 포함하지 않음. 스크럽 도입 이전 레코드는 재스크럽 안 됨 — 오염 의심 시 명시적

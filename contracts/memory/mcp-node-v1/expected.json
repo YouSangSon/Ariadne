@@ -17,10 +17,10 @@
       "packages/memory/src/application/tools/tool-utils.ts": "5d2203566e93bbcd5ca85724aa9127cfed267da66c63ae341ee514c5bdcbd58e",
       "packages/memory/src/domain/policies/entity-extraction.ts": "55036b5441c35d38cf0be3b7b059dac6d1696cdb1d7f9c7028f28a73040469c6",
       "packages/memory/src/domain/policies/memory-revalidation.ts": "f725a728d3671b62fe3bbe4ddb197dd2104b5c9ac52c17a92951e6c877c97068",
-      "packages/memory/src/domain/policies/secret-scrub.ts": "558b3fb1180483686ede75ca575369847392902e7e04afad83992cc37e371b7f",
+      "packages/memory/src/domain/policies/secret-scrub.ts": "e0d7b3a84288fc2659082a0f536eb1e8ecbd6e0186c5a23b311de733a1f1eb5b",
       "packages/memory/scripts/mcp-contract-goldens.ts": "b6c6c9e101f3fb9c6da99b9a4fb1e389cb8f891d8a83c31d4945c2a6f3cb6ad5"
     },
-    "inputs_sha256": "35155d2f58049e40692d888337bf86966e4bc82a29690c3ed5eeadb145fab6ea"
+    "inputs_sha256": "eb3d2f84822a593410b79fd85fee87dd31a8c5f3e502f6756d310c9424500183"
   },
   "scenarios": [
     {
@@ -32098,41 +32098,11 @@
     },
     {
       "id": "update_memory/revalidation:secret_db_kelvin",
-      "handled": [
-        {
-          "memoryId": 1,
-          "revalidation": {
-            "schemaVersion": 1,
-            "recheck": {
-              "method": "postgres://u:p@K",
-              "trigger": "t",
-              "boundContentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "sourceObservations": [],
-            "dependencies": [],
-            "derivatives": []
-          }
-        }
-      ]
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: invalid or secret-bearing revalidation metadata at revalidation"
     },
     {
       "id": "update_memory/revalidation:secret_db_long_s",
-      "handled": [
-        {
-          "memoryId": 1,
-          "revalidation": {
-            "schemaVersion": 1,
-            "recheck": {
-              "method": "postgres://u:p@ſ",
-              "trigger": "t",
-              "boundContentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "sourceObservations": [],
-            "dependencies": [],
-            "derivatives": []
-          }
-        }
-      ]
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: invalid or secret-bearing revalidation metadata at revalidation"
     },
     {
       "id": "update_memory/revalidation:secret_db_space",
@@ -32163,22 +32133,7 @@
     },
     {
       "id": "update_memory/revalidation:near_secret_aws_word",
-      "handled": [
-        {
-          "memoryId": 1,
-          "revalidation": {
-            "schemaVersion": 1,
-            "recheck": {
-              "method": "xAKIABBBBBBBBBBBBBBBB",
-              "trigger": "t",
-              "boundContentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "sourceObservations": [],
-            "dependencies": [],
-            "derivatives": []
-          }
-        }
-      ]
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: invalid or secret-bearing revalidation metadata at revalidation"
     },
     {
       "id": "update_memory/revalidation:near_secret_openai_short",

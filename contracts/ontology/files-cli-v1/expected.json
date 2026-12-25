@@ -9,7 +9,7 @@
     "core/infrastructure/project-files.mjs": "21a3dafde3ad9f16cce863b295896c3491d71bc422c98b98d1325d8cb3f59712",
     "modules/ontology/files.mjs": "3ff79b9f64d812bd3c82840ce93148137e9a2f1171cc45a4689b5eedd59b1225",
     "modules/ontology/cli.mjs": "3011cd39a5b20fc59398de7776d755fc8d0e17589ec5e2e8cee8b5eb2f506eb2",
-    "lib/scrub.mjs": "3f713876aa764eb5f0fd328fd00aa0297e9ee08bfa1340970deee3b351a8615b"
+    "lib/scrub.mjs": "34bb8dac653b4abb588ce86df0ed04e2eea3e05a8f4d34a5926e96c8f07e8a1e"
   },
   "reader": [
     {

@@ -31,10 +31,22 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   백업을 기다리지 않습니다. `npm run db:migrate` 는 항상 적용합니다.
 - production 복원 절차가 첫 오류에서 멈춥니다. 새 DB에 복원한 뒤 이름을 바꾸므로,
   dump에 문제가 있어도 현재 데이터가 남습니다.
+- `http://localhost:4873/@acme/ui` 같은 URL이 든 메모를 데이터베이스
+  자격증명으로 오인해 거부하던 문제.
 
 ### 변경
 
 - Qdrant와 OpenAI embeddings API 호출은 30초 뒤 시간 초과로 끝납니다.
+
+### 보안
+
+- 비밀값 필터가 지금 쓰이는 토큰 형식을 놓치던 문제. 2026년 10월부터 쓰는
+  GitHub Actions 토큰, GitLab·PyPI·npm·Hugging Face·Vault·Azure 토큰, AWS 임시
+  키, Basic 자격증명 등이며 이제 거부합니다.
+  [전체 목록](docs/security.ko.md#secret-스크럽)을 보세요. 전에 저장한 기억은
+  다시 검사하지 않습니다.
+- 같은 표식을 반복한 1 MB 요청 하나가 비밀값 필터에서 서버를 몇 분 동안 멈출
+  수 있던 문제.
 
 ## [1.0.0]
 

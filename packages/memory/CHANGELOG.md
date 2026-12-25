@@ -30,10 +30,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   does not wait for a running backup. `npm run db:migrate` always applies it.
 - The production restore steps stop at the first error. They restore into a new
   database and swap the names, so a bad dump leaves the current data in place.
+- Notes with URLs such as `http://localhost:4873/@acme/ui` were refused as
+  database credentials.
 
 ### Changed
 
 - Calls to Qdrant and the OpenAI embeddings API time out after 30 seconds.
+
+### Security
+
+- The secret filter missed current token formats, among them GitHub Actions
+  tokens since October 2026, GitLab, PyPI, npm, Hugging Face, Vault and Azure
+  tokens, temporary AWS keys and Basic credentials. It refuses them now. See
+  [the full list](docs/security.md#secret-scrubbing). Memories stored earlier
+  are not scanned again.
+- One 1 MB request with a repeated marker could hold the server for minutes in
+  the secret filter.
 
 ## [1.0.0]
 

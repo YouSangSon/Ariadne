@@ -901,6 +901,10 @@
       "layer": "tooling",
       "context": "core"
     },
+    "contracts/core/secret-shapes-v1/cases.json": {
+      "layer": "tooling",
+      "context": "core"
+    },
     "contracts/core/verification-node-v1/cases.json": {
       "layer": "tooling",
       "context": "core"

@@ -370,6 +370,10 @@ describe("public documentation drift checks", () => {
     ]) {
       expect(scrubber).toContain(`category: "${category}"`);
     }
+    for (const [, category] of scrubber.matchAll(/category: "([a-z-]+)"/g)) {
+      expect(read("docs/troubleshooting.md")).toContain(`\`${category}\``);
+      expect(read("docs/troubleshooting.ko.md")).toContain(`\`${category}\``);
+    }
 
     for (const path of [
       "README.md",

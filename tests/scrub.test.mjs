@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { scrub, detect, PATTERNS } from '../lib/scrub.mjs'
+
+const SHAPES = JSON.parse(readFileSync(new URL('../contracts/core/secret-shapes-v1/cases.json', import.meta.url), 'utf8'))
+const build = (parts) => parts.map((part) => (typeof part === 'string' ? part : part[0].repeat(part[1]).slice(0, part[1]))).join('')
+// 여덟 글자라도 남으면 값의 일부가 샌 것이다.
+const leaks = (text, value) => Array.from({ length: value.length - 7 }, (_, at) => value.slice(at, at + 8)).some((piece) => text.includes(piece))
 
 // 카테고리별 대표 시크릿 — 전부 합성 값
 const SAMPLES = {
@@ -72,4 +78,45 @@ test('반환 구조: 거부가 아니라 {text, detections} 치환+advisory', ()
 test('detect: 치환 없이 카테고리만 (strict 콜사이트용)', () => {
   const cats = detect(SAMPLES['db-url'])
   assert.deepEqual(cats, ['db-url'])
+})
+
+test('공용 계약의 모든 비밀값을 어디에 있든 지우고 주변 글은 남긴다', () => {
+  for (const { name, parts } of SHAPES.secrets) {
+    for (const [head, tail] of SHAPES.around) {
+      const { text, detections } = scrub(head + build(parts) + tail)
+      const found = `${name} in ${JSON.stringify([head, tail])}: ${text.slice(0, 400)}`
+      assert.ok(detections.length, found)
+      for (const part of parts) if (Array.isArray(part)) assert.ok(!leaks(text, build([part])), found)
+      assert.ok(text.startsWith(head) && text.endsWith(tail), found)
+    }
+  }
+})
+
+test('공용 계약의 평범한 글은 바꾸지 않는다', () => {
+  for (const text of [...SHAPES.clean, ...SHAPES.marker]) assert.deepEqual(scrub(text), { text, detections: [] })
+})
+
+// 가장 빠른 실행끼리 비교한다. 다른 작업이 끼어들거나 느린 코어에 걸린 실행은 이렇게 걸러진다.
+function growth(make, run) {
+  const time = (input) => {
+    const started = process.cpuUsage()
+    run(input)
+    const { user, system } = process.cpuUsage(started)
+    return user + system
+  }
+  const [short, long] = [make(65_536), make(262_144)]
+  let [fastestShort, fastestLong] = [Infinity, Infinity]
+  for (let round = 1; round <= 10 && (round <= 3 || fastestLong > 8 * fastestShort); round++) {
+    fastestShort = Math.min(fastestShort, time(short))
+    fastestLong = Math.min(fastestLong, time(long))
+  }
+  return fastestLong / fastestShort
+}
+
+test('반복되는 표식이 네 배 길어지면 시간도 그만큼만 는다 (예전에는 길이의 제곱만큼 걸렸다)', () => {
+  for (const unit of SHAPES.repeat) {
+    const [head, tail] = typeof unit === 'string' ? ['', unit] : unit
+    const times = growth((size) => head + tail.repeat(Math.ceil(size / tail.length)), scrub)
+    assert.ok(times <= 8, `${JSON.stringify(unit)}: ${times.toFixed(1)} times slower for four times the text`)
+  }
 })

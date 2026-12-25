@@ -27,10 +27,12 @@ Notable changes to Parallax, the `packages/code` module of Ariadne. The format f
 
 - The local UI server rejects foreign `Host` headers. A web page could point its own domain at 127.0.0.1 and read local reports.
 - Every `PRIVATE KEY` block and AWS secret keys in quoted, lowercase and `SecretAccessKey` form are redacted.
+- Redaction missed current token formats. A GitHub Actions token in the form used since October 2026 kept its signature in the output. GitLab, PyPI, Hugging Face, Vault and Azure tokens, temporary AWS keys, Basic credentials and a private key cut before its end line were not redacted at all.
+- A repeated marker in one file could stall redaction for minutes.
 
 ### Fixed
 
-- Memories longer than 500 characters were taken for secrets and stored as `[REDACTED]`. Values already stored that way cannot be recovered.
+- Memories longer than 500 characters, or with a name such as `task-queue-worker-processor`, were taken for secrets and stored as `[REDACTED]`. Values already stored that way cannot be recovered. Reports damaged such names too.
 - Recall missed facts from merged and forked-from branches, facts remembered again, and facts remembered while a session import ran.
 - Branch GC hid facts that an active branch still used, and branches that were just forked.
 - Retracted and superseded facts came back after the clock stepped back.
