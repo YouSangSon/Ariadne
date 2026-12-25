@@ -35,8 +35,9 @@ export function createRefusedRequests(input: {
   return {
     denied({ tool, reason, auth, caller, ...call }) {
       const toolInput: Record<string, unknown> = loggableInput(call.toolInput).input;
-      const requested =
-        typeof toolInput.organizationId === "string" ? toolInput.organizationId.trim().slice(0, 200) : undefined;
+      const requested = typeof toolInput.organizationId === "string"
+        ? toolInput.organizationId.trim().slice(0, 200).replace(/\p{Surrogate}/gu, "") // the cut may split a character
+        : undefined;
       const organizationId = auth?.organizationId ?? (requested || "default");
       metrics?.observeToolCall(tool, "denied");
       logger.warn(

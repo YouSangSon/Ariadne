@@ -182,6 +182,7 @@ describe("audit trail of the HTTP server", () => {
   it.each([
     ["a secret", () => awsKey],
     ["a NUL character", () => "other\0"],
+    ["a cut that splits a character", () => `${"o".repeat(199)}\u{1f600}`],
     ["a secret as a field name", () => "other", () => ({ [awsKey]: 1 })],
     ["text for a flag", () => "other", () => ({ dryRun: "x".repeat(5_000) })],
   ])("records a denied call with %s, without that text", async (_name, organization, extra = () => ({})) => {
@@ -191,7 +192,7 @@ describe("audit trail of the HTTP server", () => {
 
     await vi.waitFor(() => expect(rows).toHaveLength(2));
     for (const row of rows) expect(row).toMatchObject({ organizationId: "team", metadata: { denied: true } });
-    expect(JSON.stringify([rows, logged])).not.toMatch(new RegExp(`${awsKey}|u0000|x{100}`));
+    expect(JSON.stringify([rows, logged])).not.toMatch(new RegExp(`${awsKey}|u0000|ud83d|x{100}`));
   });
 
   it.each(["a\0b", "half of a pair \ud83d"])("answers 400 to text that Postgres cannot store: %j", async (projectKey) => {
