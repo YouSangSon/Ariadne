@@ -37,9 +37,12 @@ parallax doctor
 
 증상:
 
-- `analyze`가 최신 index가 다른 git commit에서 만들어졌다고 경고한다.
-- `analyze`가 index 이후 working tree dirty state가 바뀌었다고 경고한다.
+- `analyze`나 `pr triage`가 최신 index가 다른 git commit에서 만들어졌다고 경고한다.
+- `analyze`나 `pr triage`가 index 이후 working tree dirty state가 바뀌었다고 경고한다.
 - changed file이 최신 index에 없다.
+- index 이후에 추가되거나 바뀐 파일이 `Impact unknown`으로 표시된다.
+
+경고만으로는 gate가 실패하지 않는다. 마지막 두 경우는 변경의 영향을 받는 파일을 놓칠 수 있어 gate가 실패한다.
 
 해결:
 

@@ -33,6 +33,7 @@ The first write moves the database to schema v19. Before that, a [copy of the ol
 ### Fixed
 
 - The impact gate passed when many documents mentioned the name of a changed module. The mentions used up the fan-out limit, and the files that import the module were left out. Importers are now kept first.
+- `analyze` and `pr triage` passed on an old index without a word, so a new file that imports the changed one was missed. They now print the warnings, and they fail when such a file exists until you run `parallax index` again.
 - Memories longer than 500 characters, or with a name such as `task-queue-worker-processor`, were taken for secrets and stored as `[REDACTED]`. Values already stored that way cannot be recovered. Reports damaged such names too.
 - Recall missed facts from merged and forked-from branches, facts remembered again, and facts remembered while a session import ran.
 - Branch GC hid facts that an active branch still used, and branches that were just forked.

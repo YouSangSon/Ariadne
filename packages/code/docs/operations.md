@@ -37,9 +37,12 @@ Re-indexing restores only what comes from the repository. Remembered facts, memo
 
 Symptom:
 
-- `analyze` warns that the latest index was created from a different git commit.
-- `analyze` warns that the working tree dirty state changed after indexing.
+- `analyze` or `pr triage` warns that the latest index was created from a different git commit.
+- `analyze` or `pr triage` warns that the working tree dirty state changed after indexing.
 - A changed file is missing from the latest index.
+- A file is listed as `Impact unknown` because it was added or changed after the index run.
+
+The warnings alone do not fail the gate. The last two do, because the report could miss a file that the change affects.
 
 Fix:
 

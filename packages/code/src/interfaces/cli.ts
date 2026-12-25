@@ -119,6 +119,7 @@ async function main(): Promise<void> {
       console.log(`SARIF: ${sarifOutput}`);
       if (report.reportPath) console.log(`Report: ${report.reportPath}`);
       for (const file of report.unchecked ?? []) console.log(uncheckedLine(file));
+      printWarnings(report);
       printRepoMap(map);
       process.exitCode = impactGateExitCode(report, failOn);
       return;
@@ -412,6 +413,7 @@ async function main(): Promise<void> {
       if (report.reportPath) console.log(`Report: ${report.reportPath}`);
       for (const file of report.unchecked ?? []) console.log(uncheckedLine(file));
     }
+    printWarnings(report);
     process.exitCode = impactGateExitCode(report, failOn);
     return;
   }
@@ -806,6 +808,17 @@ function parseChangedFiles(args: string[], repoRoot: string, commandName = 'anal
 
 function splitNul(value: string): string[] {
   return [...new Set(value.split('\0').filter(Boolean))];
+}
+
+function printWarnings(report: Pick<ImpactReport, 'warnings'>): void {
+  let cycles = 0;
+  for (const warning of report.warnings ?? []) {
+    if (/^(?:impact unknown|not checked): /.test(warning)) continue; // These files have lines of their own.
+    // Cycles hide nothing, and there can be hundreds of them.
+    if (warning.startsWith('cycle avoided: ') && ++cycles > 1) continue;
+    console.error(`warning: ${warning}`);
+  }
+  if (cycles > 1) console.error(`warning: ${cycles - 1} more cycle${cycles === 2 ? '' : 's'} avoided; the report lists them`);
 }
 
 function impactGateExitCode(report: Pick<ImpactReport, 'affectedFiles' | 'unchecked'>, failOn: string | undefined): number {

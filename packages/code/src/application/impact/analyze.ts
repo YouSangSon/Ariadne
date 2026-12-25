@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
+import { PACKAGE_NAME } from "../../domain/branding.js";
 import { confidenceRank, dedupeEvidence, entityForPath, isBetterImpact, isJavaScriptTestPath, mayImport, normalizeBoundedInteger, shellQuote, traverseImpact } from "../../domain/impact/analysis.js";
 import { isImportableSourcePath } from "../../domain/indexing/entity-classification.js";
-import { hidesDependencies, isInIgnoredDir, isScannablePath, nestedTooDeeplyReason, sizeLimitReason } from "../../domain/indexing/index-policy.js";
-import type { CanonicalImpactRow, FanoutCut, ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
+import { hidesDependencies, isInIgnoredDir, isScannablePath, nestedTooDeeplyReason, sizeLimitReason, textHash } from "../../domain/indexing/index-policy.js";
+import type { AliasTargets, CanonicalImpactRow, FanoutCut, ImpactNeighborReader, ImpactRow } from "../../domain/impact/analysis.js";
 import type { AdapterRunInsight, AnalyzeOptions, Confidence, CrossRepoImpact, EntityRef, Evidence, ImpactAction, ImpactReport, ImpactTarget, UncheckedFile } from "../../domain/model.js";
 import type { CrossRepoImpactLoadResult } from "../../domain/workspace/cross-repo-impact.js";
 
@@ -18,6 +19,9 @@ export interface AnalysisSession extends AnalysisView {
   skippedFiles(): Array<{ path: string; reason: string }>;
   /** For each of these paths, the current imports that resolve to no indexed file and would resolve to it. */
   unresolvedImporters(files: readonly string[]): Map<string, CanonicalImpactRow[]>;
+  aliasTargets: AliasTargets;
+  /** Source files that may have changed since this run, and directories that cannot be listed now. */
+  changedSources(): string[];
   gitWarnings(): string[];
   adapterInsights(): AdapterRunInsight[];
   changedFile(file: string): { canonical: boolean; indexed: { contentHash: string } | null };
@@ -77,13 +81,15 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       if (ignored.has(file.path)) return { path: file.path, reason: `${file.reason}; git ignores it`, blocksGate: false };
       if (!liveFiles.has(file.path) && file.reason.endsWith(nestedTooDeeplyReason)) {
         const text = ports.readText(repoRoot, file.path);
-        if (text !== undefined && !changedFiles.some((changed) => mayImport(text, file.path, changed))) {
+        if (text !== undefined && !changedFiles.some(mayImport(text, file.path, session.aliasTargets))) {
           return { path: file.path, reason: `${file.reason}; it does not mention a changed file`, blocksGate: false };
         }
       }
       return { ...file, blocksGate: true };
     });
     const cuts: FanoutCut[] = [];
+    const isIndexedText = (file: string, text: string | undefined): boolean =>
+      text !== undefined && textHash(text) === session.changedFile(file).indexed?.contentHash;
 
     for (const changedFile of changedFiles) {
       const changedEntityId = `file:${changedFile}`;
@@ -115,7 +121,7 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       }
 
       if (indexedFileRow) {
-        if (liveHash && liveHash !== indexedFileRow.contentHash) {
+        if (liveHash && liveHash !== indexedFileRow.contentHash && !isIndexedText(changedFile, ports.readText(repoRoot, changedFile))) {
           warnings.push(`stale index: ${changedFile} differs from latest completed index run ${indexRunId}`);
         } else if (!liveHash) {
           warnings.push(`stale index: ${changedFile} is indexed but cannot be read from the working tree`);
@@ -209,6 +215,33 @@ export async function analyzeDiff(options: AnalyzeOptions, ports: AnalysisPorts)
       }
 
       evidence.push(ports.sourceEvidence(repoRoot, changedFile, 'changed-file', 'proven'));
+    }
+
+    // The index does not know what a source file imports that changed after the run. An affected file passes the impact on.
+    const sources = [...changedFiles];
+    for (const file of affected.values()) {
+      if (file.depth < maxDepth && isImportableSourcePath(file.path)) sources.push(file.path);
+    }
+    const listed = new Set([...skippedFiles, ...unchecked].map((file) => file.path));
+    const newer: UncheckedFile[] = [];
+    let newerWithoutImport = 0;
+    for (const file of session.changedSources()) {
+      const others = liveFiles.has(file) ? changedFiles.filter((changed) => changed !== file) : sources;
+      if (others.length === 0 || listed.has(file) || affected.get(file)?.confidence === 'proven') continue;
+      const text = ports.readText(repoRoot, file);
+      if (isIndexedText(file, text)) continue;
+      if (text === undefined) {
+        newer.push({ path: file, reason: `cannot be read now and may have changed after index run ${indexRunId}`, blocksGate: true });
+      } else if (others.some(mayImport(text, file, session.aliasTargets))) {
+        newer.push({ path: file, reason: `was added or changed after index run ${indexRunId} and may depend on a changed file; run \`${PACKAGE_NAME} index\` again`, blocksGate: true });
+      } else if (!liveFiles.has(file)) {
+        newerWithoutImport++;
+      }
+    }
+    const ignoredNewer = newer.length > 0 ? ports.gitIgnoredPaths(repoRoot, newer.map((file) => file.path)) : new Set<string>();
+    unchecked.push(...newer.map((file) => ignoredNewer.has(file.path) ? { ...file, reason: `${file.reason}; git ignores it`, blocksGate: false } : file));
+    if (newerWithoutImport > 0) {
+      warnings.push(`stale index: ${newerWithoutImport} other source file${newerWithoutImport === 1 ? ' was' : 's were'} added or changed after index run ${indexRunId}; none of them seems to import a changed file`);
     }
 
     // What a cut left out can only change the answer when nothing that is listed is as certain.

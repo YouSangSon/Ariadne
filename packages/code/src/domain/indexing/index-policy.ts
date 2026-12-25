@@ -22,6 +22,11 @@ export const skippedFileContentSampleBytes = 4_096;
 
 export const unsupportedAdapterId = 'unsupported';
 
+/** The hash that an index run stores for the text of a file. */
+export function textHash(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
 export function hashIndexInputs(scan: ScanResult, commitHistory: readonly (readonly string[])[]): string {
   const hash = createHash('sha256');
   for (const file of scan.files) {

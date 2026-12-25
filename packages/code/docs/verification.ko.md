@@ -74,7 +74,7 @@ node --import tsx --test tests/incremental-index-oracle.test.ts
 | :--- | :--- |
 | `tests/text-reference-evidence.test.ts` | Unicode 소문자 확장, 그리스어 final sigma, CRLF, UTF-16 열에서 근거의 줄·열 위치 |
 | `tests/index-publication.test.ts` | 반복되는 관계 endpoint가 이미 최신인 entity를 다시 쓰지 않음 |
-| `tests/impact-incomplete.test.ts` | fan-out 한도로 의존 파일이 빠지는 경우처럼, 답이 불완전할 때 impact gate가 통과하지 않음 |
+| `tests/impact-incomplete.test.ts` | fan-out 한도로 의존 파일이 빠지거나 변경 파일을 import할 수 있는 파일이 index보다 새로운 경우처럼, 답이 불완전할 때 impact gate가 통과하지 않음 |
 | `tests/typescript-export-cycle.test.ts` | default/named 재export가 섞인 순환에서 멈추되 유효한 대상은 숨기지 않음 |
 | `tests/config-infra-adapter.test.ts`, `tests/config-infra-selection.test.ts` | Docker `COPY`/`ADD` 원본 operand를 포함한 config/infra 참조 |
 | `tests/synthetic-repo.test.ts` | 합성 저장소 생성기와 성능 표 포맷 |

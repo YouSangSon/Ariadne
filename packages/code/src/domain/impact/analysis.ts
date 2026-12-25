@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { entityKindForPath, isTestPath as isSharedTestPath, languageIdForPath } from "../indexing/entity-classification.js";
+import { entityKindForPath, isImportableSourcePath, isTestPath as isSharedTestPath, languageIdForPath } from "../indexing/entity-classification.js";
 import type { Confidence, EntityKind, EntityRef, Evidence, UncheckedFile } from "../model.js";
 import { asConfidence } from "./confidence.js";
 
@@ -71,17 +71,89 @@ export type TraversalNode = {
   trail: string[];
 };
 
-/** Whether a file that could not be parsed may import the changed file, judged by the name an import would use. */
-export function mayImport(text: string, sourcePath: string, changedPath: string): boolean {
-  const directory = path.posix.dirname(changedPath);
-  const basename = path.posix.basename(changedPath);
-  const stem = basename.split('.')[0] || basename;
-  if (basename.endsWith('.go')) return path.posix.dirname(sourcePath) === directory || containsWord(text, path.posix.basename(directory));
-  if (!['index', '__init__', 'mod'].includes(stem)) return containsWord(text, stem);
-  // Such a file stands for its directory, and files beneath that can reach it without naming it: './index.js', '..'.
-  const beneath = directory === '.' || sourcePath.startsWith(`${directory}/`);
-  return containsWord(text, path.posix.basename(directory)) ||
-    (beneath && (containsWord(text, stem) || /(["'])\.\.?(?:\/\.\.)*\/?\1|\bfrom\s+\.+\s+import\b|\bsuper::/.test(text)));
+/** Paths that an import name may stand for through the path aliases of a repository. */
+export type AliasTargets = (sourcePath: string, specifier: string) => readonly string[];
+
+// Languages whose files import each other count as one.
+const importFamilies: Readonly<Record<string, string>> = { typescript: 'javascript', kotlin: 'java', cpp: 'c' };
+
+function importFamily(file: string): string {
+  const language = languageIdForPath(file) ?? '';
+  return importFamilies[language] ?? language;
+}
+
+// Where a language names what it imports. For any other language the whole text counts.
+const importStatements: Readonly<Record<string, RegExp>> = {
+  python: /\b(?:from|import|import_module)\b(?:\\\n|[^\n(])*(?:\([^)]*)?/g,
+  rust: /\b(?:use|extern)\b[^;]*|\bmod\s+\w+|\b\w+(?=::)|(?<=::)\w+|"[^"\n]*"/g,
+  go: /(?<=["/])[^"/\s]+(?=")/g, // the last part of a quoted path
+  protobuf: /"[^"\s]*"/g,
+  c: /#[ \t]*include\b[^\n]*/g
+};
+
+/** For a file that the index does not know: tells whether the names in its text may import a changed file. */
+export function mayImport(text: string, sourcePath: string, aliasTargets: AliasTargets): (changedPath: string) => boolean {
+  const family = importFamily(sourcePath);
+  if (family === 'javascript') return mayImportQuoted(text, sourcePath, aliasTargets);
+  const importable = isImportableSourcePath(sourcePath);
+  const statements = importStatements[family];
+  const imports = statements ? (text.match(statements) ?? []).join('\n') : text;
+  const words = new Set(imports.match(/[\p{L}\p{N}_]+/gu));
+  const contains = (name: string) => words.has(name) || (/[^\p{L}\p{N}_]/u.test(name) && containsWord(imports, name));
+  return (changedPath) => {
+    if (importable && importFamily(changedPath) !== family) return false;
+    const directory = path.posix.dirname(changedPath);
+    const basename = path.posix.basename(changedPath);
+    const stem = basename.split('.')[0] || basename;
+    if (basename.endsWith('.go')) return contains(path.posix.basename(directory)); // Go imports a directory.
+    if (!['index', '__init__', 'mod'].includes(stem)) return contains(stem);
+    // Such a file stands for its directory, and files beneath that can reach it without naming it.
+    const beneath = directory === '.' || sourcePath.startsWith(`${directory}/`);
+    return contains(path.posix.basename(directory)) ||
+      (beneath && (contains(stem) || /\bfrom\s+\.+\s+import\b|\bsuper::/.test(text)));
+  };
+}
+
+/** Here an import is a quoted name: a relative path, or a package or an alias followed by parts of the path. */
+function mayImportQuoted(text: string, sourcePath: string, aliasTargets: AliasTargets): (changedPath: string) => boolean {
+  const withoutExtension = (name: string) => name.replace(/\.[cm]?[jt]sx?$/, '');
+  const paths = new Set<string>();
+  const addPath = (target: string) => paths.add(target).add(withoutExtension(target));
+  for (const [, , specifier] of text.matchAll(/(["'`])(\.\.?(?:\/[^"'`\n]*)?)\1/g)) {
+    for (const file of [specifier!, specifier!.replace(/[?#].*$/, '')]) {
+      addPath(path.posix.join(path.posix.dirname(sourcePath), file).replace(/\/$/, ''));
+    }
+  }
+  const parentsByName = new Map<string, string[][]>();
+  for (const [, , specifier] of text.matchAll(/\b(?:from|import|require)\s*(?:\(\s*)?(?:\/\*[^*]*\*\/\s*)*(["'`])([^"'`\n]+)\1/g)) {
+    if (specifier!.startsWith('.')) continue;
+    aliasTargets(sourcePath, specifier!).forEach(addPath);
+    const parts = withoutExtension(specifier!.replace(/\?.*$/, '')).replace(/\/index$/, '').split('/');
+    if (/^[@#~$]/.test(parts[0]!)) { // '@/api/user', '@acme/ui', '#db': the sign is not part of the path.
+      if (parts.length > 1) parts.shift();
+      else parts[0] = parts[0]!.slice(1);
+    }
+    const name = parts.pop()!;
+    const known = parentsByName.get(name);
+    if (known) known.push(parts);
+    else parentsByName.set(name, [parts]);
+  }
+  const isNamed = (name: string, directories: readonly string[]) => parentsByName.get(name)?.some((parents) => {
+    let next = 0;
+    for (const directory of directories) if (directory === parents[next]) next++;
+    return next === parents.length;
+  }) ?? false;
+  return (changedPath) => {
+    const directory = path.posix.dirname(changedPath);
+    const directories = directory.split('/');
+    const basename = path.posix.basename(changedPath);
+    const stem = basename.replace(/(?:\.d)?\.[^.]+$/, '');
+    if (paths.has(changedPath) || paths.has(path.posix.join(directory, stem)) || isNamed(basename, directories)) return true;
+    if (importFamily(changedPath) !== 'javascript') return false;
+    if (stem !== 'index') return isNamed(stem, directories);
+    // '@acme/ui' may be packages/ui/src/index.ts.
+    return paths.has(directory) || directories.some((name, depth) => isNamed(name, directories.slice(0, depth)));
+  };
 }
 
 function containsWord(text: string, word: string): boolean {
