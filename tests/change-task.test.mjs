@@ -123,6 +123,11 @@ test('the command to apply the patch leaves out nothing when --repo is a folder 
   // The documents name these two paths, and their command runs here as it is written.
   mkdirSync(here); symlinkSync(app, join(task.dir, 'my-app')); symlinkSync(task.work, join(here, 'fix'))
   const documented = ['', '.en'].map((language) => /^git .*change\.patch.*$/m.exec(readFileSync(new URL(`../docs/operations${language}.md`, import.meta.url), 'utf8'))[0])
+  // The repository path in a copied or received task may come from someone else.
+  const copy = join(task.dir, 'copy'); cpSync(task.work, copy, { recursive: true })
+  const copied = spawnSync(process.execPath, [TASK, 'status', '--workspace', copy], { encoding: 'utf8' })
+  assert.equal(JSON.parse(copied.stdout).state, 'completed')
+  assert.equal(JSON.parse(copied.stdout).apply, undefined)
   for (const command of [...documented, result.json.apply, task.cli('status').json.apply]) {
     const applied = spawnSync('sh', ['-c', command], { cwd: here, encoding: 'utf8' })
     assert.equal(applied.status, 0, `${command}: ${applied.stderr}`)

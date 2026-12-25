@@ -126,7 +126,7 @@ async function main() {
         if (orphan) return { next_blocked: `the model process of an earlier run is still alive (pid ${orphan.pid})` }
         try { return { next_calls: nextCalls(events, { goal: config.goal, sources: config.sources.map(readSource), hash }) } } catch (error) { return { next_blocked: `cannot read a source: ${error.message}` } }
       }
-      console.log(JSON.stringify({ state: task, reason: ['blocked', 'stopped'].includes(last?.type) ? last.reason : undefined, ...(config?.repo ? { patch: shown, apply: task === 'completed' ? applyOf(config) : undefined, ...changeResult(events) } : { report: shown }), ...next(), ...usage(events) }, null, 2))
+      console.log(JSON.stringify({ state: task, reason: ['blocked', 'stopped'].includes(last?.type) ? last.reason : undefined, ...(config?.repo ? { patch: shown, apply: task === 'completed' && config.folder === folder() ? applyOf(config) : undefined, ...changeResult(events) } : { report: shown }), ...next(), ...usage(events) }, null, 2))
       return 0
     }
     if (!lock) throw new Error('another process is running this task')
