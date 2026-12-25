@@ -24,7 +24,8 @@ const ENTITY_PATTERNS: readonly {
   },
   {
     kind: "path",
-    pattern: /\b(?:[\w.-]+\/)+[\w.-]+\b/gu,
+    // A file name has at most 255 characters. Without a limit, a long run with no slash takes quadratic time.
+    pattern: /\b(?:[\w.-]{1,255}\/)+[\w.-]{1,255}\b/gu,
   },
   {
     kind: "code_symbol",
