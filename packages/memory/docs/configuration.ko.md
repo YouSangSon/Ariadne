@@ -289,6 +289,9 @@ MEMORY_API_TOKENS=alpha-token:dev-team,legacy-token
 MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 ```
 
+토큰은 `openssl rand -hex 32` 의 출력처럼 길고 무작위인 값을 쓰세요. 감사 기록은 토큰을 짧은
+해시로 표시하므로, 짧거나 흔한 토큰은 그 해시로 추측할 수 있습니다.
+
 ### 토큰 역할
 
 | 역할 | 부를 수 있는 도구 |

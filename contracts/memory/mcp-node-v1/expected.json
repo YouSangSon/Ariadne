@@ -17,7 +17,7 @@
       "packages/memory/src/application/tools/tool-utils.ts": "7cb4e1066edae88c450bcdf35a6c460e6b7db077f796fb9d4a8e40c229b18993",
       "packages/memory/src/domain/policies/entity-extraction.ts": "d0d90d462613d5b346603a76ddaf7fa814c46f9742354f16adc6161ab2bdd286",
       "packages/memory/src/domain/policies/memory-revalidation.ts": "f725a728d3671b62fe3bbe4ddb197dd2104b5c9ac52c17a92951e6c877c97068",
-      "packages/memory/src/domain/policies/secret-scrub.ts": "d3832a2d3086d0c3d34f1080bfcf83b352a8aed9de766ecd204bf2219b28f825",
+      "packages/memory/src/domain/policies/secret-scrub.ts": "831b17eafdeae5d57391a48c8fdeab5f325c5586fc2f7b40dc02fd7afa2c23f9",
       "packages/memory/scripts/mcp-contract-goldens.ts": "b6c6c9e101f3fb9c6da99b9a4fb1e389cb8f891d8a83c31d4945c2a6f3cb6ad5"
     },
     "inputs_sha256": "eb3d2f84822a593410b79fd85fee87dd31a8c5f3e502f6756d310c9424500183"

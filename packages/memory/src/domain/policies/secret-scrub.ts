@@ -76,7 +76,7 @@ const AWS_ASSIGNED = new RegExp(String.raw`^([\\"'*\x60]*(?:\s*\[[^\]\s]{0,24}\]
 const AWS_RUN = new RegExp(String.raw`(${AWS_VALUE}+)|\\(?:u[\dA-Fa-f]{4}|.)`, 'g');
 // `(` or `.name` behind it makes a function or variable name, a part of only letters or digits a path.
 const NAME_GOES_ON = /^(?:[(_-]|\.\w)/;
-const PATH_PART = /(?:^|\/)(?:[a-z]{4,}|\d{4,})\/|\/(?:[a-z]{4,}|\d{4,})$/;
+const isPath = (value: string) => value.includes('/') && value.split('/').some((part) => /^(?:[a-z]{4,}|\d{4,})$/.test(part));
 
 function awsSecret(text: string, from: number): [start: number, end: number] | undefined {
   const rest = text.slice(from, from + 700);
@@ -84,7 +84,7 @@ function awsSecret(text: string, from: number): [start: number, end: number] | u
   if (assigned) {
     const [whole, before = '', value = ''] = assigned;
     const letters = /^[A-Za-z/+]{40}$/.test(value);
-    if (((value.length >= 24 && /\d/.test(value)) || letters) && !PATH_PART.test(value) && !NAME_GOES_ON.test(rest.slice(whole.length))) {
+    if (((value.length >= 24 && /\d/.test(value)) || letters) && !isPath(value) && !NAME_GOES_ON.test(rest.slice(whole.length))) {
       return [from + before.length, from + whole.length];
     }
   }

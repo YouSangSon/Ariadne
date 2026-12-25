@@ -303,6 +303,9 @@ MEMORY_API_TOKENS=alpha-token:dev-team,legacy-token
 MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 ```
 
+Use long random tokens, such as the output of `openssl rand -hex 32`. The audit log
+names a token by a short hash, and a short or common token could be guessed from it.
+
 ### Token roles
 
 | Role | Can call |
