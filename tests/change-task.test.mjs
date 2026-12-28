@@ -44,9 +44,9 @@ const FIX = 'echo "export const one = 1" > one.mjs'
 // Stands in for a loop that never stops printing. It prints no more than a test may leave on the disk.
 const FLOOD = "import { writeSync } from 'node:fs'\nfor (let i = 0; i < 80; i++) writeSync(1, 'x'.repeat(1 << 20))\nconsole.log('LAST-LINE')\nsetInterval(() => {}, 1000)\nexport const one = 1\n"
 
-function setup(t, { files = {} } = {}) {
+function setup(t, { files = {}, workspace = '작업' } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ariadne-change-')))
-  const repo = join(dir, 'repo'), work = join(dir, '작업')
+  const repo = join(dir, 'repo'), work = join(dir, workspace)
   mkdirSync(join(repo, 'node_modules/dep'), { recursive: true }); mkdirSync(join(repo, 'test'))
   for (const [name, text] of Object.entries({
     'one.mjs': 'export const one = 2\n', 'package.json': '{"type":"module","scripts":{"test":"node test/one.test.mjs"}}\n', '.gitignore': 'node_modules\n.env\n', '.env': 'SECRET=1\n', 'AGENTS.md': 'RULE-FROM-BASE\n',
@@ -112,6 +112,16 @@ test('run fixes the code in a copy, checks the patch in a new copy, and leaves t
   assert.equal(task.calls().length, 1)
   writeFileSync(task.patch, 'edited')
   assert.equal(task.cli('status').json.state, 'stale')
+})
+
+test('the printed command to apply the patch can be copied when a path has an apostrophe', (t) => {
+  const task = setup(t, { workspace: "bob's" })
+  const result = task.cli('run', task.run)
+  assert.equal(result.json.state, 'completed')
+  for (const { stderr } of [result, task.cli('status')]) {
+    const command = stderr.match(/^apply the patch with: (.*)$/m)[1]
+    assert.equal(spawnSync('sh', ['-c', `${command} --check`]).status, 0, command)
+  }
 })
 
 test('the command to apply the patch leaves out nothing when --repo is a folder below the top', (t) => {
@@ -375,11 +385,59 @@ test('a check that never stops printing on the unchanged code costs no call, and
   assert.equal(task.calls().length, 0)
 })
 
+// The disk counts as full while the file `full` exists, or a copy holds a file `big`.
+function fakeDisk(task) {
+  const copies = join(task.work, 'ariadne-copies')
+  const code = `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'
+    const copies = ${JSON.stringify(copies)}, full = () => fs.existsSync(${JSON.stringify(join(task.dir, 'full'))}) || (fs.existsSync(copies) && fs.readdirSync(copies).some((name) => fs.existsSync(copies + '/' + name + '/big')))
+    fs.statfsSync = () => ({ bavail: full() ? 1 : 2 ** 40, bsize: 4096 }); syncBuiltinESMExports()`
+  task.env.NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(code)}`
+}
+
+test('a full disk costs no call, and a resume goes on when there is room', (t) => {
+  const task = setup(t)
+  fakeDisk(task)
+  task.edit('echo "export const one = 3" > one.mjs')
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  const { charged_usd } = task.cli('status').json
+  task.edit(FIX); task.on('full')
+  for (let i = 0; i < 2; i++) assert.equal(task.cli('resume').json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /less than 1 GiB is free on the disk/)
+  assert.equal(task.calls().length, 1)
+  assert.equal(task.cli('status').json.charged_usd, charged_usd)
+  task.off('full')
+  assert.equal(task.cli('resume').json.state, 'completed')
+})
+
+const WAITS = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000)"
+
+test('a disk that something else fills during the check says nothing about the change', (t) => {
+  const task = setup(t)
+  fakeDisk(task)
+  const once = join(task.dir, 'once')
+  task.edit(`cat > one.mjs <<'END'\nimport fs from 'node:fs'\nexport const one = 1\nif (!fs.existsSync('${once}')) { fs.writeFileSync('${once}', ''); fs.writeFileSync('${join(task.dir, 'full')}', ''); ${WAITS} }\nEND`)
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /less than 1 GiB is free on the disk/)
+  task.off('full')
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(task.calls().length, 1)
+})
+
+test('a check that fills the disk by itself is a failed check', (t) => {
+  const task = setup(t)
+  fakeDisk(task)
+  task.edit(`cat > one.mjs <<'END'\nimport fs from 'node:fs'\nexport const one = 1\nfs.writeFileSync('big', ''); ${WAITS}\nEND`)
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /check failed on its change: less than 1 GiB/)
+  task.edit(FIX)
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.match(task.calls()[1].prompt, /less than 1 GiB is free/)
+})
+
 test('a run is stopped while the disk still has room for its records', (t) => {
   const task = setup(t)
   task.on('hang-check')
-  const almostFull = "import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; fs.statfsSync = () => ({ bavail: 1, bsize: 4096 }); syncBuiltinESMExports()"
-  task.env.NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(almostFull)}`
+  fakeDisk(task); task.on('full')
   assert.equal(task.cli('run', [...task.run, '--timeout-seconds', '60']).json.state, 'blocked')
   assert.match(task.cli('status').json.reason, /less than 1 GiB is free on the disk/)
   assert.equal(task.calls().length, 0)

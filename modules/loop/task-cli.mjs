@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { scrub } from '../../lib/scrub.mjs'
 import { changeFolders, repositoryRoot, uncommitted } from './adapters/change-folders.mjs'
-import { claudeEdit, quoted, sandboxedCheck, SHARED } from './adapters/change-sandbox.mjs'
+import { almostFull, claudeEdit, quoted, sandboxedCheck, SHARED } from './adapters/change-sandbox.mjs'
 import { claudeText } from './adapters/claude-text.mjs'
 import { alive, endRecorded } from './adapters/process.mjs'
 import { changeResult, nextChangeCalls, SRT_VERSION } from './change.mjs'
@@ -90,7 +90,12 @@ async function main() {
   }
   const outputOf = (config) => join(workspace, config?.repo ? 'change.patch' : 'report.md')
   // From the top: in a folder below it, Git leaves out the files of a patch that lie outside that folder and still reports success.
-  const applyOf = (config) => `git -C ${quoted(config.repo)} apply ${quoted(outputOf(config))}`
+  // JSON doubles a backslash, and quoting a path with an apostrophe needs one, so the command is also printed as it is.
+  const applyOf = (config) => {
+    const command = `git -C ${quoted(config.repo)} apply ${quoted(outputOf(config))}`
+    if (command.includes('\\')) console.error(`apply the patch with: ${command}`)
+    return command
+  }
   if (configured && existsSync(outputOf(configured))) throw new Error(`${outputOf(configured)} already exists; choose another workspace`)
 
   const journal = openJournal(state)
@@ -159,7 +164,7 @@ async function main() {
       }
       report('the model\'s commands and the check have no outside network, but they can reach local services on this computer, such as a database without a password')
       start()
-      finished = await runChange({ journal, folders: changeFolders({ ...place, base: task.base }), ask, check, endRecorded, report })
+      finished = await runChange({ journal, folders: changeFolders({ ...place, base: task.base }), ask, check, diskFull: () => almostFull(real), endRecorded, report })
     } else {
       start()
       finished = await runReport({

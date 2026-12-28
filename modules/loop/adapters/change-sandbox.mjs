@@ -22,7 +22,7 @@ export const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`
 const env = (tmp) => ({ ...cleanEnv(), PATH: `${NODE}:${absolutePath()}`, TMPDIR: tmp })
 
 // The size of files is not limited, so a loop that writes one is stopped here, while the change and the records can still be saved.
-const almostFull = (workspace) => { const { bavail, bsize } = statfsSync(workspace); return bavail * bsize < 1024 ** 3 && 'less than 1 GiB is free on the disk of the workspace' }
+export const almostFull = (workspace) => { const { bavail, bsize } = statfsSync(workspace); return bavail * bsize < 1024 ** 3 && 'less than 1 GiB is free on the disk of the workspace' }
 
 export function claudeEdit({ command, model, effort, timeout, workspace, repo }) {
   startedAt(process.pid)

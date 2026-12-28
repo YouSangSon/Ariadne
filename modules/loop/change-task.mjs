@@ -3,7 +3,7 @@ import { failure, recordEnd, stopped } from './report-task.mjs'
 import { attempts, openAttempts, usage } from './report.mjs'
 
 /** Lets the model edit a copy, checks its patch in another copy, and hands over the patch that passed. The caller holds the task lock. */
-export async function runChange({ journal, folders, ask, check, endRecorded, report }) {
+export async function runChange({ journal, folders, ask, check, diskFull, endRecorded, report }) {
   for (const attempt of openAttempts(journal.events())) {
     endRecorded(attempt)
     journal.add('finished', { attempt: attempt.seq, outcome: 'unknown' })
@@ -16,6 +16,8 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
   const { goal, budget_usd, include, allow } = config
   const stopRequested = () => journal.stopRequested()
   let called = false
+  // A full disk says nothing about the change, so nothing is started or judged: the next run repeats the step and does not pay for it.
+  const needRoom = () => { const full = diskFull(); if (full) throw failure(full) }
 
   const steps = {
     save({ attempt }, events) {
@@ -29,6 +31,7 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
       folders.remove(`attempt-${number}`)
     },
     async check({ attempt, saved }, events) {
+      needRoom()
       // A new name for every run: a check that outlived its run can still write to its own folder.
       const checking = journal.add('checking', { attempt }), name = `check-${checking}`
       const before = events.findLast((event) => event.type === 'blocked')
@@ -38,6 +41,8 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
       if (ended?.outcome === 'stopped') throw stopped()
       // This says nothing about the code, so it is not a result: the next run checks again and does not pay for another attempt.
       if (!ended && !started) throw failure(`the sandbox of the check did not start: ${error?.message ?? output.trim()}`)
+      // The copy is gone. If there is room again, the check itself filled the disk.
+      if (ended) needRoom()
       const problem = ended?.reason ?? (code === undefined ? 'it ended without an exit code' : undefined)
       if (problem && !attempt) throw failure(`the check gave no result on the unchanged code: ${problem}`)
       journal.add('checked', { attempt, passed: !problem && code === 0, problem, output })
@@ -48,6 +53,7 @@ export async function runChange({ journal, folders, ask, check, endRecorded, rep
       // Half of what is left: a call whose result is lost counts as fully spent and must leave money to go on.
       const allowance_usd = (budget_usd - usage(events).charged_usd) / 2
       if (allowance_usd < 0.001) throw failure('the budget is used up; resume with a larger --max-budget-usd')
+      needRoom()
       const last = attempts(events).at(-1), number = attempts(events).length + 1, step = `attempt ${number}`
       const saved = events.findLast((event) => event.type === 'saved')
       const checked = (seq) => events.findLast((event) => event.type === 'checked' && event.attempt === seq)
