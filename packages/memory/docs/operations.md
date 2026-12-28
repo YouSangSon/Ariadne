@@ -362,8 +362,8 @@ node --env-file=.env dist/src/cli.js erase --organization-id dev-team --memory 4
 Name one target: `--memory <id>`, `--project <key>`, `--user <scope id>` or
 `--all` for the whole organization. Add `--apply` to erase. This cannot be undone.
 
-It removes the memories, their archived copies, vectors, goal runs and context
-packs. If it stops halfway, run it again. `sameTextMemoryIds` lists other memories
+It removes the memories, their archived copies, vectors, goal runs, compaction
+runs and context packs. If it stops halfway, run it again. `sameTextMemoryIds` lists other memories
 with the same text; erase them too if needed.
 
 These copies stay, so handle them separately: backups and Qdrant snapshots, server

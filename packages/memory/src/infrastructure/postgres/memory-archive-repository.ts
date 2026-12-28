@@ -512,14 +512,16 @@ export function createMemoryArchiveRepository(
     async markUnarchived(archiveId) {
       assertPositiveSafeInteger(archiveId, "archiveId");
 
-      await pool.query(
+      const marked = await pool.query(
         `
           UPDATE memory_archive
           SET unarchived_at = NOW()
           WHERE id = $1
+          RETURNING id
         `,
         [archiveId],
       );
+      if (marked.rows.length === 0) throw new Error("the archived copy was erased while it was restored");
     },
 
     async acquireScopeLock(args) {

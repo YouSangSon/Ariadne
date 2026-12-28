@@ -61,10 +61,10 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
       };
 
       if (resolved.conflict) {
-        const header = req.headers["x-organization-id"];
+        const named = [bodyRecord.organizationId, req.headers["x-organization-id"]];
         deny("organizationId mismatch: token is bound to a different organization", {
           ...bodyRecord,
-          organizationId: bodyRecord.organizationId ?? header,
+          organizationId: named.find((value) => typeof value === "string" && value.trim() !== auth?.organizationId),
         });
         return;
       }

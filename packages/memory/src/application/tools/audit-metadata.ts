@@ -50,7 +50,9 @@ export function auditMetadata(input: {
 
 function ids(...values: unknown[]): number[] {
   // Some tools name an ID as text.
-  return [...new Set(values.flat().map(Number))].filter((id) => Number.isSafeInteger(id) && id > 0);
+  // A denied call is not validated yet, so a value may be an object that has no number.
+  const named = values.flat().filter((value) => typeof value === "number" || typeof value === "string");
+  return [...new Set(named.map(Number))].filter((id) => Number.isSafeInteger(id) && id > 0);
 }
 
 function pick(rows: unknown, field: string): unknown[] {

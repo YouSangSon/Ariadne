@@ -1165,6 +1165,99 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       });
     }, 30_000);
 
+    // Runs `during` once, right before the first statement that contains `text`.
+    function poolThatPausesAt(pool: PgPool, text: string, during: () => Promise<unknown>): PgPool {
+      let done = false;
+      return observeQueries(pool, async (sql) => {
+        if (done || !sql.includes(text)) return;
+        done = true;
+        await during();
+      });
+    }
+
+    async function archivedCopy(test: ReturnType<typeof fixture>, organizationId: string, text: string) {
+      await writeCanonicalMemory({ ...test.a, memory: memoryInput(organizationId, text) });
+      await writeCanonicalMemory({ ...test.a, memory: memoryInput(organizationId, text) });
+      await applyCompaction({
+        records: await test.a.repository.listMemory(scopeRef, { organizationId }),
+        scope: "project", scopeLabel: scopeRef.scopeId, organizationId, actor: "integration-test", dryRun: false,
+      }, { ...test.a, logger: rootLogger, applyRateLimit: { windowMs: 0, maxRuns: 1 }, now: () => new Date(Date.now() + 60_000) });
+      const { rows } = await test.observer.query<{ id: string; source_record_id: string }>(
+        "SELECT id, source_record_id FROM memory_archive WHERE organization_id = $1", [organizationId]);
+      expect(rows).toHaveLength(1);
+      return { archiveId: Number(rows[0]!.id), sourceId: Number(rows[0]!.source_record_id) };
+    }
+
+    it.each([["before", "SET unarchived_at"], ["after", "COMMIT"]])(
+      "does not lose track of a copy that is restored meanwhile: erased %s the restore marks it",
+      async (moment, statement) => {
+        await withFixture(databaseUrl, async (test) => {
+          const { organizationId, observer } = test;
+          const { archiveId, sourceId } = await archivedCopy(test, organizationId, "leaked text");
+          let erase: Promise<Awaited<ReturnType<typeof run>>> | undefined;
+          const restorer = test.actor(poolThatPausesAt(test.poolA, statement, async () => {
+            erase = test.track(run(test, organizationId, { memoryId: sourceId }, true));
+            await Promise.race([delay(500), erase]);
+          }));
+          const archive = (await restorer.archiveRepository.findArchiveByIds([archiveId], organizationId))[0]!;
+          const restored = await restorer.writes.restore(archive, organizationId, async (_scope, record) => record.id).catch(() => null);
+          const result = await erase!;
+
+          const texts = await observer.query<{ id: string }>("SELECT id FROM memory_records WHERE organization_id = $1", [organizationId]);
+          expect(restored === null).toBe(moment === "before");
+          expect(result.sameTextMemoryIds).toEqual(texts.rows.map((row) => Number(row.id)).sort((a, b) => a - b));
+          await run(test, organizationId, "organization", true);
+        });
+      },
+      30_000,
+    );
+
+    it.each([true, false])("waits for a goal iteration that links a memory (already linked: %s)", async (linked) => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId, observer } = test;
+        const memory = await writeCanonicalMemory({ ...test.a, memory: { ...memoryInput(organizationId), scopeType: "user", scopeId: "alice" } });
+        const goal = await test.a.goalRuns.start({ ...scopeRef, organizationId, goal: "unwanted goal" });
+        const iteration = { organizationId, goalRunId: goal.id, attempt: "try", outcome: "success" as const, memoryIds: [memory.id] };
+        if (linked) await test.a.goalRuns.recordIteration(iteration);
+        let erase: Promise<unknown> | undefined;
+        const agent = createGoalRunRepository(poolThatPausesAt(test.poolA, "SET goal_run_id = $1", async () => {
+          erase = test.track(run(test, organizationId, scopeRef, true));
+          await Promise.race([delay(500), erase]);
+        }));
+
+        await agent.recordIteration(iteration);
+        await erase;
+        expect((await observer.query("SELECT 1 FROM goal_runs WHERE organization_id = $1", [organizationId])).rows).toEqual([]);
+        expect(await test.a.repository.getMemoryRecordById(memory.id, organizationId)).not.toBeNull();
+      });
+    }, 30_000);
+
+    it("does not store a context pack of a memory that was erased while the pack was built", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId, observer } = test;
+        const memory = await writeCanonicalMemory({ ...test.a, memory: memoryInput(organizationId, "unwanted text") });
+        const pack = { organizationId, projectKey: "another-project", task: "t", selectedMemoryIds: [String(memory.id)], packMarkdown: "unwanted text" };
+        await run(test, organizationId, { memoryId: memory.id }, true);
+        await test.a.chunkRepository.createContextPackRun(pack);
+        await test.a.chunkRepository.createContextPackRun({ ...pack, selectedMemoryIds: [], packMarkdown: "empty" });
+        const { rows } = await observer.query("SELECT pack_markdown FROM context_pack_runs WHERE organization_id = $1", [organizationId]);
+        expect(rows).toEqual([{ pack_markdown: "empty" }]);
+      });
+    }, 30_000);
+
+    it("leaves no compaction run that names an erased person", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId } = test;
+        await seed(test, organizationId, { scopeType: "user", scopeId: "alice@example.com" }, "unwanted");
+        await seed(test, organizationId, { scopeType: "user", scopeId: "bob@example.com" }, "bystander");
+        await run(test, organizationId, { scopeType: "user", scopeId: "alice@example.com" }, true);
+        const left = await storedText(test.observer, organizationId);
+        expect(left).not.toMatch(/alice@example/);
+        expect(left).toMatch(/bob@example/);
+        await run(test, organizationId, "organization", true);
+      });
+    }, 30_000);
+
     it("keeps a source and an entity that a running write starts to use", async () => {
       await withFixture(databaseUrl, async (test) => {
         const { organizationId, observer } = test;

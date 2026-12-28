@@ -1,4 +1,4 @@
-import type { AuditLogRepository } from "../../../application/ports/audit-log.js";
+import type { AuditLogRepository, AuditMetadata } from "../../../application/ports/audit-log.js";
 import type { ToolCaller, ToolMetrics } from "../../../application/ports/tool-runtime.js";
 import { auditMetadata } from "../../../application/tools/audit-metadata.js";
 import { loggableInput } from "../../../domain/policies/tool-input.js";
@@ -19,6 +19,16 @@ export type RefusedRequests = {
   unauthorized(caller: ToolCaller, path: string): void;
   rateLimited(caller: ToolCaller, path: string): void;
 };
+
+const MAX_DENIED_IDS = 100;
+
+// The schema has not limited the lists of a denied call, and any token can send one.
+function bounded(metadata: AuditMetadata): AuditMetadata {
+  return Object.fromEntries(Object.entries(metadata).flatMap(([name, value]) =>
+    Array.isArray(value) && value.length > MAX_DENIED_IDS
+      ? [[name, value.slice(0, MAX_DENIED_IDS)], [`${name}Count`, value.length]]
+      : [[name, value]]));
+}
 
 export function createRefusedRequests(input: {
   logger: Logger;
@@ -54,7 +64,7 @@ export function createRefusedRequests(input: {
           durationMs: 0,
           requestId: caller.requestId,
           metadata: {
-            ...auditMetadata({ tool, toolInput, caller }),
+            ...bounded(auditMetadata({ tool, toolInput, caller })),
             denied: true,
             ...(requested && requested !== organizationId ? { requestedOrganizationId: requested } : {}),
           },

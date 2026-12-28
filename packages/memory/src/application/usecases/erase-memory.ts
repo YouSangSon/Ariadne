@@ -20,8 +20,9 @@ export async function eraseMemory(input: {
 }): Promise<EraseMemoryResult> {
   const { organizationId, target, apply, erasure, writes } = input;
   const found = await erasure.count(organizationId, target);
-  const sameTextMemoryIds =
-    typeof target === "object" && "memoryId" in target
+  const oneMemory = typeof target === "object" && "memoryId" in target;
+  let sameTextMemoryIds =
+    oneMemory
       ? await erasure.sameTextMemoryIds(organizationId, target.memoryId)
       : [];
   if (!apply) return { applied: false, found, sameTextMemoryIds };
@@ -32,7 +33,8 @@ export async function eraseMemory(input: {
     await writes.record(organizationId, memoryIds, async ({ vectorIndex }) => {
       // Vectors first: after a stop in between, the rows still say which vectors to remove.
       await vectorIndex.deleteByRecordIds(memoryIds, { organizationId });
-      await erasure.eraseMemories(organizationId, memoryIds);
+      const copies = await erasure.eraseMemories(organizationId, memoryIds);
+      if (oneMemory) sameTextMemoryIds = copies;
     });
   }
   await erasure.eraseRest(organizationId, target);

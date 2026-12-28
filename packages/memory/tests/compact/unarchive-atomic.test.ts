@@ -98,7 +98,7 @@ function fixture(options: { failAt?: string; archivePatch?: Record<string, unkno
       step("archive_mark");
       expect(params).toEqual([50]);
       transaction!.unarchivedAt = timestamp;
-      return { rows: [] };
+      return { rows: [{ id: 50 }] };
     }
     if (sql.includes("FROM memory_records mr")) {
       step("canonical_read");

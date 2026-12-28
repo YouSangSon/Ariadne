@@ -195,6 +195,34 @@ describe("audit trail of the HTTP server", () => {
     expect(JSON.stringify([rows, logged])).not.toMatch(new RegExp(`${awsKey}|u0000|ud83d|x{100}`));
   });
 
+  it.each([
+    ["an object", { memoryId: { toString: 0 } }],
+    ["a nested list", { memoryIds: [[{ toString: 0 }], 7] }],
+  ])("records a denied call whose ID is %s", async (_name, body) => {
+    expect((await rest("memory/delete", body, "reader")).status).toBe(403);
+    expect((await rest("memory/list", { ...body, organizationId: "other" })).status).toBe(403);
+    await vi.waitFor(() => expect(rows).toHaveLength(2));
+    for (const row of rows) expect(row.metadata).toMatchObject({ denied: true });
+  });
+
+  it("stores a bounded part of the IDs that a denied call names", async () => {
+    const memoryIds = Array.from({ length: 50_000 }, (_, index) => index + 1);
+    expect((await rest("memory/delete", { memoryIds }, "reader")).status).toBe(403);
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]?.metadata).toMatchObject({ memoryIds: memoryIds.slice(0, 100), memoryIdsCount: 50_000 });
+  });
+
+  it("names the organization that only the header asked for", async () => {
+    const response = await fetch(`${origin}/v1/memory/list`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer team-token", "x-organization-id": "other" },
+      body: JSON.stringify({ projectKey: "p", organizationId: "team" }),
+    });
+    expect(response.status).toBe(403);
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]?.metadata).toMatchObject({ denied: true, requestedOrganizationId: "other" });
+  });
+
   it.each(["a\0b", "half of a pair \ud83d"])("answers 400 to text that Postgres cannot store: %j", async (projectKey) => {
     expect((await rest("memory/list", { projectKey })).status).toBe(400);
   });
