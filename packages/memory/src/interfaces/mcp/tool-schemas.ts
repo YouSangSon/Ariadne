@@ -207,13 +207,13 @@ export const nonBlankTextInputSchema = z
   });
 const organizationIdInputSchema = nonBlankTextInputSchema;
 const tagInputSchema = nonBlankTextInputSchema;
-const positiveSafeIntegerInputSchema = z
-  .number()
-  .int()
-  .positive()
-  .refine((value) => Number.isSafeInteger(value), {
+// add_memory and compact_memory return IDs as text, so an ID is accepted as text too.
+const idInputSchema = z.preprocess(
+  (value) => typeof value === "string" && /^[1-9]\d{0,15}$/.test(value) ? Number(value) : value,
+  z.number().int().positive().refine((value) => Number.isSafeInteger(value), {
     message: "must be a safe integer",
-  });
+  }),
+);
 const postgresIntegerInputSchema = z
   .number()
   .int()
@@ -376,7 +376,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(), projectKey: nonBlankTextInputSchema.optional(),
       scope: z.enum(SUPPORTED_SCOPE_TYPES), userScopeId: nonBlankTextInputSchema.optional(),
-      changedMemoryIds: z.array(positiveSafeIntegerInputSchema).max(64).optional(),
+      changedMemoryIds: z.array(idInputSchema).max(64).optional(),
       changedSourceRefs: z.array(nonBlankTextInputSchema.max(1024)).max(64).optional(),
       limit: z.number().int().positive().max(1000).optional(),
     },
@@ -393,7 +393,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Update one memory record through governance controls and refresh its vector index state.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      memoryId: positiveSafeIntegerInputSchema,
+      memoryId: idInputSchema,
       kind: z.enum(SUPPORTED_MEMORY_KINDS).optional(),
       title: z.string().nullable().optional(),
       content: nonBlankTextInputSchema.optional(),
@@ -417,7 +417,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Archive one memory record for governance deletion and remove its vector points.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      memoryId: positiveSafeIntegerInputSchema,
+      memoryId: idInputSchema,
     },
     outputSchema: {
       ok: z.literal(true),
@@ -433,7 +433,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Replace normalized governance tags on one memory record and refresh its vector index state.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      memoryId: positiveSafeIntegerInputSchema,
+      memoryId: idInputSchema,
       tags: z.array(tagInputSchema),
     },
     outputSchema: {
@@ -448,7 +448,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
     description: "Restore one or more archived memory records back to active canonical storage.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      archiveIds: z.array(positiveSafeIntegerInputSchema),
+      archiveIds: z.array(idInputSchema),
     },
     outputSchema: {
       ok: z.literal(true),
@@ -466,8 +466,8 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       limit: z.number().int().positive().max(1000).optional(),
       tool: nonBlankTextInputSchema.optional(),
       actor: nonBlankTextInputSchema.optional(),
-      memoryId: positiveSafeIntegerInputSchema.optional(),
-      beforeId: positiveSafeIntegerInputSchema.optional(),
+      memoryId: idInputSchema.optional(),
+      beforeId: idInputSchema.optional(),
     },
     outputSchema: {
       ok: z.literal(true),
@@ -498,12 +498,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Record one iteration of a goal run (attempt + outcome) and optionally link memories to the run.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       attempt: nonBlankTextInputSchema,
       outcome: z.enum(SUPPORTED_GOAL_RUN_OUTCOMES),
       summary: z.string().nullable().optional(),
       error: z.string().nullable().optional(),
-      memoryIds: z.array(positiveSafeIntegerInputSchema).optional(),
+      memoryIds: z.array(idInputSchema).optional(),
     },
     outputSchema: {
       ok: z.literal(true),
@@ -516,7 +516,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Fetch a goal run with its ordered iterations, for continuity and termination evidence.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
     },
     outputSchema: {
       ok: z.literal(true),
@@ -544,7 +544,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Mark a goal run completed; its memories become eligible for compaction again.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       resolution: z.string().nullable().optional(),
     },
     outputSchema: {
@@ -558,7 +558,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Mark a goal run abandoned; its memories become eligible for compaction again.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       reason: z.string().nullable().optional(),
     },
     outputSchema: {
@@ -572,7 +572,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Build a compact, goal-oriented context pack for one goal run: goal, termination criteria, recent iterations, last error, and scope constraints/notes.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       limit: z.number().int().positive().max(200).optional(),
     },
     outputSchema: {
@@ -588,7 +588,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       "Warn if a candidate attempt is semantically close to a prior failed attempt in the goal run (already-tried-and-failed detection).",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       attempt: nonBlankTextInputSchema,
       threshold: z.number().gt(0).max(1).optional(),
     },

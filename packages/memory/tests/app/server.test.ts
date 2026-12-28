@@ -219,6 +219,15 @@ describe("createOperatorServer", () => {
     expect(conflict.status).toBe(409);
   });
 
+  it("takes the ID that add_memory returned as text", async () => {
+    vi.mocked(registry.add_memory).mockResolvedValueOnce({ ok: true, memoryId: "42", summary: "s" });
+    const post = async (path: string, body: object) =>
+      (await fetch(`${handle.baseUrl}${path}`, { method: "POST", headers: { authorization: "Bearer token-aaa", "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Promise<{ data: { memoryId: string } }>;
+    const { memoryId } = (await post("/v1/memory", { projectKey: "p", kind: "fact", content: "c" })).data;
+    await post("/v1/memory/tag", { memoryId, tags: ["t"] });
+    expect(registry.tag_memory).toHaveBeenCalledWith(expect.objectContaining({ memoryId: 42 }));
+  });
+
   it("asks the caller to try again while another write holds the memory", async () => {
     vi.mocked(registry.update_memory).mockRejectedValueOnce(new MemoryWriteBusyError());
     const res = await fetch(`${handle.baseUrl}/v1/memory/update`, {

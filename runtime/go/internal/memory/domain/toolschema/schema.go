@@ -22,8 +22,12 @@ import (
 type Schema interface{ schema() }
 
 type (
-	String  struct{ Checks []Check }
-	Number  struct{ Checks []Check }
+	String struct{ Checks []Check }
+	Number struct {
+		Checks []Check
+		// FromText also takes a positive decimal integer of up to 16 digits as text.
+		FromText bool
+	}
 	Boolean struct{}
 	Enum    struct{ Values []string }
 	// Literal holds true, a float64 or a string.
@@ -104,6 +108,8 @@ func (Integer) check()   {}
 func (Minimum) check()   {}
 func (Maximum) check()   {}
 func (Refine) check()    {}
+
+var decimalText = regexp.MustCompile(`^[1-9][0-9]{0,15}$`)
 
 // Issue is one zod issue. Path holds string member names and int array indexes.
 type Issue struct {
@@ -201,6 +207,10 @@ func run(schema Schema, value jsvalue.Value, present bool) result {
 		}
 		runChecks(s.Checks, value, present, &out.issues)
 	case Number:
+		if text, ok := value.(string); ok && s.FromText && decimalText.MatchString(text) {
+			value, _ = strconv.ParseFloat(text, 64)
+			out.value = value
+		}
 		if number, ok := value.(float64); !ok || !present || math.IsInf(number, 0) || math.IsNaN(number) {
 			out.issues.add(typeIssue("number", value, present))
 		}

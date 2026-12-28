@@ -49,6 +49,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   signed out. They now get 503. A metadata request without an answer no longer
   hangs, and metadata that names another issuer is not used.
 - OAuth tokens without an expiry or a subject were accepted.
+- `add_memory` returned an ID as text that `update_memory`, `tag_memory` and
+  `delete_memory` refused with 400. IDs are now accepted as text or number.
 - Work on a goal run that is missing or already closed answers 404, not 500.
   Input that only the tool itself can check answers 400 with what to change.
 - `backup:create` failed silently: when `pg_dump` failed, it wrote an empty

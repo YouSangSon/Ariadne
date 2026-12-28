@@ -13,14 +13,14 @@
       "packages/memory/src/interfaces/mcp/service-tools.ts": "8d2b9203673656c208f649c1abda7b49778e3e6000c9d891cd46559933bf87e8",
       "packages/memory/src/interfaces/mcp/context-tools.ts": "9fa4efa2df7946d320f42cb41a407b4a334ce704574b6d085269fa24e9155797",
       "packages/memory/src/interfaces/mcp/tool-result.ts": "d5755cd1a66c14232d14b0d90b8a549e3dcfcc424ef1b4c4781e68fef69715c9",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "aa27e8fd9fecb7478645296d8698bae615fffb7a8bb9fb26bd4396bfae429118",
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "9233d9644ad66fbcf9fdb468edcb0dac45f57e7c4f388607c7e81dfb3f4d7982",
       "packages/memory/src/application/tools/tool-utils.ts": "7cb4e1066edae88c450bcdf35a6c460e6b7db077f796fb9d4a8e40c229b18993",
       "packages/memory/src/domain/policies/entity-extraction.ts": "d0d90d462613d5b346603a76ddaf7fa814c46f9742354f16adc6161ab2bdd286",
       "packages/memory/src/domain/policies/memory-revalidation.ts": "f725a728d3671b62fe3bbe4ddb197dd2104b5c9ac52c17a92951e6c877c97068",
       "packages/memory/src/domain/policies/secret-scrub.ts": "d4ebc2b0e70bb7289280a2546a13d6c99d7c7910d11e538ec7a80a30000d6fa9",
       "packages/memory/scripts/mcp-contract-goldens.ts": "b6c6c9e101f3fb9c6da99b9a4fb1e389cb8f891d8a83c31d4945c2a6f3cb6ad5"
     },
-    "inputs_sha256": "ac0e5247084022dce4542d4f622987afb21eeb06b97e9d87f0810c1493aa71ec"
+    "inputs_sha256": "ecfb9a1985e65d5b322eba453c0ba9a00d9903e9aa7fa91bf29def2b71594c61"
   },
   "scenarios": [
     {
@@ -26746,6 +26746,90 @@
       ]
     },
     {
+      "id": "update_memory/memoryId:text",
+      "handled": [
+        {
+          "memoryId": 42
+        }
+      ]
+    },
+    {
+      "id": "update_memory/memoryId:text_max_safe",
+      "handled": [
+        {
+          "memoryId": 9007199254740991
+        }
+      ]
+    },
+    {
+      "id": "update_memory/memoryId:text_unsafe",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Too big: expected int to be <=9007199254740991 at memoryId\nmust be a safe integer at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_17_digits",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_zero",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_leading_zero",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_plus",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_padded",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_newline",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_exp",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_fraction",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_fullwidth",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "update_memory/memoryId:text_empty",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+    },
+    {
+      "id": "unarchive_memory/archiveIds:text",
+      "error": "MCP error -32602: Input validation error: Invalid arguments for tool unarchive_memory: Invalid input: expected number, received string at archiveIds[2]"
+    },
+    {
+      "id": "unarchive_memory/archiveIds:text_valid",
+      "handled": [
+        {
+          "archiveIds": [
+            7,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "id": "list_audit_log/ids:text",
+      "handled": [
+        {
+          "memoryId": 7,
+          "beforeId": 9
+        }
+      ]
+    },
+    {
       "id": "update_memory/no_arguments",
       "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received undefined at memoryId"
     },
@@ -26905,7 +26989,11 @@
     },
     {
       "id": "update_memory/memoryId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool update_memory: Invalid input: expected number, received string at memoryId"
+      "handled": [
+        {
+          "memoryId": 1
+        }
+      ]
     },
     {
       "id": "update_memory/memoryId:huge",
@@ -27705,7 +27793,11 @@
     },
     {
       "id": "delete_memory/memoryId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool delete_memory: Invalid input: expected number, received string at memoryId"
+      "handled": [
+        {
+          "memoryId": 1
+        }
+      ]
     },
     {
       "id": "delete_memory/memoryId:huge",
@@ -27936,7 +28028,14 @@
     },
     {
       "id": "tag_memory/memoryId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool tag_memory: Invalid input: expected number, received string at memoryId"
+      "handled": [
+        {
+          "memoryId": 1,
+          "tags": [
+            "t"
+          ]
+        }
+      ]
     },
     {
       "id": "tag_memory/memoryId:huge",
@@ -29126,7 +29225,13 @@
     },
     {
       "id": "record_iteration/goalRunId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool record_iteration: Invalid input: expected number, received string at goalRunId"
+      "handled": [
+        {
+          "goalRunId": 1,
+          "attempt": "a",
+          "outcome": "failure"
+        }
+      ]
     },
     {
       "id": "record_iteration/goalRunId:huge",
@@ -29791,7 +29896,11 @@
     },
     {
       "id": "get_goal_run/goalRunId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool get_goal_run: Invalid input: expected number, received string at goalRunId"
+      "handled": [
+        {
+          "goalRunId": 1
+        }
+      ]
     },
     {
       "id": "get_goal_run/goalRunId:huge",
@@ -30342,7 +30451,11 @@
     },
     {
       "id": "complete_goal_run/goalRunId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool complete_goal_run: Invalid input: expected number, received string at goalRunId"
+      "handled": [
+        {
+          "goalRunId": 1
+        }
+      ]
     },
     {
       "id": "complete_goal_run/goalRunId:huge",
@@ -30676,7 +30789,11 @@
     },
     {
       "id": "abandon_goal_run/goalRunId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool abandon_goal_run: Invalid input: expected number, received string at goalRunId"
+      "handled": [
+        {
+          "goalRunId": 1
+        }
+      ]
     },
     {
       "id": "abandon_goal_run/goalRunId:huge",
@@ -31010,7 +31127,11 @@
     },
     {
       "id": "build_goal_context/goalRunId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool build_goal_context: Invalid input: expected number, received string at goalRunId"
+      "handled": [
+        {
+          "goalRunId": 1
+        }
+      ]
     },
     {
       "id": "build_goal_context/goalRunId:huge",
@@ -31309,7 +31430,12 @@
     },
     {
       "id": "check_repeat_attempt/goalRunId:str_num",
-      "error": "MCP error -32602: Input validation error: Invalid arguments for tool check_repeat_attempt: Invalid input: expected number, received string at goalRunId"
+      "handled": [
+        {
+          "goalRunId": 1,
+          "attempt": "a"
+        }
+      ]
     },
     {
       "id": "check_repeat_attempt/goalRunId:huge",

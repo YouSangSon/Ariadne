@@ -66,7 +66,7 @@ var (
 	memoryKind     = Enum{Values: []string{"decision", "summary", "fact"}}
 	derivativeKind = Enum{Values: []string{"summary", "wiki", "context"}}
 	entityKind     = Enum{Values: []string{"code_symbol", "path", "url", "date", "proper_noun"}}
-	positiveSafe   = Number{Checks: []Check{Integer{}, Minimum{Value: 0, Exclusive: true}, Refine{Message: "must be a safe integer", Holds: isSafeInteger}}}
+	positiveSafe   = Number{Checks: []Check{Integer{}, Minimum{Value: 0, Exclusive: true}, Refine{Message: "must be a safe integer", Holds: isSafeInteger}}, FromText: true}
 	goalRunID      = Field{"goalRunId", positiveSafe}
 	passthrough    = open()
 	nonNegativeInt = Number{Checks: []Check{Integer{}, Minimum{Value: 0}}}
@@ -282,7 +282,7 @@ var catalog = []Tool{
 		Name:        "list_audit_log",
 		Description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
 		Input: object(organizationID, Field{"limit", optional(positiveInteger(1000))}, Field{"tool", optional(nonBlankText)}, Field{"actor", optional(nonBlankText)},
-			Field{"memoryId", optional(positiveInteger(maxSafeInteger))}, Field{"beforeId", optional(positiveInteger(maxSafeInteger))}),
+			Field{"memoryId", optional(positiveSafe)}, Field{"beforeId", optional(positiveSafe)}),
 		Output: object(okTrue, Field{"organizationId", text}, Field{"entries", list(passthrough)}),
 	},
 	{

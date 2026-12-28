@@ -162,7 +162,7 @@ type AddMemoryInput = {
 
 type AddMemoryResult = {
   ok: true;
-  memoryId: string;              // update_memory, tag_memory, delete_memory가 받는 번호
+  memoryId: string;              // update_memory, tag_memory, delete_memory 에 그대로 또는 숫자로 넘깁니다
   summary: string;
   indexPending?: true;           // 저장됨. 벡터 검색에는 ingest sweeper가 돈 뒤 나옴
 };

@@ -5292,6 +5292,86 @@
       "arguments": "{\"memoryId\":1}"
     },
     {
+      "id": "update_memory/memoryId:text",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"42\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_max_safe",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"9007199254740991\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_unsafe",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"9007199254740993\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_17_digits",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"10000000000000000\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_zero",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"0\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_leading_zero",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"042\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_plus",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"+42\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_padded",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\" 42\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_newline",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"42\\n\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_exp",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"4e1\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_fraction",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"4.0\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_fullwidth",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"\uff14\uff12\"}"
+    },
+    {
+      "id": "update_memory/memoryId:text_empty",
+      "tool": "update_memory",
+      "arguments": "{\"memoryId\":\"\"}"
+    },
+    {
+      "id": "unarchive_memory/archiveIds:text",
+      "tool": "unarchive_memory",
+      "arguments": "{\"archiveIds\":[\"7\",8,\"x\"]}"
+    },
+    {
+      "id": "unarchive_memory/archiveIds:text_valid",
+      "tool": "unarchive_memory",
+      "arguments": "{\"archiveIds\":[\"7\",8]}"
+    },
+    {
+      "id": "list_audit_log/ids:text",
+      "tool": "list_audit_log",
+      "arguments": "{\"memoryId\":\"7\",\"beforeId\":\"9\"}"
+    },
+    {
       "id": "update_memory/no_arguments",
       "tool": "update_memory"
     },

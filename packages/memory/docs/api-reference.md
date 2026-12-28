@@ -164,7 +164,7 @@ type AddMemoryInput = {
 
 type AddMemoryResult = {
   ok: true;
-  memoryId: string;              // the number that update_memory, tag_memory and delete_memory take
+  memoryId: string;              // update_memory, tag_memory and delete_memory take it as it is, or as a number
   summary: string;
   indexPending?: true;           // saved; vector search finds it after the ingest sweeper ran
 };
