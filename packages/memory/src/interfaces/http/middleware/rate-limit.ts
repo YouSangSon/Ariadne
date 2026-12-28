@@ -5,7 +5,7 @@
 // would see the same full bucket as a newly-created entry.
 //
 // Token bucket: each key starts with `capacity` tokens. Each request consumes
-// 1 token. Tokens refill at `capacity / windowMs` per ms. When a bucket hits
+// 1 token, and each message of an MCP batch counts as a request. Tokens refill at `capacity / windowMs` per ms. When a bucket hits
 // 0, requests are 429'd until enough refill.
 
 export type RateLimiterOptions = {
@@ -21,7 +21,8 @@ export type RateLimitDecision = {
 };
 
 export type RateLimiter = {
-  check(key: string): RateLimitDecision;
+  /** Takes `cost` tokens at once, or none when the bucket holds fewer. */
+  check(key: string, cost?: number): RateLimitDecision;
   bucketCount?(): number;
 };
 
@@ -48,7 +49,7 @@ export function createTokenBucketLimiter(
   let nextSweepMs = 0;
 
   return {
-    check(key: string): RateLimitDecision {
+    check(key: string, cost = 1): RateLimitDecision {
       if (typeof key !== "string") {
         throw new Error("rate-limit key must be a string");
       }
@@ -75,9 +76,9 @@ export function createTokenBucketLimiter(
         bucket.tokens + elapsed * refillRatePerMs,
       );
 
-      if (refilled >= 1) {
+      if (refilled >= cost) {
         const next: BucketState = {
-          tokens: refilled - 1,
+          tokens: refilled - cost,
           lastRefillMs: t,
         };
         buckets.set(key, next);
@@ -88,14 +89,14 @@ export function createTokenBucketLimiter(
         };
       }
 
-      // Not enough tokens to allow one. Persist the refill progress and
-      // compute when the next token will be available.
+      // Not enough tokens. Persist the refill progress and compute when there
+      // will be enough.
       const next: BucketState = {
         tokens: refilled,
         lastRefillMs: t,
       };
       buckets.set(key, next);
-      const tokensNeeded = 1 - refilled;
+      const tokensNeeded = cost - refilled;
       const retryAfterMs = Math.ceil(tokensNeeded / refillRatePerMs);
       return { allowed: false, remaining: 0, retryAfterMs };
     },

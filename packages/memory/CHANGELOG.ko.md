@@ -39,6 +39,13 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 - memory CLI가 사용법 오류에 stack trace 대신 한 줄과 종료 코드 2로 답합니다.
 - User 기억을 쓸 수 있는 호출마다 `git` 프로세스를 띄워 그동안 서버가 멈추던 문제.
   이제 Git 이메일을 한 번만 읽습니다.
+- `/mcp` 가 `x-organization-id` 헤더를 보지 않아, 같은 호출이 `/v1` 과 다른 조직에서
+  실행될 수 있었습니다. 또 `/mcp` batch는 호출 100개를 `RATE_LIMIT_PER_MINUTE` 요청
+  1건으로 셌습니다. 이제 메시지마다 셉니다.
+- OAuth authorization server가 멈춘 동안 유효한 토큰에도 401로 답해 클라이언트가
+  로그아웃됐습니다. 이제 503으로 답합니다. 응답 없는 metadata 요청에 매달리지 않고,
+  다른 issuer를 적은 metadata는 쓰지 않습니다.
+- 만료 시각이나 주체가 없는 OAuth 토큰을 받아들였습니다.
 - 없거나 이미 닫힌 goal run에 작업하면 500이 아니라 404로 답합니다. 도구가 직접
   확인해야 아는 입력 오류에는 400과 고칠 점으로 답합니다.
 - `pg_dump` 가 실패해도 `backup:create` 가 정상 checksum을 가진 빈 dump를 쓰고

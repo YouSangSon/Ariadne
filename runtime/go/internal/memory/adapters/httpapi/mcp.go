@@ -56,6 +56,10 @@ func (m mcpHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, m.logger, http.StatusInternalServerError, -32603, "Internal server error")
 		return
 	}
+	if _, err := domain.ResolveOrganization(organizationHeader(r), nil, ""); err != nil {
+		writeRPCError(w, m.logger, http.StatusBadRequest, -32000, err.Error())
+		return
+	}
 	switch r.Method {
 	case http.MethodPost:
 		m.servePost(w, r)
@@ -141,7 +145,13 @@ func (m mcpHandler) servePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal, _ := PrincipalFromContext(r.Context())
-	m.writeResponses(w, m.answer(r.Context(), principal, messages))
+	m.writeResponses(w, m.answer(r.Context(), mcpCaller{principal, organizationHeader(r)}, messages))
+}
+
+// mcpCaller is who sent a request and the organizations its x-organization-id header names.
+type mcpCaller struct {
+	principal          *domain.Principal
+	organizationHeader []string
 }
 
 type answers struct {
@@ -151,7 +161,7 @@ type answers struct {
 
 // answer runs every request in order. Like the SDK stream, it stops writing once each distinct id has a response,
 // so a later request that reuses an answered id runs without being answered.
-func (m mcpHandler) answer(ctx context.Context, principal *domain.Principal, messages []rpcMessage) answers {
+func (m mcpHandler) answer(ctx context.Context, caller mcpCaller, messages []rpcMessage) answers {
 	pending := map[string]bool{}
 	for _, message := range messages {
 		if message.request {
@@ -164,7 +174,7 @@ func (m mcpHandler) answer(ctx context.Context, principal *domain.Principal, mes
 		if !message.request {
 			continue
 		}
-		response := m.respond(ctx, principal, message, &out.challenge)
+		response := m.respond(ctx, caller, message, &out.challenge)
 		if open {
 			out.events = append(out.events, response)
 		}
@@ -193,7 +203,7 @@ func (m mcpHandler) writeResponses(w http.ResponseWriter, out answers) {
 }
 
 // respond follows the SDK Protocol: an unknown method, then a requested task, then the method's request schema.
-func (m mcpHandler) respond(ctx context.Context, principal *domain.Principal, message rpcMessage, challenge *string) jsvalue.Value {
+func (m mcpHandler) respond(ctx context.Context, caller mcpCaller, message rpcMessage, challenge *string) jsvalue.Value {
 	var schema *requestField
 	switch message.method {
 	case "initialize":
@@ -220,13 +230,13 @@ func (m mcpHandler) respond(ctx context.Context, principal *domain.Principal, me
 	case "tools/list":
 		return rpcResult(message.id, m.list)
 	case "tools/call":
-		return rpcResult(message.id, m.callTool(ctx, principal, message.params, challenge))
+		return rpcResult(message.id, m.callTool(ctx, caller, message.params, challenge))
 	}
 	return rpcResult(message.id, jsvalue.NewObject())
 }
 
 // callTool returns the MCP CallToolResult; the SDK turns every tool failure into a tool error result.
-func (m mcpHandler) callTool(ctx context.Context, principal *domain.Principal, params *jsvalue.Object, challenge *string) jsvalue.Value {
+func (m mcpHandler) callTool(ctx context.Context, caller mcpCaller, params *jsvalue.Object, challenge *string) jsvalue.Value {
 	nameValue, _ := params.Get("name")
 	name := nameValue.(string)
 	tool, found := toolschema.Lookup(name)
@@ -237,7 +247,7 @@ func (m mcpHandler) callTool(ctx context.Context, principal *domain.Principal, p
 	if value, present := params.Get("arguments"); present {
 		arguments = value.(*jsvalue.Object)
 	}
-	result, err := m.tools.Call(ctx, principal, tool, arguments)
+	result, err := m.tools.Call(ctx, caller.principal, caller.organizationHeader, tool, arguments)
 	var invalid *application.InvalidArgumentsError
 	var denied *domain.InsufficientScopeError
 	var rejected *application.ToolError

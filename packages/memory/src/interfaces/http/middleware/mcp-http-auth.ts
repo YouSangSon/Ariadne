@@ -1,4 +1,4 @@
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ToolRegistry } from "../../../application/contracts/tools.js";
 import { CallerError } from "../../../domain/errors.js";
 import type { McpToolAuthorizer } from "../../mcp/contracts.js";
@@ -9,60 +9,26 @@ import {
 } from "../oauth-protected-resource.js";
 import type { BearerToken } from "./bearer-auth.js";
 import { checkOAuthScopes } from "./oauth-token-auth.js";
+import { resolveOrganizationId } from "./organization-resolution.js";
 
 const ORGANIZATION_MISMATCH_ERROR =
   "organizationId mismatch: token is bound to a different organization";
 
-type DeniedCallListener = (toolName: string, reason: string, input: Record<string, unknown>) => void;
+export type McpCallGate = {
+  req: IncomingMessage;
+  res: ServerResponse;
+  auth: BearerToken | null;
+  oauthProtectedResource: OAuthProtectedResourceConfig | null;
+  onDenied?: (toolName: string, reason: string, input: Record<string, unknown>) => void;
+};
 
-export function withAuthenticatedRegistry(
-  registry: ToolRegistry,
-  auth: BearerToken,
-  oauthProtectedResource: OAuthProtectedResourceConfig | null,
-  res: ServerResponse,
-  onDenied?: DeniedCallListener,
-): ToolRegistry {
+export function withAuthenticatedRegistry(registry: ToolRegistry, gate: McpCallGate): ToolRegistry {
   const wrap =
-    <
-      TInput extends Record<string, unknown> & { organizationId?: string },
-      TResult,
-    >(
+    <TInput extends Record<string, unknown>, TResult>(
       toolName: ToolName,
       handler: (input: TInput) => Promise<TResult>,
     ) =>
-    async (input: TInput): Promise<TResult> => {
-      const deny = (reason: string): never => {
-        onDenied?.(toolName, reason, input);
-        throw new CallerError(reason, "forbidden");
-      };
-      const scopeCheck = checkOAuthScopes(
-        auth,
-        toolName,
-        input,
-        oauthProtectedResource,
-      );
-      if (!scopeCheck.ok) {
-        setOAuthInsufficientScopeHeader(
-          res,
-          oauthProtectedResource,
-          scopeCheck.challengeScope,
-        );
-        deny("insufficient_scope");
-      }
-
-      if (
-        auth.organizationId !== undefined &&
-        input.organizationId !== undefined &&
-        input.organizationId.trim() !== auth.organizationId
-      ) {
-        deny(ORGANIZATION_MISMATCH_ERROR);
-      }
-      const enriched =
-        auth.organizationId !== undefined
-          ? { ...input, organizationId: auth.organizationId }
-          : input;
-      return handler(enriched);
-    };
+    async (input: TInput): Promise<TResult> => handler(authorizeCall(gate, toolName, input));
 
   return {
     add_memory: wrap("add_memory", registry.add_memory),
@@ -95,38 +61,36 @@ export function withAuthenticatedRegistry(
   };
 }
 
-export function createMcpToolAuthorizer(
-  auth: BearerToken,
-  oauthProtectedResource: OAuthProtectedResourceConfig | null,
-  res: ServerResponse,
-  onDenied?: DeniedCallListener,
-): McpToolAuthorizer {
+export function createMcpToolAuthorizer(gate: McpCallGate): McpToolAuthorizer {
   return ({ toolName, input }) => {
-    const deny = (reason: string): never => {
-      onDenied?.(toolName, reason, input);
-      throw new CallerError(reason, "forbidden");
-    };
-    const scopeCheck = checkOAuthScopes(
-      auth,
-      toolName,
-      input,
-      oauthProtectedResource,
-    );
-    if (!scopeCheck.ok) {
-      setOAuthInsufficientScopeHeader(
-        res,
-        oauthProtectedResource,
-        scopeCheck.challengeScope,
-      );
-      deny("insufficient_scope");
-    }
-
-    if (
-      auth.organizationId !== undefined &&
-      typeof input.organizationId === "string" &&
-      input.organizationId.trim() !== auth.organizationId
-    ) {
-      deny(ORGANIZATION_MISMATCH_ERROR);
-    }
+    authorizeCall(gate, toolName, input);
   };
+}
+
+/** Checks the scope and the organization, and returns the input with the organization that the call runs in. */
+function authorizeCall<TInput extends Record<string, unknown>>(
+  { req, res, auth, oauthProtectedResource, onDenied }: McpCallGate,
+  toolName: ToolName,
+  input: TInput,
+): TInput {
+  const deny = (reason: string, denied: Record<string, unknown> = input): never => {
+    onDenied?.(toolName, reason, denied);
+    throw new CallerError(reason, "forbidden");
+  };
+  const scopeCheck = checkOAuthScopes(auth, toolName, input, oauthProtectedResource);
+  if (!scopeCheck.ok) {
+    setOAuthInsufficientScopeHeader(res, oauthProtectedResource, scopeCheck.challengeScope);
+    deny("insufficient_scope");
+  }
+
+  const { organizationId, conflict, validationError } = resolveOrganizationId(req, input.organizationId, auth);
+  if (validationError) throw new CallerError(validationError, "invalid");
+  if (conflict) {
+    const named = [input.organizationId, req.headers["x-organization-id"]];
+    deny(ORGANIZATION_MISMATCH_ERROR, {
+      ...input,
+      organizationId: named.find((value) => typeof value === "string" && value.trim() !== auth?.organizationId),
+    });
+  }
+  return organizationId === undefined ? input : { ...input, organizationId };
 }

@@ -10,7 +10,7 @@ import type { JWTVerifyGetKey } from "jose/jwt/verify";
 
 import type { ToolName } from "../../mcp/tool-schemas.js";
 import type { OAuthProtectedResourceConfig } from "../oauth-protected-resource.js";
-import type { BearerToken, OAuthTokenVerifier } from "./bearer-auth.js";
+import { IdentityProviderUnavailableError, type BearerToken, type OAuthTokenVerifier } from "./bearer-auth.js";
 
 const DEFAULT_JWT_ALGORITHMS = [
   "RS256",
@@ -259,15 +259,19 @@ class RemoteJwksOAuthTokenVerifier implements OAuthTokenVerifier {
       return null;
     }
 
+    const jwks = await this.getJwks(issuer);
     try {
-      const jwks = await this.getJwks(issuer);
       const { payload } = await jwtVerify(token, jwks, {
         issuer: [...issuer.issuerCandidates],
         audience: this.config.resource,
         algorithms: [...this.config.algorithms],
         clockTolerance: this.config.clockToleranceSeconds,
+        requiredClaims: ["exp"],
         ...(this.config.requiredType ? { typ: this.config.requiredType } : {}),
       });
+
+      // Without a subject nobody could tell which person the caller is.
+      if (typeof payload.sub !== "string" || payload.sub === "") return null;
 
       const scopes = extractScopes(payload);
       const organizationId = extractOrganizationId(
@@ -279,11 +283,12 @@ class RemoteJwksOAuthTokenVerifier implements OAuthTokenVerifier {
         authType: "oauth",
         scopes,
         ...(organizationId ? { organizationId } : {}),
-        ...(typeof payload.sub === "string" ? { subject: payload.sub } : {}),
+        subject: payload.sub,
         issuer: decoded.iss,
         ...(payload.aud ? { audience: payload.aud } : {}),
       };
-    } catch (_err: unknown) {
+    } catch (err: unknown) {
+      if (err instanceof IdentityProviderUnavailableError) throw err;
       return null;
     }
   }
@@ -301,48 +306,82 @@ class RemoteJwksOAuthTokenVerifier implements OAuthTokenVerifier {
       return issuer.jwks;
     }
 
-    const jwksUrl = await discoverJwksUrl(issuer);
-    issuer.jwks = this.createJwksResolver(jwksUrl);
-    return issuer.jwks;
+    // Requests that arrive during a discovery share it.
+    issuer.discovery ??= discoverJwksUrl(issuer, this.config.jwksTimeoutMs, this.options.fetch)
+      .then((jwksUrl) => (issuer.jwks = this.createJwksResolver(jwksUrl)))
+      .finally(() => {
+        issuer.discovery = undefined;
+      });
+    return issuer.discovery;
   }
 
   private createJwksResolver(jwksUrl: string): JwksResolver {
     return createRemoteJWKSet(new URL(jwksUrl), {
       timeoutDuration: this.config.jwksTimeoutMs,
-      ...(this.options.fetch ? { [customFetch]: this.options.fetch } : {}),
+      [customFetch]: loadedKeys(this.options.fetch),
     });
   }
 }
 
 type IssuerState = IssuerVerifierConfig & {
   jwks?: JwksResolver;
+  discovery?: Promise<JwksResolver>;
 };
 
-async function discoverJwksUrl(issuer: IssuerVerifierConfig): Promise<string> {
+/** jose reports an unreachable key set and a bad token alike. This makes a key set that did not load its own error. */
+function loadedKeys(fetchKeys: FetchImplementation = fetch): FetchImplementation {
+  return async (url, init) => {
+    try {
+      const response = await fetchKeys(url, init);
+      if (response.status !== 200) throw new Error(`the key set answered ${response.status}`);
+      const document = (await response.json()) as { keys?: unknown } | null;
+      if (!Array.isArray(document?.keys) || document.keys.some((key) => typeof key !== "object" || key === null || Array.isArray(key))) {
+        throw new Error("the key set is not a JSON Web Key Set");
+      }
+      return Response.json(document);
+    } catch (cause: unknown) {
+      throw new IdentityProviderUnavailableError(`cannot load ${url}`, { cause });
+    }
+  };
+}
+
+async function discoverJwksUrl(
+  issuer: IssuerVerifierConfig,
+  timeoutMs: number,
+  fetchMetadata: FetchImplementation = fetch,
+): Promise<string> {
   for (const metadataUrl of issuer.metadataUrls) {
-    const jwksUrl = await tryDiscoverJwksUrl(metadataUrl);
+    const jwksUrl = await tryDiscoverJwksUrl(metadataUrl, issuer.issuerCandidates, timeoutMs, fetchMetadata);
     if (jwksUrl) {
       return jwksUrl;
     }
   }
 
-  throw new Error(
+  throw new IdentityProviderUnavailableError(
     `Unable to discover JWKS URI for authorization server ${issuer.authorizationServer}`,
   );
 }
 
-async function tryDiscoverJwksUrl(metadataUrl: string): Promise<string | null> {
+async function tryDiscoverJwksUrl(
+  metadataUrl: string,
+  issuers: readonly string[],
+  timeoutMs: number,
+  fetchMetadata: FetchImplementation,
+): Promise<string | null> {
   try {
-    const response = await fetch(metadataUrl, {
-      headers: { accept: "application/json" },
-      redirect: "error",
+    const response = await fetchMetadata(metadataUrl, {
+      method: "GET",
+      headers: new Headers({ accept: "application/json" }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
       return null;
     }
 
     const body = (await response.json()) as Record<string, unknown>;
-    return typeof body.jwks_uri === "string"
+    // RFC 8414 section 3.3: metadata that names another issuer must not be used.
+    return typeof body.issuer === "string" && issuers.includes(body.issuer) && typeof body.jwks_uri === "string"
       ? requireHttpsUrl(body.jwks_uri, "jwks_uri")
       : null;
   } catch (_err: unknown) {

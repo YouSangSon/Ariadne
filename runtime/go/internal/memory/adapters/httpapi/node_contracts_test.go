@@ -51,9 +51,12 @@ type fixtureScenario struct {
 
 type fixtureVerifier map[string]application.OAuthIdentity
 
-func (v fixtureVerifier) Verify(_ context.Context, token string) (application.OAuthIdentity, bool) {
+func (v fixtureVerifier) Verify(_ context.Context, token string) (application.OAuthIdentity, error) {
 	identity, ok := v[token]
-	return identity, ok
+	if !ok {
+		return identity, application.ErrInvalidToken
+	}
+	return identity, nil
 }
 
 func loadContract(t *testing.T, name string, target any) {

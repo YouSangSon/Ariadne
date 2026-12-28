@@ -18,6 +18,7 @@ export type RefusedRequests = {
   /** Nobody is known yet, so this reaches the server log only. */
   unauthorized(caller: ToolCaller, path: string): void;
   rateLimited(caller: ToolCaller, path: string): void;
+  identityProviderUnavailable(caller: ToolCaller, path: string, err: unknown): void;
 };
 
 const MAX_DENIED_IDS = 100;
@@ -79,6 +80,9 @@ export function createRefusedRequests(input: {
     },
     rateLimited({ actor, address, requestId, via }, path) {
       warn("rate_limit.exceeded", { actor, address, requestId, via, path }, "rate limit exceeded");
+    },
+    identityProviderUnavailable({ address, requestId, via }, path, err) {
+      warn("auth.identity_provider_unavailable", { address, requestId, via, path, err }, "cannot check OAuth tokens");
     },
   };
 }

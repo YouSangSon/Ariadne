@@ -313,7 +313,8 @@ whitespace-only 항목은 invalid 입니다. 전체 값을 비운
 - 요청 body 또는 `x-organization-id` 헤더가 다르면 → **403**.
 
 토큰에 바인딩이 없을 때 (legacy):
-- `x-organization-id` 헤더 또는 body의 `organizationId` 사용.
+- `x-organization-id` 헤더를 쓰고, 없으면 body 또는 MCP 도구 인자의
+  `organizationId` 를 사용. 헤더는 `/mcp` 에서도 똑같이 동작합니다.
 - 둘 다 없으면 default-strict 가드가 명확한 에러로 차단 — 운영자가 (토큰
   org 바인딩 / 헤더 / body) 세 가지 수정 경로 중 하나를 선택하도록 안내.
   production 에서는 반드시 토큰을 org에 바인딩.
@@ -347,8 +348,15 @@ OAuth access token은 다음 조건을 모두 만족할 때만 허용됩니다:
 - `iss` 가 `MCP_OAUTH_AUTHORIZATION_SERVERS` 중 하나와 일치.
 - `aud` 가 `MCP_OAUTH_RESOURCE_URL` 을 포함.
 - Signature가 issuer의 JWKS로 검증됨.
+- 만료 시각(`exp`)과 주체(`sub`)가 있음.
 - `MCP_OAUTH_JWT_CLOCK_TOLERANCE_SECONDS` 허용치 안에서 만료/nbf 검증 통과.
 - 요청한 tool에 필요한 scope 보유.
+
+JWKS나 issuer metadata를 받지 못하면 OAuth 요청에 401이 아니라 **503**과
+`Retry-After` 로 답합니다. 그래서 클라이언트가 멀쩡한 토큰을 버리지 않습니다.
+정적 토큰은 계속 동작합니다. RFC 8414에 따라 metadata의 `issuer` 는 설정한
+issuer와 같아야 합니다. 다르게 적는 provider라면 `MCP_OAUTH_JWKS_URLS` 를
+설정하세요.
 
 Scope:
 - `akasha:read` — `search_memory`, `build_context_pack`,
@@ -377,7 +385,7 @@ JWT에 `MCP_OAUTH_ORGANIZATION_CLAIM` (기본 `organization_id`) 이 비어 있�
 | `MCP_OAUTH_JWT_CLOCK_TOLERANCE_SECONDS` | `60` | `exp` / `nbf` 검증 시 clock skew 허용치. |
 | `MCP_OAUTH_JWT_TYPE` | unset | 선택적 JWT `typ` header 강제값. 예: `at+jwt`. 설정한다면 non-whitespace text가 필요합니다. Provider 호환성을 위해 기본은 미강제. |
 | `MCP_OAUTH_ORGANIZATION_CLAIM` | `organization_id` | 존재할 때 org 바인딩으로 쓰는 JWT claim. 설정한다면 non-whitespace text가 필요합니다. |
-| `MCP_OAUTH_JWKS_TIMEOUT_MS` | `5000` | 원격 JWKS fetch timeout. |
+| `MCP_OAUTH_JWKS_TIMEOUT_MS` | `5000` | JWKS와 issuer metadata 요청 하나의 시간 제한. |
 | `MCP_OAUTH_RESOURCE_NAME` | unset | 선택적 human-readable `resource_name`. 설정한다면 non-whitespace text가 필요합니다. |
 | `MCP_OAUTH_RESOURCE_DOCUMENTATION_URL` | unset | 선택적 HTTPS URL. Metadata의 `resource_documentation` 으로 노출. 설정한다면 non-whitespace text가 필요합니다. |
 
@@ -408,7 +416,7 @@ SaaS 형으로 서빙) 가 필요하면 각 사용자에게 `token:org` 쌍을 �
 
 | 변수 | 기본값 | 메모 |
 |---|---|---|
-| `RATE_LIMIT_PER_MINUTE` | unset → 제한 없음 (compose 배포 기본값 **60**) | 토큰별 양의 정수 token-bucket 캡. production 권장. |
+| `RATE_LIMIT_PER_MINUTE` | unset → 제한 없음 (compose 배포 기본값 **60**) | 토큰별 양의 정수 token-bucket 캡. MCP batch는 메시지마다 하나로 셉니다. production 권장. |
 
 이 limiter는 in-memory이며 프로세스-local입니다. 다중 replica 배포에서는 각
 app replica가 자체 bucket을 가지므로 유효 limit이 replica 수만큼 커질 수

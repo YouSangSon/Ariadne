@@ -96,8 +96,13 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.writeFailure(w, http.StatusForbidden, "Forbidden origin")
 		return
 	}
-	principal, ok := h.authenticate(r)
-	if !ok {
+	principal, err := h.authenticate(r)
+	if errors.Is(err, application.ErrIdentityProviderUnavailable) {
+		h.warnUnavailable(w, path)
+		h.writeFailure(w, http.StatusServiceUnavailable, "cannot check the token: the authorization server is unavailable")
+		return
+	}
+	if err != nil {
 		if strings.HasPrefix(path, "/v1/") {
 			h.challenge(w)
 		}
@@ -113,16 +118,21 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		func(r *http.Request) { h.serveTool(w, r, principal, tool) })
 }
 
-// authenticate returns a nil principal and true when no credential source is configured.
-func (h handler) authenticate(r *http.Request) (*domain.Principal, bool) {
+// authenticate returns a nil principal and no error when no credential source is configured.
+func (h handler) authenticate(r *http.Request) (*domain.Principal, error) {
 	if !h.Authenticator.Required() {
-		return nil, true
+		return nil, nil
 	}
-	principal, ok := h.Authenticator.Authenticate(r.Context(), latin1(r.Header.Get("Authorization")))
-	if !ok {
-		return nil, false
+	principal, err := h.Authenticator.Authenticate(r.Context(), latin1(r.Header.Get("Authorization")))
+	if err != nil {
+		return nil, err
 	}
-	return &principal, true
+	return &principal, nil
+}
+
+func (h handler) warnUnavailable(w http.ResponseWriter, path string) {
+	h.Logger.Warn("cannot check OAuth tokens: the authorization server is unavailable", "path", path)
+	w.Header().Set("Retry-After", "5")
 }
 
 func (h handler) challenge(w http.ResponseWriter) {
@@ -147,11 +157,7 @@ func (h handler) serveTool(w http.ResponseWriter, r *http.Request, principal *do
 	if principal != nil {
 		bound = principal.Organization
 	}
-	var headerValues []string
-	for _, value := range r.Header.Values("X-Organization-Id") {
-		headerValues = append(headerValues, latin1(value))
-	}
-	organization, err := domain.ResolveOrganization(headerValues, input["organizationId"], bound)
+	organization, err := domain.ResolveOrganization(organizationHeader(r), input["organizationId"], bound)
 	var invalid *domain.OrganizationError
 	switch {
 	case errors.As(err, &invalid):
@@ -203,6 +209,14 @@ func (h handler) serveTool(w http.ResponseWriter, r *http.Request, principal *do
 	}{true, result})
 }
 
+func organizationHeader(r *http.Request) []string {
+	var values []string
+	for _, value := range r.Header.Values("X-Organization-Id") {
+		values = append(values, latin1(value))
+	}
+	return values
+}
+
 // parseObject applies the Node body limit and requires a top-level JSON object.
 func parseObject(data []byte) (map[string]json.RawMessage, *application.ToolError) {
 	if len(data) > maxJSONBodyBytes {
@@ -237,8 +251,13 @@ func (h handler) serveMCP(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, h.Logger, http.StatusForbidden, -32000, "Forbidden origin")
 		return
 	}
-	principal, ok := h.authenticate(r)
-	if !ok {
+	principal, err := h.authenticate(r)
+	if errors.Is(err, application.ErrIdentityProviderUnavailable) {
+		h.warnUnavailable(w, r.RequestURI)
+		writeRPCError(w, h.Logger, http.StatusServiceUnavailable, -32000, "Cannot check the token: the authorization server is unavailable")
+		return
+	}
+	if err != nil {
 		h.challenge(w)
 		writeRPCError(w, h.Logger, http.StatusUnauthorized, -32001, "Unauthorized")
 		return

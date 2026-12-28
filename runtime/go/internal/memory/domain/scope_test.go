@@ -50,7 +50,7 @@ func TestAuthorizeToolCallAppliesSchemaGateFirst(t *testing.T) {
 			if err := json.Unmarshal([]byte(tc.input), &input); err != nil {
 				t.Fatal(err)
 			}
-			authorized, err := AuthorizeToolCall(tc.principal, tc.tool, input, nil)
+			authorized, err := AuthorizeToolCall(&tc.principal, nil, tc.tool, input, nil)
 			var invalid *ToolInputError
 			var denied *InsufficientScopeError
 			switch {

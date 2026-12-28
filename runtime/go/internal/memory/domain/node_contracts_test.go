@@ -153,7 +153,7 @@ func observeDomain(t *testing.T, entry authCase, metadataURL string) map[string]
 		}
 		return map[string]any{"ok": false, "kind": challenge.Kind.String(), "challengeScope": challenge.Scope, "insufficient_scope_header": header}
 	case "mcp_context", "mcp_service":
-		input, err := AuthorizeToolCall(*fixturePrincipal(entry.Auth), entry.Tool, entry.Input, resource)
+		input, err := AuthorizeToolCall(fixturePrincipal(entry.Auth), nil, entry.Tool, entry.Input, resource)
 		if err != nil {
 			return scopeFailure(err, resource)
 		}

@@ -135,7 +135,16 @@ request body / header asks for a different org. Either:
 
 `RATE_LIMIT_PER_MINUTE` exhausted for this token. The `Retry-After`
 response header tells you when to retry. Use a different token (load
-balance) or raise the limit.
+balance) or raise the limit. An MCP batch counts once per message, so a batch
+larger than the limit is always refused.
+
+### HTTP 503 with `the authorization server is unavailable`
+
+The server could not load the JWKS or the metadata of the token's issuer, so it
+cannot tell whether the token is valid. The log event
+`auth.identity_provider_unavailable` names the URL and the reason. Check that the
+server can reach the issuer, and that the `issuer` field of the metadata equals the
+`MCP_OAUTH_AUTHORIZATION_SERVERS` entry; otherwise set `MCP_OAUTH_JWKS_URLS`.
 
 ### `/readyz` returns 503
 

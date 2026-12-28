@@ -4,11 +4,11 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
-      "packages/memory/src/interfaces/http/server.ts": "d38fce8956651c5ee39759f59707f079446329c7ab4c36349757d15d5b14ef0c",
-      "packages/memory/src/interfaces/http/mcp-http.ts": "98203cc2fc3b1e61d2dc431bb567db4eca864dad04223abbf49d33d9e69e9c1b",
+      "packages/memory/src/interfaces/http/server.ts": "56bfbfbdc27c240d90aff9f120de22d474c3fe731a59fd0de5d081bbb2dca65d",
+      "packages/memory/src/interfaces/http/mcp-http.ts": "6aca9af5c63e7dc297040dbcacb3941f45effaf5200b11ca15a9b5437e569f73",
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",
-      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "179a0b2127ff716a5007d7dce15eb3a931b735362daf63e43104fcf93c49a68a",
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "0ad10b6cd06e579be3d884474e4823c0f760514c8cfbe3d982dc8ad211ce8afb",
+      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "54742ae5ec36bfea77050d74676d5e92fd15691955ba328eda5572674e4bb4f7",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "646c4760f5a73665ae4fdcc9ccf20db92e050adc31049edd562ff4e7a450777f",
       "packages/memory/src/interfaces/mcp/server.ts": "d10c6bbdaecddc9ff6df989336d7441d81c47079233cce83d7017026c4b14ed8",
       "packages/memory/src/interfaces/mcp/service-tools.ts": "8d2b9203673656c208f649c1abda7b49778e3e6000c9d891cd46559933bf87e8",
       "packages/memory/src/interfaces/mcp/context-tools.ts": "9fa4efa2df7946d320f42cb41a407b4a334ce704574b6d085269fa24e9155797",
@@ -20,7 +20,7 @@
       "packages/memory/src/domain/policies/secret-scrub.ts": "d4ebc2b0e70bb7289280a2546a13d6c99d7c7910d11e538ec7a80a30000d6fa9",
       "packages/memory/scripts/mcp-contract-goldens.ts": "b6c6c9e101f3fb9c6da99b9a4fb1e389cb8f891d8a83c31d4945c2a6f3cb6ad5"
     },
-    "inputs_sha256": "eb3d2f84822a593410b79fd85fee87dd31a8c5f3e502f6756d310c9424500183"
+    "inputs_sha256": "ac0e5247084022dce4542d4f622987afb21eeb06b97e9d87f0810c1493aa71ec"
   },
   "scenarios": [
     {
@@ -12271,7 +12271,7 @@
             {
               "tool": "start_goal_run",
               "input": {
-                "organizationId": " org-x ",
+                "organizationId": "org-x",
                 "projectKey": "p",
                 "goal": "g"
               }
@@ -12356,6 +12356,64 @@
               }
             }
           ]
+        },
+        {
+          "id": "org_header_without_token",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache, no-transform",
+            "x-accel-buffering": "no"
+          },
+          "body": [
+            {
+              "event": "message",
+              "data": {
+                "result": {
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\n  \"ok\": true,\n  \"projectKey\": \"p\",\n  \"query\": \"q\",\n  \"results\": []\n}"
+                    }
+                  ],
+                  "structuredContent": {
+                    "ok": true,
+                    "projectKey": "p",
+                    "query": "q",
+                    "results": []
+                  }
+                },
+                "jsonrpc": "2.0",
+                "id": 1
+              }
+            }
+          ],
+          "handled": [
+            {
+              "tool": "search_memory",
+              "input": {
+                "projectKey": "p",
+                "query": "q",
+                "organizationId": "org-h"
+              }
+            }
+          ]
+        },
+        {
+          "id": "org_header_blank",
+          "status": 400,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": {
+            "jsonrpc": "2.0",
+            "error": {
+              "code": -32000,
+              "message": "x-organization-id must contain non-whitespace text"
+            },
+            "id": null
+          },
+          "handled": []
         }
       ]
     },
@@ -17008,6 +17066,106 @@
             "id": null
           },
           "handled": []
+        },
+        {
+          "id": "org_header",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache, no-transform",
+            "x-accel-buffering": "no"
+          },
+          "body": [
+            {
+              "event": "message",
+              "data": {
+                "result": {
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\n  \"ok\": true,\n  \"projectKey\": \"p\",\n  \"query\": \"q\",\n  \"results\": []\n}"
+                    }
+                  ],
+                  "structuredContent": {
+                    "ok": true,
+                    "projectKey": "p",
+                    "query": "q",
+                    "results": []
+                  }
+                },
+                "jsonrpc": "2.0",
+                "id": 1
+              }
+            }
+          ],
+          "handled": [
+            {
+              "tool": "search_memory",
+              "input": {
+                "projectKey": "p",
+                "query": "q",
+                "organizationId": "org-h"
+              }
+            }
+          ]
+        },
+        {
+          "id": "org_header_wins",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache, no-transform",
+            "x-accel-buffering": "no"
+          },
+          "body": [
+            {
+              "event": "message",
+              "data": {
+                "result": {
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\n  \"ok\": true,\n  \"projectKey\": \"p\",\n  \"query\": \"q\",\n  \"results\": []\n}"
+                    }
+                  ],
+                  "structuredContent": {
+                    "ok": true,
+                    "projectKey": "p",
+                    "query": "q",
+                    "results": []
+                  }
+                },
+                "jsonrpc": "2.0",
+                "id": 1
+              }
+            }
+          ],
+          "handled": [
+            {
+              "tool": "search_memory",
+              "input": {
+                "organizationId": "org-h",
+                "projectKey": "p",
+                "query": "q"
+              }
+            }
+          ]
+        },
+        {
+          "id": "org_header_twice",
+          "status": 400,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": {
+            "jsonrpc": "2.0",
+            "error": {
+              "code": -32000,
+              "message": "x-organization-id must be provided at most once"
+            },
+            "id": null
+          },
+          "handled": []
         }
       ]
     },
@@ -17340,6 +17498,104 @@
               }
             }
           ]
+        },
+        {
+          "id": "org_header_matches",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache, no-transform",
+            "x-accel-buffering": "no"
+          },
+          "body": [
+            {
+              "event": "message",
+              "data": {
+                "result": {
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\n  \"ok\": true,\n  \"projectKey\": \"p\",\n  \"query\": \"q\",\n  \"results\": []\n}"
+                    }
+                  ],
+                  "structuredContent": {
+                    "ok": true,
+                    "projectKey": "p",
+                    "query": "q",
+                    "results": []
+                  }
+                },
+                "jsonrpc": "2.0",
+                "id": 1
+              }
+            }
+          ],
+          "handled": [
+            {
+              "tool": "search_memory",
+              "input": {
+                "projectKey": "p",
+                "query": "q",
+                "organizationId": "org-a"
+              }
+            }
+          ]
+        },
+        {
+          "id": "org_header_mismatch",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache, no-transform",
+            "x-accel-buffering": "no"
+          },
+          "body": [
+            {
+              "event": "message",
+              "data": {
+                "result": {
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "organizationId mismatch: token is bound to a different organization"
+                    }
+                  ],
+                  "isError": true
+                },
+                "jsonrpc": "2.0",
+                "id": 1
+              }
+            }
+          ],
+          "handled": []
+        },
+        {
+          "id": "org_header_mismatch_context_tool",
+          "status": 200,
+          "headers": {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache, no-transform",
+            "x-accel-buffering": "no"
+          },
+          "body": [
+            {
+              "event": "message",
+              "data": {
+                "result": {
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "organizationId mismatch: token is bound to a different organization"
+                    }
+                  ],
+                  "isError": true
+                },
+                "jsonrpc": "2.0",
+                "id": 1
+              }
+            }
+          ],
+          "handled": []
         }
       ]
     },
@@ -22467,7 +22723,7 @@
       "id": "add_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p",
           "kind": "decision",
           "content": "c"
@@ -22906,7 +23162,7 @@
       "id": "search_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p",
           "query": "q"
         }
@@ -23387,7 +23643,7 @@
       "id": "build_context_pack/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p",
           "task": "t"
         }
@@ -23956,7 +24212,7 @@
       "id": "reindex_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p"
         }
       ]
@@ -24247,7 +24503,7 @@
       "id": "compact_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p"
         }
       ]
@@ -24962,7 +25218,7 @@
       "id": "list_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p"
         }
       ]
@@ -25460,7 +25716,7 @@
       "id": "inspect_memory_graph/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p"
         }
       ]
@@ -26088,7 +26344,7 @@
       "id": "inspect_memory_impact/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p",
           "scope": "project",
           "changedMemoryIds": [
@@ -26602,7 +26858,7 @@
       "id": "update_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "memoryId": 1
         }
       ]
@@ -27402,7 +27658,7 @@
       "id": "delete_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "memoryId": 1
         }
       ]
@@ -27630,7 +27886,7 @@
       "id": "tag_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "memoryId": 1,
           "tags": [
             "t"
@@ -27905,7 +28161,7 @@
       "id": "unarchive_memory/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "archiveIds": [
             1
           ]
@@ -28067,7 +28323,7 @@
       "id": "list_audit_log/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  "
+          "organizationId": "x"
         }
       ]
     },
@@ -28278,7 +28534,7 @@
       "id": "start_goal_run/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p",
           "goal": "g"
         }
@@ -28821,7 +29077,7 @@
       "id": "record_iteration/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "goalRunId": 1,
           "attempt": "a",
           "outcome": "failure"
@@ -29488,7 +29744,7 @@
       "id": "get_goal_run/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "goalRunId": 1
         }
       ]
@@ -29702,7 +29958,7 @@
       "id": "list_goal_runs/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "projectKey": "p"
         }
       ]
@@ -30039,7 +30295,7 @@
       "id": "complete_goal_run/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "goalRunId": 1
         }
       ]
@@ -30373,7 +30629,7 @@
       "id": "abandon_goal_run/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "goalRunId": 1
         }
       ]
@@ -30707,7 +30963,7 @@
       "id": "build_goal_context/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "goalRunId": 1
         }
       ]
@@ -31005,7 +31261,7 @@
       "id": "check_repeat_attempt/organizationId:padded",
       "handled": [
         {
-          "organizationId": "  x  ",
+          "organizationId": "x",
           "goalRunId": 1,
           "attempt": "a"
         }

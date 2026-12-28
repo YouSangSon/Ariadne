@@ -34,7 +34,7 @@ func callTool(t *testing.T, principal *domain.Principal, name, arguments string,
 			return json.RawMessage(result), executeErr
 		},
 	}
-	value, err := caller.Call(context.Background(), principal, tool, parsed.(*jsvalue.Object))
+	value, err := caller.Call(context.Background(), principal, nil, tool, parsed.(*jsvalue.Object))
 	return value, err, calls
 }
 

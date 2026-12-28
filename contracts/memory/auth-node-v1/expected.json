@@ -6,13 +6,13 @@
       "packages/memory/src/domain/policies/assert-organization-id.ts": "80b0bfe8e961f9ac861fba478f0f7877302da699164f0500bd75d87a86901b47",
       "packages/memory/src/domain/policies/memory-content.ts": "30af1693e6534f4cb20004863104b0a69d8ee59fbae1bad6d92d11abf2a9d6cf",
       "packages/memory/src/application/tools/tool-registry-validation.ts": "a2a10202b1c3e89bdc9ffbde0d340144427eedf9054388ab14d4640ddb858359",
-      "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "9e62ccaaa156cc8abe483cd7882abcb3817425d0aaf269c0ea4426e02def69dd",
-      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "179a0b2127ff716a5007d7dce15eb3a931b735362daf63e43104fcf93c49a68a",
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "0ad10b6cd06e579be3d884474e4823c0f760514c8cfbe3d982dc8ad211ce8afb",
+      "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "ba29a7f70fc2302470186066293f3d992c0948732c8346d58a046caf2b365fe1",
+      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "54742ae5ec36bfea77050d74676d5e92fd15691955ba328eda5572674e4bb4f7",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "646c4760f5a73665ae4fdcc9ccf20db92e050adc31049edd562ff4e7a450777f",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/http/server.ts": "d38fce8956651c5ee39759f59707f079446329c7ab4c36349757d15d5b14ef0c",
-      "packages/memory/scripts/auth-contract-goldens.ts": "65b539c71b9af4c2796249b2610e6f34e869b29e9ebd18d3bbc2aa5b9d9672a0"
+      "packages/memory/src/interfaces/http/server.ts": "56bfbfbdc27c240d90aff9f120de22d474c3fe731a59fd0de5d081bbb2dca65d",
+      "packages/memory/scripts/auth-contract-goldens.ts": "d0339d549559d0069fdf164682a157b07c06f2c84a308d29369c0d3e508d7aea"
     },
     "inputs_sha256": "27ed237a94de54aa9e62a8e7dda9ac0e5e66bf1f86c8690607b5a9ffc414bfc9"
   },
@@ -757,16 +757,18 @@
     },
     {
       "id": "mcp-context-bound-empty-mismatch",
-      "error": "organizationId mismatch: token is bound to a different organization",
+      "error": "organizationId must contain non-whitespace text",
       "www_authenticate": null
     },
     {
       "id": "mcp-context-bound-non-string-skipped",
-      "ok": true
+      "error": "organizationId must be a string",
+      "www_authenticate": null
     },
     {
       "id": "mcp-context-bound-null-skipped",
-      "ok": true
+      "error": "organizationId must be a string",
+      "www_authenticate": null
     },
     {
       "id": "mcp-context-scope-denied",
@@ -787,7 +789,7 @@
       "id": "mcp-service-unbound-passthrough",
       "input": {
         "query": "q",
-        "organizationId": " org-x "
+        "organizationId": "org-x"
       }
     },
     {
@@ -817,7 +819,7 @@
     },
     {
       "id": "mcp-service-bound-blank-mismatch",
-      "error": "organizationId mismatch: token is bound to a different organization",
+      "error": "organizationId must contain non-whitespace text",
       "www_authenticate": null
     },
     {

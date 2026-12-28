@@ -330,7 +330,8 @@ When a token has an org binding:
 - A request body or `x-organization-id` header that disagrees → **403**.
 
 When a token has no binding (legacy form):
-- Requests use `organizationId` from `x-organization-id` header or body.
+- Requests use `organizationId` from the `x-organization-id` header, or else from
+  the body or the MCP tool arguments. The header works the same on `/mcp`.
 - If neither supplies one, the default-strict guard refuses the read with a
   clear error pointing the operator at the three available fixes (token-org
   binding, header, body). Bind tokens to orgs in production.
@@ -365,9 +366,15 @@ OAuth access tokens are accepted only when:
 - `iss` matches one of `MCP_OAUTH_AUTHORIZATION_SERVERS`.
 - `aud` contains `MCP_OAUTH_RESOURCE_URL`.
 - The signature verifies against the issuer's JWKS.
+- The token has an expiry (`exp`) and a subject (`sub`).
 - The token is not expired or not-yet-valid, allowing
   `MCP_OAUTH_JWT_CLOCK_TOLERANCE_SECONDS`.
 - The token carries the scope required by the requested tool.
+
+When the JWKS or the issuer metadata cannot be loaded, OAuth requests get **503**
+with `Retry-After`, not 401, so clients keep their token. Static tokens still work.
+Metadata must name the configured issuer in its `issuer` field, as RFC 8414
+requires. If your provider names another one, set `MCP_OAUTH_JWKS_URLS`.
 
 Scopes:
 - `akasha:read` — `search_memory`, `build_context_pack`,
@@ -398,7 +405,7 @@ org values return 403.
 | `MCP_OAUTH_JWT_CLOCK_TOLERANCE_SECONDS` | `60` | Clock skew tolerance for `exp` / `nbf`. |
 | `MCP_OAUTH_JWT_TYPE` | unset | Optional required JWT `typ` header, e.g. `at+jwt`. If set, it must contain non-whitespace text. Leave unset for provider compatibility. |
 | `MCP_OAUTH_ORGANIZATION_CLAIM` | `organization_id` | JWT claim used as the org binding when present. If set, it must contain non-whitespace text. |
-| `MCP_OAUTH_JWKS_TIMEOUT_MS` | `5000` | Timeout for remote JWKS fetches. |
+| `MCP_OAUTH_JWKS_TIMEOUT_MS` | `5000` | Timeout for each JWKS and issuer metadata request. |
 | `MCP_OAUTH_RESOURCE_NAME` | unset | Optional human-readable `resource_name`. If set, it must contain non-whitespace text. |
 | `MCP_OAUTH_RESOURCE_DOCUMENTATION_URL` | unset | Optional HTTPS URL emitted as `resource_documentation`. If set, it must contain non-whitespace text. |
 
@@ -430,7 +437,7 @@ layers handles the rest.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `RATE_LIMIT_PER_MINUTE` | unset → no limit (compose deployments default to **60**) | Positive integer token-bucket cap, keyed per token. Recommended in production. |
+| `RATE_LIMIT_PER_MINUTE` | unset → no limit (compose deployments default to **60**) | Positive integer token-bucket cap, keyed per token. Each message of an MCP batch counts. Recommended in production. |
 
 This limiter is in-memory and process-local. In multi-replica deployments,
 each app replica has its own bucket, so the effective limit can scale with

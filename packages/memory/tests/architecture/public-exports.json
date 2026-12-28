@@ -713,6 +713,7 @@
     ],
     "src/app/middleware/bearer-auth.ts": [
       "BearerToken",
+      "IdentityProviderUnavailableError",
       "OAuthTokenVerifier",
       "authenticateBearer",
       "loadBearerTokens",
@@ -727,6 +728,7 @@
       "readJsonBody"
     ],
     "src/app/middleware/mcp-http-auth.ts": [
+      "McpCallGate",
       "createMcpToolAuthorizer",
       "withAuthenticatedRegistry"
     ],

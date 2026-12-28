@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"ariadne/runtime/internal/memory/application"
 )
 
 const contractDir = "../../../../../../contracts/memory/oauth-node-v1/"
@@ -207,16 +209,20 @@ func observeVerify(t *testing.T, c *corpus, m *material, entry contractCase) any
 	for _, s := range entry.Steps {
 		clock = clock.Add(time.Duration(s.Advance) * time.Second)
 		transport.take()
-		identity, ok := verifier.Verify(context.Background(), m.Tokens[s.Token])
+		identity, err := verifier.Verify(context.Background(), m.Tokens[s.Token])
 		observed := any(nil)
-		if ok {
+		if err == nil {
 			organization := any(nil)
 			if identity.Organization != "" {
 				organization = string(identity.Organization)
 			}
 			observed = map[string]any{"organizationId": organization, "scopes": identity.Scopes}
 		}
-		steps = append(steps, map[string]any{"token": s.Token, "identity": observed, "fetches": transport.take()})
+		step := map[string]any{"token": s.Token, "identity": observed, "fetches": transport.take()}
+		if errors.Is(err, application.ErrIdentityProviderUnavailable) {
+			step["unavailable"] = true
+		}
+		steps = append(steps, step)
 	}
 	return map[string]any{"steps": steps}
 }

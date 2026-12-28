@@ -41,7 +41,7 @@ type ToolCaller struct {
 
 // Call returns the tool's structured result. Client-context tools answer as unsupported after authorization,
 // because a stateless HTTP request never negotiates roots, elicitation or sampling.
-func (c ToolCaller) Call(ctx context.Context, principal *domain.Principal, tool toolschema.Tool, arguments *jsvalue.Object) (jsvalue.Value, error) {
+func (c ToolCaller) Call(ctx context.Context, principal *domain.Principal, organizationHeader []string, tool toolschema.Tool, arguments *jsvalue.Object) (jsvalue.Value, error) {
 	validated, issues, total := toolschema.Parse(tool.Input, arguments)
 	if total > 0 {
 		return nil, &InvalidArgumentsError{Tool: tool.Name, Issues: issues, Total: total}
@@ -52,12 +52,9 @@ func (c ToolCaller) Call(ctx context.Context, principal *domain.Principal, tool 
 		value, _ := object.Get(key)
 		input[key] = jsvalue.Stringify(value)
 	}
-	if principal != nil {
-		authorized, err := domain.AuthorizeToolCall(*principal, tool.Name, input, c.Resource)
-		if err != nil {
-			return nil, err
-		}
-		input = authorized
+	input, err := domain.AuthorizeToolCall(principal, organizationHeader, tool.Name, input, c.Resource)
+	if err != nil {
+		return nil, err
 	}
 	if tool.ClientContext {
 		return unsupported(tool.Name), nil

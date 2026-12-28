@@ -6,6 +6,7 @@ import {
   type FetchImplementation,
   type JWK,
 } from "jose";
+import { IdentityProviderUnavailableError } from "../../src/interfaces/http/middleware/bearer-auth.js";
 import {
   acceptedScopesForKind,
   checkOAuthScopes,
@@ -209,6 +210,58 @@ describe("OAuth token verifier", () => {
     await expect(verifier!.verify(fixture.jwt)).resolves.toBeNull();
   });
 
+  it.each([
+    ["never expires", { expires: false }],
+    ["names no subject", { subject: null }],
+    ["has an empty subject", { subject: "" }],
+  ])("rejects a token that %s", async (_name, options) => {
+    const fixture = await createJwtFixture({ scope: "akasha:read" }, options);
+    const verifier = createOAuthTokenVerifier(
+      loadOAuthTokenVerifierConfig({ MCP_OAUTH_JWKS_URLS: "https://auth.example.com/jwks" }, protectedResource),
+      { fetch: fixture.fetch },
+    );
+
+    await expect(verifier!.verify(fixture.jwt)).resolves.toBeNull();
+  });
+
+  describe("without the keys of the authorization server", () => {
+    const silent: FetchImplementation = (_url, init) =>
+      new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+    const answers = (status: number, body: unknown): FetchImplementation => async () => Response.json(body, { status });
+
+    it.each<[string, Record<string, string>, FetchImplementation]>([
+      ["key set does not answer", { MCP_OAUTH_JWKS_URLS: "https://auth.example.com/jwks", MCP_OAUTH_JWKS_TIMEOUT_MS: "20" }, silent],
+      ["key set answers 500", { MCP_OAUTH_JWKS_URLS: "https://auth.example.com/jwks" }, answers(500, {})],
+      ["key set is not one", { MCP_OAUTH_JWKS_URLS: "https://auth.example.com/jwks" }, answers(200, { keys: "none" })],
+      ["metadata does not answer", { MCP_OAUTH_JWKS_TIMEOUT_MS: "20" }, silent],
+      ["metadata names another issuer", {}, answers(200, { issuer: "https://other.example.com", jwks_uri: "https://auth.example.com/jwks" })],
+    ])("reports that it cannot decide when the %s", async (_name, env, fetch) => {
+      const { jwt } = await createJwtFixture({ scope: "akasha:read" });
+      const verifier = createOAuthTokenVerifier(loadOAuthTokenVerifierConfig(env, protectedResource), { fetch });
+
+      await expect(verifier!.verify(jwt)).rejects.toBeInstanceOf(IdentityProviderUnavailableError);
+    });
+
+    it("asks for the metadata once for requests that arrive together, and again after a failure", async () => {
+      const fixture = await createJwtFixture({ scope: "akasha:read" });
+      let up = false;
+      const metadata = vi.fn(async () => {
+        if (!up) throw new TypeError("fetch failed");
+        return Response.json({ issuer: "https://auth.example.com", jwks_uri: "https://auth.example.com/jwks" });
+      });
+      const verifier = createOAuthTokenVerifier(loadOAuthTokenVerifierConfig({}, protectedResource), {
+        fetch: (url, init) => (url.includes("/.well-known/") ? metadata() : fixture.fetch(url, init)),
+      })!;
+
+      await expect(verifier.verify(fixture.jwt)).rejects.toBeInstanceOf(IdentityProviderUnavailableError);
+      up = true;
+      metadata.mockClear();
+      const results = await Promise.all(Array.from({ length: 8 }, () => verifier.verify(fixture.jwt)));
+      expect(results.every((result) => result?.subject === "user-1")).toBe(true);
+      expect(metadata).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("extracts scopes from the scp array claim", async () => {
     const fixture = await createJwtFixture({
       scp: ["akasha:read", "akasha:admin"],
@@ -386,7 +439,7 @@ describe("OAuth scope enforcement", () => {
 
 async function createJwtFixture(
   claims: Record<string, unknown>,
-  options: { audience?: string; issuer?: string } = {},
+  options: { audience?: string; issuer?: string; subject?: string | null; expires?: boolean } = {},
 ): Promise<{ jwt: string; fetch: FetchImplementation }> {
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const publicJwk = (await exportJWK(publicKey)) as JWK & {
@@ -400,14 +453,14 @@ async function createJwtFixture(
 
   const issuer = options.issuer ?? "https://auth.example.com";
   const audience = options.audience ?? "https://akasha.example.com/mcp";
-  const jwt = await new SignJWT(claims)
+  const token = new SignJWT(claims)
     .setProtectedHeader({ alg: "RS256", kid: "test-key" })
     .setIssuer(issuer)
     .setAudience(audience)
-    .setSubject("user-1")
-    .setIssuedAt()
-    .setExpirationTime("5m")
-    .sign(privateKey);
+    .setIssuedAt();
+  if (options.subject !== null) token.setSubject(options.subject ?? "user-1");
+  if (options.expires !== false) token.setExpirationTime("5m");
+  const jwt = await token.sign(privateKey);
 
   const fetchImpl = vi.fn<FetchImplementation>(async (url) => {
     expect(url).toBe("https://auth.example.com/jwks");

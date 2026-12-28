@@ -43,6 +43,7 @@ import {
 } from "./metrics.js";
 import {
   authenticateBearer,
+  IdentityProviderUnavailableError,
   loadBearerTokens,
   type BearerToken,
   type OAuthTokenVerifier,
@@ -418,6 +419,12 @@ export function createOperatorServer(
 
         await runAsCaller(caller, () => route.handle(req, res, matchedToken));
       } catch (error: unknown) {
+        if (error instanceof IdentityProviderUnavailableError) {
+          refused.identityProviderUnavailable(toolCallerFor(null, origin), routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }), error);
+          res.setHeader("retry-after", "5");
+          sendError(res, 503, "cannot check the token: the authorization server is unavailable");
+          return;
+        }
         log.error(
           { event: "http.unhandled", err: error },
           "unhandled error in HTTP request",

@@ -42,6 +42,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a stack trace.
 - Every call that could use user memories started a `git` process and blocked the
   server for that time. The Git email is now read once.
+- `/mcp` ignored the `x-organization-id` header, so a call could run in another
+  organization than the same call on `/v1`. A batch of 100 calls on `/mcp` counted
+  as one request against `RATE_LIMIT_PER_MINUTE`; each message now counts.
+- While the OAuth authorization server was down, valid tokens got 401 and clients
+  signed out. They now get 503. A metadata request without an answer no longer
+  hangs, and metadata that names another issuer is not used.
+- OAuth tokens without an expiry or a subject were accepted.
 - Work on a goal run that is missing or already closed answers 404, not 500.
   Input that only the tool itself can check answers 400 with what to change.
 - `backup:create` failed silently: when `pg_dump` failed, it wrote an empty

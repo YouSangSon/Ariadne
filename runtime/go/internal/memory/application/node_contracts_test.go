@@ -30,16 +30,16 @@ type recordingVerifier struct {
 	calls  []string
 }
 
-func (v *recordingVerifier) Verify(_ context.Context, token string) (OAuthIdentity, bool) {
+func (v *recordingVerifier) Verify(_ context.Context, token string) (OAuthIdentity, error) {
 	v.calls = append(v.calls, token)
 	if v.result == nil {
-		return OAuthIdentity{}, false
+		return OAuthIdentity{}, ErrInvalidToken
 	}
 	identity := OAuthIdentity{Scopes: v.result.Scopes}
 	if v.result.OrganizationID != nil {
 		identity.Organization = domain.OrganizationID(*v.result.OrganizationID)
 	}
-	return identity, true
+	return identity, nil
 }
 
 func loadContract(t *testing.T, name string, target any) {
@@ -106,11 +106,11 @@ func TestNodeAuthenticateContracts(t *testing.T) {
 			authorization = *entry.Authorization
 		}
 		calls := []string{}
-		principal, ok := authenticator.Authenticate(context.Background(), authorization)
+		principal, err := authenticator.Authenticate(context.Background(), authorization)
 		if verifier != nil {
 			calls = append(calls, verifier.calls...)
 		}
-		got := map[string]any{"id": entry.ID, "principal": principalJSON(principal, ok), "verifier_calls": calls}
+		got := map[string]any{"id": entry.ID, "principal": principalJSON(principal, err == nil), "verifier_calls": calls}
 		data, _ := json.Marshal(got)
 		var decoded any
 		if err := json.Unmarshal(data, &decoded); err != nil {

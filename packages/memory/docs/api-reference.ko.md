@@ -62,7 +62,7 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 | 409 | `expectedRecordDigest` 를 읽은 뒤에 기억이 바뀜 |
 | 429 | 토큰별 rate limit 소진 |
 | 500 | 호출자가 고칠 수 없는 실패. 메시지는 항상 `internal server error` 이고 이유는 서버 로그에 남음. HTTP로 부른 MCP 도구도 같은 문구로 답함 |
-| 503 | `/readyz` 가 Postgres에 연결할 수 없음 (아래 health 섹션 참조). 또는 다른 쓰기가 `PG_LOCK_TIMEOUT_MS` 보다 오래 그 기억을 잡고 있거나, 쓰기가 다른 쓰기를 30초 동안 기다림. 뒤의 두 경우에는 바뀐 것이 없으니 `Retry-After` 초 뒤에 다시 시도 |
+| 503 | OAuth 토큰을 검사할 키를 받지 못함. 또는 `/readyz` 가 Postgres에 연결할 수 없음 (아래 health 섹션 참조). 또는 다른 쓰기가 `PG_LOCK_TIMEOUT_MS` 보다 오래 그 기억을 잡고 있거나, 쓰기가 다른 쓰기를 30초 동안 기다림. `/readyz` 말고는 모두 바뀐 것이 없으니 `Retry-After` 초 뒤에 다시 시도 |
 
 ## 응답 shape
 

@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveServiceConfig, type ServiceConfig } from "../../src/infrastructure/configuration/config.js";
 import { goalRunRegistryStubs } from "../fixtures/goal-run-stubs.js";
-import type { BearerToken } from "../../src/interfaces/http/middleware/bearer-auth.js";
+import { IdentityProviderUnavailableError, type BearerToken } from "../../src/interfaces/http/middleware/bearer-auth.js";
 import type { OAuthTokenVerifier } from "../../src/interfaces/http/middleware/bearer-auth.js";
 import {
   createTokenBucketLimiter,
@@ -605,6 +605,89 @@ describe("Streamable HTTP /mcp", () => {
     });
 
     await client.close();
+  });
+
+  describe("x-organization-id", () => {
+    const call = async (headers: Record<string, string>, args: Record<string, unknown> = {}, name = "search_memory") => {
+      const res = await fetch(`${handle!.baseUrl}/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { projectKey: "p", query: "q", ...args } } }),
+      });
+      return { status: res.status, text: await res.text() };
+    };
+
+    it("names the organization of a call without one, with or without a token", async () => {
+      for (const [tokens, authorization] of [[[], {}], [["free-token"], { authorization: "Bearer free-token" }]] as const) {
+        handle = await startServer(tokens);
+        await call({ ...authorization, "x-organization-id": " org-a " });
+        expect(handle.registry.search_memory).toHaveBeenCalledWith({ organizationId: "org-a", projectKey: "p", query: "q" });
+        await handle.close();
+      }
+      handle = undefined;
+    });
+
+    it("wins over the argument, as on the REST routes", async () => {
+      handle = await startServer(["free-token"]);
+      await call({ authorization: "Bearer free-token", "x-organization-id": "org-a" }, { organizationId: "org-b" });
+      expect(handle.registry.search_memory).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org-a" }));
+    });
+
+    it("is refused when the token is bound to another organization", async () => {
+      handle = await startServer([{ token: "bound-token", organizationId: "org-a" }]);
+      for (const name of ["search_memory", "list_workspace_roots"]) {
+        const { text } = await call({ authorization: "Bearer bound-token", "x-organization-id": "org-b" }, {}, name);
+        expect(text).toContain("organizationId mismatch");
+      }
+      expect(handle.registry.search_memory).not.toHaveBeenCalled();
+    });
+
+    it("must not be blank", async () => {
+      handle = await startServer(["free-token"]);
+      const { status, text } = await call({ authorization: "Bearer free-token", "x-organization-id": " " });
+      expect(status).toBe(400);
+      expect(text).toContain("x-organization-id must contain non-whitespace text");
+      expect(handle.registry.search_memory).not.toHaveBeenCalled();
+    });
+  });
+
+  it("answers 503, not 401, on every route while the authorization server is unavailable", async () => {
+    handle = await startServer([], buildRegistry(), oauthProtectedResource, undefined, {
+      verify: () => Promise.reject(new IdentityProviderUnavailableError("cannot load the keys")),
+    });
+    for (const path of ["/mcp", "/v1/memory/search"]) {
+      const res = await fetch(`${handle.baseUrl}${path}`, {
+        method: "POST",
+        headers: { authorization: "Bearer jwt", "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: "{}",
+      });
+      expect(res.status, path).toBe(503);
+      expect(res.headers.get("retry-after")).toBe("5");
+      expect(res.headers.get("www-authenticate")).toBeNull();
+      expect(await res.text()).not.toContain("cannot load the keys");
+    }
+  });
+
+  it("counts every message of a batch against the rate limit", async () => {
+    handle = await startServer(["token-a"], buildRegistry(), null,
+      createTokenBucketLimiter({ capacity: 5, windowMs: 60_000, now: () => 0 }));
+    const batch = async (size: number) => {
+      const res = await fetch(`${handle!.baseUrl}/mcp`, {
+        method: "POST",
+        headers: { authorization: "Bearer token-a", "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify(Array.from({ length: size }, (_, id) => ({
+          jsonrpc: "2.0", id, method: "tools/call", params: { name: "search_memory", arguments: { projectKey: "p", query: "q" } },
+        }))),
+      });
+      await res.text();
+      return res;
+    };
+
+    expect((await batch(3)).status).toBe(200);
+    const refused = await batch(3);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("12");
+    expect(handle.registry.search_memory).toHaveBeenCalledTimes(3);
   });
 
   it("accepts OAuth tokens for MCP tool calls and enforces scopes", async () => {

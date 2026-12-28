@@ -181,33 +181,32 @@ func jsonType(raw json.RawMessage, present bool) string {
 }
 
 // AuthorizeToolCall applies the MCP scope and organization checks and returns the input the tool receives.
-// The Node MCP SDK validates the tool schema first, so the gate fields are checked before the scopes. Tool
-// schemas admit only string organizationId values, so other values are left to schema validation.
-func AuthorizeToolCall(principal Principal, tool string, input map[string]json.RawMessage, resource *ProtectedResource) (map[string]json.RawMessage, error) {
+// The Node MCP SDK validates the tool schema first, so the gate fields are checked before the scopes.
+// organizationHeader holds the received x-organization-id values; principal is nil without authentication.
+func AuthorizeToolCall(principal *Principal, organizationHeader []string, tool string, input map[string]json.RawMessage, resource *ProtectedResource) (map[string]json.RawMessage, error) {
 	input = WithoutShadowingFields(input)
 	if err := CheckGateFields(tool, input); err != nil {
 		return nil, err
 	}
-	challenge, err := CheckScopes(&principal, tool, input, resource)
+	challenge, err := CheckScopes(principal, tool, input, resource)
 	if err != nil {
 		return nil, err
 	}
 	if challenge != nil {
 		return nil, &InsufficientScopeError{Challenge: *challenge}
 	}
-	if principal.Organization == "" {
+	var bound OrganizationID
+	if principal != nil {
+		bound = principal.Organization
+	}
+	organization, err := ResolveOrganization(organizationHeader, input["organizationId"], bound)
+	if err != nil {
+		return nil, err
+	}
+	if organization == "" {
 		return input, nil
 	}
-	var requested any
-	if raw, present := input["organizationId"]; present {
-		if err := json.Unmarshal(raw, &requested); err != nil {
-			return nil, err
-		}
-	}
-	if text, isString := requested.(string); isString && OrganizationID(jsTrim(text)) != principal.Organization {
-		return nil, ErrOrganizationMismatch
-	}
-	return WithOrganization(input, principal.Organization), nil
+	return WithOrganization(input, organization), nil
 }
 
 func quoteAuthParam(value string) string {

@@ -10,6 +10,7 @@ import type { Logger } from "../../infrastructure/observability/logger.js";
 import { createMcpServer } from "../mcp/server.js";
 import {
   authenticateBearer,
+  IdentityProviderUnavailableError,
   type BearerToken,
   type OAuthTokenVerifier,
 } from "./middleware/bearer-auth.js";
@@ -18,7 +19,9 @@ import { JsonBodyError, readJsonBody } from "./middleware/json-body.js";
 import {
   createMcpToolAuthorizer,
   withAuthenticatedRegistry,
+  type McpCallGate,
 } from "./middleware/mcp-http-auth.js";
+import { resolveOrganizationId } from "./middleware/organization-resolution.js";
 import {
   assertRateLimitDecision,
   type RateLimiter,
@@ -84,13 +87,21 @@ export async function handleMcpHttpRequest(
 
   let matchedToken: BearerToken | null = null;
   if (bearerTokens.length > 0 || oauthTokenVerifier) {
-    matchedToken = await authenticateBearer(
-      typeof req.headers.authorization === "string"
-        ? req.headers.authorization
-        : undefined,
-      bearerTokens,
-      oauthTokenVerifier,
-    );
+    try {
+      matchedToken = await authenticateBearer(
+        typeof req.headers.authorization === "string"
+          ? req.headers.authorization
+          : undefined,
+        bearerTokens,
+        oauthTokenVerifier,
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof IdentityProviderUnavailableError)) throw error;
+      refused?.identityProviderUnavailable(toolCallerFor(null, origin), "/mcp", error);
+      res.setHeader("Retry-After", "5");
+      sendJsonRpcError(res, 503, -32000, "Cannot check the token: the authorization server is unavailable");
+      return;
+    }
     if (!matchedToken) {
       setOAuthWwwAuthenticateHeader(res, oauthProtectedResource);
       refused?.unauthorized(toolCallerFor(null, origin), "/mcp");
@@ -100,42 +111,43 @@ export async function handleMcpHttpRequest(
   }
 
   const caller = toolCallerFor(matchedToken, origin);
-  if (rateLimiter) {
-    const key = matchedToken?.token ?? "anonymous";
-    const decision = rateLimiter.check(key);
+  const exceedsRateLimit = (cost: number): boolean => {
+    if (!rateLimiter) return false;
+    const decision = rateLimiter.check(matchedToken?.token ?? "anonymous", cost);
     assertRateLimitDecision(decision);
-    if (!decision.allowed) {
-      res.setHeader(
-        "Retry-After",
-        Math.ceil(decision.retryAfterMs / 1000).toString(),
-      );
-      refused?.rateLimited(caller, "/mcp");
-      sendJsonRpcError(res, 429, -32002, "Rate limit exceeded");
-      return;
-    }
+    if (decision.allowed) return false;
+    res.setHeader(
+      "Retry-After",
+      Math.ceil(decision.retryAfterMs / 1000).toString(),
+    );
+    refused?.rateLimited(caller, "/mcp");
+    sendJsonRpcError(res, 429, -32002, "Rate limit exceeded");
+    return true;
+  };
+  if (exceedsRateLimit(1)) return;
+
+  const { validationError } = resolveOrganizationId(req, undefined, matchedToken);
+  if (validationError) {
+    sendJsonRpcError(res, 400, -32000, validationError);
+    return;
   }
 
-  const onDenied = (tool: string, reason: string, toolInput: Record<string, unknown>) =>
-    refused?.denied({ tool, reason, auth: matchedToken, caller, toolInput });
+  const gate: McpCallGate = {
+    req,
+    res,
+    auth: matchedToken,
+    oauthProtectedResource,
+    onDenied: (tool, reason, toolInput) =>
+      refused?.denied({ tool, reason, auth: matchedToken, caller, toolInput }),
+  };
   const guardedRegistry = hideInternalErrors(
-    matchedToken
-      ? withAuthenticatedRegistry(registry, matchedToken, oauthProtectedResource, res, onDenied)
-      : registry,
+    withAuthenticatedRegistry(registry, gate),
     logger,
   );
 
   const server = createMcpServer({
     registry: guardedRegistry,
-    ...(matchedToken
-      ? {
-          authorizeTool: createMcpToolAuthorizer(
-            matchedToken,
-            oauthProtectedResource,
-            res,
-            onDenied,
-          ),
-        }
-      : {}),
+    authorizeTool: createMcpToolAuthorizer(gate),
   });
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
@@ -163,6 +175,7 @@ export async function handleMcpHttpRequest(
       req.method === "POST"
         ? await readJsonBody(req, { oversizedStatus: 413 })
         : undefined;
+    if (Array.isArray(parsedBody) && parsedBody.length > 1 && exceedsRateLimit(parsedBody.length - 1)) return;
     await runAsCaller(caller, () =>
       transport.handleRequest(req, res, parsedBody),
     );

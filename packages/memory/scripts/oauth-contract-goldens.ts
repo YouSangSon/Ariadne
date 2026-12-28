@@ -15,6 +15,7 @@ import {
   createOAuthTokenVerifier,
   loadOAuthTokenVerifierConfig,
 } from "../src/interfaces/http/middleware/oauth-token-auth.js";
+import { IdentityProviderUnavailableError } from "../src/interfaces/http/middleware/bearer-auth.js";
 import { loadOAuthProtectedResourceConfig } from "../src/interfaces/http/oauth-protected-resource.js";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -192,10 +193,16 @@ async function observeVerify(corpus: Corpus, material: Material, entry: Corpus["
     for (const step of entry.steps ?? []) {
       clockMs += (step.advance ?? 0) * 1000;
       fetches = [];
-      const result = await verifier.verify(material.tokens[step.token]);
+      let unavailable = false;
+      const result = await verifier.verify(material.tokens[step.token]).catch((error: unknown) => {
+        assert.ok(error instanceof IdentityProviderUnavailableError);
+        unavailable = true;
+        return null;
+      });
       steps.push({
         token: step.token,
         identity: result === null ? null : { organizationId: result.organizationId ?? null, scopes: [...(result.scopes ?? [])] },
+        ...(unavailable ? { unavailable: true } as JsonObject : {}),
         fetches,
       });
     }

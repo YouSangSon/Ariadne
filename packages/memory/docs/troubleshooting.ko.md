@@ -125,7 +125,16 @@ org 요청. 둘 중 하나:
 ### HTTP 429 with `rate limit exceeded`
 
 이 토큰의 `RATE_LIMIT_PER_MINUTE` 소진. `Retry-After` 응답 헤더가 재시도
-시점 알림. 다른 토큰 (load balance) 사용 또는 limit 상향.
+시점 알림. 다른 토큰 (load balance) 사용 또는 limit 상향. MCP batch는 메시지마다 하나로 세므로, 한도보다 큰
+batch는 항상 거절됩니다.
+
+### HTTP 503 과 `the authorization server is unavailable`
+
+토큰 issuer의 JWKS나 metadata를 받지 못해 토큰이 유효한지 판단할 수 없는
+상태입니다. 로그 이벤트 `auth.identity_provider_unavailable` 에 URL과 이유가
+남습니다. 서버가 issuer에 접속할 수 있는지, metadata의 `issuer` 가
+`MCP_OAUTH_AUTHORIZATION_SERVERS` 항목과 같은지 확인하세요. 다르다면
+`MCP_OAUTH_JWKS_URLS` 를 설정합니다.
 
 ### `/readyz` 가 503
 

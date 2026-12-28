@@ -104,7 +104,7 @@
       "goalRun": {
         "id": 1,
         "big": 1e+21,
-        "small": 1e-7,
+        "small": 1e-07,
         "frac": -0.5,
         "tiny": 5e-324,
         "max": 1.7976931348623157e+308,
@@ -791,6 +791,26 @@
         {
           "id": "call_null_result_tool",
           "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_goal_run\",\"arguments\":{\"goalRunId\":3}}}"
+        },
+        {
+          "id": "org_header_without_token",
+          "headers": [
+            [
+              "X-Organization-Id",
+              " org-h "
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_memory\",\"arguments\":{\"projectKey\":\"p\",\"query\":\"q\"}}}"
+        },
+        {
+          "id": "org_header_blank",
+          "headers": [
+            [
+              "X-Organization-Id",
+              " "
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_memory\",\"arguments\":{\"projectKey\":\"p\",\"query\":\"q\"}}}"
         }
       ]
     },
@@ -833,6 +853,52 @@
         {
           "id": "missing_token",
           "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+        },
+        {
+          "id": "org_header",
+          "headers": [
+            [
+              "Authorization",
+              "Bearer tok-a"
+            ],
+            [
+              "X-Organization-Id",
+              "org-h"
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_memory\",\"arguments\":{\"projectKey\":\"p\",\"query\":\"q\"}}}"
+        },
+        {
+          "id": "org_header_wins",
+          "headers": [
+            [
+              "Authorization",
+              "Bearer tok-a"
+            ],
+            [
+              "X-Organization-Id",
+              "org-h"
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_memory\",\"arguments\":{\"projectKey\":\"p\",\"query\":\"q\",\"organizationId\":\"org-b\"}}}"
+        },
+        {
+          "id": "org_header_twice",
+          "headers": [
+            [
+              "Authorization",
+              "Bearer tok-a"
+            ],
+            [
+              "X-Organization-Id",
+              "org-h"
+            ],
+            [
+              "X-Organization-Id",
+              "org-h"
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_memory\",\"arguments\":{\"projectKey\":\"p\",\"query\":\"q\"}}}"
         }
       ]
     },
@@ -931,6 +997,48 @@
             ]
           ],
           "body": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_audit_log\",\"arguments\":{}}},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"list_audit_log\",\"arguments\":{\"organizationId\":\"org-z\"}}}]"
+        },
+        {
+          "id": "org_header_matches",
+          "headers": [
+            [
+              "Authorization",
+              "Bearer tok-a"
+            ],
+            [
+              "X-Organization-Id",
+              "org-a"
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_memory\",\"arguments\":{\"projectKey\":\"p\",\"query\":\"q\"}}}"
+        },
+        {
+          "id": "org_header_mismatch",
+          "headers": [
+            [
+              "Authorization",
+              "Bearer tok-a"
+            ],
+            [
+              "X-Organization-Id",
+              "org-b"
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_memory\",\"arguments\":{\"projectKey\":\"p\",\"query\":\"q\"}}}"
+        },
+        {
+          "id": "org_header_mismatch_context_tool",
+          "headers": [
+            [
+              "Authorization",
+              "Bearer tok-a"
+            ],
+            [
+              "X-Organization-Id",
+              "org-b"
+            ]
+          ],
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_workspace_roots\",\"arguments\":{}}}"
         }
       ]
     },

@@ -3,12 +3,12 @@
   "source_manifest": {
     "runtime": "v24.22.2",
     "sources_sha256": {
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "0ad10b6cd06e579be3d884474e4823c0f760514c8cfbe3d982dc8ad211ce8afb",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "646c4760f5a73665ae4fdcc9ccf20db92e050adc31049edd562ff4e7a450777f",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
-      "packages/memory/scripts/oauth-contract-goldens.ts": "77e09f6a3ba245ba663ff38ea10183ca46c4ad3a7bf067a5583d1d2120934e02"
+      "packages/memory/scripts/oauth-contract-goldens.ts": "4779e31a8cb9bf2dae8f5c899b421d1f7bba40885f47c7d4feee3732cc7704c3"
     },
-    "inputs_sha256": "0b838dadb7443b7a2379a92468d83faddcbd6e634cc382efabeaa849ef513631",
+    "inputs_sha256": "3d49fa7068c598bf492e063c20a7aad1e9ab8334a18c5fd7f8190667bf1eebea",
     "material_sha256": "dba7881797c244b074a54df7731c783eb1063c29b1b96230053b60afa6648023"
   },
   "cases": [
@@ -1345,26 +1345,17 @@
         },
         {
           "token": "payload-bom",
-          "identity": {
-            "organizationId": null,
-            "scopes": []
-          },
+          "identity": null,
           "fetches": []
         },
         {
           "token": "payload-duplicate-iss",
-          "identity": {
-            "organizationId": null,
-            "scopes": []
-          },
+          "identity": null,
           "fetches": []
         },
         {
           "token": "payload-infinite-exp",
-          "identity": {
-            "organizationId": null,
-            "scopes": []
-          },
+          "identity": null,
           "fetches": []
         },
         {
@@ -1514,13 +1505,7 @@
         },
         {
           "token": "exp-missing",
-          "identity": {
-            "organizationId": "org-a",
-            "scopes": [
-              "akasha:read",
-              "akasha:write"
-            ]
-          },
+          "identity": null,
           "fetches": []
         },
         {
@@ -1933,6 +1918,7 @@
         {
           "token": "rs256",
           "identity": null,
+          "unavailable": true,
           "fetches": [
             {
               "url": "https://issuer.example/jwks.json",
@@ -1943,6 +1929,7 @@
         {
           "token": "rs256",
           "identity": null,
+          "unavailable": true,
           "fetches": [
             {
               "url": "https://issuer.example/jwks.json",
@@ -1953,6 +1940,7 @@
         {
           "token": "rs256",
           "identity": null,
+          "unavailable": true,
           "fetches": [
             {
               "url": "https://issuer.example/jwks.json",
@@ -1963,6 +1951,7 @@
         {
           "token": "rs256",
           "identity": null,
+          "unavailable": true,
           "fetches": [
             {
               "url": "https://issuer.example/jwks.json",
@@ -1973,6 +1962,7 @@
         {
           "token": "rs256",
           "identity": null,
+          "unavailable": true,
           "fetches": [
             {
               "url": "https://issuer.example/jwks.json",
@@ -2015,6 +2005,7 @@
         {
           "token": "rs256",
           "identity": null,
+          "unavailable": true,
           "fetches": [
             {
               "url": "https://issuer.example/jwks.json",
@@ -2123,11 +2114,32 @@
       ]
     },
     {
+      "id": "verify-discovery-other-issuer",
+      "steps": [
+        {
+          "token": "rs256",
+          "identity": null,
+          "unavailable": true,
+          "fetches": [
+            {
+              "url": "https://issuer.example/.well-known/oauth-authorization-server",
+              "accept": "application/json"
+            },
+            {
+              "url": "https://issuer.example/.well-known/openid-configuration",
+              "accept": "application/json"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "verify-discovery-failure-retried",
       "steps": [
         {
           "token": "rs256",
           "identity": null,
+          "unavailable": true,
           "fetches": [
             {
               "url": "https://issuer.example/.well-known/oauth-authorization-server",
@@ -2194,6 +2206,7 @@
         {
           "token": "iss-other",
           "identity": null,
+          "unavailable": true,
           "fetches": [
             {
               "url": "https://other.example/jwks.json",
