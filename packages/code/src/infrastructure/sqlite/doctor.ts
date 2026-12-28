@@ -63,7 +63,10 @@ function readLatestIndexRun(
   completedOnly: boolean,
   columns: IndexRunColumnState
 ): DoctorIndexRun | null {
-  const statusClause = completedOnly ? 'AND status = ?' : '';
+  // A later index from another folder replaced this one; see currentIndexRunId.
+  const statusClause = completedOnly
+    ? "AND status = ? AND id = (SELECT max(id) FROM index_runs WHERE status = 'completed')"
+    : '';
   const params = completedOnly ? [repoId, 'completed'] : [repoId];
   const gitCommitShaSelect = columns.gitCommitSha ? 'git_commit_sha AS gitCommitSha' : 'NULL AS gitCommitSha';
   const gitBranchNameSelect = columns.gitBranchName ? 'git_branch_name AS gitBranchName' : 'NULL AS gitBranchName';

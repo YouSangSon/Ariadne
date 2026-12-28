@@ -14,7 +14,7 @@ import { redactSecretPatterns, redactSecrets } from "../../domain/security/redac
 import { scanFiles } from "../filesystem/index-scan.js";
 import { readCommitHistory } from "../git/co-change.js";
 import { readIgnoredGitPaths, readTrackedGitPaths } from "../git/snapshot.js";
-import { ensureRepo, openDatabase } from "./store.js";
+import { currentIndexRunId, ensureRepo, openDatabase } from "./store.js";
 import type { Db } from "./store.js";
 
 type Statement = ReturnType<Db['prepare']>;
@@ -118,11 +118,9 @@ function persistCollectedIndexRun(input: {
 
   withIndexWriteTransaction(input.db, () => {
     // The writer lock cannot validate a plan collected before another publication.
-    const currentRun = input.db.prepare(
-      "SELECT id FROM index_runs WHERE repo_id = ? AND status = 'completed' ORDER BY id DESC LIMIT 1"
-    ).get(input.repoId) as { id: number } | undefined;
-    if ((currentRun?.id ?? null) !== (input.priorRun?.runId ?? null) ||
-        (currentRun !== undefined && currentRun.id >= input.indexRunId)) {
+    const currentRunId = currentIndexRunId(input.db, input.repoId);
+    if (currentRunId !== (input.priorRun?.runId ?? null) ||
+        (currentRunId !== null && currentRunId >= input.indexRunId)) {
       throw new Error('index publication baseline changed; retry indexing');
     }
     // A fact remembered since the run started moves main and leaves the plan valid.
@@ -428,10 +426,8 @@ function withIndexWriteTransaction<T>(db: Db, body: () => T): T {
 
 function loadPriorCompletedRun(db: Db, repoId: number): PriorIndexRun | null {
   const priorRun = db
-    .prepare(
-      "SELECT id, extractor_version, input_snapshot_hash FROM index_runs WHERE repo_id = ? AND status = 'completed' ORDER BY id DESC LIMIT 1"
-    )
-    .get(repoId) as { id: number; extractor_version: string; input_snapshot_hash: string | null } | undefined;
+    .prepare('SELECT id, extractor_version, input_snapshot_hash FROM index_runs WHERE id = ?')
+    .get(currentIndexRunId(db, repoId)) as { id: number; extractor_version: string; input_snapshot_hash: string | null } | undefined;
   if (!priorRun) return null;
   const rows = db
     .prepare('SELECT path, content_hash FROM files WHERE repo_id = ? AND index_run_id = ?')
@@ -458,9 +454,8 @@ function reuseCleanGitIndexIfUnchanged(
   try {
     const prior = db.prepare(
       `SELECT id, extractor_version, git_commit_sha, git_is_dirty, input_snapshot_hash
-       FROM index_runs WHERE repo_id = ? AND status = 'completed'
-       ORDER BY id DESC LIMIT 1`
-    ).get(repoId) as {
+       FROM index_runs WHERE id = ?`
+    ).get(currentIndexRunId(db, repoId)) as {
       id: number; extractor_version: string; git_commit_sha: string | null; git_is_dirty: number | null;
       input_snapshot_hash: string | null;
     } | undefined;
@@ -475,10 +470,7 @@ function reuseCleanGitIndexIfUnchanged(
   }
   if (!reusable) return null;
   // A retained reader snapshot cannot see a cohort published during validation.
-  const latest = db.prepare(`SELECT id FROM index_runs
-    WHERE repo_id = ? AND status = 'completed' ORDER BY id DESC LIMIT 1`)
-    .get(repoId) as { id: number } | undefined;
-  return latest?.id === reusable.indexRunId ? reusable : null;
+  return currentIndexRunId(db, repoId) === reusable.indexRunId ? reusable : null;
 }
 
 function indexRunFitsDefaultScanLimit(
@@ -740,6 +732,7 @@ function prepareStatements(db: Db): PreparedStatements {
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
+        repo_id = excluded.repo_id,
         kind = excluded.kind,
         path = excluded.path,
         symbol = excluded.symbol,
@@ -755,7 +748,7 @@ function prepareStatements(db: Db): PreparedStatements {
     `),
     updateEntityFreshness: db.prepare(`
       UPDATE entities
-      SET updated_index_run_id = ?
+      SET repo_id = ?, updated_index_run_id = ?
       WHERE id = ? AND updated_index_run_id <> ?
     `),
     insertEntityVersion: db.prepare(`
@@ -929,7 +922,7 @@ function persistEntityDescriptor(
 
   if (mode === 'placeholder') {
     ctx.stmts.insertEntityIfMissing.run(...entityValues);
-    ctx.stmts.updateEntityFreshness.run(ctx.indexRunId, entityId, ctx.indexRunId);
+    ctx.stmts.updateEntityFreshness.run(ctx.repoId, ctx.indexRunId, entityId, ctx.indexRunId);
     ctx.stmts.insertEntityVersionIfMissing.run(...versionValues);
   } else {
     ctx.stmts.upsertEntity.run(...entityValues);

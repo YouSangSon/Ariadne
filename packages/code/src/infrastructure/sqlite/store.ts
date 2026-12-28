@@ -1209,14 +1209,24 @@ export function getRepoId(db: Db, repoRoot: string): number {
   return row.id;
 }
 
-export function latestCompletedIndexRun(db: Db, repoId: number): number {
+/**
+ * The newest finished index, if this folder made it. Entity ids do not name their folder, so an index that another
+ * folder made later (a moved or shared data directory) has taken the entities over.
+ */
+export function currentIndexRunId(db: Db, repoId: number): number | null {
   const row = db
-    .prepare('SELECT id FROM index_runs WHERE repo_id = ? AND status = ? ORDER BY id DESC LIMIT 1')
-    .get(repoId, 'completed') as { id: number } | undefined;
-  if (!row) {
-    throw new Error(`no completed index found; run ${PACKAGE_NAME} index first`);
-  }
-  return row.id;
+    .prepare("SELECT id, repo_id FROM index_runs WHERE status = 'completed' ORDER BY id DESC LIMIT 1")
+    .get() as { id: number; repo_id: number } | undefined;
+  return row?.repo_id === repoId ? row.id : null;
+}
+
+export function latestCompletedIndexRun(db: Db, repoId: number): number {
+  const id = currentIndexRunId(db, repoId);
+  if (id !== null) return id;
+  const usedElsewhere = db.prepare("SELECT 1 FROM index_runs WHERE repo_id = ? AND status = 'completed' LIMIT 1").get(repoId);
+  throw new Error(usedElsewhere
+    ? `the index was last built from another folder; run ${PACKAGE_NAME} index again`
+    : `no completed index found; run ${PACKAGE_NAME} index first`);
 }
 
 export function loadVectorExtension(db: Db): boolean {

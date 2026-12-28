@@ -28,12 +28,16 @@ The first write moves the database to schema v19. Before that, a [copy of the ol
 - The local UI server rejects foreign `Host` headers. A web page could point its own domain at 127.0.0.1 and read local reports.
 - Every `PRIVATE KEY` block and AWS secret keys in quoted, lowercase and `SecretAccessKey` form are redacted.
 - Redaction missed current token formats. A GitHub Actions token in the form used since October 2026 kept its signature in the output. GitLab, PyPI, Hugging Face, Vault and Azure tokens, temporary AWS keys, Basic credentials and a private key cut before its end line were not redacted at all. Neither were base64-encoded private keys, private keys with a log prefix on each line, credentials in HAR files, and URL passwords whose user name holds an `@`.
+- A file name in a pull request could give commands to the CI log, for example a false error annotation. Output for people now shows control characters and CI commands in names as escapes such as `\u001b`. `--json` keeps the true names. The GitHub action shows the job summary as plain text.
+- The GitHub action refuses to run when `.parallax` is committed, because a pull request could bring an index that hides its impact.
+- `--base` and `--head` that start with `-` are refused. Git read them as options.
 - A repeated marker in one file could stall redaction for minutes.
 
 ### Fixed
 
 - The impact gate passed when many documents mentioned the name of a changed module. The mentions used up the fan-out limit, and the files that import the module were left out. Importers are now kept first.
 - `analyze` and `pr triage` passed on an old index without a word, so a new file that imports the changed one was missed. They now print the warnings, and they fail when such a file exists until you run `parallax index` again.
+- After a repository folder was moved, or a backup was restored in another folder, `analyze` named only direct dependents, without a word. A new index now finds all of them, and an index that another folder built later is reported instead of used. The first `parallax index` after the update reads every file again.
 - An index run failed when a fact was remembered while it ran. It now completes on top of that fact.
 - A command that met another Parallax process writing said only `database is locked`. It now waits 10 seconds instead of 5, and then says what happened.
 - `analyze` could pass when the fan-out limit left out a document or another weak dependent that a proven dependent stands behind.
