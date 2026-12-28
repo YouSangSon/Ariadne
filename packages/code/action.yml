@@ -48,6 +48,10 @@ runs:
         PARALLAX_BUDGET: ${{ inputs.budget }}
       run: |
         set -euo pipefail
+        if [[ -n "$(git ls-files -- .parallax)" ]]; then
+          echo "Parallax action: .parallax is committed, so a pull request could bring its own index. Remove it from Git." >&2
+          exit 2
+        fi
         npx parallax init >/dev/null
         npx parallax index >/dev/null
         args=(
@@ -82,7 +86,9 @@ runs:
           {
             echo "## Parallax PR triage"
             echo
+            echo '```text'
             cat "$summary_file"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
         fi
         exit "$status"
