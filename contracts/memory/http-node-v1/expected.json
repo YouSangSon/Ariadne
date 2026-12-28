@@ -15,7 +15,7 @@
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
       "packages/memory/src/interfaces/http/middleware/request-source.ts": "c570b2691c5ed5bd30101fe4c979e2b36cb78e3b9addb5de4604acb5ee4d4590",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "9233d9644ad66fbcf9fdb468edcb0dac45f57e7c4f388607c7e81dfb3f4d7982",
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "b0e54e24fba0bf576eebbf6d4adc7409fdae287d068e14262046c52d8782ffe6",
       "packages/memory/scripts/http-contract-goldens.ts": "b637182137468b8c8d8bd06f929c311b0614d653ce0d41c4b2cb612144c855a4"
     },
     "inputs_sha256": "bd524bd85729b42f8cc5c8342864ebc948ee187fa906f0745dc4d199b0acfdbb"

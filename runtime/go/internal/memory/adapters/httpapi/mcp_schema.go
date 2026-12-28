@@ -96,6 +96,7 @@ func toolList() jsvalue.Value {
 		entry.Set("name", tool.Name)
 		entry.Set("description", tool.Description)
 		entry.Set("inputSchema", schemaDocument(tool.Input, false))
+		entry.Set("annotations", annotations(tool.Hints))
 		entry.Set("execution", execution)
 		entry.Set("outputSchema", schemaDocument(tool.Output, true))
 		tools = append(tools, entry)
@@ -103,6 +104,17 @@ func toolList() jsvalue.Value {
 	result := jsvalue.NewObject()
 	result.Set("tools", tools)
 	return result
+}
+
+func annotations(hints toolschema.Hints) jsvalue.Value {
+	out := jsvalue.NewObject()
+	out.Set("readOnlyHint", hints.ReadOnly)
+	if !hints.ReadOnly {
+		out.Set("destructiveHint", hints.Destructive)
+		out.Set("idempotentHint", hints.Idempotent)
+	}
+	out.Set("openWorldHint", false)
+	return out
 }
 
 func schemaDocument(schema toolschema.Object, output bool) jsvalue.Value {

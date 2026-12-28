@@ -37,6 +37,7 @@ export function registerMcpContextTools(
     listRootsDescriptor.name,
     {
       description: listRootsDescriptor.description,
+      annotations: listRootsDescriptor.annotations,
       inputSchema: listRootsDescriptor.inputSchema,
       outputSchema: listRootsDescriptor.outputSchema,
     },
@@ -72,6 +73,7 @@ export function registerMcpContextTools(
     interactiveDescriptor.name,
     {
       description: interactiveDescriptor.description,
+      annotations: interactiveDescriptor.annotations,
       inputSchema: interactiveDescriptor.inputSchema,
       outputSchema: interactiveDescriptor.outputSchema,
     },
@@ -159,6 +161,7 @@ export function registerMcpContextTools(
     classifyDescriptor.name,
     {
       description: classifyDescriptor.description,
+      annotations: classifyDescriptor.annotations,
       inputSchema: classifyDescriptor.inputSchema,
       outputSchema: classifyDescriptor.outputSchema,
     },

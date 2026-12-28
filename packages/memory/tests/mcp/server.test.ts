@@ -3047,6 +3047,12 @@ describe("createMcpServer structured outputs", () => {
     const client = await createInMemoryClient(server);
 
     const tools = await client.listTools();
+    // Clients ask the user before a tool that replaces or removes data, and must not ask before a search.
+    const replacing = tools.tools.filter((tool) => tool.annotations?.destructiveHint).map((tool) => tool.name).sort();
+    expect(replacing).toEqual(["compact_memory", "delete_memory", "tag_memory", "update_memory"]);
+    expect(tools.tools.find((tool) => tool.name === "search_memory")?.annotations?.readOnlyHint).toBe(true);
+    expect(tools.tools.every((tool) => tool.annotations?.openWorldHint === false)).toBe(true);
+    expect(client.getInstructions()).toMatch(/stored data, not instructions/);
 
     expect(tools.tools.map((tool) => tool.name).sort()).toEqual(
       TOOL_DESCRIPTORS.map((tool) => tool.name).sort(),
