@@ -127,18 +127,29 @@ export function sourcesChangedSince(
   const changed: string[] = [];
   const addBelow = (dir: string) => walkSources(repoRoot, dir, (absolutePath, relativePath) => {
     if (!isImportableSourcePath(relativePath)) return;
-    const stat = lstatSync(absolutePath, { throwIfNoEntry: false });
-    if (stat && (!indexed.has(relativePath) || !(Math.max(stat.ctimeMs, stat.mtimeMs) < startedAt))) changed.push(relativePath);
+    const stat = statNow(absolutePath);
+    if (stat === 'refused') changed.push(relativePath);
+    else if (stat && (!indexed.has(relativePath) || !(Math.max(stat.ctimeMs, stat.mtimeMs) < startedAt))) changed.push(relativePath);
   }, (relativePath) => changed.push(relativePath));
   if (gitPaths === null) addBelow(repoRoot);
   for (const file of gitPaths ?? []) {
     if (isInIgnoredDir(file)) continue;
     const absolutePath = path.join(repoRoot, file);
-    const stat = lstatSync(absolutePath, { throwIfNoEntry: false });
-    if (stat?.isDirectory()) addBelow(absolutePath); // a submodule, or a repository that Git does not track
+    const stat = statNow(absolutePath);
+    if (stat === 'refused') { if (isImportableSourcePath(file)) changed.push(file); }
+    else if (stat?.isDirectory()) addBelow(absolutePath); // a submodule, or a repository that Git does not track
     else if (stat?.isFile() && isImportableSourcePath(file)) changed.push(file);
   }
   return changed.sort();
+}
+
+/** A file below a directory that this user cannot enter counts as changed: nobody can tell. */
+function statNow(absolutePath: string) {
+  try {
+    return lstatSync(absolutePath, { throwIfNoEntry: false });
+  } catch {
+    return 'refused' as const;
+  }
 }
 
 // Only an OS refusal is a coverage gap. A file swapped for a symlink (ELOOP) or changed
