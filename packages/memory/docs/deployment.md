@@ -31,9 +31,10 @@ self-hosted) and run multiple `app` instances behind a load balancer.
 
 ## Pre-deployment checklist
 
-- [ ] **Strong secrets** — change `POSTGRES_PASSWORD`, `QDRANT_API_KEY`,
-      `MEMORY_API_TOKENS` from the development defaults. Use generated secrets
-      from a password manager.
+- [ ] **Strong secrets** — set `POSTGRES_PASSWORD`, `QDRANT_API_KEY` and
+      `MEMORY_API_TOKENS` to generated values (`openssl rand -hex 32`). Compose
+      stops when one of the first two is missing. The server refuses the old
+      example token `local-dev-token` on a non-loopback host.
 - [ ] **Bind / TLS** — `HOST=0.0.0.0` only behind a reverse proxy that
       terminates TLS. Direct internet exposure with `0.0.0.0` and no proxy
       is not supported.
@@ -64,7 +65,7 @@ git clone https://github.com/YouSangSon/Ariadne.git
 cd Ariadne/packages/memory
 
 # 2. Production .env (don't reuse dev values!)
-cp .env.example .env
+(umask 077 && cp .env.example .env)
 ${EDITOR:-vim} .env
 #   - HOST=0.0.0.0  (or 127.0.0.1 if behind same-host reverse proxy)
 #   - MEMORY_API_TOKENS with token:org bindings
@@ -83,7 +84,8 @@ curl http://localhost:8787/readyz | jq
 ```
 
 For Postgres-only deployments, set `VECTOR_BACKEND=pgvector`, enable the
-`vector` extension once as a database admin, and omit Qdrant credentials.
+`vector` extension once as a database admin, and omit Qdrant credentials. The
+bundled `compose.yaml` still needs a `QDRANT_API_KEY`, because it starts Qdrant.
 `/readyz` will not probe Qdrant in this mode.
 
 ## Behind a reverse proxy

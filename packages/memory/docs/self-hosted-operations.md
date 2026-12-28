@@ -9,7 +9,8 @@ planning/design documents and is not part of the deployed runtime path.
 Bring up the data plane and operator service:
 
 ```bash
-cp .env.example .env
+(umask 077 && cp .env.example .env)
+${EDITOR:-vim} .env   # set POSTGRES_PASSWORD, QDRANT_API_KEY, MEMORY_API_TOKENS
 docker compose build app
 docker compose up -d postgres qdrant
 npm run build

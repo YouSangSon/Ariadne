@@ -65,15 +65,11 @@ Requires Docker (for Postgres + Qdrant) and Node.js ≥ 22.
 git clone https://github.com/YouSangSon/Ariadne.git
 cd Ariadne/packages/memory
 
-# 1. Copy the local development template and review its credentials.
-#    OPENAI_API_KEY is only needed with EMBEDDING_PROVIDER=openai.
-cp .env.example .env
-${EDITOR:-nano} .env
-
-# 2. Bring up Postgres + Qdrant + run migrations + build.
+# 1. Create .env with random credentials, bring up Postgres + Qdrant,
+#    run migrations and build.
 ./install.sh
 
-# 3. Add the generated configuration to your MCP client:
+# 2. Add the generated configuration to your MCP client:
 cat .akasha/mcp/claude-desktop.json
 cat .akasha/mcp/codex.toml
 
@@ -95,8 +91,8 @@ npm run start:server
 ```
 
 See [client integration recipes](docs/integrations.md) for configuration details.
-Default Compose credentials are for local development; replace them before
-exposing the service to other machines.
+To change a setting, for example `EMBEDDING_PROVIDER=openai` with an
+`OPENAI_API_KEY`, edit `.env` and run `./install.sh` again.
 
 <a id="features"></a>
 ## Features

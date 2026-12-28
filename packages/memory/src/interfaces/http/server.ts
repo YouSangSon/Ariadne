@@ -146,6 +146,9 @@ export function isLoopbackHost(host: string): boolean {
   return false;
 }
 
+// The value that .env.example had before install.sh generated tokens.
+const PUBLISHED_EXAMPLE_TOKEN = "local-dev-token";
+
 // Fail-closed startup gate. When auth is disabled (no MEMORY_API_TOKENS) AND
 // the bind host is reachable from off-box, refuse to start. Local dev keeps
 // working because `127.0.0.1` / `localhost` / `::1` are loopback. Tests that
@@ -155,10 +158,18 @@ export function assertSafeAuthConfig(args: {
   tokenCount: number;
   host: string;
   oauthTokenValidationEnabled?: boolean;
+  tokens?: readonly BearerToken[];
 }): void {
+  if (isLoopbackHost(args.host)) return;
+  if (args.tokens?.some(({ token }) => token === PUBLISHED_EXAMPLE_TOKEN)) {
+    throw new Error(
+      `MEMORY_API_TOKENS holds "${PUBLISHED_EXAMPLE_TOKEN}", an example that everyone can read in the public repository, ` +
+        `and the server listens on a non-loopback host (got host=${args.host}). ` +
+        `Replace it with a generated token such as the output of "openssl rand -hex 32".`,
+    );
+  }
   if (args.tokenCount > 0) return;
   if (args.oauthTokenValidationEnabled) return;
-  if (isLoopbackHost(args.host)) return;
   throw new Error(
     `MEMORY_API_TOKENS or OAuth token validation must be set when binding to a non-loopback host ` +
       `(got host=${args.host}). Set MEMORY_API_TOKENS=<comma-separated> or ` +
@@ -542,6 +553,7 @@ export function startOperatorServer(
       : options.oauthTokenVerifier;
   assertSafeAuthConfig({
     tokenCount: tokens.length,
+    tokens,
     host: config.host,
     oauthTokenValidationEnabled: oauthTokenVerifier !== null,
   });

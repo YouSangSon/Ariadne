@@ -50,7 +50,7 @@ compose 번들 Postgres가 기본. 외부 인스턴스를 가리키려면 `DATAB
 |---|---|---|
 | `DATABASE_URL` | (계산됨) | 전체 URL. `POSTGRES_*` 보다 우선. |
 | `POSTGRES_USER` | `memory` | |
-| `POSTGRES_PASSWORD` | `memory` | production 에서는 변경. |
+| `POSTGRES_PASSWORD` | (없음) | `compose.yaml` 에 필수. `./install.sh` 가 생성. |
 | `POSTGRES_DB` | `memory_os` | |
 | `POSTGRES_HOST` | `127.0.0.1` (호스트 프로세스) / `postgres` (compose) | |
 | `POSTGRES_PORT` | `5432` | |
@@ -130,7 +130,7 @@ Qdrant 변수는 `VECTOR_BACKEND=qdrant` (기본값) 일 때만 필요합니다.
 |---|---|---|
 | `QDRANT_URL` | `http://localhost:6333` | 호스트에서 실행하는 명령이 쓰는 주소. compose의 `app` 컨테이너는 `COMPOSE_QDRANT_URL` 이 없을 때만 이 값을 씁니다. |
 | `COMPOSE_QDRANT_URL` | `http://qdrant:6333` | compose의 `app` 컨테이너가 쓰는 주소. 외부 Qdrant를 쓰면 두 값을 모두 그 주소로 설정합니다. |
-| `QDRANT_API_KEY` | `local-qdrant-key` | 개발 전용 기본값. production 에서는 강한 값으로 생성해서 교체. |
+| `QDRANT_API_KEY` | (없음) | `compose.yaml` 에 필수. `./install.sh` 가 생성. |
 | `QDRANT_COLLECTION_NAME` | `memory_chunks_v1` | 버전 bump 시 reindex 필요. |
 
 프로세스가 Memory 서비스를 처음 열 때 collection의 `organization_id`에
@@ -173,9 +173,8 @@ curl -fsS -X PATCH "$QDRANT_URL/collections/$QDRANT_COLLECTION_NAME" \
 그러면 Qdrant가 background에서 segment를 다시 만듭니다. 107,005개 point의 시험
 collection은 약 32초 걸렸습니다.
 
-compose 기본 자격증명은 로컬 개발 전용입니다. production 운영자는 첫 배포 전에
-`POSTGRES_PASSWORD`, `QDRANT_API_KEY`, `MEMORY_API_TOKENS` 의 모든 값을
-생성한 secret으로 교체해야 합니다.
+데이터베이스는 만들 때의 비밀번호를 계속 씁니다. 바꾸려면 먼저
+`ALTER ROLE memory PASSWORD '...'` 를 실행하고 `POSTGRES_PASSWORD` 를 고치세요.
 
 ## Qdrant와 OpenAI 호출
 
@@ -546,7 +545,7 @@ Loopback 바인드 + 빈 토큰 = fail-closed gate가 dev에서는 허용. 임�
 ```bash
 EMBEDDING_PROVIDER=openai
 OPENAI_API_KEY=sk-...
-MEMORY_API_TOKENS=local-dev-token
+MEMORY_API_TOKENS=YOUR_GENERATED_TOKEN
 HOST=127.0.0.1
 PORT=8787
 ```

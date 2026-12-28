@@ -72,6 +72,20 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Correcting or removing text in a memory left the old text in its summary, and agents
+  kept getting it. New content now replaces the summary unless you send one. Memories
+  corrected earlier keep the old summary until their text changes again.
+- The session-end hook left each session summary as a plain file in the temporary
+  folder. Run `init --force` again to replace the hook, and delete old
+  `akasha-session-end.*` files.
+- Compose started Postgres and Qdrant with passwords that everyone can read in this
+  repository, and `.env.example` held a public token. Compose now stops until `.env`
+  sets `POSTGRES_PASSWORD` and `QDRANT_API_KEY`, `./install.sh` creates `.env` with
+  random values, and the server refuses `local-dev-token` on a non-loopback host.
+  If you never had a `.env`, set `POSTGRES_PASSWORD=memory` to reach your existing
+  database, then [change it](docs/configuration.md#postgres).
+- The containers cannot gain privileges, the `app` container has no Linux
+  capabilities, and container logs stop at 50 MB each instead of filling the disk.
 - No command removed the text of a memory; `delete_memory` only archives it. The new
   `erase` command [removes it for good](docs/operations.md#erase).
 - A static token could always delete memories and read the audit log. Add a role,

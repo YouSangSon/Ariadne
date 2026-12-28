@@ -30,6 +30,19 @@ func TestListenRefusesAnUnauthenticatedRemoteBind(t *testing.T) {
 	}
 }
 
+func TestListenRefusesThePublishedExampleTokenOnARemoteBind(t *testing.T) {
+	tokens, err := domain.ParseStaticTokens("generated,local-dev-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if server, err := Listen(Config{Host: "0.0.0.0", Tokens: tokens, Verifier: stubVerifier{}, Execute: noExecutor}); server != nil || err == nil || !strings.Contains(err.Error(), "local-dev-token") {
+		t.Fatalf("Listen = %v, %v; want the refusal of the example token", server, err)
+	}
+	if err := checkBind(Config{Tokens: tokens}, "127.0.0.1"); err != nil {
+		t.Fatalf("loopback bind: %v", err)
+	}
+}
+
 func TestBoundAddressMustBeLoopbackOnlyWithoutAuthentication(t *testing.T) {
 	tokens, err := domain.ParseStaticTokens("alpha")
 	if err != nil {

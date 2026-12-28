@@ -61,6 +61,16 @@ describe("compose app service contract", () => {
     expect(ports).toEqual(Array(3).fill("ports: !override"));
   });
 
+  it("has no default credentials", () => {
+    const compose = read("compose.yaml");
+    expect(compose).not.toMatch(/\$\{(POSTGRES_PASSWORD|QDRANT_API_KEY):-/);
+    for (const name of ["POSTGRES_PASSWORD", "QDRANT_API_KEY"]) {
+      expect(compose).toContain(`${name}:?`);
+      expect(read(".env.example")).toMatch(new RegExp(`^${name}=$`, "m"));
+    }
+    expect(read(".env.example")).toMatch(/^MEMORY_API_TOKENS=$/m);
+  });
+
   it("defines an unauthenticated readiness healthcheck for the app container", () => {
     const compose = read("compose.yaml");
 

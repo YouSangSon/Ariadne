@@ -11,7 +11,8 @@ Postgres 운영자 스택을 다룹니다. SQLite는 역사적 계획/설계 문
 데이터 플레인과 운영자 서비스를 시작합니다:
 
 ```bash
-cp .env.example .env
+(umask 077 && cp .env.example .env)
+${EDITOR:-vim} .env   # POSTGRES_PASSWORD, QDRANT_API_KEY, MEMORY_API_TOKENS 설정
 docker compose build app
 docker compose up -d postgres qdrant
 npm run build

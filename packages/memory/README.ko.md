@@ -64,15 +64,11 @@ Docker(Postgres + Qdrant용)와 Node.js ≥ 22가 필요합니다.
 git clone https://github.com/YouSangSon/Ariadne.git
 cd Ariadne/packages/memory
 
-# 1. 로컬 개발용 템플릿을 복사하고 인증정보를 확인하세요.
-#    OPENAI_API_KEY는 EMBEDDING_PROVIDER=openai일 때만 필요합니다.
-cp .env.example .env
-${EDITOR:-nano} .env
-
-# 2. Postgres + Qdrant 실행 + 마이그레이션 + 빌드.
+# 1. 무작위 인증정보로 .env를 만들고 Postgres + Qdrant 실행,
+#    마이그레이션, 빌드까지 합니다.
 ./install.sh
 
-# 3. 생성된 설정을 MCP 클라이언트에 추가하세요.
+# 2. 생성된 설정을 MCP 클라이언트에 추가하세요.
 cat .akasha/mcp/claude-desktop.json
 cat .akasha/mcp/codex.toml
 
@@ -94,8 +90,8 @@ npm run start:server
 ```
 
 설정 방법은 [클라이언트 연동 예제](docs/integrations.ko.md)를 참고하세요.
-기본 Compose 인증정보는 로컬 개발용입니다. 다른 머신에서 서비스에 접근할 수
-있게 하기 전에 교체하세요.
+`EMBEDDING_PROVIDER=openai`와 `OPENAI_API_KEY`처럼 설정을 바꾸려면 `.env`를 고치고
+`./install.sh`를 다시 실행하세요.
 
 <a id="features"></a>
 ## 주요 기능

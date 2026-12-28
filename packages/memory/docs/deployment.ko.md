@@ -32,8 +32,9 @@ load balancer 뒤의 다중 `app` 인스턴스 사용.
 ## 배포 전 체크리스트
 
 - [ ] **강한 secret** — `POSTGRES_PASSWORD`, `QDRANT_API_KEY`,
-      `MEMORY_API_TOKENS` 는 개발용 기본값 대신 생성한 secret으로 교체.
-      패스워드 매니저 사용.
+      `MEMORY_API_TOKENS` 를 생성한 값(`openssl rand -hex 32`)으로 설정. 앞의 두
+      값이 없으면 Compose가 멈춤. 서버는 loopback이 아닌 host에서 옛 예시 토큰
+      `local-dev-token` 을 거부.
 - [ ] **바인드 / TLS** — `HOST=0.0.0.0` 은 TLS 종단하는 reverse proxy 뒤에서만.
       proxy 없이 `0.0.0.0` 으로 인터넷 직접 노출은 지원하지 않음.
 - [ ] **토큰-org 바인딩** — production `MEMORY_API_TOKENS` 는 토큰을 org에
@@ -62,7 +63,7 @@ git clone https://github.com/YouSangSon/Ariadne.git
 cd Ariadne/packages/memory
 
 # 2. production .env (dev 값 재사용 금지!)
-cp .env.example .env
+(umask 077 && cp .env.example .env)
 ${EDITOR:-vim} .env
 #   - HOST=0.0.0.0  (또는 같은 호스트 reverse proxy 뒤면 127.0.0.1)
 #   - MEMORY_API_TOKENS 에 token:org 바인딩
@@ -81,7 +82,8 @@ curl http://localhost:8787/readyz | jq
 ```
 
 Postgres 단독 배포에서는 `VECTOR_BACKEND=pgvector` 를 설정하고, DB admin으로
-`vector` 확장을 한 번 활성화한 뒤 Qdrant 자격증명을 생략할 수 있습니다.
+`vector` 확장을 한 번 활성화한 뒤 Qdrant 자격증명을 생략할 수 있습니다. 함께 제공하는
+`compose.yaml` 은 Qdrant도 띄우므로 `QDRANT_API_KEY` 가 여전히 필요합니다.
 이 모드에서 `/readyz` 는 Qdrant를 프로브하지 않습니다.
 
 ## Reverse proxy 뒤에서

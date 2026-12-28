@@ -1936,6 +1936,16 @@ describe("assertSafeAuthConfig", () => {
       assertSafeAuthConfig({ tokenCount: 0, host: "memory.internal" }),
     ).toThrow(/non-loopback/);
   });
+
+  it("refuses the published example token on a non-loopback host only", () => {
+    const tokens = [{ token: "a-generated-token" }, { token: "local-dev-token" }];
+    expect(() =>
+      assertSafeAuthConfig({ tokenCount: 2, host: "0.0.0.0", tokens, oauthTokenValidationEnabled: true }),
+    ).toThrow(/local-dev-token/);
+    expect(() =>
+      assertSafeAuthConfig({ tokenCount: 2, host: "127.0.0.1", tokens }),
+    ).not.toThrow();
+  });
 });
 
 describe("createOperatorServer (auth disabled)", () => {

@@ -70,6 +70,18 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 보안
 
+- 기억의 글을 고치거나 지워도 요약에는 옛 글이 남아 에이전트에게 계속 전달됐습니다. 이제
+  요약을 보내지 않으면 새 글로 요약을 바꿉니다. 전에 고친 기억은 글을 다시 바꿀 때까지 옛
+  요약이 남습니다.
+- 세션 종료 hook이 세션 요약을 임시 폴더에 평문 파일로 남겼습니다. `init --force`를 다시
+  실행해 hook을 바꾸고 남아 있는 `akasha-session-end.*` 파일을 지우세요.
+- Compose가 이 저장소에 공개된 비밀번호로 Postgres와 Qdrant를 띄웠고, `.env.example`에는
+  공개된 토큰이 있었습니다. 이제 `.env`에 `POSTGRES_PASSWORD`와 `QDRANT_API_KEY`가 없으면
+  Compose가 멈추고, `./install.sh`는 무작위 값으로 `.env`를 만들며, 서버는 loopback이 아닌
+  host에서 `local-dev-token`을 거부합니다. `.env` 없이 쓰던 데이터베이스는
+  `POSTGRES_PASSWORD=memory`로 접속한 뒤 [비밀번호를 바꾸세요](docs/configuration.ko.md#postgres).
+- 컨테이너는 권한을 높일 수 없고, `app` 컨테이너에는 Linux capability가 없으며, 컨테이너
+  로그는 디스크를 채우지 않고 각각 50 MB에서 멈춥니다.
 - 기억의 글을 지울 방법이 없던 문제. `delete_memory` 는 보관만 합니다. 새 `erase`
   명령으로 [영구 삭제](docs/operations.ko.md#영구-삭제)할 수 있습니다.
 - Static token이면 언제나 기억을 지우고 감사 기록을 읽을 수 있던 문제.

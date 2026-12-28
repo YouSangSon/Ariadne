@@ -23,9 +23,7 @@ the codebase already follows.
 ```bash
 git clone https://github.com/YouSangSon/Ariadne.git
 cd Ariadne/packages/memory
-cp .env.example .env
-${EDITOR:-nano} .env       # set MEMORY_API_TOKENS (OPENAI_API_KEY only if using EMBEDDING_PROVIDER=openai)
-./install.sh
+./install.sh               # creates .env with random credentials
 ```
 
 Daily commands:

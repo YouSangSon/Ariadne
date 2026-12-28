@@ -92,14 +92,21 @@ func checkBoundAddress(c Config, bound net.Addr) error {
 	if ip.IsLoopback() {
 		return nil // all of 127.0.0.0/8 and ::1; the host policy names only 127.0.0.1 of them
 	}
-	if err := domain.CheckBindAuthentication(len(c.Tokens), ip.String(), c.Verifier != nil); err != nil {
+	if err := checkBind(c, ip.String()); err != nil {
 		return fmt.Errorf("host %s bound %s: %w", c.Host, bound, err)
 	}
 	return nil
 }
 
+func checkBind(c Config, host string) error {
+	if err := domain.CheckPublishedToken(c.Tokens, host); err != nil {
+		return err
+	}
+	return domain.CheckBindAuthentication(len(c.Tokens), host, c.Verifier != nil)
+}
+
 func assemble(c Config) (*Server, error) {
-	if err := domain.CheckBindAuthentication(len(c.Tokens), c.Host, c.Verifier != nil); err != nil {
+	if err := checkBind(c, c.Host); err != nil {
 		return nil, err
 	}
 	if c.Execute == nil {

@@ -21,9 +21,7 @@
 ```bash
 git clone https://github.com/YouSangSon/Ariadne.git
 cd Ariadne/packages/memory
-cp .env.example .env
-${EDITOR:-nano} .env       # MEMORY_API_TOKENS 설정 (OPENAI_API_KEY 는 EMBEDDING_PROVIDER=openai 일 때만 필요)
-./install.sh
+./install.sh               # 무작위 인증정보로 .env 를 만듭니다
 ```
 
 자주 쓰는 명령어:

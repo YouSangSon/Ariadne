@@ -7,7 +7,7 @@
 # existing containers; migrations are CREATE … IF NOT EXISTS).
 #
 # Required: Docker, Node.js ≥ 22, npm.
-# Required env: .env file with MEMORY_API_TOKENS set.
+# Creates .env with random credentials when there is none.
 # Optional env: OPENAI_API_KEY (only when EMBEDDING_PROVIDER=openai). The
 # default provider is "transformers" (free local ONNX), which needs no key.
 
@@ -58,12 +58,24 @@ ok "Compose: $COMPOSE"
 step "Checking .env"
 
 if [ ! -f .env ]; then
-  cp .env.example .env
-  warn ".env did not exist; copied .env.example → .env"
-  warn "EDIT .env now and set at minimum: MEMORY_API_TOKENS"
-  warn "(OPENAI_API_KEY is only needed if you set EMBEDDING_PROVIDER=openai)"
-  warn "Then re-run ./install.sh"
-  exit 1
+  # A database keeps the password it was created with, so a new one would lock us out.
+  if [ -n "$(docker volume ls -q --filter label=com.docker.compose.volume=postgres_data \
+    --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-$(basename "$REPO_DIR")}")" ]; then
+    fail "There is a database from an earlier setup but no .env. Copy .env.example to .env, set its POSTGRES_PASSWORD (the default was 'memory'), QDRANT_API_KEY and MEMORY_API_TOKENS, then re-run ./install.sh"
+  fi
+  (
+    umask 077
+    node -e '
+      const { randomBytes } = require("node:crypto");
+      const { readFileSync, writeFileSync } = require("node:fs");
+      const text = readFileSync(".env.example", "utf8").replace(
+        /^(MEMORY_API_TOKENS|POSTGRES_PASSWORD|QDRANT_API_KEY)=$/gm,
+        (line) => line + randomBytes(32).toString("hex"),
+      );
+      writeFileSync(".env", text, { flag: "wx" });
+    '
+  )
+  ok "Created .env with random credentials, readable only by you"
 fi
 
 # Sanity-check: when the user opted into openai, the placeholder must be replaced.

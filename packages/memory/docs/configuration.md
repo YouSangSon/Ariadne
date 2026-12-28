@@ -53,7 +53,7 @@ at an external instance.
 |---|---|---|
 | `DATABASE_URL` | (computed) | Full URL. Takes precedence over `POSTGRES_*`. |
 | `POSTGRES_USER` | `memory` | |
-| `POSTGRES_PASSWORD` | `memory` | Change in production. |
+| `POSTGRES_PASSWORD` | (none) | Required by `compose.yaml`. `./install.sh` generates it. |
 | `POSTGRES_DB` | `memory_os` | |
 | `POSTGRES_HOST` | `127.0.0.1` (host process) / `postgres` (compose) | |
 | `POSTGRES_PORT` | `5432` | |
@@ -134,7 +134,7 @@ Qdrant variables are only required when `VECTOR_BACKEND=qdrant` (the default).
 |---|---|---|
 | `QDRANT_URL` | `http://localhost:6333` | Address used by commands on the host. The compose `app` container uses it only when `COMPOSE_QDRANT_URL` is unset. |
 | `COMPOSE_QDRANT_URL` | `http://qdrant:6333` | Address used by the compose `app` container. For an external Qdrant, set both to its address. |
-| `QDRANT_API_KEY` | `local-qdrant-key` | Development-only default. Generate a strong replacement in production. |
+| `QDRANT_API_KEY` | (none) | Required by `compose.yaml`. `./install.sh` generates it. |
 | `QDRANT_COLLECTION_NAME` | `memory_chunks_v1` | Bumping the version triggers a reindex. |
 
 When a process first opens the Memory services, it makes sure the collection
@@ -180,9 +180,8 @@ curl -fsS -X PATCH "$QDRANT_URL/collections/$QDRANT_COLLECTION_NAME" \
 Qdrant then rebuilds the segments in the background. The 107,005-point test
 collection took about 32 seconds.
 
-The compose defaults are for local development only. Production operators
-should replace `POSTGRES_PASSWORD`, `QDRANT_API_KEY`, and every
-`MEMORY_API_TOKENS` value with generated secrets before the first deploy.
+A database keeps the password it was created with. To change it, run
+`ALTER ROLE memory PASSWORD '...'` first and then update `POSTGRES_PASSWORD`.
 
 ## Calls to Qdrant and OpenAI
 
@@ -570,7 +569,7 @@ Embedding stays offline. No external API key required.
 ```bash
 EMBEDDING_PROVIDER=openai
 OPENAI_API_KEY=sk-...
-MEMORY_API_TOKENS=local-dev-token
+MEMORY_API_TOKENS=YOUR_GENERATED_TOKEN
 HOST=127.0.0.1
 PORT=8787
 ```

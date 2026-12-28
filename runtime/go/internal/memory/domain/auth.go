@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -106,6 +108,19 @@ func MatchStaticToken(credential string, tokens []StaticToken) (Principal, bool)
 // IsLoopbackHost reports the bind hosts that only same-machine processes can reach.
 func IsLoopbackHost(host string) bool {
 	return host == "127.0.0.1" || host == "localhost" || host == "::1" || strings.HasPrefix(host, "::ffff:127.")
+}
+
+// The value that .env.example had before install.sh generated tokens.
+const publishedExampleToken = "local-dev-token"
+
+// CheckPublishedToken refuses a token that everyone can read in the public repository on a host reachable from another machine.
+func CheckPublishedToken(tokens []StaticToken, host string) error {
+	if IsLoopbackHost(host) || !slices.ContainsFunc(tokens, func(t StaticToken) bool { return t.secret == publishedExampleToken }) {
+		return nil
+	}
+	return fmt.Errorf("MEMORY_API_TOKENS holds %q, an example that everyone can read in the public repository, "+
+		"and the server listens on a non-loopback host (got host=%s). "+
+		"Replace it with a generated token such as the output of \"openssl rand -hex 32\".", publishedExampleToken, host)
 }
 
 // CheckBindAuthentication refuses an unauthenticated server on a host reachable from another machine.
