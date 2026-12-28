@@ -3,8 +3,9 @@ import type { PgPool, PgQueryable } from "./connection.js";
 
 type Filter = { values: unknown[]; memories: string; archives: string; goalRuns: string; compactionRuns: string; contextPacks: string };
 
+// A pack names a memory as <scope type>:<scope id>:<id>, and a scope id can contain a colon.
 const PACKS_WITH = (ids: string) =>
-  `EXISTS (SELECT 1 FROM jsonb_array_elements_text(selected_memory_ids) AS used(id) WHERE used.id = ANY(${ids}::text[]))`;
+  `EXISTS (SELECT 1 FROM jsonb_array_elements_text(selected_memory_ids) AS used(id) WHERE substring(used.id FROM '[^:]*$') = ANY(${ids}::text[]))`;
 
 function filterFor(organizationId: string, target: ErasureTarget): Filter {
   if (target === "organization") {

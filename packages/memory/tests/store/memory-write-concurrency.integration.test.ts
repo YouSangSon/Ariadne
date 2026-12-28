@@ -1061,6 +1061,9 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
   }, 60_000);
 
   describe("erase", () => {
+    // As build_context_pack names a memory.
+    const packId = (record: { scopeType: string; scopeId: string; id: number }) => `${record.scopeType}:${record.scopeId}:${record.id}`;
+
     // Every row of every table that holds text, as one string.
     async function storedText(pool: PgPool, organizationId: string, skip = ""): Promise<string> {
       const tables = await pool.query<{ table_name: string }>(
@@ -1089,7 +1092,7 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       }, { ...test.a, logger: rootLogger, applyRateLimit: { windowMs: 0, maxRuns: 1 }, now: () => new Date(Date.now() + 60_000) });
       await test.observer.query("UPDATE memory_records SET goal_run_id = $2 WHERE id = $1", [kept.id, run.id]);
       await test.a.chunkRepository.createContextPackRun({
-        organizationId, projectKey: "another-project", task: `${word} task`, selectedMemoryIds: [String(kept.id), String(copy.id)], packMarkdown: `${word} pack`,
+        organizationId, projectKey: "another-project", task: `${word} task`, selectedMemoryIds: [kept, copy].map(packId), packMarkdown: `${word} pack`,
       });
       return { kept, copy };
     }
@@ -1236,7 +1239,7 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       await withFixture(databaseUrl, async (test) => {
         const { organizationId, observer } = test;
         const memory = await writeCanonicalMemory({ ...test.a, memory: memoryInput(organizationId, "unwanted text") });
-        const pack = { organizationId, projectKey: "another-project", task: "t", selectedMemoryIds: [String(memory.id)], packMarkdown: "unwanted text" };
+        const pack = { organizationId, projectKey: "another-project", task: "t", selectedMemoryIds: [packId(memory)], packMarkdown: "unwanted text" };
         await run(test, organizationId, { memoryId: memory.id }, true);
         await test.a.chunkRepository.createContextPackRun(pack);
         await test.a.chunkRepository.createContextPackRun({ ...pack, selectedMemoryIds: [], packMarkdown: "empty" });

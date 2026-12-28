@@ -314,7 +314,8 @@ export function createMemoryChunkRepository(pool: PgPool): MemoryChunkRepository
           input.task,
           JSON.stringify(input.selectedMemoryIds),
           input.packMarkdown,
-          [...new Set(input.selectedMemoryIds)],
+          // A pack names a memory as <scope type>:<scope id>:<id>, and a scope id can contain a colon.
+          [...new Set(input.selectedMemoryIds.map((id) => id.slice(id.lastIndexOf(":") + 1)))],
         ],
       );
     },
