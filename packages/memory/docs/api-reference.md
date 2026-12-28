@@ -545,7 +545,8 @@ HTTP: `POST /v1/memory/update`
 MCP stdio: `update_memory`
 
 Updates the canonical Postgres row, replaces supplied tags, and refreshes entity
-mentions. Production writers serialize each record on a reserved DB connection.
+mentions. New `content` without a `summary` also replaces the summary, so corrected
+text does not stay there. To keep your own summary, send it along. Production writers serialize each record on a reserved DB connection.
 Searchable edits commit a pending ingest job with the canonical change before
 chunking or vector writes. Indexing failures return an error while retaining the
 committed change and retry intent.

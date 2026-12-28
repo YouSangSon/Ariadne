@@ -641,10 +641,13 @@ export function createMemoryRepository(
         if (input.content !== undefined) {
           assertNonBlankMemoryContent(nextContent);
         }
+        // A summary of the old content would keep serving text that the caller just corrected or removed.
         const nextSummary =
-          input.summary === undefined
-            ? currentRow.summary
-            : normalizeNullableText(input.summary, "summary");
+          input.summary !== undefined
+            ? normalizeNullableText(input.summary, "summary")
+            : nextContent === currentRow.content
+              ? currentRow.summary
+              : summarize(nextContent);
         const currentKind = mapMemoryType(currentRow.kind);
         const nextKind = normalizeMemoryType(input.kind, currentKind);
         const currentDurability = mapDurability(currentRow.durability);

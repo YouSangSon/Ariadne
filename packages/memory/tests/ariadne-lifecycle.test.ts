@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,6 +31,7 @@ it('generated hooks separate runtime paths from the caller workspace without cop
       expect(lines[2]).toBe('fixture-value');
       expect(lines[3]).toBe(join(runtimeDir, suffix));
       expect(readFileSync(script, 'utf8')).not.toContain('fixture-value');
+      expect(readdirSync(dir).filter((name) => name.startsWith('akasha-session-end'))).toEqual([]);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -4048,6 +4048,19 @@ describe.skipIf(!process.env.POSTGRES_HOST)("reported revalidation integration",
       await expect(repository.updateMemoryRecord({id:record.id,organizationId:"org-a",revalidation:null})).rejects.toThrow("expectedRecordDigest");
     } finally { await pool.end(); }
   });
+  it("drops corrected text from the summary unless the caller sends one", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+    try {
+      const repository = createMemoryRepository(pool);
+      const { id } = await repository.addMemory({ organizationId: "org-a", scopeType: "project", scopeId: "alpha", memoryType: "fact", content: "The door code is 4711", source: { scopeType: "project", scopeId: "alpha", sourceType: "document", sourceRef: "alpha" } });
+      const update = (change: { content?: string; summary?: string; importance?: number }) =>
+        repository.updateMemoryRecord({ id, organizationId: "org-a", ...change });
+      expect((await update({ content: "The door code was removed" }))?.summary).toBe("The door code was removed");
+      expect((await update({ content: "Ask the front desk", summary: "Door access" }))?.summary).toBe("Door access");
+      expect((await update({ importance: 3 }))?.summary).toBe("Door access");
+      expect((await update({ content: "Ask the front desk", importance: 4 }))?.summary).toBe("Door access");
+    } finally { await pool.end(); }
+  });
   it("keeps dependencies scoped and reports archived rows in a bounded snapshot", async()=>{
     const pool=createPgPool({connectionString:testConnectionString});
     try{

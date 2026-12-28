@@ -441,7 +441,7 @@ export function renderMemoryAdminPage(): string {
       form.elements.kind.value = memory.memoryType || "fact";
       form.elements.durability.value = memory.durability === "durable" ? "durable" : "ephemeral";
       form.elements.title.value = memory.title || "";
-      form.elements.summary.value = memory.summary || "";
+      form.elements.summary.defaultValue = memory.summary || "";
       form.elements.content.value = memory.content || "";
       form.elements.tags.value = (memory.tags || []).join(", ");
       form.elements.importance.value = memory.importance ?? "";
@@ -498,9 +498,12 @@ export function renderMemoryAdminPage(): string {
         memoryId,
         kind: form.elements.kind.value,
         title: form.elements.title.value || null,
-        summary: form.elements.summary.value || null,
         content: form.elements.content.value
       };
+      // An untouched summary stays out, so the server replaces it when the content changes.
+      if (form.elements.summary.value !== form.elements.summary.defaultValue) {
+        payload.summary = form.elements.summary.value || null;
+      }
       if (!form.elements.durability.disabled) {
         payload.durability = form.elements.durability.value;
       }
