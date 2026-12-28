@@ -131,7 +131,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [Behind a reverse proxy](docs/deployment.md#behind-a-reverse-proxy) shows.
 - The secret filter missed current token formats, among them GitHub Actions
   tokens since October 2026, GitLab, PyPI, npm, Hugging Face, Vault and Azure
-  tokens, temporary AWS keys and Basic credentials. It refuses them now. See
+  tokens, temporary AWS keys, Basic credentials, base64-encoded private keys and
+  URL passwords whose user name holds an `@`. It refuses them now. See
   [the full list](docs/security.md#secret-scrubbing). Memories stored earlier
   are not scanned again.
 - One 1 MB request with a repeated marker could hold the server for minutes in

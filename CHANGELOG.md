@@ -27,7 +27,7 @@ Ariadne 코어와 CLI의 주요 변경을 적는다. 메모리 서비스의 변�
 - macOS에서 모델이 `--include` 폴더의 이름을 대소문자만 바꾸면, 그 안에서 고친 파일이 patch와 검사에 들어가던 문제.
 - Cargo·Gradle·Maven·Deno 등의 설정 파일도 검사 방법을 정하는 파일로 보고 patch에 넣지 않는다. 바꿔야 하면 `--allow-change`를 쓴다.
 - `task`의 코드 수정이 CI·Git hook·편집기 설정과 에이전트 지침의 변경을, 검사가 실행해 보지 않는데도 끝난 일로 넘겨주던 문제. 이제 `run`이나 `resume`에 `--allow-change`로 경로를 허락할 때까지 `blocked`로 끝난다.
-- 비밀값 필터가 지금 쓰이는 토큰 형식을 놓치던 문제. 2026년 10월부터 쓰는 GitHub Actions 토큰은 서명이 그대로 남았고, GitLab·PyPI·Hugging Face·Vault·Azure 토큰, AWS 임시 키, Basic 자격증명, 끝 줄이 잘린 private key는 가리지 못했다.
+- 비밀값 필터가 지금 쓰이는 토큰 형식을 놓치던 문제. 2026년 10월부터 쓰는 GitHub Actions 토큰은 서명이 그대로 남았고, GitLab·PyPI·Hugging Face·Vault·Azure 토큰, AWS 임시 키, Basic 자격증명, 끝 줄이 잘린 private key는 가리지 못했다. base64로 담긴 private key, 줄마다 로그 머리말이 붙은 private key, HAR 파일의 자격증명, 사용자 이름에 `@`가 있는 URL의 비밀번호도 가리지 못했다.
 
 ### 수정
 

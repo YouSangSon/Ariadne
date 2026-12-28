@@ -27,7 +27,7 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 
 - 로컬 UI 서버가 다른 `Host` 헤더를 거절합니다. 전에는 웹 페이지가 자기 도메인을 127.0.0.1로 돌려 로컬 리포트를 읽을 수 있었습니다.
 - 모든 `PRIVATE KEY` 블록과, 따옴표로 감싸거나 소문자 또는 `SecretAccessKey` 형태로 쓴 AWS 비밀 키를 가립니다.
-- 지금 쓰이는 토큰 형식을 가리지 못하던 문제. 2026년 10월부터 쓰는 GitHub Actions 토큰은 서명이 출력에 그대로 남았습니다. GitLab, PyPI, Hugging Face, Vault, Azure 토큰, AWS 임시 키, Basic 자격증명, 끝 줄이 잘린 private key는 전혀 가리지 못했습니다.
+- 지금 쓰이는 토큰 형식을 가리지 못하던 문제. 2026년 10월부터 쓰는 GitHub Actions 토큰은 서명이 출력에 그대로 남았습니다. GitLab, PyPI, Hugging Face, Vault, Azure 토큰, AWS 임시 키, Basic 자격증명, 끝 줄이 잘린 private key는 전혀 가리지 못했습니다. base64로 담긴 private key, 줄마다 로그 머리말이 붙은 private key, HAR 파일의 자격증명, 사용자 이름에 `@`가 있는 URL의 비밀번호도 가리지 못했습니다.
 - 한 파일에 같은 표식이 반복되면 가리는 데 몇 분이 걸리던 문제.
 
 ### 수정

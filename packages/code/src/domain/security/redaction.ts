@@ -19,7 +19,7 @@ const PROVIDER_TOKENS = [
   String.raw`ATATT3[\w=-]{60,}`, // Atlassian
   String.raw`GOCSPX-[\w-]{20,}`, // Google OAuth
   String.raw`xapp-\d-[\w-]{20,}`, // Slack app
-  String.raw`hooks\.slack\.com\\?/(?:services|workflows|triggers)\\?/(?:[\w+/]|\\/){40,}`,
+  String.raw`hooks\.slack\.com\\?/(?:services|workflows|triggers)\\?/(?:[\w+/]|\\/){40,1000}`,
   String.raw`[\w~.]{3}\dQ~[\w~.-]{31,34}`, // Azure client secret
   String.raw`(?:Account|SharedAccess)Key=(?:[A-Za-z0-9+/]|\\[/u]){43,200}={1,2}`, // Azure Storage, Service Bus
   String.raw`glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}`, // Grafana
@@ -37,6 +37,11 @@ const PROVIDER_TOKENS = [
   String.raw`AGE-SECRET-KEY-1[A-Z0-9]{58}`
 ];
 
+// Only words behind a fixed prefix make a name or a placeholder: hvs.getConfiguration, xoxb-your-bot-token. A missing
+// digit does not, because some real tokens hold none.
+const isWords = (found: string) => found.length <= 100 && /^(?:gl[a-z]+-|hv[sbr]\.|whsec_|xox[a-z]-)[A-Z]?[a-z]{2,}(?:(?:[_.-][A-Z]?|[A-Z])[a-z]{2,})*[_.-]*$/.test(found);
+const findToken: Find = ({ 0: found, index }) => (isWords(found) ? undefined : [index, index + found.length]);
+
 // The secret key after its name. A value assigned to the name counts from 24 characters. Further away, as in
 // `os.environ["..."] = "..."`, only the 40 characters that AWS uses count.
 const AWS_SECRET_NAME = /secret[\s_-]?access[\s_-]?key/gi;
@@ -44,8 +49,10 @@ const AWS_SECRET_NAME = /secret[\s_-]?access[\s_-]?key/gi;
 const AWS_VALUE = String.raw`(?:[A-Za-z0-9/+]|\\/|\\u00(?:2[BbFf]|3[Dd]))`;
 const AWS_ASSIGNED = new RegExp(String.raw`^([\\"'*\x60]*(?:\s*\[[^\]\s]{0,24}\])?(?:[\\"',\s]{0,60}(?:value|Value|VALUE)[\\"']*)?(?:\s*(?::=|=>|[=:|])|>)[\\"'*\x60\s]*)(${AWS_VALUE}+={0,2})`);
 const AWS_RUN = new RegExp(String.raw`(${AWS_VALUE}+)|\\(?:u[\dA-Fa-f]{4}|.)`, 'g');
-// `(` or `.name` behind it makes a function or variable name, a part of only letters or digits a path.
-const NAME_GOES_ON = /^(?:[(_-]|\.\w)/;
+// `(` or `.name` behind a value that is short or made of words makes a function or variable name, a part of only
+// letters or digits a path.
+const WORDS = /^[A-Z\d/]*(?:[a-z]{2,}[A-Z\d/]+)*(?:[a-z]{2,})?$/;
+const isName = (value: string, behind: string) => /^(?:[(_-]|\.\w)/.test(behind) && (value.length < 40 || WORDS.test(value));
 const isPath = (value: string) => value.includes('/') && value.split('/').some((part) => /^(?:[a-z]{4,}|\d{4,})$/.test(part));
 
 function awsSecret(text: string, from: number): [start: number, end: number] | undefined {
@@ -54,7 +61,7 @@ function awsSecret(text: string, from: number): [start: number, end: number] | u
   if (assigned) {
     const [whole, before = '', value = ''] = assigned;
     const letters = /^[A-Za-z/+]{40}$/.test(value);
-    if (((value.length >= 24 && /\d/.test(value)) || letters) && !isPath(value) && !NAME_GOES_ON.test(rest.slice(whole.length))) {
+    if (((value.length >= 24 && /\d/.test(value)) || letters) && !isPath(value) && !isName(value, rest.slice(whole.length))) {
       return [from + before.length, from + whole.length];
     }
   }
@@ -62,28 +69,30 @@ function awsSecret(text: string, from: number): [start: number, end: number] | u
     if (run.index > 160) return undefined;
     const [whole, value = ''] = run;
     const end = run.index + whole.length;
-    if (value.replace(/\\(?:u....|\/)/g, '/').length === 40 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && !NAME_GOES_ON.test(rest.slice(end))) {
+    if (value.replace(/\\(?:u....|\/)/g, '/').length === 40 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && !isName(value, rest.slice(end))) {
       return [from + run.index, from + end];
     }
   }
   return undefined;
 }
 
-// Names such as `keyJson.data.x` hold `eyJ` too. A token starts where the text decodes to `{"key":`.
+// Names such as `keyJson.data.x` hold `eyJ` too. A token starts where the text decodes to `{"key":`,
+// with or without white space after the brace.
 function jwtStart(run: string): number {
-  for (let at = run.indexOf('eyJ'); at >= 0; at = run.indexOf('eyJ', at + 1)) {
-    if (/^\{"[\w#+./:-]+"[ \t\r\n]*:/.test(Buffer.from(run.slice(at, at + 88), 'base64url').toString('latin1'))) return at;
+  for (const { index } of run.matchAll(/ey[AJ]|ew[ok0]/g)) {
+    if (/^\{[ \t\r\n]*"[\w#+./:-]+"[ \t\r\n]*:/.test(Buffer.from(run.slice(index, index + 88), 'base64url').toString('latin1'))) return index;
   }
   return -1;
 }
 
-const AUTHORIZATION = String.raw`authorization[\\"'*\x60]*\s*[:=,][\\"'*\x60\s]*`;
+// A HAR file or a list keeps the name and the value apart: "name":"Authorization","value":"Basic ..."
+const AUTHORIZATION = String.raw`authorization[\\"'*\x60]*\s*(?:,?[\\"'\s]{0,60}value[\\"']*\s*)?[:=,][\\"'*\x60\s]*`;
 
 const PORT = /^(?:\d{1,5}|%d|(?:[$%{(<]+[\w.]*)?(?:[Pp]ort|PORT))[/?,;|)\]}>\\"'`]/;
-// `localhost:3000,` holds a port. Any other name may be a user, so its port counts only in a web address, before a path
-// or a closing mark.
+// `localhost:3000,` holds a port. Any other name may be a user, so its port counts only in an address whose path
+// often holds an `@`, before that path or a closing mark.
 const LOCAL_HOST = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})$/i;
-const WEB = /(?:https?|wss?):\\*\/\\*\/$/i;
+const WEB = /(?:https?|wss?|oci|docker|ssh|kafka):\\*\/\\*\/$/i;
 
 // One string was closed and the next one began, so the `@` belongs to a mail address in that one.
 const NEXT_STRING = /["'`](?:[,;:}\])>]|\\[nrt])[^"'`]*["'`]|mailto:/;
@@ -104,11 +113,16 @@ const PLACEHOLDERS = [
 // The second branch is a string joined in code: "postgres://app:"+password+"@db"
 const PLACEHOLDER = new RegExp(String.raw`^["'\x60]{0,2}(?:${PLACEHOLDERS.join('|')})["'\x60]{0,2}$|^["'\x60][+.&|].*[+.&|]["'\x60]$`);
 // A default is a literal password: ${DB_PASSWORD:-hunter2}, ${db.password:hunter2}, ${process.env.PW||'hunter2'}
-const DEFAULT_VALUE = /^["'`]{0,2}[$#%]\{(?:(?:[\w.]+:[-=]|[A-Z\d_]+[-=])[^$}]|[\w.]{4,}:[^$}?+=-]|[^}]*(?:\|\||\?\?)["'`])/;
+const DEFAULT_VALUE = /^["'`]{0,2}[$#%]\{(?:(?:[\w.-]+:[-=]|[A-Z\d_]+[-=])[^$}]|(?:[\w.-]{4,}|[Pp][Ww][Dd]?):[^$}?+=-]|[^}]*(?:\|\||\?\?)["'`])/;
+
+// `3306/app?owner=a`
+const PORT_AND_QUERY = /^\d{1,5}\/[\w.-]*\?[\w.-]+=/;
 
 function isPort(address: string, host: string, text: string): boolean {
   const port = PORT.exec(text)?.[0];
-  return port !== undefined && (LOCAL_HOST.test(host) || (WEB.test(address) && !/[,;|]$/.test(port)));
+  // In `ssh://git@host:22` and `ssh://git@host:team/app.git@v1` the host stands before the colon.
+  if (host.includes('@') && (port !== undefined || text.includes('/'))) return true;
+  return port !== undefined && (LOCAL_HOST.test(host) || PORT_AND_QUERY.test(text) || (WEB.test(address) && !/[,;|]$/.test(port)));
 }
 
 function isPassword(address: string, user: string, value: string): boolean {
@@ -128,7 +142,7 @@ function isPassword(address: string, user: string, value: string): boolean {
 // scheme stays.
 function urlWithPassword(scheme: string, mark: string): SecretPattern {
   return [
-    new RegExp(String.raw`((\\(?:u[\dA-Fa-f]{4}|x[\dA-Fa-f]{2}|[a-z]))?${scheme}:\\*\/\\*\/)(?!\[)([^\s:@/]*):((?:(?!:\\*\/\\*\/)[^\s@]){1,512})@(?!sha256:)[^\s/](?:(?![A-Za-z][A-Za-z0-9+.-]{0,30}:\\*\/\\*\/)[^\s/])*`, 'g'),
+    new RegExp(String.raw`((\\(?:u[\dA-Fa-f]{4}|x[\dA-Fa-f]{2}|[a-z]))?${scheme}:\\*\/\\*\/)(?!\[)([^\s:@/]*(?:@[\w.-]+)?):((?:(?!:\\*\/\\*\/)[^\s@]){1,512})@(?!sha256:)[^\s/](?:(?![A-Za-z][A-Za-z0-9+.-]{0,30}:\\*\/\\*\/)[^\s/])*`, 'g'),
     mark,
     ({ 0: url, 1: address = '', 2: escape = '', 3: user = '', 4: value = '', index }) => (isPassword(address, user, value) ? [index + escape.length, index + url.length] : undefined)
   ];
@@ -136,31 +150,43 @@ function urlWithPassword(scheme: string, mark: string): SecretPattern {
 
 const PRIVATE_KEY = String.raw`(?:\w+ )*PRIVATE KEY(?: BLOCK)?-----`;
 
-// A key that lost its first lines. Goes back from the END line over the base64 lines before it.
+// A key that lost its first lines. Goes back from the END line over base64 lines of 40 characters or more. Quotes, line
+// numbers or a log prefix may stand between them, and a short last line before the END line, so the first step reaches
+// further. Its line needs both cases and a digit, which a path or a name rarely has.
+const KEY_CHARACTER = /[A-Za-z0-9+/]/;
 function orphanKeyStart(text: string, end: number): number {
   let start = end;
-  for (let at = end; ;) {
-    const line = /(?:^|\\[nr]|[^\w+/\\])([A-Za-z0-9+/]+={0,2})(?:\\[nr]|\s){1,20}$/.exec(text.slice(Math.max(0, at - 200), at));
-    if (!line || (line[1]!.length < 40 && at !== end)) return start;
-    at -= line[0].length - line[0].indexOf(line[1]!);
-    if (line[1]!.length >= 40) start = at;
+  for (let at = end; at > 0 && start - at < (start === end ? 240 : 80) && !text.startsWith('-----', at - 5);) {
+    const last = at;
+    while (at > 0 && KEY_CHARACTER.test(text.charAt(at - 1))) at--;
+    const line = text.slice(at, last);
+    if (line === '') at--;
+    else if (line.length >= 40 && (start !== end || (/[a-z]/.test(line) && /[A-Z]/.test(line) && /\d/.test(line)))) {
+      // The `n` of an escaped line break is not part of the key.
+      start = text[at - 1] === '\\' && /^[nr]/.test(line) ? at + 1 : at;
+    }
   }
+  return start;
 }
+
+// V8 spends stack on every character of `X{20,}` and throws a RangeError on a run of about 6 million characters.
+// `X{20}X*` means the same and does not.
+const withoutStack = (regex: RegExp) => new RegExp(regex.source.replace(/(\[(?:\\.|[^\]\\])+\]|\\w)\{(\d+),\}/g, '$1{$2}$1*'), regex.flags);
 
 // The shapes that must match, the prose that must not and the inputs that must stay fast are in the
 // repository's contracts/core/secret-shapes-v1/cases.json, which every secret filter runs.
-export const secretPatterns: SecretPattern[] = [
+const patterns: SecretPattern[] = [
   [new RegExp(String.raw`${START}sk-[\w-]{20,}`, 'g'), '[REDACTED_OPENAI_KEY]'],
   [/[sr]k_(?:live|test)_[A-Za-z0-9]{20,}/g, '[REDACTED_STRIPE_KEY]'],
   // The JWT pattern below takes `ghs_<app id>_<JWT>`, the form in use since October 2026, with its signature.
   [/(?:gh[opsru]|github_pat)_[A-Za-z0-9]{20}[\w-]*/g, '[REDACTED_GITHUB_TOKEN]'],
-  [/xox[a-eoprs]-[\w%/+=-]{10,}/g, '[REDACTED_SLACK_TOKEN]'],
+  [/xox[a-eoprs]-[\w%/+=-]{10,}/g, '[REDACTED_SLACK_TOKEN]', findToken],
   // A secret key right after the id, as in the console's CSV file or an s3fs password file, goes with it.
   [/A[KS]IA[0-9A-Z]{16}(?![0-9A-Z])(?:[\\"'\s,:;|]{1,6}[A-Za-z0-9/+]{40,})?/g, '[REDACTED_AWS_ACCESS_KEY]'],
   [AWS_SECRET_NAME, '[REDACTED_AWS_SECRET_ACCESS_KEY]', ({ 0: name, index }, text) => awsSecret(text, index + name.length)],
   [/AIza[\w-]{35}/g, '[REDACTED_GOOGLE_API_KEY]'],
   [/npm_[A-Za-z0-9]{36}/g, '[REDACTED_NPM_TOKEN]'],
-  [new RegExp(PROVIDER_TOKENS.join('|'), 'g'), '[REDACTED_PROVIDER_TOKEN]'],
+  [new RegExp(PROVIDER_TOKENS.join('|'), 'g'), '[REDACTED_PROVIDER_TOKEN]', findToken],
   // Before the Bearer pattern, so a JWT without a header is still caught. An encrypted JWT has five parts and
   // the second may be empty. Starting only where a run of characters starts keeps repeated `eyJ` linear.
   [
@@ -168,15 +194,15 @@ export const secretPatterns: SecretPattern[] = [
     '[REDACTED_JWT]',
     ({ 0: parts, 1: first = '', index }) => (jwtStart(first) < 0 ? undefined : [index + jwtStart(first), index + parts.length])
   ],
-  // `YOUR_ACCESS_TOKEN_HERE` is a placeholder and `OAuth2AuthenticationToken` a name.
+  // 20 characters behind the header name, 24 without it. `YOUR_ACCESS_TOKEN_HERE` is a placeholder and `OAuth2AuthenticationToken` a name.
   [
-    /(bearer\s+)([A-Za-z0-9._~+/=-]{24,})/gi,
+    new RegExp(String.raw`((?:${AUTHORIZATION})?bearer\s+)([a-z\d._~+/=-]{20,})`, 'gi'),
     '[REDACTED_BEARER_TOKEN]',
-    ({ 0: whole, 1: scheme = '', 2: value = '', index }) => (/^(?:[A-Z]+(?:_[A-Z]+)+|[A-Z]+[a-z]*\d?(?:[A-Z][a-z]{2,})+)$/.test(value) ? undefined : [index + scheme.length, index + whole.length])
+    ({ 0: whole, 1: scheme = '', 2: value = '', index }) => (/^(?:[A-Z]+(?:_[A-Z]+)+|[A-Z]+[a-z]*\d?(?:[A-Z][a-z]{2,})+)$/.test(value) || (value.length < 24 && !/^a/i.test(scheme)) ? undefined : [index + scheme.length, index + whole.length])
   ],
   // Only a value that decodes to `user:password`.
   [
-    new RegExp(String.raw`(${AUTHORIZATION}basic\s+)([a-z\d+/]{16,}={0,2})`, 'gi'),
+    new RegExp(String.raw`(${AUTHORIZATION}basic\s+)([a-z\d+/]{6,}={0,2})`, 'gi'),
     '[REDACTED_BASIC_AUTH]',
     ({ 0: whole, 1: scheme = '', 2: value = '', index }) => (Buffer.from(value, 'base64').includes(':') ? [index + scheme.length, index + whole.length] : undefined)
   ],
@@ -192,8 +218,11 @@ export const secretPatterns: SecretPattern[] = [
     new RegExp(`-----END ${PRIVATE_KEY}`, 'g'),
     '[REDACTED_PRIVATE_KEY]',
     ({ 0: line, index }, text) => (orphanKeyStart(text, index) < index ? [orphanKeyStart(text, index), index + line.length] : undefined)
-  ]
+  ],
+  // A kubeconfig or Kubernetes Secret holds the whole key file in base64. `PRIVATE KEY` has three spellings there.
+  [/LS0tLS1CRUdJTi[A-Za-z0-9+/]{0,20}?(?:BSSVZBVEUgS0V|QUklWQVRFIEtF|UFJJVkFURSBLRV)[A-Za-z0-9+/]*={0,2}/g, '[REDACTED_PRIVATE_KEY]']
 ];
+export const secretPatterns = patterns.map(([regex, ...rest]): SecretPattern => [withoutStack(regex), ...rest]);
 
 // After a match that `find` refuses, the search goes on right behind the first group, so a real secret inside it is
 // still found.

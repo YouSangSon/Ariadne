@@ -207,6 +207,14 @@ describe("shared secret shapes", () => {
     return fastestLong / fastestShort;
   }
 
+  it("scans one line of 7 million characters without a RangeError", () => {
+    const run = "a".repeat(7_000_000);
+    expect(scanForSecrets(run)).toEqual([]);
+    expect(scanForSecrets(`glpat-1${run}`)).toEqual([
+      { category: "provider-token" },
+    ]);
+  }, 60_000);
+
   // One 1 MB request used to hold the event loop for minutes.
   it("scans repeated markers without quadratic time", () => {
     for (const unit of shapes.repeat) {

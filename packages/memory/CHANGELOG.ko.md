@@ -125,7 +125,8 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   바꾸세요.
 - 비밀값 필터가 지금 쓰이는 토큰 형식을 놓치던 문제. 2026년 10월부터 쓰는
   GitHub Actions 토큰, GitLab·PyPI·npm·Hugging Face·Vault·Azure 토큰, AWS 임시
-  키, Basic 자격증명 등이며 이제 거부합니다.
+  키, Basic 자격증명, base64로 담긴 private key, 사용자 이름에 `@`가 있는 URL의
+  비밀번호 등이며 이제 거부합니다.
   [전체 목록](docs/security.ko.md#secret-스크럽)을 보세요. 전에 저장한 기억은
   다시 검사하지 않습니다.
 - 같은 표식을 반복한 1 MB 요청 하나가 비밀값 필터에서 서버를 몇 분 동안 멈출

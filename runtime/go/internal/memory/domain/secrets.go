@@ -48,7 +48,14 @@ var providerTokens = strings.Join([]string{
 	`AGE-SECRET-KEY-1[A-Z0-9]{58}`,
 }, "|")
 
-var authorization = anyCase("authorization") + `[\\"'*\x60]*\s*[:=,][\\"'*\x60\s]*`
+var tokenWords = regexp.MustCompile(`^(?:gl[a-z]+-|hv[sbr]\.|whsec_|xox[a-z]-)[A-Z]?[a-z]{2,}(?:(?:[_.-][A-Z]?|[A-Z])[a-z]{2,})*[_.-]*$`)
+
+// isWords tells a name or a placeholder, which has only words behind its fixed prefix: hvs.getConfiguration,
+// xoxb-your-bot-token. A missing digit does not, because some real tokens hold none.
+func isWords(found string) bool { return len(found) <= 100 && tokenWords.MatchString(found) }
+
+// A HAR file or a list keeps the name and the value apart: "name":"Authorization","value":"Basic ..."
+var authorization = anyCase("authorization") + `[\\"'*\x60]*\s*(?:,?[\\"'\s]{0,60}` + anyCase("value") + `[\\"']*\s*)?[:=,][\\"'*\x60\s]*`
 
 // secretPatterns ports Node's secret-scrub catalog in order. RE2 has no lookaround, so a few expressions are
 // spelled differently; contracts/core/secret-shapes-v1/cases.json holds what every secret filter must match.
@@ -66,20 +73,28 @@ var secretPatterns = []struct {
 	{"github-token", expression(`gh[opsru]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9]{20}[\w-]{16}`)},
 	{"anthropic-key", expression(tokenStart + `sk-ant-[\w-]{50}`)},
 	{"openai-key", expression(tokenStart + `sk-[\w-]{30}`)},
-	{"private-key-block", expression(`-----(?:BEGIN|END) (?:\w+ )*PRIVATE KEY(?: BLOCK)?-----`)},
+	// A kubeconfig or Kubernetes Secret holds the key file in base64, where `PRIVATE KEY` has three spellings.
+	{"private-key-block", expression(`-----(?:BEGIN|END) (?:\w+ )*PRIVATE KEY(?: BLOCK)?-----|LS0tLS1CRUdJTi[A-Za-z0-9+/]{0,20}?(?:BSSVZBVEUgS0V|QUklWQVRFIEtF|UFJJVkFURSBLRV)`)},
 	{"bearer-token", bearerToken},
 	{"basic-auth", basicAuth},
 	{"jwt", jwt},
 	{"gcp-api-key", expression(`AIza[\w-]{35}`)},
-	{"stripe-key", expression(`[sr]k_(?:live|test)_[A-Za-z0-9]{24}`)},
-	{"slack-token", expression(`xox[a-eoprs]-[\w%/+=-]{10}`)},
+	{"stripe-key", expression(`[sr]k_(?:live|test)_[A-Za-z0-9]{20}`)},
+	{"slack-token", fixedPrefix(`xox[a-eoprs]-[\w%/+=-]{10,}`)},
 	{"npm-token", expression(`npm_[A-Za-z0-9]{36}`)},
-	{"provider-token", expression(providerTokens)},
+	{"provider-token", fixedPrefix(providerTokens)},
 	// user:password@host in a URL of any scheme.
 	{"db-connection-string", urlWithPassword},
 }
 
 func expression(text string) func(string) bool { return regexp.MustCompile(spell(text)).MatchString }
+
+func fixedPrefix(text string) func(string) bool {
+	regex := regexp.MustCompile(`()(?:` + text + `)`)
+	return func(content string) bool {
+		return anyAccepted(content, regex, func(at []int) bool { return !isWords(content[at[0]:at[1]]) })
+	}
+}
 
 // anyAccepted lets accept decide about each candidate of a wide expression. After one that it refuses, the search goes
 // on right behind the first group, so a real secret inside it is still found.
@@ -144,8 +159,10 @@ var (
 	awsRun        = regexp.MustCompile(`(` + awsValue + `+)|\\(?:u[\dA-Fa-f]{4}|[^\n\r\x{2028}\x{2029}])`)
 	awsEscape     = regexp.MustCompile(`\\(?:u....|/)`)
 	awsLetters    = regexp.MustCompile(`^[A-Za-z/+]{40}$`)
-	// `(` or `.name` behind it makes a function or variable name, a part of only letters or digits a path.
+	// `(` or `.name` behind a value that is short or made of words makes a function or variable name, a part of only
+	// letters or digits a path.
 	nameGoesOn = regexp.MustCompile(`^(?:[(_-]|\.\w)`)
+	words      = regexp.MustCompile(`^[A-Z\d/]*(?:[a-z]{2,}[A-Z\d/]+)*(?:[a-z]{2,})?$`)
 	pathPart   = regexp.MustCompile(`(?:^|/)(?:[a-z]{4,}|\d{4,})/|/(?:[a-z]{4,}|\d{4,})$`)
 )
 
@@ -155,6 +172,10 @@ const (
 	capital = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 )
 
+func isName(value, behind string) bool {
+	return nameGoesOn.MatchString(behind) && (len(value) < 40 || words.MatchString(value))
+}
+
 // awsSecret finds the secret key behind its name. A value assigned to the name counts from 24 characters. Further
 // away, as in `os.environ["..."] = "..."`, only the 40 characters that AWS uses count.
 func awsSecret(text string, from int) (start, end int) {
@@ -162,7 +183,7 @@ func awsSecret(text string, from int) (start, end int) {
 	if at := awsAssigned.FindStringSubmatchIndex(rest); at != nil {
 		value := rest[at[4]:at[5]]
 		letters := awsLetters.MatchString(value)
-		if (len(value) >= 24 && strings.ContainsAny(value, digits) || letters) && !pathPart.MatchString(value) && !nameGoesOn.MatchString(rest[at[1]:]) {
+		if (len(value) >= 24 && strings.ContainsAny(value, digits) || letters) && !pathPart.MatchString(value) && !isName(value, rest[at[1]:]) {
 			return from + at[4], from + at[1]
 		}
 	}
@@ -175,7 +196,7 @@ func awsSecret(text string, from int) (start, end int) {
 		}
 		value := rest[at[2]:at[3]]
 		if len(awsEscape.ReplaceAllString(value, "/")) == 40 && strings.ContainsAny(value, lower) && strings.ContainsAny(value, capital) &&
-			strings.ContainsAny(value, digits) && !nameGoesOn.MatchString(rest[at[1]:]) {
+			strings.ContainsAny(value, digits) && !isName(value, rest[at[1]:]) {
 			return from + at[0], from + at[1]
 		}
 	}
@@ -193,17 +214,20 @@ func firstUnits(text string, n int) string {
 	return text
 }
 
-var jsonObject = regexp.MustCompile(`^\{"[\w#+./:-]+"[ \t\r\n]*:`)
+var (
+	jsonObject = regexp.MustCompile(`^\{[ \t\r\n]*"[\w#+./:-]+"[ \t\r\n]*:`)
+	jwtPrefix  = regexp.MustCompile(`ey[AJ]|ew[ok0]`)
+)
 
 // jwtStart finds where a token starts in a run of its characters, or -1. Names such as `keyJson.data.x` hold `eyJ`
-// too, but a token decodes to `{"key":`.
+// too, but a token decodes to `{"key":`, with or without white space after the brace.
 func jwtStart(run string) int {
 	for at := 0; ; at++ {
-		next := strings.Index(run[at:], "eyJ")
-		if next < 0 {
+		next := jwtPrefix.FindStringIndex(run[at:])
+		if next == nil {
 			return -1
 		}
-		at += next
+		at += next[0]
 		if jsonObject.Match(decode(base64.RawURLEncoding, run[at:min(len(run), at+88)])) {
 			return at
 		}
@@ -228,10 +252,11 @@ const placeholderName = `[A-Za-z_]+|[a-z\d]*_[a-z\d_]*|[A-Z\d]*_[A-Z\d_]*`
 
 var (
 	port = regexp.MustCompile(`^(?:\d{1,5}|%d|(?:[$%{(<]+[\w.]*)?(?:[Pp]ort|PORT))[/?,;|)\]}>\\"'\x60]`)
-	// `localhost:3000,` holds a port. Any other name may be a user, so its port counts only in a web address, before a
-	// path or a closing mark.
-	localHost = regexp.MustCompile(`^(?:[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|\d{1,3}(?:\.\d{1,3}){3})$`)
-	web       = regexp.MustCompile(`(?:[Hh][Tt][Tt][Pp][Ss]?|[Ww][Ss][Ss]?)$`)
+	// `localhost:3000,` holds a port. Any other name may be a user, so its port counts only in an address whose
+	// path often holds an `@`, before that path or a closing mark.
+	localHost    = regexp.MustCompile(`^(?:[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|\d{1,3}(?:\.\d{1,3}){3})$`)
+	web          = regexp.MustCompile(`(?:[Hh][Tt][Tt][Pp][Ss]?|[Ww][Ss][Ss]?|[Oo][Cc][Ii]|[Dd][Oo][Cc][Kk][Ee][Rr]|[Ss][Ss][Hh]|[Kk][Aa][Ff][Kk][Aa])$`)
+	portAndQuery = regexp.MustCompile(`^\d{1,5}/[\w.-]*\?[\w.-]+=`) // `3306/app?owner=a`
 	// One string was closed and the next one began, so the `@` belongs to a mail address in that one.
 	nextString  = regexp.MustCompile(`["'\x60](?:[,;:}\])>]|\\[nrt])[^"'\x60]*["'\x60]|mailto:`)
 	placeholder = regexp.MustCompile(`^["'\x60]{0,2}(?:` + strings.Join([]string{
@@ -247,12 +272,16 @@ var (
 		// The last branch is a string joined in code: "postgres://app:"+password+"@db"
 	}, "|") + `)["'\x60]{0,2}$|^["'\x60][+.&|].*[+.&|]["'\x60]$`)
 	// A default is a literal password: ${DB_PASSWORD:-hunter2}, ${db.password:hunter2}, ${process.env.PW||'hunter2'}
-	defaultValue = regexp.MustCompile(`^["'\x60]{0,2}[$#%]\{(?:(?:[\w.]+:[-=]|[A-Z\d_]+[-=])[^$}]|[\w.]{4,}:[^$}?+=-]|[^}]*(?:\|\||\?\?)["'\x60])`)
+	defaultValue = regexp.MustCompile(`^["'\x60]{0,2}[$#%]\{(?:(?:[\w.-]+:[-=]|[A-Z\d_]+[-=])[^$}]|(?:[\w.-]{4,}|[Pp][Ww][Dd]?):[^$}?+=-]|[^}]*(?:\|\||\?\?)["'\x60])`)
 )
 
 func isPort(address, host, text string) bool {
 	end := port.FindStringIndex(text)
-	return end != nil && (localHost.MatchString(host) || web.MatchString(address) && !strings.ContainsRune(",;|", rune(text[end[1]-1])))
+	// In `ssh://git@host:22` and `ssh://git@host:team/app.git@v1` the host stands before the colon.
+	if strings.Contains(host, "@") && (end != nil || strings.Contains(text, "/")) {
+		return true
+	}
+	return end != nil && (localHost.MatchString(host) || portAndQuery.MatchString(text) || web.MatchString(address) && !strings.ContainsRune(",;|", rune(text[end[1]-1])))
 }
 
 func isPassword(address, user, value string) bool {
@@ -300,19 +329,19 @@ func utf16Length(text string) (units int) {
 	return units
 }
 
-var beforePassword = regexp.MustCompile(spell(`(:\\*/\\*/)((?:[^\s:@/\[][^\s:@/]*)?):`))
+var beforePassword = regexp.MustCompile(spell(`(:\\*/\\*/)((?:[^\s:@/\[][^\s:@/]*)?(?:@[\w.-]+)?):`))
 
 func urlWithPassword(content string) bool {
 	return anyAccepted(content, beforePassword, func(at []int) bool {
 		value, end := credentials(content[at[1]:])
-		return end >= 0 && isPassword(content[max(0, at[0]-5):at[0]], content[at[4]:at[5]], value)
+		return end >= 0 && isPassword(content[max(0, at[0]-6):at[0]], content[at[4]:at[5]], value)
 	})
 }
 
 var (
 	bearer           = regexp.MustCompile(spell(`(` + authorization + `|\b|\\[NRTnrt])` + anyCase("bearer") + `\s+([\w.~+/=-]{20,})`))
 	lettersAndDigits = regexp.MustCompile(`[A-Za-z0-9]{16,}`)
-	basic            = regexp.MustCompile(spell(`(` + authorization + anyCase("basic") + `\s+)([A-Za-z0-9+/]{16,})`))
+	basic            = regexp.MustCompile(spell(`(` + authorization + anyCase("basic") + `\s+)([A-Za-z0-9+/]{6,})`))
 	jwtParts         = regexp.MustCompile(`([\w-]{9,})\.[\w-]*\.[\w-]{16}`)
 )
 

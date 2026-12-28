@@ -281,6 +281,12 @@ test('redaction of repeated markers does not take quadratic time', () => {
   }
 });
 
+test('redaction of one line of 7 million characters does not throw a RangeError', () => {
+  const run = 'a'.repeat(7_000_000);
+  assert.ok(redactSecretPatterns(run) === run);
+  assert.equal(redactSecretPatterns(`glpat-1${run}`), '[REDACTED_PROVIDER_TOKEN]');
+});
+
 test('redactSecrets redacts before truncation', () => {
   const input = `${'a'.repeat(490)}-----BEGIN PRIVATE KEY-----\nsecret\n-----END PRIVATE KEY-----`;
   const redacted = redactSecrets(input);

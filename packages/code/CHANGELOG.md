@@ -27,7 +27,7 @@ The first write moves the database to schema v19. Before that, a [copy of the ol
 
 - The local UI server rejects foreign `Host` headers. A web page could point its own domain at 127.0.0.1 and read local reports.
 - Every `PRIVATE KEY` block and AWS secret keys in quoted, lowercase and `SecretAccessKey` form are redacted.
-- Redaction missed current token formats. A GitHub Actions token in the form used since October 2026 kept its signature in the output. GitLab, PyPI, Hugging Face, Vault and Azure tokens, temporary AWS keys, Basic credentials and a private key cut before its end line were not redacted at all.
+- Redaction missed current token formats. A GitHub Actions token in the form used since October 2026 kept its signature in the output. GitLab, PyPI, Hugging Face, Vault and Azure tokens, temporary AWS keys, Basic credentials and a private key cut before its end line were not redacted at all. Neither were base64-encoded private keys, private keys with a log prefix on each line, credentials in HAR files, and URL passwords whose user name holds an `@`.
 - A repeated marker in one file could stall redaction for minutes.
 
 ### Fixed

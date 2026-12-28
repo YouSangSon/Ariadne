@@ -120,3 +120,9 @@ test('반복되는 표식이 네 배 길어지면 시간도 그만큼만 는다 
     assert.ok(times <= 8, `${JSON.stringify(unit)}: ${times.toFixed(1)} times slower for four times the text`)
   }
 })
+
+test('한 줄이 700만 자여도 예외를 던지지 않는다 (예전에는 RangeError)', () => {
+  const run = 'a'.repeat(7_000_000)
+  assert.deepEqual(scrub(run), { text: run, detections: [] })
+  assert.equal(scrub(`glpat-1${run}`).text, '[REDACTED_PROVIDER_TOKEN]')
+})

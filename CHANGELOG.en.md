@@ -27,7 +27,7 @@ Notable changes to the Ariadne core and CLI. The memory service has its own [cha
 - On macOS, a model could rename an `--include` folder to another letter case, and the files it changed there entered the patch and the check.
 - Settings files of Cargo, Gradle, Maven, Deno and others also count as files that decide what the check runs, and a patch does not hold them. Use `--allow-change` for a task that must change one.
 - A code `task` handed over changes to CI, Git hooks, editor settings and agent instructions as finished, although its check never runs them. It now ends as `blocked` until you allow the path with `--allow-change`, in `run` or in `resume`.
-- The secret filter missed current token formats. A GitHub Actions token in the form used since October 2026 kept its signature, and GitLab, PyPI, Hugging Face, Vault and Azure tokens, temporary AWS keys, Basic credentials and a private key cut before its end line were not redacted at all.
+- The secret filter missed current token formats. A GitHub Actions token in the form used since October 2026 kept its signature, and GitLab, PyPI, Hugging Face, Vault and Azure tokens, temporary AWS keys, Basic credentials and a private key cut before its end line were not redacted at all. Neither were base64-encoded private keys, private keys with a log prefix on each line, credentials in HAR files, and URL passwords whose user name holds an `@`.
 
 ### Fixed
 
