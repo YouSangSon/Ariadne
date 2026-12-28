@@ -45,6 +45,33 @@ try.
 If it fails repeatedly, check `docker compose logs postgres` for
 container-level errors.
 
+<a id="another-c-library"></a>
+### `This database was created by a PostgreSQL image with another C library`
+
+The volume was created by one kind of image, for example `postgres:16-alpine`, and
+now runs under another, for example `pgvector/pgvector:pg16`. The two sort text
+differently, so existing indexes would miss rows and unique indexes would accept
+duplicates. PostgreSQL gives no warning, and `REINDEX` alone does not clear the
+state, so move the data:
+
+1. Start the previous image on the old volume and run `npm run backup:create`.
+2. Start the new image on a new, empty volume. Keep the old volume.
+3. Follow [Production restore](operations.md#production-restore).
+
+If the new image already ran with an earlier Akasha version, look for
+[duplicate records](#duplicate-records-keep-appearing) after the restore. A
+duplicate that breaks a unique index stops the restore with an error.
+
+### Log event `postgres.collation_version_changed`
+
+The C library is the same, but its version changed with the image. Stop the
+writers, then rebuild the indexes once:
+
+```sql
+REINDEX DATABASE memory_os;
+ALTER DATABASE memory_os REFRESH COLLATION VERSION;
+```
+
 ## Runtime errors
 
 ### `MEMORY_API_TOKENS must be set when binding to a non-loopback host`

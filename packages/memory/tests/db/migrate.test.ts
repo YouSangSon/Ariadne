@@ -611,6 +611,31 @@ describe("readPostgresMigrationSql", () => {
   });
 });
 
+// A libc change cannot be produced in one container, so these set what PostgreSQL records in that case.
+describe.skipIf(!process.env.POSTGRES_HOST)("text order of the database", () => {
+  const recordVersion = (pool: PgPool, version: string | null) =>
+    pool.query("UPDATE pg_database SET datcollversion = $1 WHERE datname = current_database()", [version]);
+
+  it("refuses a database whose indexes another C library sorted, and allows a version change", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+    const { rows } = await pool.query<{ actual: string | null }>(
+      "SELECT pg_database_collation_actual_version(oid) AS actual FROM pg_database WHERE datname = current_database()",
+    );
+    const actual = rows[0]!.actual;
+    try {
+      await recordVersion(pool, actual === null ? "2.36" : null);
+      await expect(runMigrations(pool)).rejects.toThrow(/another C library.*troubleshooting/s);
+      if (actual !== null) {
+        await recordVersion(pool, "2.36");
+        await runMigrations(pool);
+      }
+    } finally {
+      await recordVersion(pool, actual);
+      await pool.end();
+    }
+  });
+});
+
 describe("runMigrations", () => {
   it.each([
     {

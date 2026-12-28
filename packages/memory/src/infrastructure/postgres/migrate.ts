@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolvePostgresPoolConfig } from "../configuration/config.js";
+import { rootLogger } from "../observability/logger.js";
 import { createPgPool, type PgPool } from "./connection.js";
 
 const dbDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../db");
@@ -506,6 +507,7 @@ export async function runMigrations(pool: PgPool, options: { always?: boolean } 
   const sha256 = createHash("sha256")
     .update(sql.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim())
     .digest("hex");
+  await assertSameTextOrder(pool);
   if (!options.always && (await isApplied(pool, sha256))) return;
 
   const version = Number.parseInt(MIGRATION_FILES.at(-1)!, 10);
@@ -524,6 +526,31 @@ ${sql}
 INSERT INTO applied_schema (sha256, version) VALUES ('${sha256}', ${version})
   ON CONFLICT (only_row) DO UPDATE SET sha256 = EXCLUDED.sha256, version = EXCLUDED.version;`,
   );
+}
+
+// Text indexes keep the order of the C library that built them. Under another one, lookups miss rows and unique
+// indexes accept duplicates. Alpine (musl) records no version, so PostgreSQL itself does not warn about this change.
+async function assertSameTextOrder(pool: PgPool): Promise<void> {
+  const server = await pool.query<{ version: number }>("SELECT current_setting('server_version_num')::int AS version");
+  if (Number(server.rows[0]?.version) < 150000) return; // recorded since PostgreSQL 15
+  const { rows } = await pool.query<{ recorded: string | null; actual: string | null }>(
+    `SELECT datcollversion AS recorded, pg_database_collation_actual_version(oid) AS actual
+     FROM pg_database WHERE datname = current_database()`,
+  );
+  const { recorded = null, actual = null } = rows[0] ?? {};
+  if ((recorded === null) !== (actual === null)) {
+    throw new Error(
+      "This database was created by a PostgreSQL image with another C library (for example Alpine and then Debian), " +
+        "which sorts text differently, so its indexes would miss rows and accept duplicates. Nothing was changed. " +
+        "Start the previous image again and move the data with a backup, see docs/troubleshooting.md#another-c-library.",
+    );
+  }
+  if (recorded !== actual) {
+    rootLogger.warn(
+      { event: "postgres.collation_version_changed", recorded, actual },
+      "The text order of PostgreSQL may have changed with its image. Run REINDEX DATABASE and then ALTER DATABASE ... REFRESH COLLATION VERSION.",
+    );
+  }
 }
 
 // ALTER TABLE takes an exclusive lock even when it changes nothing, so a start during pg_dump would block every query.

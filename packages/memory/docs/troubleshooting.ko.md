@@ -42,6 +42,31 @@ healthcheck 가 마이그레이션 시작 시점에 green 안 되어 있을 수 
 
 반복 실패 시 `docker compose logs postgres` 로 컨테이너 레벨 에러 확인.
 
+<a id="another-c-library"></a>
+### `This database was created by a PostgreSQL image with another C library`
+
+`postgres:16-alpine` 같은 이미지로 만든 볼륨을 `pgvector/pgvector:pg16` 같은 다른 종류의
+이미지로 띄웠다는 뜻입니다. 두 이미지는 글자를 정렬하는 순서가 달라서, 기존 색인이 행을
+찾지 못하고 유일 색인이 중복을 받아들입니다. PostgreSQL은 경고하지 않고 `REINDEX`만으로는
+이 상태가 풀리지 않으니 데이터를 옮기세요.
+
+1. 이전 이미지를 옛 볼륨으로 띄우고 `npm run backup:create`를 실행합니다.
+2. 새 이미지를 비어 있는 새 볼륨으로 띄웁니다. 옛 볼륨은 남겨 두세요.
+3. [Production 복원](operations.ko.md#production-복원)을 따릅니다.
+
+예전 Akasha 버전이 이미 새 이미지로 실행된 적이 있다면 복원한 뒤 중복 기억이 있는지
+확인하세요. 유일 색인을 어기는 중복이 있으면 복원이 오류로 멈춥니다.
+
+### 로그 이벤트 `postgres.collation_version_changed`
+
+C 라이브러리는 같지만 이미지와 함께 버전이 바뀌었습니다. 쓰는 프로세스를 멈추고 색인을 한 번
+다시 만드세요.
+
+```sql
+REINDEX DATABASE memory_os;
+ALTER DATABASE memory_os REFRESH COLLATION VERSION;
+```
+
 ## 런타임 에러
 
 ### `MEMORY_API_TOKENS must be set when binding to a non-loopback host`

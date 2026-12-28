@@ -381,7 +381,8 @@ docker compose -f compose.yaml -f compose.pgvector.yaml up -d
 ```
 
 **백엔드 전환 시 reindex 필수** (`reindex_memory` 도구) — 백엔드 간 벡터
-차원과 컨텐츠 토폴로지가 다름.
+차원과 컨텐츠 토폴로지가 다름. `postgres:16-alpine` 이 만든 볼륨은 pgvector
+이미지에서 쓸 수 없으므로 [백업으로 옮기세요](troubleshooting.ko.md#another-c-library).
 
 ## Embedding pluggability
 

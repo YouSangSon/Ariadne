@@ -10,6 +10,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Switching an existing volume from `postgres:16-alpine` to the pgvector image, as
+  `compose.pgvector.yaml` does, broke the text indexes without a message: lookups
+  missed rows and duplicates were stored. The server now refuses such a volume. See
+  [how to move the data](docs/troubleshooting.md#another-c-library).
 - `compact_memory` with `dryRun: false` archived every memory of the project,
   even one added a second before, because a memory without an importance scored 0.
   Now only memories with an importance decay, and `durable` ones never do. To

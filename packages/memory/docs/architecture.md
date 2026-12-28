@@ -397,7 +397,9 @@ docker compose -f compose.yaml -f compose.pgvector.yaml up -d
 ```
 
 **Switching backends requires a reindex** (`reindex_memory` tool) —
-vector dimensions and content topology differ between backends.
+vector dimensions and content topology differ between backends. A volume that
+`postgres:16-alpine` created cannot be used by the pgvector image;
+[move the data with a backup](troubleshooting.md#another-c-library).
 
 ## Embedding pluggability
 

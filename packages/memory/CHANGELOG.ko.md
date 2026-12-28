@@ -10,6 +10,10 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ### 수정
 
+- `compose.pgvector.yaml`처럼 `postgres:16-alpine` 볼륨을 pgvector 이미지로 바꿔 띄우면
+  아무 알림 없이 글자 색인이 틀어져, 있는 행을 찾지 못하고 중복이 저장됐습니다. 이제 서버가
+  그런 볼륨을 거부합니다. [데이터를 옮기는 방법](docs/troubleshooting.ko.md#another-c-library)을
+  보세요.
 - `compact_memory` 를 `dryRun: false` 로 실행하면 방금 추가한 것까지 프로젝트의 모든
   기억을 archive하던 문제. importance가 없는 기억의 점수가 0이었기 때문입니다. 이제
   importance가 있는 기억만 decay되고 `durable` 은 decay되지 않습니다. archive된
