@@ -270,9 +270,11 @@ export function createOperatorServer(
           return;
         }
 
-        // Readiness: dependencies are reachable. Returns 503 on any failure
+        // Readiness: Postgres is reachable. Returns 503 without it
         // so a load balancer can drain traffic until the underlying issue
-        // resolves. Unauthenticated by design — orchestrators (k8s, ALB)
+        // resolves. A failed Qdrant or OpenAI is only reported as degraded:
+        // it fails for every replica at once, and draining them all would
+        // stop the requests that still work. Unauthenticated by design — orchestrators (k8s, ALB)
         // should be able to probe without holding a credential.
         if (req.url === "/readyz" && req.method === "GET") {
           if (!options.dependencyProbes) {
@@ -296,7 +298,7 @@ export function createOperatorServer(
             status: report.status,
             checks: report.checks.map(({ name, status, durationMs }) => ({ name, status, durationMs })),
           };
-          if (report.status === "ok") {
+          if (report.status !== "fail") {
             sendOk(res, 200, answer);
           } else {
             res.writeHead(503, { "content-type": "application/json" });

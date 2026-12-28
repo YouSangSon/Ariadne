@@ -341,7 +341,7 @@ describe("runOutboxSweep", () => {
         archiveId: 1,
         organizationId: "org-a",
         qdrantPointIds: ["p1"],
-        attemptCount: 2, // next attempt = 3, < default maxAttempts (5)
+        attemptCount: 2, // next attempt = 3, < maxAttempts
       },
     ];
     const { repo, markQdrantStatus } = makeRepoWithPending(pending);
@@ -363,13 +363,25 @@ describe("runOutboxSweep", () => {
     expect(markQdrantStatus).toHaveBeenCalledWith(1, "pending", "Qdrant 503");
   });
 
+  it("still retries after half a day without Qdrant", async () => {
+    const { repo, markQdrantStatus } = makeRepoWithPending([
+      { archiveId: 1, organizationId: "org-a", qdrantPointIds: ["p1"], attemptCount: 150 },
+    ]);
+    const vectorIndex = { ...makeVectorIndex(), delete: vi.fn().mockRejectedValue(new Error("Qdrant 503")) };
+
+    const result = await runOutboxSweep({ archiveRepository: repo, vectorIndex, logger: SILENT_LOGGER });
+
+    expect(result).toEqual({ scanned: 1, cleaned: 0, retried: 1, failed: 0 });
+    expect(markQdrantStatus).toHaveBeenCalledWith(1, "pending", "Qdrant 503");
+  });
+
   it("gives up and marks failed after maxAttempts", async () => {
     const pending: PendingQdrantCleanup[] = [
       {
         archiveId: 1,
         organizationId: "org-a",
         qdrantPointIds: ["p1"],
-        attemptCount: 4, // next attempt = 5 = default maxAttempts → giveUp
+        attemptCount: 4, // next attempt = 5 = maxAttempts → giveUp
       },
     ];
     const { repo, markQdrantStatus } = makeRepoWithPending(pending);
@@ -383,6 +395,7 @@ describe("runOutboxSweep", () => {
       archiveRepository: repo,
       vectorIndex,
       logger: SILENT_LOGGER,
+      maxAttempts: 5,
     });
 
     expect(result).toEqual({ scanned: 1, cleaned: 0, retried: 0, failed: 1 });
@@ -401,6 +414,7 @@ describe("runOutboxSweep", () => {
       archiveRepository: repo,
       vectorIndex,
       logger: SILENT_LOGGER,
+      maxAttempts: 5,
     });
 
     expect(result).toEqual({ scanned: 2, cleaned: 1, retried: 0, failed: 1 });
@@ -458,6 +472,7 @@ describe("runOutboxSweep", () => {
       archiveRepository: repo,
       vectorIndex,
       logger: SILENT_LOGGER,
+      maxAttempts: 5,
     });
 
     expect(result).toEqual({ scanned: 2, cleaned: 0, retried: 1, failed: 1 });

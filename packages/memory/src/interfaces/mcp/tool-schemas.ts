@@ -236,6 +236,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       ok: z.literal(true),
       memoryId: z.string(),
       summary: z.string(),
+      indexPending: z.boolean().optional(),
     },
   },
   {
@@ -254,6 +255,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       projectKey: z.string(),
       query: z.string(),
       results: z.array(memoryRecordOutputSchema),
+      vectorSearchUnavailable: z.boolean().optional(),
     },
   },
   {
@@ -279,6 +281,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
         maxOutputBytes: z.number().int().positive(),
         omittedCount: z.number().int().nonnegative(),
       }).optional(),
+      vectorSearchUnavailable: z.boolean().optional(),
     },
   },
   {
@@ -405,6 +408,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       ok: z.literal(true),
       updated: z.boolean(),
       memory: memoryRecordOutputSchema.optional(),
+      indexPending: z.boolean().optional(),
     },
   },
   {
@@ -436,6 +440,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       ok: z.literal(true),
       updated: z.boolean(),
       memory: memoryRecordOutputSchema.optional(),
+      indexPending: z.boolean().optional(),
     },
   },
   {

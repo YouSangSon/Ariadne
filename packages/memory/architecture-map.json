@@ -557,6 +557,10 @@
       "layer": "infrastructure",
       "context": "memory"
     },
+    "src/infrastructure/vector/open-on-first-use.ts": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
     "src/vector/qdrant-index.ts": {
       "layer": "compatibility",
       "context": "memory",

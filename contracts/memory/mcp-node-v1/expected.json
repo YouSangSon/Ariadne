@@ -4,7 +4,7 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
-      "packages/memory/src/interfaces/http/server.ts": "5d4f89237efec5a41a902e4f78ed04358e23192d2c08c21fd57ff3c1c1248ed7",
+      "packages/memory/src/interfaces/http/server.ts": "d38fce8956651c5ee39759f59707f079446329c7ab4c36349757d15d5b14ef0c",
       "packages/memory/src/interfaces/http/mcp-http.ts": "98203cc2fc3b1e61d2dc431bb567db4eca864dad04223abbf49d33d9e69e9c1b",
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",
       "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "179a0b2127ff716a5007d7dce15eb3a931b735362daf63e43104fcf93c49a68a",
@@ -13,11 +13,11 @@
       "packages/memory/src/interfaces/mcp/service-tools.ts": "8d2b9203673656c208f649c1abda7b49778e3e6000c9d891cd46559933bf87e8",
       "packages/memory/src/interfaces/mcp/context-tools.ts": "9fa4efa2df7946d320f42cb41a407b4a334ce704574b6d085269fa24e9155797",
       "packages/memory/src/interfaces/mcp/tool-result.ts": "d5755cd1a66c14232d14b0d90b8a549e3dcfcc424ef1b4c4781e68fef69715c9",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "a8ef56877fd59aa2013385186c2c3c3ebcad4b39233e1e6306638c01e7c8c15e",
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "aa27e8fd9fecb7478645296d8698bae615fffb7a8bb9fb26bd4396bfae429118",
       "packages/memory/src/application/tools/tool-utils.ts": "7cb4e1066edae88c450bcdf35a6c460e6b7db077f796fb9d4a8e40c229b18993",
       "packages/memory/src/domain/policies/entity-extraction.ts": "d0d90d462613d5b346603a76ddaf7fa814c46f9742354f16adc6161ab2bdd286",
       "packages/memory/src/domain/policies/memory-revalidation.ts": "f725a728d3671b62fe3bbe4ddb197dd2104b5c9ac52c17a92951e6c877c97068",
-      "packages/memory/src/domain/policies/secret-scrub.ts": "831b17eafdeae5d57391a48c8fdeab5f325c5586fc2f7b40dc02fd7afa2c23f9",
+      "packages/memory/src/domain/policies/secret-scrub.ts": "d4ebc2b0e70bb7289280a2546a13d6c99d7c7910d11e538ec7a80a30000d6fa9",
       "packages/memory/scripts/mcp-contract-goldens.ts": "b6c6c9e101f3fb9c6da99b9a4fb1e389cb8f891d8a83c31d4945c2a6f3cb6ad5"
     },
     "inputs_sha256": "eb3d2f84822a593410b79fd85fee87dd31a8c5f3e502f6756d310c9424500183"
@@ -917,6 +917,9 @@
                           },
                           "summary": {
                             "type": "string"
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -1223,6 +1226,9 @@
                               ],
                               "additionalProperties": {}
                             }
+                          },
+                          "vectorSearchUnavailable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -2619,6 +2625,9 @@
                               "omittedCount"
                             ],
                             "additionalProperties": false
+                          },
+                          "vectorSearchUnavailable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -4061,6 +4070,9 @@
                               "updatedAt"
                             ],
                             "additionalProperties": {}
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -4410,6 +4422,9 @@
                               "updatedAt"
                             ],
                             "additionalProperties": {}
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -5446,6 +5461,9 @@
                           },
                           "summary": {
                             "type": "string"
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -5752,6 +5770,9 @@
                               ],
                               "additionalProperties": {}
                             }
+                          },
+                          "vectorSearchUnavailable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -7148,6 +7169,9 @@
                               "omittedCount"
                             ],
                             "additionalProperties": false
+                          },
+                          "vectorSearchUnavailable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -8590,6 +8614,9 @@
                               "updatedAt"
                             ],
                             "additionalProperties": {}
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -8939,6 +8966,9 @@
                               "updatedAt"
                             ],
                             "additionalProperties": {}
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -12406,6 +12436,9 @@
                           },
                           "summary": {
                             "type": "string"
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -12712,6 +12745,9 @@
                               ],
                               "additionalProperties": {}
                             }
+                          },
+                          "vectorSearchUnavailable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -14108,6 +14144,9 @@
                               "omittedCount"
                             ],
                             "additionalProperties": false
+                          },
+                          "vectorSearchUnavailable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -15550,6 +15589,9 @@
                               "updatedAt"
                             ],
                             "additionalProperties": {}
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -15899,6 +15941,9 @@
                               "updatedAt"
                             ],
                             "additionalProperties": {}
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -17375,6 +17420,9 @@
                           },
                           "summary": {
                             "type": "string"
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -17681,6 +17729,9 @@
                               ],
                               "additionalProperties": {}
                             }
+                          },
+                          "vectorSearchUnavailable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -19077,6 +19128,9 @@
                               "omittedCount"
                             ],
                             "additionalProperties": false
+                          },
+                          "vectorSearchUnavailable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -20519,6 +20573,9 @@
                               "updatedAt"
                             ],
                             "additionalProperties": {}
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -20868,6 +20925,9 @@
                               "updatedAt"
                             ],
                             "additionalProperties": {}
+                          },
+                          "indexPending": {
+                            "type": "boolean"
                           }
                         },
                         "required": [

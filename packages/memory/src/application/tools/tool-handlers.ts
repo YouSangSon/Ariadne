@@ -39,6 +39,8 @@ import { createRepositoryAccess } from "./tool-repository-access.js";
 import { mayUseScope } from "./user-scope.js";
 import { assertAllowedValue, assertOptionalAllowedValue, assertOptionalPositiveInteger, assertOptionalPostgresInteger, assertPositiveInteger, assertProvidedScopeIdentifiers, ensureGovernanceCanonicalMode, normalizeLimit, optionalNonBlankText, requireProjectKey, requireUserScopeId, summarize, SUPPORTED_DURABILITY_VALUES, SUPPORTED_MEMORY_KINDS, SUPPORTED_SCOPE_TYPES, toMemoryType } from "./tool-utils.js";
 
+type RetrievedRecords = { records: SearchMemoryResult[]; vectorSearchUnavailable?: boolean };
+
 export function createToolHandlers(input: {
   runtime: ToolRuntime;
   options: CreateToolRegistryOptions;
@@ -95,16 +97,54 @@ export function createToolHandlers(input: {
     return record !== null && !mayUseScope(caller, record);
   }
 
+  function warnIndexPending(err: unknown): void {
+    baseLogger.warn({ event: "memory.index_pending", err }, "the memory is saved; the ingest sweeper indexes it later");
+  }
+
+  // The change was committed with its index job, so a failed refresh is not a failed change.
+  async function refreshIndex(
+    services: CanonicalServices,
+    record: SearchMemoryResult,
+    job: IngestJob | undefined,
+  ): Promise<{ indexPending?: true }> {
+    try {
+      await refreshCanonicalMemoryIndex({
+        job,
+        reuseUnchangedChunks: Boolean(services.writes),
+        chunkRepository: services.chunkRepository,
+        ingestJobs: services.ingestJobs,
+        embeddings: services.embeddings,
+        vectorIndex: services.vectorIndex,
+        embedding: canonicalEmbeddingConfig(services),
+        record,
+      });
+      return {};
+    } catch (err: unknown) {
+      if (!job) throw err;
+      warnIndexPending(err);
+      return { indexPending: true };
+    }
+  }
+
   async function retrieveRecordsWithCanonicalServices(
     services: CanonicalServices,
     serviceInput: RetrieveMemoryServiceInput,
-  ): Promise<SearchMemoryResult[]> {
-    const vector = await services.embeddings.embed(serviceInput.query);
+  ): Promise<RetrievedRecords> {
+    let vectorSearchUnavailable = false;
+    const onVectorSearchFailed = (err: unknown): void => {
+      vectorSearchUnavailable = true;
+      baseLogger.warn({ event: "search.vector_failed", err }, "the vector search failed; only text was searched");
+    };
+    const vector = await services.embeddings.embed(serviceInput.query).catch((err: unknown) => {
+      onVectorSearchFailed(err);
+      return undefined;
+    });
 
-    return retrieveMemoryFromQdrant({
+    const records = await retrieveMemoryFromQdrant({
       vectorIndex: services.vectorIndex,
       repository: services.repository,
       vector,
+      onVectorSearchFailed,
       query: serviceInput.query,
       organizationId: serviceInput.organizationId,
       // Default-strict: undefined organizationId throws unless the operator
@@ -116,6 +156,7 @@ export function createToolHandlers(input: {
       userScopeId: serviceInput.userScopeId,
       limit: serviceInput.limit,
     });
+    return { records, ...(vectorSearchUnavailable ? { vectorSearchUnavailable } : {}) };
   }
 
   async function resolveRecords(input: {
@@ -125,7 +166,7 @@ export function createToolHandlers(input: {
     userScopeId?: string;
     includeUser?: boolean;
     limit?: number;
-  }): Promise<SearchMemoryResult[]> {
+  }): Promise<RetrievedRecords> {
     assertProvidedScopeIdentifiers(input);
     const limit = normalizeLimit(input.limit);
     const projectKey = requireProjectKey(input.projectKey, "project");
@@ -133,13 +174,13 @@ export function createToolHandlers(input: {
     const userScopeId = findSearchUserScopeId(input);
 
     if (options.retrieveMemory) {
-      return options.retrieveMemory({
+      return { records: await options.retrieveMemory({
         organizationId,
         projectKey,
         userScopeId,
         query: input.query,
         limit,
-      });
+      }) };
     }
 
     if (hasOverrides) {
@@ -148,8 +189,7 @@ export function createToolHandlers(input: {
           projectKey,
           includeUser: input.includeUser,
         },
-        ({ projectRepository, userRepository }) =>
-          collectRecords({
+        async ({ projectRepository, userRepository }) => ({ records: await collectRecords({
             query: input.query,
             limit,
             organizationId,
@@ -158,7 +198,7 @@ export function createToolHandlers(input: {
             userScopeId,
             userRepository:
               input.includeUser === false ? undefined : userRepository,
-          }),
+          }) }),
       );
     }
 
@@ -188,6 +228,7 @@ export function createToolHandlers(input: {
       const userScopeId =
         scope === "user" ? findUserScopeId(toolInput.userScopeId) : undefined;
 
+      let indexPending = false;
       const createdRecord = hasOverrides
         ? await withRepositories(
             {
@@ -215,6 +256,10 @@ export function createToolHandlers(input: {
         : await withCanonicalServices((services) =>
             writeCanonicalMemory({
               writes: services.writes,
+              onIndexPending: (err) => {
+                indexPending = true;
+                warnIndexPending(err);
+              },
               repository: services.repository,
               chunkRepository: services.chunkRepository,
               ingestJobs: services.ingestJobs,
@@ -241,6 +286,7 @@ export function createToolHandlers(input: {
         ok: true,
         memoryId: String(createdRecord.id),
         summary: summarize(toolInput.content),
+        ...(indexPending ? { indexPending } : {}),
       };
     },
 
@@ -250,7 +296,7 @@ export function createToolHandlers(input: {
       const projectKey = requireProjectKey(toolInput.projectKey, "project");
       const query = toolInput.query.trim();
 
-      const results = await resolveRecords({
+      const { records: results, ...availability } = await resolveRecords({
         organizationId: toolInput.organizationId?.trim(),
         projectKey,
         query,
@@ -264,6 +310,7 @@ export function createToolHandlers(input: {
         projectKey,
         query,
         results,
+        ...availability,
       };
     },
 
@@ -279,14 +326,14 @@ export function createToolHandlers(input: {
         !hasOverrides && !options.retrieveMemory;
       const builtPack = useServiceBackedPack
         ? await withCanonicalServices(async (services) => {
-            const records = await retrieveRecordsWithCanonicalServices(services, {
+            const retrieved = await retrieveRecordsWithCanonicalServices(services, {
               organizationId,
               projectKey,
               query: task,
               userScopeId: findSearchUserScopeId(toolInput),
               limit: normalizeLimit(toolInput.limit),
             });
-            const result = buildContextPackResult({ projectKey, task, records, maxOutputBytes: toolInput.maxOutputBytes });
+            const result = buildContextPackResult({ projectKey, task, ...retrieved, maxOutputBytes: toolInput.maxOutputBytes });
 
             await services.chunkRepository.createContextPackRun({
               organizationId: organizationId ?? "default",
@@ -299,7 +346,7 @@ export function createToolHandlers(input: {
             return result;
           })
         : await (async () => {
-            const records = await resolveRecords({
+            const retrieved = await resolveRecords({
               organizationId,
               projectKey,
               query: task,
@@ -307,7 +354,7 @@ export function createToolHandlers(input: {
               includeUser: toolInput.includeUser,
               limit: toolInput.limit,
             });
-            return buildContextPackResult({ projectKey, task, records, maxOutputBytes: toolInput.maxOutputBytes });
+            return buildContextPackResult({ projectKey, task, ...retrieved, maxOutputBytes: toolInput.maxOutputBytes });
           })();
 
       return builtPack;
@@ -485,23 +532,11 @@ export function createToolHandlers(input: {
           };
         }
 
-        if (refresh) {
-          await refreshCanonicalMemoryIndex({
-            job,
-            reuseUnchangedChunks: Boolean(services.writes),
-            chunkRepository: services.chunkRepository,
-            ingestJobs: services.ingestJobs,
-            embeddings: services.embeddings,
-            vectorIndex: services.vectorIndex,
-            embedding: canonicalEmbeddingConfig(services),
-            record: memory,
-          });
-        }
-
         return {
           ok: true,
           updated: true,
           memory,
+          ...(refresh ? await refreshIndex(services, memory, job) : {}),
         };
       });
     },
@@ -592,21 +627,11 @@ export function createToolHandlers(input: {
           };
         }
 
-        await refreshCanonicalMemoryIndex({
-          job,
-          reuseUnchangedChunks: Boolean(services.writes),
-          chunkRepository: services.chunkRepository,
-          ingestJobs: services.ingestJobs,
-          embeddings: services.embeddings,
-          vectorIndex: services.vectorIndex,
-          embedding: canonicalEmbeddingConfig(services),
-          record: memory,
-        });
-
         return {
           ok: true,
           updated: true,
           memory,
+          ...await refreshIndex(services, memory, job),
         };
       });
     },

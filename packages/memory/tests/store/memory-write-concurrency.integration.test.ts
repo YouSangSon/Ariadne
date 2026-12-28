@@ -974,6 +974,60 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
     });
   }, 40_000);
 
+  it("saves, edits and finds memories while Qdrant is down, and indexes them when it is back", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, observer } = test;
+      const points = new Map<string, { id: string; payload: { memory_record_id: number } }>();
+      let down = true;
+      const qdrant = http.createServer(async (request, response) => {
+        if (down) { request.socket.destroy(); return; }
+        const body = JSON.parse(Buffer.concat(await request.toArray()).toString() || "{}");
+        const answer = (result: unknown) =>
+          response.setHeader("content-type", "application/json").end(JSON.stringify({ version: "1.14.1", status: "ok", result }));
+        if (request.url!.includes("/points/query")) answer({ points: [...points.values()].map((point) => ({ ...point, score: 0.9 })) });
+        else if (request.url!.includes("/points/delete")) { points.clear(); answer({}); }
+        else if (request.url!.includes("/points")) { for (const point of body.points) points.set(point.id, point); answer({}); }
+        else answer({ exists: true });
+      });
+      await new Promise<void>((resolve) => qdrant.listen(0, "127.0.0.1", resolve));
+      const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined); // the client warns about http
+      for (const [name, value] of Object.entries({
+        DATABASE_URL: databaseUrl, VECTOR_BACKEND: "qdrant", QDRANT_API_KEY: "test-only",
+        QDRANT_URL: `http://127.0.0.1:${(qdrant.address() as net.AddressInfo).port}`,
+        EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8",
+      })) vi.stubEnv(name, value);
+      let services: Awaited<ReturnType<typeof bootstrapCanonicalServices>> | undefined;
+      try {
+        services = await bootstrapCanonicalServices();
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services!) });
+        const scope = { organizationId, projectKey: scopeRef.scopeId };
+        const added = await registry.add_memory({ ...scope, scope: "project", kind: "decision", content: "backups run on heron" });
+        expect(added).toMatchObject({ ok: true, indexPending: true });
+        const memoryId = Number(added.memoryId);
+        expect(await registry.update_memory({ organizationId, memoryId, content: "backups run on osprey" }))
+          .toMatchObject({ updated: true, indexPending: true });
+        const found = await registry.search_memory({ ...scope, query: "osprey" });
+        expect(found).toMatchObject({ vectorSearchUnavailable: true, results: [{ id: memoryId, content: "backups run on osprey" }] });
+        expect(await registry.build_context_pack({ ...scope, task: "osprey" }))
+          .toMatchObject({ vectorSearchUnavailable: true, selectedMemoryIds: [`project:${scopeRef.scopeId}:${memoryId}`] });
+
+        down = false;
+        await observer.query("UPDATE ingest_jobs SET qdrant_next_retry_at = to_timestamp(0) WHERE organization_id = $1", [organizationId]);
+        expect(await runIngestSweep({ ...services, logger: rootLogger })).toMatchObject({ completed: 2, failed: 0, retried: 0 });
+        expect([...points.values()].map((point) => point.payload.memory_record_id)).toEqual([memoryId]);
+        const again = await registry.search_memory({ ...scope, query: "where do the copies go" });
+        expect(again.vectorSearchUnavailable).toBeUndefined();
+        expect(again.results.map((record) => record.id)).toEqual([memoryId]);
+      } finally {
+        qdrant.closeAllConnections();
+        qdrant.close();
+        await services?.close?.();
+        vi.unstubAllEnvs();
+        consoleWarn.mockRestore();
+      }
+    });
+  }, 60_000);
+
   it("lets other organizations read while every write waits for a Qdrant that does not answer", async () => {
     await withFixture(databaseUrl, async (test) => {
       const { organizationId, a } = test;

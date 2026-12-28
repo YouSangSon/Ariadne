@@ -63,7 +63,7 @@ Failure modes:
 | 409 | The memory changed since you read its `expectedRecordDigest` |
 | 429 | Per-token rate limit exhausted |
 | 500 | A failure that you cannot correct. The message is always `internal server error`; the reason is in the server log. MCP tools over HTTP answer with the same text |
-| 503 | `/readyz` saw a dependency outage (see health section), another write kept the memory busy for longer than `PG_LOCK_TIMEOUT_MS`, or a write waited 30 seconds for other writes. In the last two cases nothing was changed; try again after `Retry-After` seconds |
+| 503 | `/readyz` could not reach Postgres (see health section), another write kept the memory busy for longer than `PG_LOCK_TIMEOUT_MS`, or a write waited 30 seconds for other writes. In the last two cases nothing was changed; try again after `Retry-After` seconds |
 
 ## Response shapes
 
@@ -164,8 +164,9 @@ type AddMemoryInput = {
 
 type AddMemoryResult = {
   ok: true;
-  memoryId: string;              // "project:<key>:<id>" or "user:<scopeId>:<id>"
+  memoryId: string;              // the number that update_memory, tag_memory and delete_memory take
   summary: string;
+  indexPending?: true;           // saved; vector search finds it after the ingest sweeper ran
 };
 ```
 
@@ -233,6 +234,7 @@ type SearchMemoryResponse = {
   projectKey: string;
   query: string;
   results: SearchMemoryResult[];
+  vectorSearchUnavailable?: true; // the vector search failed; only text was searched
 };
 ```
 
@@ -290,6 +292,7 @@ type BuildContextPackResult = {
   };
   selectionRationale: ContextPackSelectionRationale[];
   budget?: { maxOutputBytes: number; omittedCount: number };
+  vectorSearchUnavailable?: true; // the vector search failed; only text was searched
 };
 ```
 
@@ -537,6 +540,7 @@ type UpdateMemoryInput = {
 type UpdateMemoryResult = {
   ok: true;
   updated: boolean;
+  indexPending?: true;           // saved; vector search finds the change after the ingest sweeper ran
   memory?: MemoryRecord;
 };
 ```
@@ -548,8 +552,8 @@ Updates the canonical Postgres row, replaces supplied tags, and refreshes entity
 mentions. New `content` without a `summary` also replaces the summary, so corrected
 text does not stay there. To keep your own summary, send it along. Production writers serialize each record on a reserved DB connection.
 Searchable edits commit a pending ingest job with the canonical change before
-chunking or vector writes. Indexing failures return an error while retaining the
-committed change and retry intent.
+chunking or vector writes. When indexing fails, the change stays saved and the
+answer has `indexPending: true`; the ingest sweeper indexes it later.
 
 Archived records remove vectors by organization and record ID without embedding.
 Changing durability back to `durable` or `ephemeral` indexes the latest body.
@@ -599,6 +603,7 @@ type TagMemoryInput = {
 type TagMemoryResult = {
   ok: true;
   updated: boolean;
+  indexPending?: true;           // saved; vector search finds the change after the ingest sweeper ran
   memory?: MemoryRecord;
 };
 ```
@@ -1013,10 +1018,13 @@ Unauthenticated. Always 200 once the process is up. No dependency check.
 
 Unauthenticated. Probes live dependencies and returns:
 
-- **200** with each probe's status when all pass
-- **503** with the same envelope when any dependency is unreachable (drains a
-  load balancer or fails a Kubernetes readiness check). The reason is in the
-  server log as `readyz.failed`, because this route needs no token
+- **200** with each probe's status. `status` is `ok`, or `degraded` when Qdrant
+  or OpenAI is unreachable: memories are still saved and searched as text
+- **503** with the same envelope when Postgres is unreachable (drains a
+  load balancer or fails a Kubernetes readiness check)
+
+The reason of a failure is in the server log as `readyz.failed`, because this
+route needs no token.
 
 The built-in production server (`startOperatorServer`) wires the following
 probes automatically:

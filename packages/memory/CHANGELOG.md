@@ -29,6 +29,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When Qdrant or the embedding service hung, ten waiting saves took every
   database connection and nobody could even list memories. Half of the
   connections now stay free for reads.
+- While Qdrant or the embedding service was down, no memory could be saved, edited
+  or searched, and every replica answered `/readyz` with 503. Now memories are
+  saved (`indexPending: true`) and searched as text (`vectorSearchUnavailable:
+  true`), the server also starts without Qdrant, and `/readyz` answers 200 with
+  `degraded`. Turn on `INGEST_SWEEP_ENABLED` to index those memories later.
+- The sweepers gave up on a record after 5 attempts, which an outage of about a
+  minute used up. They now try for about a day.
 - `npm run db:migrate -- --dry-run` ignored the flag and changed the schema.
   `db:migrate` and `backup:create` now refuse arguments.
 - The memory CLI answers a usage error in one line with exit code 2 instead of

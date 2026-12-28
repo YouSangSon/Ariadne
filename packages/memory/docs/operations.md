@@ -219,7 +219,7 @@ the worker.
 
 ### Stuck rows
 
-Rows with `qdrant_status='failed'` (5+ retries) need manual review:
+Rows with `qdrant_status='failed'` (300 attempts, about a day) need manual review:
 
 ```sql
 SELECT id, organization_id, qdrant_attempt_count, qdrant_last_error
@@ -403,9 +403,10 @@ Key event names to monitor:
 - `GET /readyz` — readiness gate. Always probes Postgres. It also probes
   Qdrant when `VECTOR_BACKEND=qdrant` and OpenAI when
   `EMBEDDING_PROVIDER=openai`. `VECTOR_BACKEND=pgvector` deployments do not
-  require Qdrant for readiness. Returns 200 when all active probes pass, 503
-  when any active dependency is unreachable or takes longer than 2 seconds
-  (OpenAI: 3).
+  require Qdrant for readiness. Returns 503 when
+  Postgres is unreachable or takes longer than 2 seconds. When only Qdrant or
+  OpenAI (3 seconds) fails, it returns 200 with `"status": "degraded"`: memories
+  are still saved and searched as text, so alert on `akasha_dependency_up` 0.
 
 ### Metrics
 

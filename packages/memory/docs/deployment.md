@@ -51,9 +51,9 @@ self-hosted) and run multiple `app` instances behind a load balancer.
 - [ ] **Monitoring** — wire `/readyz` to your orchestrator's readiness probe
       and the pino logs (stderr) to your log aggregator. `/readyz` always
       probes Postgres, probes Qdrant only when `VECTOR_BACKEND=qdrant`, and
-      probes OpenAI only when `EMBEDDING_PROVIDER=openai`. Returns 503 if any
-      active dependency is unreachable, so your orchestrator will drain traffic
-      automatically.
+      probes OpenAI only when `EMBEDDING_PROVIDER=openai`. Returns 503 if
+      Postgres is unreachable, so your orchestrator will drain traffic
+      automatically. Qdrant or OpenAI alone gives 200 with `degraded`.
 
 ## Single-host compose deployment
 
@@ -196,8 +196,8 @@ artifacts and prevent plaintext artifact copies to the remote host.
 
 **Note:** `/readyz` actively probes Postgres, the active vector backend
 (Qdrant only when `VECTOR_BACKEND=qdrant`; pgvector uses Postgres), and OpenAI
-when `EMBEDDING_PROVIDER=openai`. It returns 503 if any active dependency is
-unreachable. Once dependencies recover from a transient failure, the next
+when `EMBEDDING_PROVIDER=openai`. It returns 503 if Postgres is unreachable, and 200
+with `degraded` if only another one is. Once dependencies recover from a transient failure, the next
 request bootstraps the canonical-services singleton again (no app restart
 needed).
 

@@ -11,6 +11,7 @@ import type {
 import { createCanonicalServicesResolver as createResolver } from "../../application/tools/canonical-services.js";
 import { resolvePostgresPoolConfig, resolveServiceConfig } from "../../infrastructure/configuration/config.js";
 import { createAuditLogRepository } from "../../infrastructure/postgres/audit-log-repository.js";
+import { rootLogger } from "../../infrastructure/observability/logger.js";
 import { createMemoryChunkRepository } from "../../infrastructure/postgres/canonical-indexing.js";
 import { createPgPool, type PgPool } from "../../infrastructure/postgres/connection.js";
 import { createGoalRunRepository } from "../../infrastructure/postgres/goal-run-repository.js";
@@ -21,6 +22,7 @@ import { createMemoryRepository } from "../../infrastructure/postgres/memory-rep
 import { createMemoryWriteCoordinator } from "../../infrastructure/postgres/memory-write-coordinator.js";
 import { runMigrations } from "../../infrastructure/postgres/migrate.js";
 import { createQdrantClient } from "../../infrastructure/vector/client.js";
+import { openOnFirstUse } from "../../infrastructure/vector/open-on-first-use.js";
 import { createPgVectorIndex } from "../../infrastructure/vector/pgvector-index.js";
 import { createQdrantVectorIndex } from "../../infrastructure/vector/qdrant-index.js";
 import { createEmbeddingProvider } from "./embedding-factory.js";
@@ -57,8 +59,16 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
         config.qdrant.collectionName,
       );
       // An index over a large collection takes longer to build than a request may wait.
-      await openQdrant().ensureCollection(config.embedding.dimensions);
       vectorIndex = openQdrant(config.remoteCallTimeoutMs);
+      try {
+        await openQdrant().ensureCollection(config.embedding.dimensions);
+      } catch (err: unknown) {
+        rootLogger.warn(
+          { event: "vector.open_failed", err },
+          "the Qdrant collection did not open; memories are saved and searched as text until it does",
+        );
+        vectorIndex = openOnFirstUse(vectorIndex, config.embedding.dimensions);
+      }
     }
 
     const embeddings = createEmbeddingProvider({

@@ -396,8 +396,9 @@ docker compose logs --since 1h app | jq 'select(.level >= 40)'  # warn+
 - `GET /readyz` — readiness gate. Postgres는 항상 프로브합니다. 또한
   `VECTOR_BACKEND=qdrant` 일 때 Qdrant, `EMBEDDING_PROVIDER=openai` 일 때
   OpenAI를 프로브합니다. `VECTOR_BACKEND=pgvector` 배포는 readiness에 Qdrant가
-  필요하지 않습니다. 활성 프로브가 모두 통과하면 200, 하나라도 실패하거나
-  2초(OpenAI는 3초) 넘게 걸리면 503.
+  필요하지 않습니다. Postgres에 연결할 수 없거나 2초 넘게 걸리면 503.
+  Qdrant나 OpenAI(3초)만 실패하면 200과 `"status": "degraded"`. 이때도 기억을
+  글자로 저장하고 검색하므로 알림은 `akasha_dependency_up` 0에 거세요.
 
 ### 메트릭
 

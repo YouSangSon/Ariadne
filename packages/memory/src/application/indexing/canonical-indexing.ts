@@ -182,6 +182,8 @@ export type WriteCanonicalMemoryInput = {
   embedding: ChunkEmbeddingConfig;
   memory: AddMemoryInput;
   writes?: MemoryWriteCoordinator;
+  /** With `writes`, a record whose indexing failed stays saved: its index job is pending, and this gets the reason. */
+  onIndexPending?: (error: unknown) => void;
 };
 
 export async function writeCanonicalMemory(input: WriteCanonicalMemoryInput): Promise<SearchMemoryResult> {
@@ -203,8 +205,14 @@ export async function writeCanonicalMemory(input: WriteCanonicalMemoryInput): Pr
   }
 
   if (input.writes) {
-    return input.writes.create(input.memory, (scope, record, job) =>
-      indexCreatedMemory({ ...input, ...scope }, record, job));
+    return input.writes.create(input.memory, async (scope, record, job) => {
+      try {
+        return await indexCreatedMemory({ ...input, ...scope }, record, job);
+      } catch (error: unknown) {
+        input.onIndexPending?.(error);
+        return record;
+      }
+    });
   }
 
   const record = await input.repository.addMemory(input.memory);
@@ -225,7 +233,6 @@ async function indexCreatedMemory(
 ): Promise<SearchMemoryResult> {
   const organizationId = record.organizationId ?? "default";
   let upsertedPointIds: string[] = [];
-  let vectorWriteAttempted = false;
 
   try {
     const chunks = await chunkForEmbedding({
@@ -281,7 +288,6 @@ async function indexCreatedMemory(
     );
 
     if (points.length > 0) {
-      vectorWriteAttempted = true;
       await input.vectorIndex.upsert(points);
       upsertedPointIds = points.map((point) => point.id);
       await input.chunkRepository.updatePointIds(
@@ -300,20 +306,14 @@ async function indexCreatedMemory(
 
     return record;
   } catch (error: unknown) {
-    if (input.writes && vectorWriteAttempted) {
-      try {
-        await input.vectorIndex.deleteByRecordIds([record.id], { organizationId });
-      } catch (_cleanupError: unknown) {
-        // Keep the committed pending intent if partial vector writes cannot be removed.
-        throw error;
-      }
-    }
+    // The record was committed with a pending index job, and the sweeper finishes that job.
+    if (input.writes) throw error;
     // Rollback the partial PG state. Schema-level ON DELETE CASCADE removes
     // memory_chunks, ingest_jobs (including this job row), and relationships
     // in the same statement. If vector points became visible before a later
     // SQL/job step failed, delete those points too. Cleanup is best-effort:
     // if it itself fails, the original error still surfaces to the caller.
-    if (!input.writes && upsertedPointIds.length > 0) {
+    if (upsertedPointIds.length > 0) {
       await input.vectorIndex.delete(upsertedPointIds).catch(() => undefined);
     }
     await input.repository.deleteMemoryRecord(record.id, organizationId).catch(() => undefined);

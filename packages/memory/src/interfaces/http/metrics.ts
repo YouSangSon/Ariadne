@@ -551,7 +551,7 @@ function assertDependencyReport(
   value: unknown,
 ): asserts value is DependencyReport {
   const candidate = assertObject(value, "dependency report");
-  assertDependencyStatus(candidate.status, "dependency report.status");
+  if (candidate.status !== "degraded") assertDependencyStatus(candidate.status, "dependency report.status");
   if (!Array.isArray(candidate.checks)) {
     throw new Error("dependency report.checks must be an array");
   }

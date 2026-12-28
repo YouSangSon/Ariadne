@@ -37,6 +37,7 @@ export type AddMemoryToolResult = {
   ok: true;
   memoryId: string;
   summary: string;
+  indexPending?: boolean;
 };
 
 export type SearchMemoryToolInput = {
@@ -53,6 +54,7 @@ export type SearchMemoryToolResult = {
   projectKey: string;
   query: string;
   results: SearchMemoryResult[];
+  vectorSearchUnavailable?: boolean;
 };
 
 export type BuildContextPackToolInput = {
@@ -73,6 +75,7 @@ export type BuildContextPackToolResult = {
   sections: ContextPackSections;
   selectionRationale: ContextPackSelectionRationale[];
   budget?: { maxOutputBytes: number; omittedCount: number };
+  vectorSearchUnavailable?: boolean;
 };
 
 export type ReindexMemoryToolInput = {
@@ -166,6 +169,7 @@ export type UpdateMemoryToolResult = {
   ok: true;
   updated: boolean;
   memory?: SearchMemoryResult;
+  indexPending?: boolean;
 };
 
 export type DeleteMemoryToolInput = {
@@ -191,6 +195,7 @@ export type TagMemoryToolResult = {
   ok: true;
   updated: boolean;
   memory?: SearchMemoryResult;
+  indexPending?: boolean;
 };
 
 export type ListAuditLogToolInput = AuditLogFilter & {

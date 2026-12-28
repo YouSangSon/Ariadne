@@ -129,10 +129,14 @@ org 요청. 둘 중 하나:
 
 ### `/readyz` 가 503
 
-의존성 도달 불가. 응답 body가 어느 것인지 표시:
+Postgres에 연결할 수 없습니다:
 ```json
-{ "success": false, "data": { "checks": [{"name":"qdrant","status":"fail",...}] } }
+{ "success": false, "data": { "status": "fail", "checks": [{"name":"postgres","status":"fail",...}] } }
 ```
+
+200과 `"status": "degraded"` 는 Qdrant나 OpenAI에 연결할 수 없다는 뜻입니다.
+그동안에도 기억을 저장하고(`indexPending: true`) 글자로
+검색합니다(`vectorSearchUnavailable: true`).
 
 연결 거부나 틀린 비밀번호 같은 이유는 서버 로그에 있습니다:
 `docker compose logs app | grep readyz.failed`.
@@ -150,8 +154,8 @@ org 요청. 둘 중 하나:
 2. **Embedding provider 불일치** — reindex 없이 `EMBEDDING_PROVIDER` 변경 시
    기존 chunk가 호환 안 되는 vector. `reindex_memory` 실행.
 3. **Vector indexing 중단** — `add_memory` 는 정상적으로 chunking, embedding,
-   vector upsert 완료를 기다린 뒤 반환. 프로세스 크래시나 vector store 오류가
-   write 중간에 발생했다면 ingest outbox 확인:
+   vector upsert 완료를 기다린 뒤 반환. 프로세스가 크래시했거나 응답에
+   `indexPending: true` 가 있었다면 색인될 때까지 글자 검색으로만 찾습니다. ingest outbox 확인:
    `SELECT status, qdrant_status, qdrant_next_retry_at, qdrant_last_error FROM ingest_jobs WHERE memory_record_id = <id>`.
    `qdrant_status='pending'` row 재시도는 연속 실행 replica 하나에서
    `INGEST_SWEEP_ENABLED=true` 활성화.

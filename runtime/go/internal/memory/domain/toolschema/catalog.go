@@ -131,14 +131,15 @@ var catalog = []Tool{
 		Name:        "add_memory",
 		Description: "Persist a memory record for a project or user scope.",
 		Input:       object(organizationID, projectKey, Field{"scope", optional(scope)}, userScopeID, Field{"kind", memoryKind}, Field{"content", nonBlankText}),
-		Output:      object(okTrue, Field{"memoryId", text}, Field{"summary", text}),
+		Output:      object(okTrue, Field{"memoryId", text}, Field{"summary", text}, Field{"indexPending", optional(boolean)}),
 	},
 	{
 		Name:        "search_memory",
 		Description: "Search persisted memory records across one or more scopes.",
 		Input: object(organizationID, Field{"projectKey", nonBlankText}, Field{"query", nonBlankText}, userScopeID,
 			Field{"includeUser", optional(boolean)}, Field{"limit", optional(positiveInteger(100))}),
-		Output: object(okTrue, Field{"projectKey", text}, Field{"query", text}, Field{"results", memoryRecords}),
+		Output: object(okTrue, Field{"projectKey", text}, Field{"query", text}, Field{"results", memoryRecords},
+			Field{"vectorSearchUnavailable", optional(boolean)}),
 	},
 	{
 		Name:        "build_context_pack",
@@ -169,6 +170,7 @@ var catalog = []Tool{
 				Field{"maxOutputBytes", Number{Checks: []Check{Integer{}, Minimum{Value: 0, Exclusive: true}}}},
 				Field{"omittedCount", nonNegativeInt},
 			))},
+			Field{"vectorSearchUnavailable", optional(boolean)},
 		),
 	},
 	{
@@ -250,7 +252,7 @@ var catalog = []Tool{
 			Field{"tags", optional(list(nonBlankText))},
 			Field{"revalidation", optional(nullable(revalidation))},
 			Field{"expectedRecordDigest", optional(digest)}),
-		Output: object(okTrue, Field{"updated", boolean}, Field{"memory", optional(memoryRecord)}),
+		Output: object(okTrue, Field{"updated", boolean}, Field{"memory", optional(memoryRecord)}, Field{"indexPending", optional(boolean)}),
 	},
 	{
 		Name:        "delete_memory",
@@ -263,7 +265,7 @@ var catalog = []Tool{
 		Name:        "tag_memory",
 		Description: "Replace normalized governance tags on one memory record and refresh its vector index state.",
 		Input:       object(organizationID, Field{"memoryId", positiveSafe}, Field{"tags", list(nonBlankText)}),
-		Output:      object(okTrue, Field{"updated", boolean}, Field{"memory", optional(memoryRecord)}),
+		Output:      object(okTrue, Field{"updated", boolean}, Field{"memory", optional(memoryRecord)}, Field{"indexPending", optional(boolean)}),
 	},
 	{
 		Name:        "unarchive_memory",

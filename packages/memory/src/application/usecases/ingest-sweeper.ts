@@ -9,8 +9,8 @@
 // replicas cooperate without leader election.
 //
 // Caller decides cadence (setInterval, cron, or one-shot). Default policy:
-// scan up to 100 rows per cycle, give up after 5 attempts so ops can
-// investigate persistently-failing records.
+// scan up to 100 rows per cycle, give up after about a day of attempts so ops
+// can investigate persistently-failing records.
 
 import type { IngestJob } from "../../domain/model/memory.js";
 import { nextRetryDelayMs } from "../../domain/policies/retry-backoff.js";
@@ -45,7 +45,8 @@ export type IngestSweepResult = {
 };
 
 const DEFAULT_BATCH_SIZE = 100;
-const DEFAULT_MAX_ATTEMPTS = 5;
+// About a day at the 5 minute cap of the backoff, so an outage overnight leaves nothing to repair by hand.
+const DEFAULT_MAX_ATTEMPTS = 300;
 type SweepOutcome = "completed" | "retry" | "failed" | "skipped";
 
 export async function runIngestSweep(

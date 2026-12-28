@@ -260,7 +260,7 @@ describe("GET /metrics", () => {
     expect(qdrant).not.toHaveBeenCalled();
 
     const ready = await fetch(`${handle.baseUrl}/readyz`);
-    expect(ready.status).toBe(503);
+    expect(ready.status).toBe(200);
     expect(postgres).toHaveBeenCalledOnce();
     expect(qdrant).toHaveBeenCalledOnce();
 

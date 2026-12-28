@@ -2010,17 +2010,22 @@ describe("createOperatorServer (/readyz with injected probes)", () => {
     }
   });
 
-  it("returns 503 when any injected probe fails", async () => {
+  it.each([
+    ["postgres", 503, "fail"],
+    ["qdrant", 200, "degraded"],
+    ["openai", 200, "degraded"],
+  ] as const)("answers a failed %s with %i and %s", async (name, code, status) => {
     const handle = await startWithProbes({
       postgres: vi.fn().mockResolvedValue(undefined),
-      qdrant: vi.fn().mockRejectedValue(new Error("qdrant unreachable")),
+      [name]: vi.fn().mockRejectedValue(new Error("unreachable")),
     });
     try {
       const res = await fetch(`${handle.baseUrl}/readyz`);
-      expect(res.status).toBe(503);
-      const body = (await res.json()) as { success: boolean; data: { status: string } };
-      expect(body.success).toBe(false);
-      expect(body.data.status).toBe("fail");
+      expect(res.status).toBe(code);
+      const body = (await res.json()) as { success: boolean; data: { status: string; checks: unknown[] } };
+      expect(body.success).toBe(code === 200);
+      expect(body.data.status).toBe(status);
+      expect(body.data.checks).toContainEqual(expect.objectContaining({ name, status: "fail" }));
     } finally {
       await handle.close();
     }

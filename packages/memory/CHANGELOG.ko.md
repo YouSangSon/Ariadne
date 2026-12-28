@@ -28,6 +28,12 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 - Qdrant나 embedding 서비스가 멈추면 기다리는 저장 열 개가 데이터베이스 연결을 모두
   차지해, 아무도 기억 목록조차 볼 수 없던 문제. 이제 연결의 절반은 읽기를 위해
   비워 둡니다.
+- Qdrant나 embedding 서비스가 멈춘 동안 기억을 저장·수정·검색할 수 없고 모든 replica의
+  `/readyz` 가 503을 답하던 문제. 이제 저장하고(`indexPending: true`) 글자로
+  검색하며(`vectorSearchUnavailable: true`), Qdrant 없이도 서버가 시작되고, `/readyz` 는
+  200과 `degraded` 를 답합니다. 그 기억을 나중에 색인하려면 `INGEST_SWEEP_ENABLED` 를 켜세요.
+- sweeper가 5번 만에 포기해 약 1분의 장애로도 색인이 끝나지 않던 문제. 이제 약 하루 동안
+  다시 시도합니다.
 - `npm run db:migrate -- --dry-run` 이 옵션을 무시하고 스키마를 바꾸던 문제.
   이제 `db:migrate` 와 `backup:create` 는 인자를 거절합니다.
 - memory CLI가 사용법 오류에 stack trace 대신 한 줄과 종료 코드 2로 답합니다.

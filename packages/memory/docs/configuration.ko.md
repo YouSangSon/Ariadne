@@ -138,8 +138,9 @@ Qdrant 변수는 `VECTOR_BACKEND=qdrant` (기본값) 일 때만 필요합니다.
 HTTP 서버는 첫 tool 호출 때, sweeper를 켰다면 listen 직후에 하고, CLI는 명령마다
 합니다. Qdrant 1.11 이상과 collection index를 관리할 수 있는 key나 JWT(전체 권한
 key 또는 collection `rw`)가 필요합니다. compose와 CI는 v1.13.2와 전체 권한 key를
-씁니다. 요청이 실패하면 `/readyz`는 Qdrant를 정상으로 보고하지만 모든 tool 호출이
-실패합니다. 새 collection은 point를 쓰기 전에 index를 받습니다. 이전 snapshot에서
+씁니다. 요청이 실패하면 `vector.open_failed` 로그를 남기고, 기억을 글자로만 저장·검색하며,
+다음 호출 때 요청을 다시 보냅니다. 권한만 없는 경우 `/readyz`는 Qdrant를 정상으로
+보고합니다. 새 collection은 point를 쓰기 전에 index를 받습니다. 이전 snapshot에서
 복원한 collection을 포함해 기존 collection은 서비스를 다음에 열 때 index를
 받습니다. Qdrant는 저장된 payload로 index를 만들므로 다시 올리거나 reindex할
 필요가 없고, 첫 tool 호출은 index가 끝날 때까지 기다립니다. 이후에도 같은 요청을
@@ -430,17 +431,16 @@ archive 된 레코드의 인라인 Qdrant delete가 실패한 경우 sweeper가 
 | `COMPACTION_SWEEP_ENABLED` | `false` | truthy 값: `true`, `1`, `yes` (대소문자 무관). 그 외 = false. |
 | `COMPACTION_SWEEP_INTERVAL_MS` | `30000` | tick 간격. ≥ 1000 필수. |
 
-활성 시 각 tick 에서 pending row 최대 100개 처리, 5회 시도 후 포기
+활성 시 각 tick 에서 pending row 최대 100개 처리, 300회(약 하루) 시도 후 포기
 (`qdrant_status='failed'` 로 표시 — ops 검토용). 시도 횟수는 시도를 시작할 때
 센다(archive 직후 인라인 정리, sweeper 삭제). 그래서 정리 도중 죽은 worker도 한도에 닿는다.
 claim만 되고 시작하지 않은 row는 횟수를 쓰지 않는다.
 
 ## Ingest sweeper
 
-ingest sweeper 는 write-ahead `markQdrantPending` 과 `markQdrantCompleted`
-사이에 프로세스 크래시로 Qdrant upsert 가 중단된 메모리 레코드를 재인덱스합니다.
-활성화하지 않으면 크래시 고아 레코드는 Qdrant 대기열에 무기한 남아 검색에 노출되지
-않습니다. 기본 off — 지속 실행 HTTP replica 하나에서 켜거나, 이 값을 설정한 전용
+ingest sweeper 는 크래시로 Qdrant upsert 가 중단됐거나, Qdrant나 embedding 서비스가
+멈춘 동안 저장된(응답에 `indexPending: true`) 메모리 레코드를 재인덱스합니다.
+활성화하지 않으면 이런 레코드는 대기열에 남고 글자 검색으로만 찾을 수 있습니다. 기본 off — 지속 실행 HTTP replica 하나에서 켜거나, 이 값을 설정한 전용
 `npm run start:worker` 프로세스로 실행합니다.
 
 | 변수 | 기본값 | 메모 |
@@ -448,7 +448,7 @@ ingest sweeper 는 write-ahead `markQdrantPending` 과 `markQdrantCompleted`
 | `INGEST_SWEEP_ENABLED` | `false` | truthy 값: `true`, `1`, `yes` (대소문자 무관). 그 외 = false. |
 | `INGEST_SWEEP_INTERVAL_MS` | `30000` | tick 간격(ms). ≥ 1000 필수. |
 
-활성 시 각 tick 에서 만료된 row 최대 100개 claim, 5회 시도 후 포기
+활성 시 각 tick 에서 만료된 row 최대 100개 claim, 300회(약 하루) 시도 후 포기
 (`qdrant_status='failed'` 로 표시 — ops 검토용). 시도 횟수는 sweeper가 row 작업을
 시작할 때 세므로 sweep 도중 죽은 worker의 row도 한도에 닿는다. claim만 되고 시작하지 않은
 row는 횟수를 쓰지 않는다. 백오프는 지수 증가:

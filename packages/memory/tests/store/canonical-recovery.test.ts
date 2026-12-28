@@ -165,8 +165,9 @@ function initialWriteFixture() {
     (scope) => work(scope, fixture.records.get(10)!, fixture.jobs.get(91)!));
   return {
     ...fixture, deleteRecord,
-    write: () => writeCanonicalMemory({
+    write: (onIndexPending?: (error: unknown) => void) => writeCanonicalMemory({
       ...fixture.scope,
+      onIndexPending,
       memory: {
         ...scopeRef, organizationId: "org-a", memoryType: "fact", content: "alpha beta",
         source: { ...scopeRef, sourceType: "document" },
@@ -186,27 +187,19 @@ describe("initial write recovery intent", () => {
     );
   });
 
-  it("keeps a pending vector intent when main completion and canonical compensation fail", async () => {
+  it.each([
+    ["the embedding service", (fixture: ReturnType<typeof initialWriteFixture>) => fixture.embeddings.embedBatch],
+    ["the vector store", (fixture: ReturnType<typeof initialWriteFixture>) => fixture.vectorIndex.upsert],
+    ["the last job update", (fixture: ReturnType<typeof initialWriteFixture>) => fixture.ingestJobs.markCompleted],
+  ])("keeps the saved record and its pending job when %s fails", async (_name, step) => {
     const fixture = initialWriteFixture();
-    const failure = new Error("main completion failed");
-    fixture.ingestJobs.markCompleted.mockRejectedValueOnce(failure);
-    fixture.deleteRecord.mockRejectedValueOnce(new Error("canonical delete failed"));
+    const failure = new Error("not available");
+    (step(fixture) as ReturnType<typeof vi.fn>).mockRejectedValueOnce(failure);
+    const onIndexPending = vi.fn();
 
-    await expect(fixture.write()).rejects.toBe(failure);
+    await expect(fixture.write(onIndexPending)).resolves.toEqual(memory());
 
-    expect(fixture.ingestJobs.markQdrantCompleted).not.toHaveBeenCalled();
-    expect(fixture.records.has(10)).toBe(true);
-    expect(fixture.jobs.get(91)?.qdrantStatus).toBe("pending");
-  });
-
-  it("retains the canonical record and pending job if partial-upsert cleanup fails", async () => {
-    const fixture = initialWriteFixture();
-    const failure = new Error("upsert interrupted after a partial write");
-    fixture.vectorIndex.upsert.mockRejectedValueOnce(failure);
-    fixture.vectorIndex.deleteByRecordIds.mockRejectedValueOnce(new Error("cleanup unavailable"));
-
-    await expect(fixture.write()).rejects.toBe(failure);
-
+    expect(onIndexPending).toHaveBeenCalledExactlyOnceWith(failure);
     expect(fixture.deleteRecord).not.toHaveBeenCalled();
     expect(fixture.records.has(10)).toBe(true);
     expect(fixture.jobs.get(91)?.qdrantStatus).toBe("pending");

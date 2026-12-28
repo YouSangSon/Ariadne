@@ -139,10 +139,14 @@ balance) or raise the limit.
 
 ### `/readyz` returns 503
 
-A dependency is unreachable. The response body lists which:
+Postgres is unreachable:
 ```json
-{ "success": false, "data": { "checks": [{"name":"qdrant","status":"fail",...}] } }
+{ "success": false, "data": { "status": "fail", "checks": [{"name":"postgres","status":"fail",...}] } }
 ```
+
+A 200 with `"status": "degraded"` means that Qdrant or OpenAI is unreachable.
+Memories are still saved (`indexPending: true`) and searched as text
+(`vectorSearchUnavailable: true`).
 
 The reason, such as a refused connection or a wrong password, is in the server
 log: `docker compose logs app | grep readyz.failed`.
@@ -162,7 +166,8 @@ Common causes:
    `reindex_memory`.
 3. **Interrupted vector indexing** — `add_memory` normally waits for
    chunking, embedding, and vector upsert before returning. If the process
-   crashed or the vector store failed mid-write, inspect the ingest outbox:
+   crashed, or the answer had `indexPending: true`, only text search finds the
+   memory until it is indexed. Inspect the ingest outbox:
    `SELECT status, qdrant_status, qdrant_next_retry_at, qdrant_last_error FROM ingest_jobs WHERE memory_record_id = <id>`.
    Enable `INGEST_SWEEP_ENABLED=true` on one continuously running replica to
    retry rows with `qdrant_status='pending'`.

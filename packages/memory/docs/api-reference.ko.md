@@ -62,7 +62,7 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 | 409 | `expectedRecordDigest` 를 읽은 뒤에 기억이 바뀜 |
 | 429 | 토큰별 rate limit 소진 |
 | 500 | 호출자가 고칠 수 없는 실패. 메시지는 항상 `internal server error` 이고 이유는 서버 로그에 남음. HTTP로 부른 MCP 도구도 같은 문구로 답함 |
-| 503 | `/readyz` 가 의존성 outage 감지 (아래 health 섹션 참조). 또는 다른 쓰기가 `PG_LOCK_TIMEOUT_MS` 보다 오래 그 기억을 잡고 있거나, 쓰기가 다른 쓰기를 30초 동안 기다림. 뒤의 두 경우에는 바뀐 것이 없으니 `Retry-After` 초 뒤에 다시 시도 |
+| 503 | `/readyz` 가 Postgres에 연결할 수 없음 (아래 health 섹션 참조). 또는 다른 쓰기가 `PG_LOCK_TIMEOUT_MS` 보다 오래 그 기억을 잡고 있거나, 쓰기가 다른 쓰기를 30초 동안 기다림. 뒤의 두 경우에는 바뀐 것이 없으니 `Retry-After` 초 뒤에 다시 시도 |
 
 ## 응답 shape
 
@@ -162,8 +162,9 @@ type AddMemoryInput = {
 
 type AddMemoryResult = {
   ok: true;
-  memoryId: string;              // "project:<key>:<id>" 또는 "user:<scopeId>:<id>"
+  memoryId: string;              // update_memory, tag_memory, delete_memory가 받는 번호
   summary: string;
+  indexPending?: true;           // 저장됨. 벡터 검색에는 ingest sweeper가 돈 뒤 나옴
 };
 ```
 
@@ -231,6 +232,7 @@ type SearchMemoryResponse = {
   projectKey: string;
   query: string;
   results: SearchMemoryResult[];
+  vectorSearchUnavailable?: true; // 벡터 검색이 실패해 글자로만 검색함
 };
 ```
 
@@ -287,6 +289,7 @@ type BuildContextPackResult = {
   };
   selectionRationale: ContextPackSelectionRationale[];
   budget?: { maxOutputBytes: number; omittedCount: number };
+  vectorSearchUnavailable?: true; // 벡터 검색이 실패해 글자로만 검색함
 };
 ```
 
@@ -512,6 +515,7 @@ type UpdateMemoryInput = {
 type UpdateMemoryResult = {
   ok: true;
   updated: boolean;
+  indexPending?: true;           // 저장됨. 벡터 검색에는 ingest sweeper가 돈 뒤 반영됨
   memory?: MemoryRecord;
 };
 ```
@@ -523,8 +527,8 @@ MCP stdio: `update_memory`
 갱신합니다. `summary` 없이 새 `content`를 보내면 고친 옛 글이 남지 않도록 요약도
 새로 만듭니다. 직접 쓴 요약을 유지하려면 함께 보내세요. 운영 경로는 예약된 DB 연결에서 같은 레코드의 쓰기를 직렬화합니다.
 검색 필드 수정은 원본 변경과 pending ingest 작업을 함께 커밋한 뒤 청크와
-벡터를 갱신합니다. 색인 실패는 오류를 반환하지만 원본 변경과 재시도 기록은
-유지합니다.
+벡터를 갱신합니다. 색인이 실패해도 변경은 저장되고 응답에
+`indexPending: true` 가 붙으며, ingest sweeper가 나중에 색인합니다.
 
 보관된 레코드는 임베딩 없이 조직과 레코드 ID로 벡터를 정리합니다.
 Durability를 `durable` 또는 `ephemeral`로 되돌리면 최신 본문을 색인합니다.
@@ -574,6 +578,7 @@ type TagMemoryInput = {
 type TagMemoryResult = {
   ok: true;
   updated: boolean;
+  indexPending?: true;           // 저장됨. 벡터 검색에는 ingest sweeper가 돈 뒤 반영됨
   memory?: MemoryRecord;
 };
 ```
@@ -980,10 +985,12 @@ candidate attempt를 embedding하고 같은 goal run의 이전 failed iteration�
 
 인증 없음. 실제 의존성을 프로브하며 다음을 반환합니다:
 
-- **200** — 모든 프로브 통과 시 (각 상태 포함)
-- **503** — 의존성 하나라도 연결 불가 시 (load balancer drain 또는 Kubernetes
-  readiness 실패). 이 경로는 토큰 없이 부를 수 있으므로 이유는 서버 로그에
-  `readyz.failed` 로 남깁니다
+- **200** — 각 프로브의 상태를 포함. `status` 는 `ok`, Qdrant나 OpenAI에 연결할 수
+  없으면 `degraded`. 이때도 기억을 글자로 저장하고 검색합니다
+- **503** — Postgres에 연결 불가 시 (load balancer drain 또는 Kubernetes
+  readiness 실패)
+
+이 경로는 토큰 없이 부를 수 있으므로 실패 이유는 서버 로그에 `readyz.failed` 로 남깁니다.
 
 내장 프로덕션 서버(`startOperatorServer`)는 다음 프로브를 자동으로 연결합니다:
 

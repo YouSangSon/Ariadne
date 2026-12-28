@@ -12,7 +12,8 @@ export type DependencyCheck = {
 };
 
 export type DependencyReport = {
-  status: DependencyStatus;
+  /** `degraded`: requests are answered, without what the failed dependency adds. */
+  status: DependencyStatus | "degraded";
   checks: DependencyCheck[];
 };
 
@@ -66,9 +67,9 @@ export async function checkDependencies(
   // Sort for stable output across runs.
   checks.sort((a, b) => a.name.localeCompare(b.name));
 
-  const status: DependencyStatus = checks.every((c) => c.status === "ok")
-    ? "ok"
-    : "fail";
+  // Without Qdrant or OpenAI, memories are still saved and searched as text.
+  const failed = checks.filter((check) => check.status === "fail");
+  const status = failed.length === 0 ? "ok" : failed.some((check) => check.name === "postgres") ? "fail" : "degraded";
 
   return { status, checks };
 }

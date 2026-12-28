@@ -143,8 +143,10 @@ HTTP server does this on the first tool call, or right after it starts
 listening when the sweeper is enabled; every CLI command does it too. This
 needs Qdrant 1.11 or newer and a key or JWT that may manage collection indexes
 (a full-access key or collection `rw`); compose and CI use v1.13.2 with a
-full-access key. If the request fails, every tool call fails while `/readyz`
-still reports Qdrant healthy. A new collection gets the index before any point
+full-access key. If the request fails, the service logs `vector.open_failed`,
+saves and searches memories as text only, and sends the request again with the
+next call. `/readyz` still reports Qdrant healthy when only the permission is
+missing. A new collection gets the index before any point
 is written. An existing collection, including one restored from an older
 snapshot, gets it the next time the services open. Qdrant builds it from the
 stored payloads, without a re-upload or a reindex, and the first tool call
@@ -451,8 +453,8 @@ run a dedicated `npm run start:worker` process with this flag set.
 | `COMPACTION_SWEEP_ENABLED` | `false` | Truthy values: `true`, `1`, `yes` (case-insensitive). All others = false. |
 | `COMPACTION_SWEEP_INTERVAL_MS` | `30000` | Tick interval. Must be ≥ 1000. |
 
-When enabled, each tick processes up to 100 pending rows and gives up after 5
-attempts (rows then move to `qdrant_status='failed'` for ops review). An attempt
+When enabled, each tick processes up to 100 pending rows and gives up after 300
+attempts, about a day (rows then move to `qdrant_status='failed'` for ops review). An attempt
 is counted when it starts (the inline cleanup right after archiving, then each
 sweeper delete), so a row whose worker crashes mid-cleanup still reaches the limit.
 Rows claimed but never started are not charged.
@@ -460,10 +462,10 @@ Rows claimed but never started are not charged.
 ## Ingest sweeper
 
 The ingest sweeper re-indexes memory records whose Qdrant upsert was interrupted
-by a process crash between the write-ahead `markQdrantPending` and
-`markQdrantCompleted`. Without it, crash-orphaned records remain in Qdrant's
-backlog indefinitely (invisible to search); with it enabled, they are picked up
-on the next sweep cycle. Off by default — opt in on one continuously running
+by a crash, or that were saved while Qdrant or the embedding service was down
+(`indexPending: true` in the answer). Without it, those records stay in the
+backlog, and only text search finds them; with it enabled, a later sweep
+indexes them. Off by default — opt in on one continuously running
 HTTP replica, or run a dedicated `npm run start:worker` process with this flag
 set.
 
@@ -472,8 +474,8 @@ set.
 | `INGEST_SWEEP_ENABLED` | `false` | Truthy values: `true`, `1`, `yes` (case-insensitive). All others = false. |
 | `INGEST_SWEEP_INTERVAL_MS` | `30000` | Tick interval in ms. Must be ≥ 1000. |
 
-When enabled, each tick claims up to 100 due rows and gives up after 5 attempts
-(rows then move to `qdrant_status='failed'` for ops review). An attempt is counted
+When enabled, each tick claims up to 100 due rows and gives up after 300 attempts,
+about a day (rows then move to `qdrant_status='failed'` for ops review). An attempt is counted
 when the sweeper starts work on a row, so a row whose worker crashes mid-sweep still
 reaches the limit. Rows claimed but never started are not charged. Backoff is
 exponential: 1 s, 2 s, 4 s, 8 s, capped at 5 min.

@@ -50,8 +50,9 @@ load balancer 뒤의 다중 `app` 인스턴스 사용.
 - [ ] **모니터링** — `/readyz` 를 오케스트레이터 readiness probe에 연결,
       pino 로그 (stderr) 를 로그 aggregator에 연결. `/readyz` 는 Postgres를 항상
       프로브하고, `VECTOR_BACKEND=qdrant` 일 때만 Qdrant, `EMBEDDING_PROVIDER=openai`
-      일 때만 OpenAI를 프로브합니다. 활성 의존성 하나라도 연결 불가면 503을
-      반환해 오케스트레이터가 트래픽을 자동으로 drain합니다.
+      일 때만 OpenAI를 프로브합니다. Postgres에 연결할 수 없으면 503을
+      반환해 오케스트레이터가 트래픽을 자동으로 drain합니다. Qdrant나 OpenAI만 실패하면
+      200과 `degraded` 를 반환합니다.
 
 ## 단일 호스트 compose 배포
 
@@ -190,7 +191,7 @@ BACKUP_TARGET_HOST=backup@backup.example.com
 
 **주의:** `/readyz` 는 Postgres, 활성 벡터 백엔드 (`VECTOR_BACKEND=qdrant` 일 때만
 Qdrant; pgvector는 Postgres 사용), `EMBEDDING_PROVIDER=openai` 일 때 OpenAI를
-능동적으로 프로브합니다. 활성 의존성 하나라도 연결 불가면 503을 반환합니다.
+능동적으로 프로브합니다. Postgres에 연결할 수 없으면 503, 다른 것만 실패하면 200과 `degraded` 를 반환합니다.
 Transient 실패 복구 시 다음 요청이 canonical-services singleton을 다시
 부트스트랩합니다 (앱 재시작 불필요).
 
