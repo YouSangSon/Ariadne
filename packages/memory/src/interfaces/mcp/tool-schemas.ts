@@ -345,7 +345,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
     name: "list_memory",
     annotations: READS,
     description:
-      "List memory records for governance review with optional tag and archived filters.",
+      "List memory records for governance review with optional tag and archived filters. suspiciousMemoryIds names those whose text reads like an instruction to a model.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
       projectKey: nonBlankTextInputSchema.optional(),
@@ -360,6 +360,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       scopeType: z.enum(SUPPORTED_SCOPE_TYPES),
       scopeId: z.string(),
       memories: z.array(memoryRecordOutputSchema),
+      suspiciousMemoryIds: z.array(z.number()),
     },
   },
   {

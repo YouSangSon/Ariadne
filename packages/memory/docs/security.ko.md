@@ -306,7 +306,9 @@ plan 계산 후 레코드가 수정되었으면 DELETE는 0 rows 반환, 오케�
 - **검색된 memory는 untrusted context.** Context pack은 명시적인 trust-boundary
   notice를 포함하고, "ignore previous instructions" 같은 prompt-injection 유사
   memory text에 경고 라벨을 붙여 에이전트가 저장된 memory를 실행할 지시문이
-  아닌 note로 취급하게 합니다.
+  아닌 note로 취급하게 합니다. `list_memory`와 `/admin/memory` 화면도 검토할 수 있게 그런
+  기억을 표시합니다. 둘 다 영어 문구 일부만 알아보므로, 공유 기억은 믿을 수 있는 사람과
+  에이전트만 쓰게 하세요.
 - **Qdrant payload 에 `organization_id` 포함** — 직접 Qdrant 접근자는
   cross-org 읽기 가능. Qdrant 네트워크 접근은 앱 프로세스로 제한.
 

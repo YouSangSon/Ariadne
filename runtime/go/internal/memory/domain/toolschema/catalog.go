@@ -222,11 +222,12 @@ var catalog = []Tool{
 	{
 		Name:        "list_memory",
 		Hints:       reads,
-		Description: "List memory records for governance review with optional tag and archived filters.",
+		Description: "List memory records for governance review with optional tag and archived filters. suspiciousMemoryIds names those whose text reads like an instruction to a model.",
 		Input: object(organizationID, projectKey, Field{"scope", optional(scope)}, userScopeID,
 			Field{"includeArchived", optional(boolean)}, Field{"tag", optional(nonBlankText)},
 			Field{"limit", optional(positiveInteger(5000))}),
-		Output: object(okTrue, Field{"scopeType", scope}, Field{"scopeId", text}, Field{"memories", memoryRecords}),
+		Output: object(okTrue, Field{"scopeType", scope}, Field{"scopeId", text}, Field{"memories", memoryRecords},
+			Field{"suspiciousMemoryIds", list(number)}),
 	},
 	{
 		Name:        "inspect_memory_graph",

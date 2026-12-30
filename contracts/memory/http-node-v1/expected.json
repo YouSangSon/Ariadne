@@ -4,7 +4,7 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
-      "packages/memory/src/interfaces/http/server.ts": "0b8001feb0b521c29e97bc36c996aaa8124e66d4d10b7cf62bccb976005a8568",
+      "packages/memory/src/interfaces/http/server.ts": "8235b1b4a98f24c4d021ee19a2ce212c20297a31c5b8165184fb90f024c399c5",
       "packages/memory/src/interfaces/http/mcp-http.ts": "183b61da57c30e4473e96b73d8c210f2d8b5397ed8c2b09d2284cae285836146",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
       "packages/memory/src/interfaces/http/routes/tool-handler.ts": "af2669f55a71dea201ee864c7d0e9ecd5104a3b6df7371fe5034e1ed3d4be758",
@@ -15,7 +15,7 @@
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
       "packages/memory/src/interfaces/http/middleware/request-source.ts": "c570b2691c5ed5bd30101fe4c979e2b36cb78e3b9addb5de4604acb5ee4d4590",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "c16b53a1c55b8396eae4a1feae0ec15d3138b4e9d92c9d9350e3b9eaa0c77a5a",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "eaadb4a4fbf8d6bb24c6ad02621929be89fb42accf3b1efacfb124d0df98d94a",
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "6211be5eeb25a85606f8c2317f0bfb4cbb32ba9cc4aded8b152a0729f626fc9b",
       "packages/memory/scripts/http-contract-goldens.ts": "b637182137468b8c8d8bd06f929c311b0614d653ce0d41c4b2cb612144c855a4"
     },
     "inputs_sha256": "bd524bd85729b42f8cc5c8342864ebc948ee187fa906f0745dc4d199b0acfdbb"

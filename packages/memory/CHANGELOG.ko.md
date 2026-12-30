@@ -14,6 +14,8 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   `previousArchiveId`로 답하며, `unarchive_memory`가 그 글을 같은 기억에 되돌립니다.
   기억마다 최근 수정 20번의 이전 글이 `retention`이나 `erase`가 지울 때까지 남습니다.
   업그레이드하면 마이그레이션 `018`이 적용됩니다.
+- `list_memory`와 기억 관리 화면이 모델에 내리는 지시처럼 읽히는 기억을 표시하므로, 누가
+  심은 기억을 찾을 수 있습니다.
 - `reindex --all` 이 모든 조직, 프로젝트, 사용자의 벡터를 다시 만듭니다.
 - `index-check` 가 Qdrant나 pgvector의 벡터를 데이터베이스와
   비교합니다. 차이가 있으면 1로 끝나고, `--repair` 로 고칩니다.

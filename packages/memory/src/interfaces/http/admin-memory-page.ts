@@ -283,7 +283,7 @@ export function renderMemoryAdminPage(): string {
     </section>
   </main>
   <script>
-    const state = { memories: [], selectedId: null };
+    const state = { memories: [], suspiciousIds: new Set(), selectedId: null };
     const $ = (id) => document.getElementById(id);
     const statusEl = $("status");
     const listEl = $("memoryList");
@@ -385,6 +385,7 @@ export function renderMemoryAdminPage(): string {
         const meta = document.createElement("div");
         meta.className = "meta";
         meta.append(pill("#" + memory.id), pill(memory.memoryType), pill(memory.durability || "ephemeral"));
+        if (state.suspiciousIds.has(memory.id)) meta.append(pill("reads like an instruction"));
         for (const tag of memory.tags || []) meta.append(pill(tag));
         button.append(title, meta);
         listEl.append(button);
@@ -484,6 +485,7 @@ export function renderMemoryAdminPage(): string {
       const data = await post("/v1/memory/list", scopePayload());
       const selectedId = state.selectedId;
       state.memories = data.memories || [];
+      state.suspiciousIds = new Set(data.suspiciousMemoryIds || []);
       state.selectedId = state.memories.some((memory) => memory.id === selectedId)
         ? selectedId
         : state.memories[0]?.id ?? null;

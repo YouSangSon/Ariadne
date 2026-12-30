@@ -394,6 +394,7 @@ type ListMemoryResult = {
   scopeType: "project" | "user";
   scopeId: string;
   memories: Array<MemoryRecord>;
+  suspiciousMemoryIds: number[]; // 모델에 내리는 지시처럼 읽히는 글
 };
 ```
 
@@ -402,6 +403,10 @@ MCP stdio: `list_memory`
 
 읽기 전용 governance 검토 도구입니다. Tag 필터는 `memory_tags` 를 사용하며,
 `includeArchived` 가 true일 때만 archived row를 포함합니다.
+
+`suspiciousMemoryIds`는 제목, 요약, 내용에 "ignore previous instructions"처럼 알려진 영어
+문구가 있는 기억의 id입니다. 기억을 검토하는 사람을 위한 힌트입니다. 다른 표현과 다른 언어는
+알아보지 못하므로, 목록이 비어 있어도 기억이 안전하다는 뜻은 아닙니다.
 
 ---
 

@@ -398,6 +398,7 @@ type ListMemoryResult = {
   scopeType: "project" | "user";
   scopeId: string;
   memories: Array<MemoryRecord>;
+  suspiciousMemoryIds: number[]; // text that reads like an instruction to a model
 };
 ```
 
@@ -406,6 +407,11 @@ MCP stdio: `list_memory`
 
 Read-only governance review. Tag filters use `memory_tags`; archived rows are
 excluded unless `includeArchived` is true.
+
+`suspiciousMemoryIds` names the listed memories whose title, summary or content has a
+known English phrase such as "ignore previous instructions". It is a hint for a person who
+reviews memories. Other wordings and languages get past it, so an empty list does not prove
+that the memories are safe.
 
 ---
 

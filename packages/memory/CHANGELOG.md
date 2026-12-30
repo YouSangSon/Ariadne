@@ -14,6 +14,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `previousArchiveId`, and `unarchive_memory` puts that text back into the same memory.
   Each memory keeps the text before its last 20 edits, until `retention` or `erase`
   removes it. The upgrade adds migration `018`.
+- `list_memory` and the memory page mark memories that read like an instruction to a
+  model, so that you can find a planted one.
 - `reindex --all` builds the vectors of every organization, project and user
   again.
 - `index-check` compares the vectors in Qdrant or pgvector with the database,

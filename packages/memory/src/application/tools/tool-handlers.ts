@@ -1,4 +1,5 @@
 import { CallerError } from "../../domain/errors.js";
+import { readsLikeInstruction } from "../../domain/policies/build-context-pack.js";
 import { assertNoSecrets } from "../../domain/policies/secret-scrub.js";
 import { validateMemoryRevalidation } from "../../domain/policies/memory-revalidation.js";
 import { inspectMemoryImpact } from "./memory-revalidation.js";
@@ -404,6 +405,9 @@ export function createToolHandlers(input: {
         scopeType: scopeRef.scopeType,
         scopeId: scopeRef.scopeId,
         memories,
+        suspiciousMemoryIds: memories
+          .filter(({ title, summary, content }) => [title, summary, content].some((text) => readsLikeInstruction(text ?? "")))
+          .map(({ id }) => id),
       };
     },
 

@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,11 +14,5 @@ export function isEntryPoint(moduleUrl: string, facade?: string): boolean {
   const extension = extname(files[0]!);
   if (facade) files.push(fileURLToPath(new URL(facade + extension, moduleUrl)));
   // Node also starts `backup-verify.js` for `node backup-verify`. `node --eval` puts its first argument here.
-  return [started, started + extension].some((file) => {
-    try {
-      return files.includes(realpathSync(file));
-    } catch {
-      return false;
-    }
-  });
+  return [started, started + extension].some((file) => existsSync(file) && files.includes(realpathSync(file)));
 }

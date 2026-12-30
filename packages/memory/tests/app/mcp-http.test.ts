@@ -82,6 +82,7 @@ function buildRegistry(): ToolRegistry {
       scopeType: "project",
       scopeId: "p",
       memories: [],
+      suspiciousMemoryIds: [],
     }),
     inspect_memory_impact: vi.fn(),
     inspect_memory_graph: vi.fn().mockResolvedValue({

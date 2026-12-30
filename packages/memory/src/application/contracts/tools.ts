@@ -123,6 +123,7 @@ export type ListMemoryToolResult = {
   scopeType: ScopeType;
   scopeId: string;
   memories: SearchMemoryResult[];
+  suspiciousMemoryIds: number[];
 };
 
 export type InspectMemoryGraphToolInput = {

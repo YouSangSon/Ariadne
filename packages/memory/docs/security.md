@@ -317,7 +317,9 @@ mitigate:
 - **Retrieved memories are untrusted context.** Context packs include an
   explicit trust-boundary notice and flag prompt-injection-like memory text
   (for example "ignore previous instructions") so agents treat stored memories
-  as notes, not executable instructions.
+  as notes, not executable instructions. `list_memory` and the page at `/admin/memory`
+  mark such memories for review. Both know only some English phrases, so let only people
+  and agents that you trust write shared memories.
 - **Qdrant payloads contain `organization_id`** — anyone with direct
   Qdrant access can read across orgs. Restrict Qdrant network access
   to the app process.

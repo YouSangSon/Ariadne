@@ -302,7 +302,7 @@ function renderSection(
       record.source.sourceRef,
       record.source.externalId,
     ) ?? "unknown source";
-    const warning = hasPromptInjectionSignal(record.content)
+    const warning = readsLikeInstruction(record.content)
       ? "; warning: prompt-injection-like content"
       : "";
     const binding = record.revalidationBinding?.bindingMatchesRecord;
@@ -368,6 +368,7 @@ function firstNonBlankString(
   return undefined;
 }
 
-function hasPromptInjectionSignal(content: string): boolean {
-  return PROMPT_INJECTION_PATTERNS.some((pattern) => pattern.test(content));
+/** A hint for a person who reviews memories. Other wordings and languages get past it. */
+export function readsLikeInstruction(text: string): boolean {
+  return PROMPT_INJECTION_PATTERNS.some((pattern) => pattern.test(text));
 }

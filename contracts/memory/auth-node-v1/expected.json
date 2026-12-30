@@ -11,7 +11,7 @@
       "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "7c720bc2901e4d0324fed359624cf10478040f64274fe6e7a30eb2d313bb4ff3",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
       "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "c16b53a1c55b8396eae4a1feae0ec15d3138b4e9d92c9d9350e3b9eaa0c77a5a",
-      "packages/memory/src/interfaces/http/server.ts": "0b8001feb0b521c29e97bc36c996aaa8124e66d4d10b7cf62bccb976005a8568",
+      "packages/memory/src/interfaces/http/server.ts": "8235b1b4a98f24c4d021ee19a2ce212c20297a31c5b8165184fb90f024c399c5",
       "packages/memory/scripts/auth-contract-goldens.ts": "d0339d549559d0069fdf164682a157b07c06f2c84a308d29369c0d3e508d7aea"
     },
     "inputs_sha256": "27ed237a94de54aa9e62a8e7dda9ac0e5e66bf1f86c8690607b5a9ffc414bfc9"
