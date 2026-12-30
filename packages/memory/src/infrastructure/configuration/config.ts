@@ -1,6 +1,7 @@
 import path from "node:path";
 import {
   DEFAULT_PG_POOL_OPTIONS,
+  postgresTarget,
   type PgPoolOptions,
 } from "../postgres/connection.js";
 
@@ -49,52 +50,13 @@ export function resolveServiceConfig(
   const databaseUrl = resolveDatabaseUrl(env);
   const postgresPool = { ...resolvePostgresPoolConfig(env), ...resolvePostgresTimeLimits(env) };
 
-  // EMBEDDING_PROVIDER selects which embedding factory wires up.
-  //   "openai"       — historical default, requires OPENAI_API_KEY, paid.
-  //   "local"        — deterministic SHA-256 stub for dev/CI/air-gapped use;
-  //                    NOT semantically meaningful, plumbing tests only.
-  //   "transformers" — free local ONNX inference via the installed
-  //                    @huggingface/transformers package. Default model
-  //                    Xenova/all-MiniLM-L6-v2, 384-dim. First call downloads
-  //                    ~22MB to HF cache.
-  // VECTOR_BACKEND selects the vector-search adapter.
-  //   "qdrant"   — default; requires QDRANT_URL + QDRANT_API_KEY.
-  //   "pgvector" — Postgres-only deploy; reuses the existing PG pool.
-  const vectorBackendRaw = (
-    envString(env.VECTOR_BACKEND, "VECTOR_BACKEND") ?? "qdrant"
-  ).toLowerCase();
-  if (vectorBackendRaw !== "qdrant" && vectorBackendRaw !== "pgvector") {
-    throw new Error(
-      `Unsupported VECTOR_BACKEND: ${vectorBackendRaw} (expected "qdrant" or "pgvector")`,
-    );
-  }
-  const vectorBackend: "qdrant" | "pgvector" = vectorBackendRaw;
-
-  const providerRaw = (
-    envString(env.EMBEDDING_PROVIDER, "EMBEDDING_PROVIDER") ?? "transformers"
-  ).toLowerCase();
-  if (
-    providerRaw !== "openai" &&
-    providerRaw !== "local" &&
-    providerRaw !== "transformers"
-  ) {
-    throw new Error(
-      `Unsupported EMBEDDING_PROVIDER: ${providerRaw} (expected "openai", "local", or "transformers")`,
-    );
-  }
-  const provider: "openai" | "local" | "transformers" = providerRaw;
+  const { vectorBackend, provider, dimensions } = resolveVectorSettings(env);
 
   const openAiApiKey =
     provider === "openai"
       ? requireEnv(env.OPENAI_API_KEY, "OPENAI_API_KEY")
       : envString(env.OPENAI_API_KEY, "OPENAI_API_KEY") ?? "";
 
-  const dimensions =
-    provider === "openai"
-      ? 1536
-      : provider === "transformers"
-        ? parsePositiveInt(env.EMBEDDING_DIMENSIONS, 384)
-        : parsePositiveInt(env.EMBEDDING_DIMENSIONS, 384);
   const model =
     provider === "openai"
       ? envOrDefault(
@@ -171,6 +133,72 @@ export function resolveServiceConfig(
       ),
     },
   };
+}
+
+// EMBEDDING_PROVIDER selects which embedding factory wires up.
+//   "openai"       — historical default, requires OPENAI_API_KEY, paid.
+//   "local"        — deterministic SHA-256 stub for dev/CI/air-gapped use;
+//                    NOT semantically meaningful, plumbing tests only.
+//   "transformers" — free local ONNX inference via the installed
+//                    @huggingface/transformers package. Default model
+//                    Xenova/all-MiniLM-L6-v2, 384-dim. First call downloads
+//                    ~22MB to HF cache.
+// VECTOR_BACKEND selects the vector-search adapter.
+//   "qdrant"   — default; requires QDRANT_URL + QDRANT_API_KEY.
+//   "pgvector" — Postgres-only deploy; reuses the existing PG pool.
+export function resolveVectorSettings(
+  env: NodeJS.ProcessEnv,
+): Pick<ServiceConfig, "vectorBackend"> & Pick<ServiceConfig["embedding"], "provider" | "dimensions"> {
+  const vectorBackendRaw = (
+    envString(env.VECTOR_BACKEND, "VECTOR_BACKEND") ?? "qdrant"
+  ).toLowerCase();
+  if (vectorBackendRaw !== "qdrant" && vectorBackendRaw !== "pgvector") {
+    throw new Error(
+      `Unsupported VECTOR_BACKEND: ${vectorBackendRaw} (expected "qdrant" or "pgvector")`,
+    );
+  }
+  const vectorBackend: "qdrant" | "pgvector" = vectorBackendRaw;
+
+  const providerRaw = (
+    envString(env.EMBEDDING_PROVIDER, "EMBEDDING_PROVIDER") ?? "transformers"
+  ).toLowerCase();
+  if (
+    providerRaw !== "openai" &&
+    providerRaw !== "local" &&
+    providerRaw !== "transformers"
+  ) {
+    throw new Error(
+      `Unsupported EMBEDDING_PROVIDER: ${providerRaw} (expected "openai", "local", or "transformers")`,
+    );
+  }
+  const provider: "openai" | "local" | "transformers" = providerRaw;
+  const dimensions = provider === "openai" ? 1536 : parsePositiveInt(env.EMBEDDING_DIMENSIONS, 384);
+  return { vectorBackend, provider, dimensions };
+}
+
+/** One warning for each store on another machine that would get memories and its password without encryption. */
+export function plainTextConnections(input: { databaseUrl: string; qdrantUrl?: string }): string[] {
+  const warnings: string[] = [];
+  const postgres = postgresTarget(input.databaseUrl);
+  if (!postgres.encrypted && isRemoteHost(postgres.host)) {
+    warnings.push(
+      `The connection to PostgreSQL on ${postgres.host} is not encrypted. Add ?sslmode=verify-full to its URL, see docs/configuration.md#encrypted-connections.`,
+    );
+  }
+  const qdrant = input.qdrantUrl ? new URL(input.qdrantUrl.trim()) : undefined;
+  if (qdrant?.protocol === "http:" && isRemoteHost(qdrant.hostname)) {
+    warnings.push(
+      `The connection to Qdrant on ${qdrant.hostname} is not encrypted. Use an https URL, see docs/configuration.md#encrypted-connections.`,
+    );
+  }
+  return warnings;
+}
+
+// A socket path, this machine, or a name without a dot, which only the network of the containers resolves.
+function isRemoteHost(host: string): boolean {
+  const name = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (name.startsWith("/") || name === "::1" || /^127(?:\.\d+){3}$/.test(name)) return false;
+  return name !== "host.docker.internal" && !name.endsWith(".localhost") && /[.:]/.test(name);
 }
 
 // Without the time limits below: migrations and reindex may run and wait for minutes.

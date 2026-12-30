@@ -14,7 +14,7 @@ npm run lint
 npm test
 ```
 
-`parallax doctor` is the fastest health report. It checks the database, schema version, latest index, coverage, adapter runs, vector state, and context telemetry.
+`parallax doctor` is the fastest health report. It checks the database file, schema version, latest index, coverage, adapter runs, vector state, and context telemetry.
 
 ## Missing database
 
@@ -196,9 +196,60 @@ The first write with a newer version can move the database to a newer schema. Be
 - The copy needs about as much free disk space as `impact.db` uses. If the copy fails, the upgrade does not start, nothing is changed, and the error says why. Commands that only read still work.
 - An earlier copy is never overwritten. The next copy gets a number, such as `impact.v17.2.db`.
 - Parallax never deletes a copy. Delete it when you no longer need it.
-- Other commands wait up to 5 seconds during the upgrade and can then fail with `database is locked`. Run them again.
+- Other commands wait up to 10 seconds during the upgrade and can then fail with `database is locked`. Run them again.
 
 To go back to the older version, stop every process that uses the database. Move `impact.db`, `impact.db-wal` and `impact.db-shm` out of `.parallax` (the last two may not exist), then copy `impact.v17.db` to `impact.db`. Facts remembered after the upgrade are only in the newer database.
+
+## Damaged database
+
+Symptom:
+
+- `parallax doctor` reports `database_damaged` and exits with code 1.
+- Other commands fail with `database disk image is malformed` or `file is not a database`.
+
+Do not delete the file: it can still hold remembered facts. Stop every process that uses it. If you have a backup, restore it as described in [Back up memory](#back-up-memory).
+
+Without a backup, move the damaged file aside, save what is still readable, and start a new database. You need the `sqlite3` command-line tool:
+
+```bash
+mkdir .parallax/damaged &&
+  mv .parallax/impact.db* .parallax/damaged/ &&
+  sqlite3 .parallax/damaged/impact.db .recover | sqlite3 .parallax/damaged/recovered.db &&
+  parallax init &&
+  parallax index
+```
+
+The code graph is complete again. The remembered facts are not in the new database yet, so an empty `parallax recall` does not mean that they are lost. Write the ones that could be read to a file:
+
+```bash
+sqlite3 -json .parallax/damaged/recovered.db "
+  SELECT entity_id, attribute, value_blob FROM facts
+  WHERE op = 'assert' AND tx_id NOT IN (SELECT id FROM transactions WHERE index_run_id IS NOT NULL)
+" > facts.json
+```
+
+If the answer is `no such table: facts`, or the file is empty, the rows can be in the table for rows without an owner:
+
+```bash
+sqlite3 -json .parallax/damaged/recovered.db "
+  SELECT c1 AS entity_id, c2 AS attribute, c3 AS value_blob FROM lost_and_found WHERE c4 = 'assert'
+" > facts.json
+```
+
+Look through `facts.json`. It can also hold facts that you retracted, and relations such as `imports` that `index` finds by itself. Remove what you do not want, then store the rest on the `main` branch:
+
+```bash
+node -e "
+  for (const fact of JSON.parse(require('fs').readFileSync('facts.json')))
+    require('child_process').execFileSync('parallax', ['remember', '--entity', fact.entity_id, '--attribute', fact.attribute, '--value', fact.value_blob])
+"
+```
+
+Facts on the damaged pages themselves are lost. Compare `parallax recall` with what you expect before you delete `.parallax/damaged` and `facts.json`. Workspace registrations and settings are in other files under `.parallax` and stay.
+
+## Database from a newer version
+
+`parallax doctor` reports `schema_newer` when a newer Parallax has upgraded the database. This version refuses to write to it. Commands that only read still work but print a warning, because their results can be incomplete. Use the newer version, or go back as described in [Copy before a schema upgrade](#copy-before-a-schema-upgrade).
 
 ## Database size
 

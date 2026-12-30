@@ -1,6 +1,6 @@
 import { DATA_DIR, PACKAGE_NAME, PRODUCT_NAME } from "../../domain/branding.js";
 import { baseReport } from "../../domain/indexing/diagnostics-state.js";
-import { addCoverageFindings, addIndexFindings, addSchemaFindings } from "../../domain/indexing/diagnostics.js";
+import { addCoverageFindings, addIndexFindings, addSchemaFindings, damageFinding, isDamageError } from "../../domain/indexing/diagnostics.js";
 import type { DoctorOptions, DoctorReport } from "../../domain/indexing/diagnostics.js";
 import type { DoctorPorts, DoctorSession } from "./doctor-ports.js";
 
@@ -24,7 +24,7 @@ export function doctorProject(options: DoctorOptions, ports: DoctorPorts): Docto
     session = ports.openSession(repoRoot);
   } catch (error) {
     report.database.error = error instanceof Error ? error.message : String(error);
-    report.findings.push({
+    report.findings.push(isDamageError(error) ? damageFinding() : {
       severity: 'error',
       code: 'database_unreadable',
       message: `${PRODUCT_NAME} database exists but could not be opened read-only.`,
@@ -34,6 +34,11 @@ export function doctorProject(options: DoctorOptions, ports: DoctorPorts): Docto
   }
 
   try {
+    report.database.error = options.skipFileCheck ? null : session.damage();
+    if (report.database.error !== null) {
+      report.findings.push(damageFinding());
+      return report;
+    }
     report.database.tables = session.tables();
     report.database.telemetryTables =
       report.database.tables.contextToolRuns && report.database.tables.contextResourceAccesses;
@@ -95,7 +100,7 @@ export function doctorProject(options: DoctorOptions, ports: DoctorPorts): Docto
     }
   } catch (error) {
     report.database.error = error instanceof Error ? error.message : String(error);
-    report.findings.push({
+    report.findings.push(isDamageError(error) ? damageFinding() : {
       severity: 'error',
       code: 'database_probe_failed',
       message: `${PRODUCT_NAME} database opened read-only but health probing failed.`,

@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -33,6 +34,10 @@ func TestSecretCategoriesMatchNodePatterns(t *testing.T) {
 		{"db connection", "postgres://u:p@db.example", []string{"db-connection-string"}},
 		{"db host may be a variable", "postgres://u:p@$DB_HOST", []string{"db-connection-string"}},
 		{"db userinfo stops at Unicode spaces", "x://u\u00a0:p@db", nil},
+		{"split by a byte order mark", "ghp_" + strings.Repeat("A", 18) + "\ufeff" + strings.Repeat("A", 18), []string{"github-token"}},
+		{"split by a joiner", "ghp_" + strings.Repeat("A", 18) + "\u200d" + strings.Repeat("A", 18), []string{"github-token"}},
+		{"split by a variation selector", "ghp_" + strings.Repeat("A", 18) + "\ufe0f" + strings.Repeat("A", 18), []string{"github-token"}},
+		{"split by a Hangul filler", "ghp_" + strings.Repeat("A", 18) + "\u3164" + strings.Repeat("A", 18), []string{"github-token"}},
 		{"several in catalog order", "xoxp-0123456789 AKIA" + strings.Repeat("B", 16), []string{"aws-access-key", "slack-token"}},
 	}
 	for _, tc := range cases {
@@ -115,15 +120,23 @@ func TestRepeatedMarkersTakeLinearTime(t *testing.T) {
 	}
 }
 
-// growth compares the fastest runs, which leaves out the ones that other work or a slow core held up.
+// growth compares the processor time of the fastest runs, which leaves out the ones that other work or a slow core held up.
 func growth(short, long string) float64 {
 	fastest := [2]time.Duration{math.MaxInt64, math.MaxInt64}
 	for round := 1; round <= 10 && (round <= 3 || fastest[1] > 8*fastest[0]); round++ {
 		for i, text := range [2]string{short, long} {
-			started := time.Now()
+			started := cpuTime()
 			SecretCategories(text)
-			fastest[i] = min(fastest[i], time.Since(started))
+			fastest[i] = min(fastest[i], cpuTime()-started)
 		}
 	}
 	return float64(fastest[1]) / float64(fastest[0])
+}
+
+func cpuTime() time.Duration {
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		panic(err)
+	}
+	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano())
 }

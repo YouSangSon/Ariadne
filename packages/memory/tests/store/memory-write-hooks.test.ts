@@ -83,6 +83,9 @@ function writeFixture(missing = false) {
     if (sql.includes("INSERT INTO memory_records")) {
       return [row];
     }
+    if (sql.includes("INSERT INTO memory_archive")) {
+      return [{ id: 77 }];
+    }
     if (sql.includes("UPDATE memory_records")) {
       updated = true;
       return [{ ...row, content: updateInput.content, summary: updateInput.summary }];
@@ -126,6 +129,9 @@ describe("canonical write hooks", () => {
 
       expect(hook).toHaveBeenCalledTimes(1);
       expect(hook.mock.calls[0]?.[0]).toBe(record);
+      expect(hook.mock.calls[0]?.[1 as never]).toBe(operation === "add" ? undefined : 77);
+      // An edit drops its oldest copies after the hook, which may be bringing one of them back.
+      if (operation === "update") expect(fixture.statements.splice(-2, 1)[0]).toContain("DELETE FROM memory_archive");
       expect(fixture.statements.at(-2)).toBe("INSERT INTO ingest_jobs VALUES ($1)");
       expect(fixture.statements.at(-1)).toBe("COMMIT");
       expect(fixture.client.release).toHaveBeenCalledTimes(1);

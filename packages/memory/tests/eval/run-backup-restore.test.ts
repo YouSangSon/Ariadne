@@ -152,6 +152,15 @@ describe("owned local Qdrant backup/restore runner", () => {
     );
   });
 
+  it("restores an encrypted backup and requires that nothing stays on the Qdrant server", () => {
+    const runner = read("tests/eval/run-backup-restore.sh");
+    const backup = runner.indexOf("npm run backup:create:qdrant");
+    expect(runner.indexOf('export BACKUP_ENCRYPTION_KEY_FILE="$wrapper_dir/backup-key"')).toBeGreaterThan(0);
+    expect(runner.indexOf('export BACKUP_ENCRYPTION_KEY_FILE="$wrapper_dir/backup-key"')).toBeLessThan(backup);
+    expect(runner.indexOf("npm run backup:verify")).toBeGreaterThan(backup);
+    expect(runner.indexOf('/collections/$collection_name/snapshots")"')).toBeGreaterThan(backup);
+  });
+
   it("documents an authenticated Qdrant snapshot upload for the restore smoke", () => {
     for (const path of [
       "docs/self-hosted-operations.md",

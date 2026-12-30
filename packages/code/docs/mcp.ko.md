@@ -12,6 +12,8 @@ parallax mcp serve
 
 서버는 stdio 위에서 MCP를 말한다(`StdioServerTransport`). 현재 작업 디렉터리의 repo를 대상으로 동작한다 — `repoRoot`는 실행한 디렉터리이고, 모든 읽기/쓰기는 그 repo의 `<repo>/.parallax/impact.db`로 간다. tool이 읽을 완료된 index run이 있도록 repo를 최소 한 번 인덱싱(`parallax index`)해 두자.
 
+서버는 MCP 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07 버전을 지원한다. 2026-07-28 클라이언트는 그 버전이 정한 대로 `initialize`로 물러설 수 있으면 쓸 수 있다.
+
 ## MCP 클라이언트에 등록
 
 Parallax를 어떤 MCP 클라이언트에든 stdio 서버로 등록한다. 개념적으로 클라이언트가 `parallax mcp serve`를 자식 프로세스로 띄우고 stdio로 통신한다. Claude Code나 Codex에서는 분석하려는 repo에서 그 명령을 클라이언트가 가리키게 한다. 서버는 작업 디렉터리에서 repo를 해석하므로, 대상 repo를 현재 디렉터리로 두고 실행한다.

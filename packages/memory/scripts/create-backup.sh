@@ -38,13 +38,50 @@ if [ "${BACKUP_TARGET_HOST+x}" = "x" ]; then
   fi
 fi
 
+run_backup_encryption() {
+  if [ -f "./dist/scripts/backup-encryption.js" ]; then
+    node ./dist/scripts/backup-encryption.js "$@"
+  elif [ -x "./node_modules/.bin/tsx" ]; then
+    ./node_modules/.bin/tsx ./scripts/backup-encryption.ts "$@"
+  else
+    echo "backup encryption requires built dist/scripts/backup-encryption.js or local tsx" >&2
+    exit 1
+  fi
+}
+
+encrypting="${BACKUP_ENCRYPTION_KEY_FILE:-}"
+if [ -n "${encrypting}" ]; then
+  run_backup_encryption check-key
+fi
+
+mkdir -p "${BACKUP_DIR}"
+manifest="${BACKUP_DIR}/manifest-${timestamp}.json"
+running="${BACKUP_DIR}/.running-${timestamp}"
+refuse() {
+  echo "a backup for ${timestamp} exists already or is running in ${BACKUP_DIR}; start again in a minute" >&2
+  exit 1
+}
+mkdir "${running}" 2>/dev/null || refuse
+clean_up() {
+  # A run that stopped before the encryption must not leave a readable copy of the memories.
+  if [ -n "${encrypting}" ]; then
+    rm -f "${manifest}" "${BACKUP_DIR}/postgres-${timestamp}".* "${BACKUP_DIR}/qdrant-${timestamp}".* \
+      "${BACKUP_DIR}/qdrant-"*"-${timestamp}.json"
+  fi
+  rmdir "${running}"
+}
+trap 'rmdir "${running}"' EXIT
+trap 'exit 130' HUP INT TERM
+for existing in "${manifest}" "${BACKUP_DIR}/postgres-${timestamp}".* "${BACKUP_DIR}/qdrant-${timestamp}".*; do
+  [ ! -e "${existing}" ] || refuse
+done
+trap clean_up EXIT
+
 BACKUP_TIMESTAMP="${timestamp}" ./scripts/backup-postgres.sh
 
 if [ "${vector_backend}" = "qdrant" ]; then
   BACKUP_TIMESTAMP="${timestamp}" ./scripts/snapshot-qdrant.sh
 fi
-
-manifest="${BACKUP_DIR}/manifest-${timestamp}.json"
 
 MANIFEST_PATH="${manifest}" \
 VECTOR_BACKEND="${vector_backend}" \
@@ -65,19 +102,9 @@ manifest.vectorBackend = vectorBackend;
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 NODE
 
-run_backup_encryption() {
-  if [ -f "./dist/scripts/backup-encryption.js" ]; then
-    node ./dist/scripts/backup-encryption.js "$@"
-  elif [ -x "./node_modules/.bin/tsx" ]; then
-    ./node_modules/.bin/tsx ./scripts/backup-encryption.ts "$@"
-  else
-    echo "backup encryption requires built dist/scripts/backup-encryption.js or local tsx" >&2
-    exit 1
-  fi
-}
-
-if [ -n "${BACKUP_ENCRYPTION_KEY_FILE:-}" ]; then
+if [ -n "${encrypting}" ]; then
   BACKUP_MANIFEST_PATH="${manifest}" run_backup_encryption encrypt-manifest
+  encrypting=""
 fi
 
 if [ -n "${BACKUP_TARGET_HOST:-}" ]; then
@@ -112,6 +139,10 @@ if (manifest.qdrant?.metadataFileName !== undefined) files.push(path.join(proces
 process.stdout.write(files.join("\n"));
 NODE
 )"
+    # One file per line: split only there, so that a folder name may contain spaces.
+    IFS='
+'
+    set -f
     # shellcheck disable=SC2086
     scp ${files_to_copy} "${BACKUP_TARGET_HOST}:${remote_dir}/"
   else

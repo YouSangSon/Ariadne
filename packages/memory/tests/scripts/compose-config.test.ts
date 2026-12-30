@@ -42,7 +42,21 @@ function read(path: string): string {
   return fs.readFileSync(path, "utf8");
 }
 
+function services(): Record<string, string> {
+  const parts = read("compose.yaml").split(/^services:$/m)[1]?.split(/^volumes:$/m)[0]?.split(/^ {2}(\w+):$/m).slice(1) ?? [];
+  const found: Record<string, string> = {};
+  for (let index = 0; index < parts.length; index += 2) found[parts[index] ?? ""] = parts[index + 1] ?? "";
+  expect(Object.keys(found)).toEqual(["postgres", "qdrant", "app"]);
+  return found;
+}
+
 describe("compose app service contract", () => {
+  it("takes the database images from .env, so that the restore drill uses the version of the server", () => {
+    expect(services().postgres).toContain("image: ${POSTGRES_IMAGE:-postgres:16-alpine}\n");
+    expect(services().qdrant).toContain("image: ${QDRANT_IMAGE:-qdrant/qdrant:v1.13.2}\n");
+    expect(read("compose.pgvector.yaml")).toContain("image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}\n");
+  });
+
   it("passes all public runtime env knobs through to the app container", () => {
     const compose = read("compose.yaml");
 
@@ -56,9 +70,52 @@ describe("compose app service contract", () => {
     expect(read(".env.example")).toMatch(/^COMPOSE_QDRANT_URL=http:\/\/qdrant:6333$/m);
   });
 
+  it("lets the app container use another database user or server", () => {
+    expect(read("compose.yaml")).toContain(
+      "DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://${POSTGRES_USER:-memory}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-memory_os}}",
+    );
+  });
+
+  it("replaces every address of the operator's own servers in the restore drill", () => {
+    const names = new Set(read("compose.yaml").match(/COMPOSE_\w+_URL/g));
+    expect([...names].sort()).toEqual(["COMPOSE_DATABASE_URL", "COMPOSE_QDRANT_URL"]);
+    for (const name of names) {
+      expect(read("src/interfaces/operators/restore-smoke.ts")).toMatch(new RegExp(`^ {4}${name}: "`, "m"));
+    }
+  });
+
   it("replaces the production ports in the restore drill", () => {
     const ports = read("compose.restore-smoke.yaml").match(/ports:.*/g);
     expect(ports).toEqual(Array(3).fill("ports: !override"));
+  });
+
+  it("has no default credentials", () => {
+    const compose = read("compose.yaml");
+    expect(compose).not.toMatch(/\$\{(POSTGRES_PASSWORD|QDRANT_API_KEY):-/);
+    for (const name of ["POSTGRES_PASSWORD", "QDRANT_API_KEY"]) {
+      expect(compose).toContain(`${name}:?`);
+      expect(read(".env.example")).toMatch(new RegExp(`^${name}=$`, "m"));
+    }
+    expect(read(".env.example")).toMatch(/^MEMORY_API_TOKENS=$/m);
+  });
+
+  it("limits memory, CPU and processes of every service, and the operator can change the first two", () => {
+    for (const [service, block] of Object.entries(services())) {
+      const name = service.toUpperCase();
+      expect(block).toContain(`mem_limit: \${${name}_MEMORY_LIMIT:-`);
+      expect(block).toContain(`cpus: \${${name}_CPU_LIMIT:-`);
+      expect(block).toMatch(/^ {4}pids_limit: \d+$/m);
+      expect(read(".env.example")).toContain(`# ${name}_MEMORY_LIMIT=`);
+      expect(read(".env.example")).toContain(`# ${name}_CPU_LIMIT=`);
+    }
+  });
+
+  it("gives the app a read-only file system except for its volumes and /tmp", () => {
+    expect(services().app).toMatch(/^ {4}read_only: true\n {4}tmpfs:\n {6}- \/tmp$/m);
+  });
+
+  it("retries memories whose indexing failed without a setting", () => {
+    expect(services().app).toContain("INGEST_SWEEP_ENABLED: ${INGEST_SWEEP_ENABLED:-true}");
   });
 
   it("defines an unauthenticated readiness healthcheck for the app container", () => {

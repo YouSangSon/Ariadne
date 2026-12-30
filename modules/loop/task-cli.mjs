@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { scrub } from '../../lib/scrub.mjs'
 import { changeFolders, repositoryRoot, uncommitted } from './adapters/change-folders.mjs'
-import { claudeEdit, quoted, sandboxedCheck, SHARED } from './adapters/change-sandbox.mjs'
+import { almostFull, claudeEdit, quoted, sandboxedCheck, SHARED } from './adapters/change-sandbox.mjs'
 import { claudeText } from './adapters/claude-text.mjs'
 import { alive, endRecorded } from './adapters/process.mjs'
 import { changeResult, nextChangeCalls, SRT_VERSION } from './change.mjs'
@@ -90,7 +90,12 @@ async function main() {
   }
   const outputOf = (config) => join(workspace, config?.repo ? 'change.patch' : 'report.md')
   // From the top: in a folder below it, Git leaves out the files of a patch that lie outside that folder and still reports success.
-  const applyOf = (config) => `git -C ${quoted(config.repo)} apply ${quoted(outputOf(config))}`
+  // JSON doubles a backslash, and quoting a path with an apostrophe needs one, so the command is also printed as it is.
+  const applyOf = (config) => {
+    const command = `git -C ${quoted(config.repo)} apply ${quoted(outputOf(config))}`
+    if (command.includes('\\')) console.error(`apply the patch with: ${command}`)
+    return command
+  }
   if (configured && existsSync(outputOf(configured))) throw new Error(`${outputOf(configured)} already exists; choose another workspace`)
 
   const journal = openJournal(state)
@@ -139,7 +144,7 @@ async function main() {
       given.allow = [...previous.allow, ...allow]
     }
     const task = { ...previous, ...configured, ...given, folder: folder() }, { model, effort, repo } = task, output = outputOf(task)
-    const report = (line) => console.error(scrub(line).text)
+    const hide = (text) => scrub(text).text, report = (line) => console.error(hide(line))
     const timeout = (task.timeout_seconds ?? (repo ? 1800 : 300)) * 1000
     const start = () => {
       if (configured || Object.keys(given).length) journal.add('configured', task)
@@ -151,7 +156,7 @@ async function main() {
       if (SHARED.some((path) => contains(path, real))) throw new Error(`the sandboxes close ${real}; choose a --workspace outside the shared temporary folders`)
       if (contains(repo, real)) throw new Error('--workspace must be outside the repository')
       const ask = claudeEdit({ command: program(values.claude), model, effort, timeout, workspace: real, repo })
-      const check = sandboxedCheck({ command: program(values.srt), version: SRT_VERSION, timeout, workspace: real, repo, scrub: (text) => scrub(text).text })
+      const check = sandboxedCheck({ command: program(values.srt), version: SRT_VERSION, timeout, workspace: real, repo, scrub: hide })
       if (configured) {
         task.base = changeFolders(place).prepare(repo)
         const count = uncommitted(repo)
@@ -159,7 +164,7 @@ async function main() {
       }
       report('the model\'s commands and the check have no outside network, but they can reach local services on this computer, such as a database without a password')
       start()
-      finished = await runChange({ journal, folders: changeFolders({ ...place, base: task.base }), ask, check, endRecorded, report })
+      finished = await runChange({ journal, folders: changeFolders({ ...place, base: task.base }), ask, check, diskFull: () => almostFull(real), endRecorded, report, scrub: hide })
     } else {
       start()
       finished = await runReport({

@@ -46,7 +46,7 @@ type issuerState struct {
 	loadFailed        bool
 }
 
-// NewVerifier never follows redirects and bounds discovery with the JWKS timeout, which Node leaves unbounded.
+// NewVerifier never follows redirects and bounds discovery with the JWKS timeout, as Node does.
 func NewVerifier(config VerifierConfig, client *http.Client, now func() time.Time) *Verifier {
 	noRedirects := *client
 	noRedirects.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -57,46 +57,49 @@ func NewVerifier(config VerifierConfig, client *http.Client, now func() time.Tim
 	return &Verifier{config: config, client: &noRedirects, now: now, issuers: issuers}
 }
 
-func (v *Verifier) Verify(ctx context.Context, token string) (application.OAuthIdentity, bool) {
+func (v *Verifier) Verify(ctx context.Context, token string) (application.OAuthIdentity, error) {
 	segments := strings.Split(token, ".")
 	if len(segments) != 3 || segments[1] == "" {
-		return application.OAuthIdentity{}, false
+		return application.OAuthIdentity{}, application.ErrInvalidToken
 	}
 	claims, ok := decodeSegment(segments[1])
 	if !ok {
-		return application.OAuthIdentity{}, false
+		return application.OAuthIdentity{}, application.ErrInvalidToken
 	}
 	issuerClaim, _ := claims["iss"].(string)
 	issuer := v.findIssuer(issuerClaim)
 	if issuer == nil {
-		return application.OAuthIdentity{}, false
+		return application.OAuthIdentity{}, application.ErrInvalidToken
 	}
 	jwksURL, ok := v.jwksURL(ctx, issuer)
 	if !ok {
-		return application.OAuthIdentity{}, false
+		return application.OAuthIdentity{}, application.ErrIdentityProviderUnavailable
 	}
 	header, ok := decodeSegment(segments[0])
 	if !ok {
-		return application.OAuthIdentity{}, false
+		return application.OAuthIdentity{}, application.ErrInvalidToken
 	}
 	b64, ok := checkCrit(header)
 	alg, _ := header["alg"].(string)
 	if !ok || alg == "" || !slices.Contains(v.config.Algorithms, alg) {
-		return application.OAuthIdentity{}, false
+		return application.OAuthIdentity{}, application.ErrInvalidToken
 	}
-	entry, key, ok := v.selectKey(ctx, issuer, jwksURL, header, alg)
-	if !ok {
-		return application.OAuthIdentity{}, false
+	entry, key, err := v.selectKey(ctx, issuer, jwksURL, header, alg)
+	if err != nil {
+		return application.OAuthIdentity{}, err
 	}
 	signature, ok := decodeBase64URL(segments[2])
 	if !ok || !verifySignature(entry, key, []byte(segments[0]+"."+segments[1]), signature) || !b64 {
-		return application.OAuthIdentity{}, false
+		return application.OAuthIdentity{}, application.ErrInvalidToken
 	}
 	if !v.claimsValid(header, claims) {
-		return application.OAuthIdentity{}, false
+		return application.OAuthIdentity{}, application.ErrInvalidToken
 	}
 	organization, ok := organizationClaim(claims, v.config.OrganizationClaim)
-	return application.OAuthIdentity{Organization: organization, Scopes: scopes(claims)}, ok
+	if !ok {
+		return application.OAuthIdentity{}, application.ErrInvalidToken
+	}
+	return application.OAuthIdentity{Organization: organization, Scopes: scopes(claims)}, nil
 }
 
 func (v *Verifier) findIssuer(iss string) *issuerState {
@@ -121,7 +124,7 @@ func (v *Verifier) jwksURL(ctx context.Context, issuer *issuerState) (string, bo
 		return url, url != ""
 	}
 	for _, metadataURL := range issuer.config.MetadataURLs {
-		if url, ok := v.discover(ctx, metadataURL); ok {
+		if url, ok := v.discover(ctx, metadataURL, issuer.config.IssuerCandidates); ok {
 			issuer.mu.Lock()
 			issuer.jwksURL = url
 			issuer.mu.Unlock()
@@ -140,14 +143,16 @@ func (s *issuerState) discovered() (string, uint64) {
 	return s.jwksURL, s.failedDiscoveries
 }
 
-func (v *Verifier) discover(ctx context.Context, metadataURL string) (string, bool) {
+// discover ignores metadata that names another issuer, as RFC 8414 section 3.3 requires.
+func (v *Verifier) discover(ctx context.Context, metadataURL string, issuers []string) (string, bool) {
 	status, body, ok := v.get(ctx, metadataURL, discoveryAccept)
 	var document map[string]any
 	if !ok || status < 200 || status > 299 || decodeBody(body, &document) != nil {
 		return "", false
 	}
+	name, _ := document["issuer"].(string)
 	raw, ok := document["jwks_uri"].(string)
-	if !ok {
+	if !ok || !slices.Contains(issuers, name) {
 		return "", false
 	}
 	url, err := parseHTTPSURL(raw, "jwks_uri")
@@ -156,31 +161,34 @@ func (v *Verifier) discover(ctx context.Context, metadataURL string) (string, bo
 
 // selectKey is jose's remote JWK Set: load when unloaded or stale, then refetch once for an unmatched key
 // when the last load is older than the cooldown. Exactly one usable key must remain.
-func (v *Verifier) selectKey(ctx context.Context, issuer *issuerState, jwksURL string, header map[string]any, alg string) (algorithm, any, bool) {
+func (v *Verifier) selectKey(ctx context.Context, issuer *issuerState, jwksURL string, header map[string]any, alg string) (algorithm, any, error) {
 	keys, fetchedAt, loads := issuer.snapshot()
 	if fetchedAt.IsZero() || !v.now().Before(fetchedAt.Add(jwksMaxAge)) {
 		var ok bool
 		if keys, fetchedAt, loads, ok = v.reload(ctx, issuer, jwksURL, loads); !ok {
-			return algorithm{}, nil, false
+			return algorithm{}, nil, application.ErrIdentityProviderUnavailable
 		}
 	}
 	entry, known := algorithms[alg]
 	if !known {
-		return algorithm{}, nil, false
+		return algorithm{}, nil, application.ErrInvalidToken
 	}
 	candidates := usableKeys(keys, entry, alg, header)
 	if len(candidates) == 0 && !v.now().Before(fetchedAt.Add(jwksCooldown)) {
 		var ok bool
 		if keys, _, _, ok = v.reload(ctx, issuer, jwksURL, loads); !ok {
-			return algorithm{}, nil, false
+			return algorithm{}, nil, application.ErrIdentityProviderUnavailable
 		}
 		candidates = usableKeys(keys, entry, alg, header)
 	}
 	if len(candidates) != 1 {
-		return algorithm{}, nil, false
+		return algorithm{}, nil, application.ErrInvalidToken
 	}
 	key, ok := importPublicKey(candidates[0], entry)
-	return entry, key, ok
+	if !ok {
+		return algorithm{}, nil, application.ErrInvalidToken
+	}
+	return entry, key, nil
 }
 
 func usableKeys(keys []map[string]any, entry algorithm, alg string, header map[string]any) []map[string]any {
@@ -262,7 +270,8 @@ func decodeBody(body []byte, target any) error {
 	return json.Unmarshal(bytes.TrimPrefix(body, utf8BOM), target)
 }
 
-// claimsValid is jose's validateClaimsSet for the options Node passes; iss already matched the issuer.
+// claimsValid is jose's validateClaimsSet for the options Node passes, then Node's own check that sub names
+// somebody; iss already matched the issuer.
 func (v *Verifier) claimsValid(header, claims map[string]any) bool {
 	if v.config.RequiredType != "" {
 		typ, ok := header["typ"].(string)
@@ -283,7 +292,8 @@ func (v *Verifier) claimsValid(header, claims map[string]any) bool {
 		return false
 	}
 	exp, ok := numericDate(claims, "exp")
-	return ok && (exp == nil || *exp > now-tolerance)
+	subject, _ := claims["sub"].(string)
+	return ok && exp != nil && *exp > now-tolerance && subject != ""
 }
 
 // numericDate is nil for an absent claim and fails for a present non-number.

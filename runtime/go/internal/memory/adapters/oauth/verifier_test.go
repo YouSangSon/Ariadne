@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"ariadne/runtime/internal/memory/application"
 )
 
 // Concurrent first requests share one JWKS load, as jose's pending fetch does.
@@ -21,7 +23,10 @@ func TestConcurrentVerifyLoadsJWKSOnce(t *testing.T) {
 	accepted := make([]bool, 16)
 	var wg sync.WaitGroup
 	for i := range accepted {
-		wg.Go(func() { _, accepted[i] = verifier.Verify(context.Background(), m.Tokens["rs256"]) })
+		wg.Go(func() {
+			_, err := verifier.Verify(context.Background(), m.Tokens["rs256"])
+			accepted[i] = err == nil
+		})
 	}
 	wg.Wait()
 	for i, ok := range accepted {
@@ -63,8 +68,8 @@ func TestConcurrentVerifySharesFailedLoads(t *testing.T) {
 			var wg sync.WaitGroup
 			for range 16 {
 				wg.Go(func() {
-					if _, ok := verifier.Verify(context.Background(), m.Tokens["rs256"]); ok {
-						t.Error("accepted a token with no reachable keys")
+					if _, err := verifier.Verify(context.Background(), m.Tokens["rs256"]); !errors.Is(err, application.ErrIdentityProviderUnavailable) {
+						t.Errorf("got %v with no reachable keys", err)
 					}
 				})
 			}

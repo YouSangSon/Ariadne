@@ -12,6 +12,8 @@ parallax mcp serve
 
 The server speaks MCP over stdio (`StdioServerTransport`). It runs against the repo in the current working directory: its `repoRoot` is the directory you launch it from, and all reads and writes go to that repo's `<repo>/.parallax/impact.db`. Index the repo at least once (`parallax index`) so the tools have a completed index run to read.
 
+The server speaks MCP versions 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05 and 2024-10-07. A client of 2026-07-28 works when it can fall back to `initialize`, as that version describes.
+
 ## Register with an MCP client
 
 Register Parallax as a stdio server with any MCP client. Conceptually the client launches `parallax mcp serve` as a child process and talks to it over stdio. With Claude Code or Codex, point the client at that command from the repo you want analyzed. Because the server resolves the repo from its working directory, launch it with the target repo as the current directory.

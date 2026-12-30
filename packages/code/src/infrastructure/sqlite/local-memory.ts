@@ -1,13 +1,16 @@
+import { readdirSync } from "node:fs";
+import path from "node:path";
+import { DATA_DIR } from "../../domain/branding.js";
 import { contentHash } from "../../domain/identity.js";
 import { assertDistinctMergeBranches, assertWritableBranch } from "../../domain/local-memory/branches.js";
 import type { EmbeddingResult } from "../../domain/local-memory/embedding.js";
 import { ANN_OVER_FETCH_FACTOR, ANN_OVER_FETCH_MIN, MAX_RECALL_K, MAX_TRACE_DEPTH, prepareRemember, rankSemanticFacts, rowToRecalledFact, traceFactSources } from "../../domain/local-memory/facts.js";
-import type { BranchInput, BranchResult, BranchRow, FactRow, FactWithEmbeddingRow, MergeBranchInput, MergeBranchResult, RecallInput, RecallResult, ReembedCandidate, ReindexVecOptions, ReindexVecResult, RememberInput, RememberResult, TraceInput, TraceResult, TraceSourceRow } from "../../domain/local-memory/model.js";
+import type { BranchInput, BranchResult, BranchRow, FactRow, FactWithEmbeddingRow, ForgetInput, ForgetResult, MergeBranchInput, MergeBranchResult, RecallInput, RecallResult, ReembedCandidate, ReindexVecOptions, ReindexVecResult, RememberInput, RememberResult, TraceInput, TraceResult, TraceSourceRow } from "../../domain/local-memory/model.js";
 import type { Lifecycle } from "../../domain/model.js";
 import { normalizeRepoRoot } from "../filesystem/security.js";
 import { computeEmbeddingSync } from "../models/embeddings.js";
 import { latestAssertionSql, notSupersededSql, scopeTxsCte, unarchiveReachable } from "./fact-visibility.js";
-import { assertCurrentSchema, ensureVecTable, getRepoId, hasVecTable, isVectorExtensionLoaded, openDatabase, vecTableName } from "./store.js";
+import { assertCurrentSchema, databaseCopyPattern, ensureVecTable, getRepoId, hasVecTable, isVectorExtensionLoaded, listVecTables, openDatabase, vecTableName } from "./store.js";
 import type { Db } from "./store.js";
 
 export function loadWritableBranch(db: Db, name: string): BranchRow {
@@ -157,6 +160,83 @@ export function remember(
     return { factId, txId };
   } catch (error: unknown) {
     db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * Deletes a remembered fact for good. A retraction only hides a fact and repeats its text, so both rows of
+ * the value go, with their search row, embeddings, provenance and reflection records. The transactions stay:
+ * they hold no text, and the branch history runs through them.
+ */
+export function forget(db: Db, input: ForgetInput): ForgetResult {
+  const dryRun = input.dryRun === true;
+  // Overwrites deleted rows with zeros instead of only unlinking them.
+  db.exec('PRAGMA secure_delete = ON');
+  db.exec(dryRun ? 'BEGIN' : 'BEGIN IMMEDIATE');
+  try {
+    const same = db.prepare(`
+      SELECT same.id, COALESCE(t.index_run_id, (
+        SELECT max(found.index_run_id) FROM fact_provenance fp INNER JOIN transactions found ON found.id = fp.tx_id WHERE fp.fact_id = same.id
+      )) AS indexRunId
+      FROM facts chosen
+      INNER JOIN facts same ON same.entity_id = chosen.entity_id AND same.attribute = chosen.attribute AND same.value_blob = chosen.value_blob
+      INNER JOIN transactions t ON t.id = same.tx_id
+      WHERE chosen.id = ?
+      ORDER BY same.id
+    `).all(input.factId) as Array<{ id: string; indexRunId: number | null }>;
+    if (same.length === 0) {
+      throw new Error(`fact not found: ${input.factId}. If an earlier forget of it was interrupted, free space in the file can still hold its text; run VACUUM as described in "Database size" in docs/operations.md`);
+    }
+    if (same.some((fact) => fact.indexRunId !== null)) {
+      throw new Error(`fact ${input.factId} comes from the index, and the next index run would write it again; change the source file instead`);
+    }
+    const factIds = same.map((fact) => fact.id);
+    const ids = JSON.stringify(factIds);
+    const inIds = (column: string) => `${column} IN (SELECT value FROM json_each(?))`;
+    const related = (select: string, where: string, kind: string) => (db.prepare(`
+      SELECT DISTINCT ${select} AS id FROM fact_provenance
+      WHERE ${inIds(where)} AND NOT ${inIds(select)} AND kind ${kind} 'supersedes' ORDER BY 1
+    `).all(ids, ids) as Array<{ id: string }>).map((row) => row.id);
+    const result: ForgetResult = {
+      dryRun,
+      factIds,
+      derivedFactIds: related('fact_id', 'source_fact_id', '<>'),
+      replacedFactIds: related('source_fact_id', 'fact_id', '='),
+      copies: readdirSync(path.dirname(db.location()!)).filter((name) => databaseCopyPattern.test(name)).sort().map((name) => `${DATA_DIR}/${name}`),
+      warnings: []
+    };
+    if (dryRun) {
+      db.exec('ROLLBACK');
+      return result;
+    }
+
+    const vecTables = listVecTables(db);
+    if (vecTables.length > 0 && !isVectorExtensionLoaded(db)) {
+      throw new Error('cannot delete the embedding, because the sqlite-vec extension did not load; nothing was deleted');
+    }
+    for (const table of vecTables) db.prepare(`DELETE FROM ${table} WHERE ${inIds('fact_id')}`).run(ids);
+    // embeddings is the table from before schema v6; upgraded databases can still have rows in it.
+    for (const table of ['fact_embeddings', 'embeddings']) db.prepare(`DELETE FROM ${table} WHERE ${inIds('fact_id')}`).run(ids);
+    db.prepare(`DELETE FROM fact_reassertions WHERE ${inIds('fact_id')}`).run(ids);
+    db.prepare(`DELETE FROM reflections WHERE ${inIds('summary_fact_id')}`).run(ids);
+    db.prepare(`DELETE FROM fact_provenance WHERE ${inIds('fact_id')} OR ${inIds('source_fact_id')}`).run(ids, ids);
+    db.prepare(`DELETE FROM facts WHERE ${inIds('id')}`).run(ids);
+    // A delete only marks the words in the full-text index; a rebuild removes them.
+    db.exec("INSERT INTO search_facts_fts(search_facts_fts) VALUES ('rebuild')");
+    db.exec('COMMIT');
+    // Pages that were freed before this call can hold older copies of the text.
+    try {
+      db.exec('VACUUM');
+    } catch (error: unknown) {
+      result.warnings.push(`the fact is deleted, but free space in ${DATA_DIR}/impact.db can still hold its text, because VACUUM failed: ${error instanceof Error ? error.message : String(error)}. Run VACUUM as described in "Database size" in docs/operations.md.`);
+    }
+    if (db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.busy !== 0) {
+      result.warnings.push(`another process is using ${DATA_DIR}/impact.db, so impact.db or impact.db-wal can still hold the text until that process stops and the next write is done`);
+    }
+    return result;
+  } catch (error: unknown) {
+    if (db.isTransaction) db.exec('ROLLBACK');
     throw error;
   }
 }

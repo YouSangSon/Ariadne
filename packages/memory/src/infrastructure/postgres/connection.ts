@@ -50,8 +50,9 @@ type PgPoolConstructor = new (config: {
   on(event: "error", listener: () => void): unknown;
 };
 
-const { Pool: NodePostgresPool } = require("pg") as {
+const { Pool: NodePostgresPool, Client: NodePostgresClientClass } = require("pg") as {
   Pool: PgPoolConstructor;
+  Client: new (config: { connectionString: string }) => { host: string; ssl: unknown };
 };
 
 export type PgPoolOptions = {
@@ -109,6 +110,25 @@ export function createPgPool(input: CreatePgPoolInput): PgPool {
   });
   pool.on("error", () => {});
   return pool;
+}
+
+/** Where a connection string leads, as the driver reads it. Opens no connection. */
+export function postgresTarget(connectionString: string): { host: string; encrypted: boolean } {
+  const { host, ssl } = new NodePostgresClientClass({ connectionString: connectionString.trim() });
+  return { host, encrypted: Boolean(ssl) };
+}
+
+const INSUFFICIENT_PRIVILEGE = "42501";
+
+/** Only the owner of the tables may change the schema, so the error of any other user names the command that does. */
+export function explainMissingSchemaRights(error: unknown): unknown {
+  if ((error as { code?: unknown } | null)?.code !== INSUFFICIENT_PRIVILEGE) return error;
+  return new Error(
+    `This database user may not prepare the schema that this build needs (${(error as Error).message}). ` +
+      "Nothing was changed. Run `Ariadne memory migrate` (`npm run db:migrate`) with MIGRATION_DATABASE_URL set to the " +
+      "user that owns the tables, check the rights in docs/security.md#database-user, and start again.",
+    { cause: error },
+  );
 }
 
 function assertCreatePgPoolInput(

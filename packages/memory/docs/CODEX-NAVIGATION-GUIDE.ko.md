@@ -32,7 +32,7 @@
 | 압축, 보관, 재시도 흐름 | `src/application/usecases/`, `src/interfaces/worker/` |
 | 목표 실행(goal run) | `src/application/tools/goal-run-handlers.ts`, `src/infrastructure/postgres/goal-run-repository.ts` |
 | 제공자 선택과 연결 | `src/composition/runtime/` |
-| 스키마 이력 | `src/db/migrations/001_initial.sql`부터 `016_*` |
+| 스키마 이력 | `src/db/migrations/001_initial.sql`부터 `018_*` |
 
 `src/mcp/`, `src/app/`, `src/store/` 같은 경로는 호환성을 위해 남긴 재노출
 facade입니다. 수정은 facade가 가리키는 계층별 owner에서 합니다. owner를 옮기기
@@ -84,7 +84,7 @@ git diff -- path/to/owner path/to/test
 
 - 편집 전에 브랜치, HEAD, 변경된 경로, 연결된 worktree를 확인합니다.
 - 관련 없는 추적·미추적 파일은 그대로 두고 담당 파일만 stage합니다.
-- 마이그레이션 `001-016`은 다시 쓰거나 지우지 않습니다. 새 스키마 작업은 데이터와
+- 마이그레이션 `001-018`은 다시 쓰거나 지우지 않습니다. 새 스키마 작업은 데이터와
   롤백을 검토한 뒤 다음 번호의 마이그레이션으로 추가합니다.
 - 모든 메모리 테스트와 작업에 명시적인 `organizationId`를 씁니다.
 - 현재 작업이 만든 프로세스, 컨테이너, 볼륨, fixture만 정리합니다. 명시적 승인

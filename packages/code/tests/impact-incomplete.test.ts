@@ -1,6 +1,6 @@
 // The impact gate must not look clean when the tool knows, or could know, that its answer is incomplete.
 import assert from 'node:assert/strict';
-import { existsSync, rmSync, utimesSync } from 'node:fs';
+import { chmodSync, existsSync, rmSync, utimesSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -91,6 +91,39 @@ test('a weak dependent that the limit cut may hide a proven one behind it, excep
   };
   assert.deepEqual(confidenceOfCut(2), ['proven']);
   assert.deepEqual(confidenceOfCut(1), ['heuristic']);
+});
+
+for (const mode of [0o444, 0o000]) for (const dirty of [false, true]) {
+  test(`a directory of mode ${mode.toString(8)} that this user cannot enter does not end the analysis (${dirty ? 'dirty' : 'clean'} tree)`, { skip: process.getuid?.() === 0 && 'root enters every directory' }, async () => {
+    await withRepo({ 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': importing('./a.js'), 'priv/x.ts': 'export const x = 1;\n' }, async (root) => {
+      if (dirty) {
+        write(root, { 'src/c.ts': 'export const c = 1;\n' });
+        await indexProject({ repoRoot: root });
+      }
+      chmodSync(path.join(root, 'priv'), mode);
+      try {
+        const run = cli(root, 'analyze', '--changed', 'src/a.ts', '--fail-on', 'proven', '--json');
+        assert.equal(run.status, 1, run.stdout + run.stderr);
+        const report = JSON.parse(run.stdout) as ImpactReport;
+        assert.deepEqual(affected(report), [['src/b.ts', 1, 'proven']]);
+        assert.match(JSON.stringify(report.unchecked), /"priv(\/x\.ts)?"/);
+      } finally {
+        chmodSync(path.join(root, 'priv'), 0o755);
+      }
+    });
+  });
+}
+
+test('a new test or script that a fresh index would link does not pass the gate', async () => {
+  await withRepo({ 'p/store.go': 'package p\n\nfunc Store() {}\n', 'tools/gen.py': 'print(1)\n' }, async (root) => {
+    write(root, { 'p/store_test.go': 'package p\n\nimport "testing"\n\nfunc TestStore(t *testing.T) { Store() }\n', 'run.sh': 'python tools/gen.py\n' });
+    commit(root, 'more');
+    for (const [changed, level, file] of [['p/store.go', 'inferred', 'p/store_test.go'], ['tools/gen.py', 'heuristic', 'run.sh']] as const) {
+      const run = cli(root, 'analyze', '--changed', changed, '--fail-on', level);
+      assert.equal(run.status, 1, run.stdout + run.stderr);
+      assert.ok(run.stdout.includes(`Impact unknown: ${file} `), run.stdout);
+    }
+  });
 });
 
 test('the text of a file tells which changed files it may import', () => {

@@ -30,7 +30,7 @@ describe("JSON HTTP response envelope", () => {
       "content-type": "application/json",
     });
     expect(res.end).toHaveBeenCalledWith(
-      '{"success":false,"error":{"message":"bad request"}}',
+      '{"success":false,"error":{"code":"invalid_request","message":"bad request"}}',
     );
   });
 });

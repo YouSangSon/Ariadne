@@ -1,12 +1,22 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   postgres:
-    image: postgres:16-alpine
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     restart: unless-stopped
+    logging: *logging
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-2g}
+    cpus: ${POSTGRES_CPU_LIMIT:-2}
+    pids_limit: 512
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-memory}
-      # Local-dev default. Production deployments must set POSTGRES_PASSWORD
-      # in .env or through the orchestrator secret store.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-memory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env; ./install.sh generates one, and a database from before needs its current password}
       POSTGRES_DB: ${POSTGRES_DB:-memory_os}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -23,11 +33,16 @@ services:
       retries: 10
 
   qdrant:
-    image: qdrant/qdrant:v1.13.2
+    image: ${QDRANT_IMAGE:-qdrant/qdrant:v1.13.2}
     restart: unless-stopped
+    logging: *logging
+    mem_limit: ${QDRANT_MEMORY_LIMIT:-2g}
+    cpus: ${QDRANT_CPU_LIMIT:-2}
+    pids_limit: 1024
+    security_opt:
+      - no-new-privileges:true
     environment:
-      # Local-dev default. Production deployments must set QDRANT_API_KEY.
-      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-local-qdrant-key}
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?set it in .env; ./install.sh generates one}
     volumes:
       - qdrant_storage:/qdrant/storage
     ports:
@@ -38,6 +53,18 @@ services:
       context: .
       dockerfile: docker/app.Dockerfile
     restart: unless-stopped
+    logging: *logging
+    # The app writes only to its two volumes and to /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: ${APP_MEMORY_LIMIT:-2g}
+    cpus: ${APP_CPU_LIMIT:-2}
+    pids_limit: 512
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,15 +76,17 @@ services:
       BACKUP_TARGET_HOST: ${BACKUP_TARGET_HOST:-}
       COMPACTION_SWEEP_ENABLED: ${COMPACTION_SWEEP_ENABLED:-false}
       COMPACTION_SWEEP_INTERVAL_MS: ${COMPACTION_SWEEP_INTERVAL_MS:-30000}
-      DATABASE_URL: postgres://${POSTGRES_USER:-memory}:${POSTGRES_PASSWORD:-memory}@postgres:5432/${POSTGRES_DB:-memory_os}
+      # DATABASE_URL is the address of host commands, and 127.0.0.1 is wrong in here.
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://${POSTGRES_USER:-memory}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-memory_os}}
       EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-384}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-local-deterministic-v1}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-transformers}
       HOST: 0.0.0.0
-      INGEST_SWEEP_ENABLED: ${INGEST_SWEEP_ENABLED:-false}
+      INGEST_SWEEP_ENABLED: ${INGEST_SWEEP_ENABLED:-true}
       INGEST_SWEEP_INTERVAL_MS: ${INGEST_SWEEP_INTERVAL_MS:-30000}
       LEGACY_ANONYMOUS_SEARCH: ${LEGACY_ANONYMOUS_SEARCH:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      MAX_TOOL_CALLS_IN_PROGRESS: ${MAX_TOOL_CALLS_IN_PROGRESS:-200}
       # No value: passed through only when set, because a blank value is rejected.
       DEVELOPER_MEMORY_USER_ID:
       MCP_OAUTH_AUTHORIZATION_SERVERS:
@@ -74,6 +103,8 @@ services:
       MEMORY_API_TOKENS: ${MEMORY_API_TOKENS:-}
       NODE_ENV: ${NODE_ENV:-production}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # No value: passed through only when set.
+      OPENAI_BASE_URL:
       OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
       PG_CONNECT_TIMEOUT_MS: ${PG_CONNECT_TIMEOUT_MS:-5000}
       PG_IDLE_IN_TRANSACTION_TIMEOUT_MS: ${PG_IDLE_IN_TRANSACTION_TIMEOUT_MS:-60000}
@@ -86,9 +117,9 @@ services:
       PG_STATEMENT_TIMEOUT_MS: ${PG_STATEMENT_TIMEOUT_MS:-30000}
       PORT: ${PORT:-8787}
       POSTGRES_DB: ${POSTGRES_DB:-memory_os}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-memory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env; ./install.sh generates one, and a database from before needs its current password}
       POSTGRES_USER: ${POSTGRES_USER:-memory}
-      QDRANT_API_KEY: ${QDRANT_API_KEY:-local-qdrant-key}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?set it in .env; ./install.sh generates one}
       QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
       # COMPOSE_QDRANT_URL wins because QDRANT_URL is also the address host commands use, and localhost is wrong in here.
       QDRANT_URL: ${COMPOSE_QDRANT_URL:-${QDRANT_URL:-http://qdrant:6333}}

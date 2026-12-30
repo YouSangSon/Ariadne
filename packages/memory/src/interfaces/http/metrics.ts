@@ -9,6 +9,7 @@ import type {
   DependencyReport,
   DependencyStatus,
 } from "../../infrastructure/health/check-dependencies.js";
+import type { DependencyCall } from "../../infrastructure/observability/dependency-calls.js";
 import type {
   BackgroundQueue,
   BackgroundQueueBacklogSnapshot,
@@ -26,18 +27,30 @@ export type HttpRequestObservation = {
 
 export type MetricsRegistry = ToolMetrics & {
   observeHttpRequest(observation: HttpRequestObservation): void;
+  observeDependencyCall(call: DependencyCall): void;
   observeSweeperTick(observation: SweeperTickObservation): void;
   setDependencyReport(report: DependencyReport): void;
-  render(backlog?: BackgroundQueueBacklogSnapshot): string;
+  render(backlog?: BackgroundQueueBacklogSnapshot, toolCallsInProgress?: number): string;
 };
 
-type HttpMetricSample = {
+type Histogram = {
+  count: number;
+  durationSecondsSum: number;
+  /** Observations up to each limit, cumulative. */
+  buckets: number[];
+};
+
+type HttpMetricSample = Histogram & {
   method: string;
   route: string;
   status: string;
-  count: number;
-  durationSecondsSum: number;
 };
+
+type DependencyCallSample = Histogram & Pick<DependencyCall, "dependency" | "outcome">;
+
+// The limits that OpenTelemetry recommends for http.server.request.duration and db.client.operation.duration.
+const REQUEST_LIMITS = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10];
+const DEPENDENCY_LIMITS = [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10];
 
 type SweeperTickSample = {
   worker: string;
@@ -99,6 +112,7 @@ const KNOWN_BACKGROUND_QUEUE_STATES = new Set<BackgroundQueueState>([
 
 export function createMetricsRegistry(): MetricsRegistry {
   const httpSamples = new Map<string, HttpMetricSample>();
+  const dependencyCalls = new Map<string, DependencyCallSample>();
   const sweeperTickSamples = new Map<string, SweeperTickSample>();
   const sweeperRowSamples = new Map<string, SweeperRowSample>();
   const toolCalls = new Map<string, { tool: string; outcome: string; count: number }>();
@@ -122,22 +136,18 @@ export function createMetricsRegistry(): MetricsRegistry {
       const method = normalizeHttpMethod(observation.method);
       const status = String(observation.statusCode);
       const key = buildHttpSampleKey(method, observation.route, status);
-      const existing = httpSamples.get(key);
-      const { durationSeconds } = observation;
+      const { route, durationSeconds } = observation;
+      const sample = httpSamples.get(key) ??
+        { method, route, status, ...emptyHistogram(REQUEST_LIMITS) };
+      addToHistogram(sample, REQUEST_LIMITS, durationSeconds);
+      httpSamples.set(key, sample);
+    },
 
-      if (existing) {
-        existing.count += 1;
-        existing.durationSecondsSum += durationSeconds;
-        return;
-      }
-
-      httpSamples.set(key, {
-        method,
-        route: observation.route,
-        status,
-        count: 1,
-        durationSecondsSum: durationSeconds,
-      });
+    observeDependencyCall({ dependency, outcome, durationSeconds }) {
+      const key = `${dependency}\u0000${outcome}`;
+      const sample = dependencyCalls.get(key) ?? { dependency, outcome, ...emptyHistogram(DEPENDENCY_LIMITS) };
+      addToHistogram(sample, DEPENDENCY_LIMITS, durationSeconds);
+      dependencyCalls.set(key, sample);
     },
 
     observeSweeperTick(observation) {
@@ -176,12 +186,14 @@ export function createMetricsRegistry(): MetricsRegistry {
       latestDependencyReport = report;
     },
 
-    render(backlog) {
+    render(backlog, toolCallsInProgress) {
       assertOptionalBackgroundQueueBacklog(backlog);
       return renderMetrics({
         toolCalls: [...toolCalls.values()],
         auditWriteFailures,
+        toolCallsInProgress,
         httpSamples: [...httpSamples.values()],
+        dependencyCalls: [...dependencyCalls.values()],
         sweeperTickSamples: [...sweeperTickSamples.values()],
         sweeperRowSamples: [...sweeperRowSamples.values()],
         backgroundQueueBacklog: backlog,
@@ -211,7 +223,9 @@ function buildHttpSampleKey(
 function renderMetrics(input: {
   toolCalls: { tool: string; outcome: string; count: number }[];
   auditWriteFailures: number;
+  toolCallsInProgress?: number;
   httpSamples: HttpMetricSample[];
+  dependencyCalls: DependencyCallSample[];
   sweeperTickSamples: SweeperTickSample[];
   sweeperRowSamples: SweeperRowSample[];
   backgroundQueueBacklog?: BackgroundQueueBacklogSnapshot;
@@ -233,22 +247,28 @@ function renderMetrics(input: {
 
   lines.push(
     "# HELP akasha_http_request_duration_seconds HTTP request duration in seconds.",
-    "# TYPE akasha_http_request_duration_seconds summary",
+    "# TYPE akasha_http_request_duration_seconds histogram",
   );
 
   for (const sample of sortHttpSamples(input.httpSamples)) {
-    const labels = renderLabels({
-      method: sample.method,
-      route: sample.route,
-      status: sample.status,
-    });
+    const { method, route, status } = sample;
+    appendHistogram(lines, "akasha_http_request_duration_seconds", { method, route, status }, sample, REQUEST_LIMITS);
+  }
+
+  lines.push(
+    "# HELP akasha_dependency_call_duration_seconds Duration of calls to PostgreSQL, the vector store and the embedding provider in seconds.",
+    "# TYPE akasha_dependency_call_duration_seconds histogram",
+  );
+  for (const sample of input.dependencyCalls.sort((a, b) => `${a.dependency} ${a.outcome}`.localeCompare(`${b.dependency} ${b.outcome}`))) {
+    const { dependency, outcome } = sample;
+    appendHistogram(lines, "akasha_dependency_call_duration_seconds", { dependency, outcome }, sample, DEPENDENCY_LIMITS);
+  }
+
+  if (input.toolCallsInProgress !== undefined) {
     lines.push(
-      `akasha_http_request_duration_seconds_count${labels} ${sample.count}`,
-    );
-    lines.push(
-      `akasha_http_request_duration_seconds_sum${labels} ${formatNumber(
-        sample.durationSecondsSum,
-      )}`,
+      "# HELP akasha_tool_calls_in_progress Tool calls that count against MAX_TOOL_CALLS_IN_PROGRESS.",
+      "# TYPE akasha_tool_calls_in_progress gauge",
+      `akasha_tool_calls_in_progress ${input.toolCallsInProgress}`,
     );
   }
 
@@ -275,6 +295,32 @@ function renderMetrics(input: {
   }
 
   return `${lines.join("\n")}\n`;
+}
+
+function emptyHistogram(limits: readonly number[]): Histogram {
+  return { count: 0, durationSecondsSum: 0, buckets: limits.map(() => 0) };
+}
+
+function addToHistogram(histogram: Histogram, limits: readonly number[], seconds: number): void {
+  histogram.count += 1;
+  histogram.durationSecondsSum += seconds;
+  limits.forEach((limit, index) => {
+    if (seconds <= limit) histogram.buckets[index]! += 1;
+  });
+}
+
+function appendHistogram(
+  lines: string[],
+  name: string,
+  names: Record<string, string>,
+  histogram: Histogram,
+  limits: readonly number[],
+): void {
+  [...limits, "+Inf"].forEach((limit, index) => {
+    lines.push(`${name}_bucket${renderLabels({ ...names, le: String(limit) })} ${histogram.buckets[index] ?? histogram.count}`);
+  });
+  const labels = renderLabels(names);
+  lines.push(`${name}_count${labels} ${histogram.count}`, `${name}_sum${labels} ${formatNumber(histogram.durationSecondsSum)}`);
 }
 
 function buildSweeperTickSampleKey(worker: string, status: string): string {
@@ -454,6 +500,15 @@ function appendBackgroundQueueMetrics(
     });
     lines.push(`akasha_background_queue_rows${labels} ${sample.count}`);
   }
+
+  lines.push(
+    "# HELP akasha_background_queue_oldest_due_seconds How long the first due job of a queue has waited for a sweep.",
+    "# TYPE akasha_background_queue_oldest_due_seconds gauge",
+  );
+  for (const row of snapshot.rows) {
+    if (row.state !== "due" || !isKnownBackgroundQueue(row.queue)) continue;
+    lines.push(`akasha_background_queue_oldest_due_seconds${renderLabels({ queue: row.queue })} ${row.oldestSeconds ?? 0}`);
+  }
 }
 
 function sortHttpSamples(samples: HttpMetricSample[]): HttpMetricSample[] {
@@ -551,7 +606,7 @@ function assertDependencyReport(
   value: unknown,
 ): asserts value is DependencyReport {
   const candidate = assertObject(value, "dependency report");
-  assertDependencyStatus(candidate.status, "dependency report.status");
+  if (candidate.status !== "degraded") assertDependencyStatus(candidate.status, "dependency report.status");
   if (!Array.isArray(candidate.checks)) {
     throw new Error("dependency report.checks must be an array");
   }

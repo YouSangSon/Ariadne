@@ -23,7 +23,7 @@ describe("loadOAuthProtectedResourceConfig", () => {
     expect(config!.metadata).toEqual({
       resource: "https://akasha.example.com/mcp",
       authorization_servers: [
-        "https://auth-a.example.com/",
+        "https://auth-a.example.com",
         "https://auth-b.example.com/issuer",
       ],
       bearer_methods_supported: ["header"],
@@ -187,6 +187,27 @@ describe("OAuth protected resource challenge helpers", () => {
     );
   });
 
+  it("says that a sent token is invalid, and names no error without one", () => {
+    const config = loadOAuthProtectedResourceConfig({
+      MCP_OAUTH_AUTHORIZATION_SERVERS: "https://auth.example.com",
+      MCP_OAUTH_RESOURCE_URL: "https://akasha.example.com/mcp",
+    })!;
+    const metadata = 'resource_metadata="https://akasha.example.com/.well-known/oauth-protected-resource/mcp", scope="akasha:memory"';
+
+    expect(buildOAuthWwwAuthenticateHeader(config, "Bearer expired")).toBe(`Bearer error="invalid_token", ${metadata}`);
+    for (const authorization of [undefined, "", "Bearer ", "Basic dXNlcg=="]) {
+      expect(buildOAuthWwwAuthenticateHeader(config, authorization)).toBe(`Bearer ${metadata}`);
+    }
+  });
+
+  it("challenges without OAuth too", () => {
+    expect(buildOAuthWwwAuthenticateHeader(null)).toBe('Bearer realm="akasha"');
+    expect(buildOAuthWwwAuthenticateHeader(null, "Bearer wrong")).toBe('Bearer error="invalid_token", realm="akasha"');
+    expect(buildOAuthInsufficientScopeHeader(null, "akasha:write")).toBe(
+      'Bearer error="insufficient_scope", realm="akasha", scope="akasha:write"',
+    );
+  });
+
   it("rejects invalid Bearer challenge config inputs", () => {
     const config = loadOAuthProtectedResourceConfig({
       MCP_OAUTH_AUTHORIZATION_SERVERS: "https://auth.example.com",
@@ -194,7 +215,7 @@ describe("OAuth protected resource challenge helpers", () => {
     })!;
 
     expect(() =>
-      buildOAuthWwwAuthenticateHeader(null as unknown as typeof config),
+      buildOAuthWwwAuthenticateHeader("config" as unknown as typeof config),
     ).toThrow("OAuth protected resource config must be an object");
     expect(() =>
       buildOAuthWwwAuthenticateHeader({

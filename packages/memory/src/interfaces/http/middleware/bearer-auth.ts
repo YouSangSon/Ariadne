@@ -19,7 +19,11 @@ export type BearerToken = {
   audience?: string | readonly string[];
 };
 
+/** The keys that would decide about a token could not be loaded, so nobody knows whether the token is valid. */
+export class IdentityProviderUnavailableError extends Error {}
+
 export type OAuthTokenVerifier = {
+  /** Null for a token that is not valid. Throws IdentityProviderUnavailableError when that cannot be decided. */
   verify(token: string): Promise<BearerToken | null>;
 };
 

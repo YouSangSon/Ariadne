@@ -17,15 +17,15 @@ const { readFileSync, appendFileSync, existsSync, writeSync } = require('node:fs
 const { spawnSync } = require('node:child_process')
 if (process.argv.includes('--help')) { console.log('--restricted'); process.exit() }
 const dir = __dirname, prompt = readFileSync(0, 'utf8'), args = process.argv.slice(2)
-const line = (value) => console.log(JSON.stringify(value))
+const line = (value) => console.log(JSON.stringify(value)), says = existsSync(dir + '/says') && readFileSync(dir + '/says', 'utf8')
 appendFileSync(dir + '/calls', JSON.stringify({ pid: process.pid, cwd: process.cwd(), prompt, args, env: process.env }) + '\\n')
-line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'edit the code' } }] } })
+line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: says || 'edit the code' } }] } })
 spawnSync('sh', ['-c', readFileSync(dir + '/edit', 'utf8')], { stdio: 'ignore', env: { ...process.env, DIR: dir } })
 if (existsSync(dir + '/flood')) for (let i = 0; i < 80; i++) writeSync(1, 'x'.repeat(1 << 20))
 if (existsSync(dir + '/hang')) setInterval(() => {}, 1000)
 else {
   line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } })
-  line({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.01 })
+  line({ type: 'result', subtype: 'success', is_error: false, result: says || 'done', total_cost_usd: 0.01 })
 }
 `
 // Stands in for the sandbox: runs the check without limits and records what it was asked to limit.
@@ -44,9 +44,9 @@ const FIX = 'echo "export const one = 1" > one.mjs'
 // Stands in for a loop that never stops printing. It prints no more than a test may leave on the disk.
 const FLOOD = "import { writeSync } from 'node:fs'\nfor (let i = 0; i < 80; i++) writeSync(1, 'x'.repeat(1 << 20))\nconsole.log('LAST-LINE')\nsetInterval(() => {}, 1000)\nexport const one = 1\n"
 
-function setup(t, { files = {} } = {}) {
+function setup(t, { files = {}, workspace = '작업' } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ariadne-change-')))
-  const repo = join(dir, 'repo'), work = join(dir, '작업')
+  const repo = join(dir, 'repo'), work = join(dir, workspace)
   mkdirSync(join(repo, 'node_modules/dep'), { recursive: true }); mkdirSync(join(repo, 'test'))
   for (const [name, text] of Object.entries({
     'one.mjs': 'export const one = 2\n', 'package.json': '{"type":"module","scripts":{"test":"node test/one.test.mjs"}}\n', '.gitignore': 'node_modules\n.env\n', '.env': 'SECRET=1\n', 'AGENTS.md': 'RULE-FROM-BASE\n',
@@ -114,6 +114,16 @@ test('run fixes the code in a copy, checks the patch in a new copy, and leaves t
   assert.equal(task.cli('status').json.state, 'stale')
 })
 
+test('the printed command to apply the patch can be copied when a path has an apostrophe', (t) => {
+  const task = setup(t, { workspace: "bob's" })
+  const result = task.cli('run', task.run)
+  assert.equal(result.json.state, 'completed')
+  for (const { stderr } of [result, task.cli('status')]) {
+    const command = stderr.match(/^apply the patch with: (.*)$/m)[1]
+    assert.equal(spawnSync('sh', ['-c', `${command} --check`]).status, 0, command)
+  }
+})
+
 test('the command to apply the patch leaves out nothing when --repo is a folder below the top', (t) => {
   const task = setup(t), app = join(task.repo, "the app's"), here = join(task.dir, 'here')
   mkdirSync(app); writeFileSync(join(app, 'two.mjs'), 'export const two = 1\n'); task.git('add', '-A'); task.git('commit', '-qm', 'app')
@@ -158,6 +168,42 @@ test('both sandboxes confine reads and writes to one attempt', (t) => {
   assert.notEqual(call.env.CLAUDE_CODE_TMPDIR, check.settings.filesystem.allowWrite[1])
   assert.deepEqual(check.settings.filesystem.allowWrite[0], check.cwd)
   assert.deepEqual(check.settings.network, { allowedDomains: [], deniedDomains: [], allowLocalBinding: true })
+})
+
+test('proxy, certificate and address settings reach the model program only, and keys reach nothing', (t) => {
+  const task = setup(t)
+  const network = { HTTPS_PROXY: 'http://proxy.test:8080', no_proxy: 'intern.test', NODE_EXTRA_CA_CERTS: '/ca.pem', CLAUDE_CODE_CLIENT_CERT: '/client.pem', ANTHROPIC_BASE_URL: 'https://gateway.test' }
+  const keys = { ANTHROPIC_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 'k', CLAUDE_CODE_CLIENT_KEY_PASSPHRASE: 'k', OPENAI_API_KEY: 'k' }
+  Object.assign(task.env, network, keys)
+  assert.equal(task.cli('run', task.run).status, 0)
+  const [call] = task.calls(), checks = task.checks()
+  assert.equal(checks.length, 2)
+  for (const [name, value] of Object.entries(network)) {
+    assert.equal(call.env[name], value, name)
+    for (const check of checks) assert.equal(check.env[name], undefined, name)
+  }
+  for (const name of Object.keys(keys)) for (const seen of [call, ...checks]) assert.equal(seen.env[name], undefined, name)
+})
+
+const realSandbox = spawnSync('srt', ['--version'], { encoding: 'utf8' }).stdout?.trim() === SRT_VERSION
+test('the real sandbox stops a check that reads the home folder or the repository, writes outside or calls the network', { skip: !realSandbox && `needs srt ${SRT_VERSION}` }, (t) => {
+  const task = setup(t), home = join(task.dir, 'home')
+  mkdirSync(home); writeFileSync(join(home, 'secret'), 'x')
+  task.env.HOME = home
+  const probes = {
+    home: `cat '${home}/secret'`, repository: `cat '${task.repo}/.env'`, outside: `echo x > '${task.dir}/outside'`,
+    network: 'curl -sf --max-time 20 https://example.com', direct: "curl -sf --max-time 20 --noproxy '*' https://example.com",
+  }
+  // Each probe works without the sandbox, so its failure below is the work of the sandbox.
+  for (const [name, probe] of Object.entries(probes)) assert.equal(spawnSync('sh', ['-c', probe]).status, 0, `${name} must work outside the sandbox`)
+  rmSync(join(task.dir, 'outside'))
+  const check = [...Object.entries(probes).map(([name, probe]) => `if ${probe}; then echo "ESCAPED ${name}"; fi`), 'echo x > inside && echo "WROTE $(cat inside)"'].join('\n')
+  const result = task.cli('run', [...task.run, '--check', check, '--srt', 'srt'])
+  assert.equal(result.json?.state, 'completed', result.stdout + result.stderr)
+  const checked = task.events().filter((event) => event.type === 'checked')
+  assert.equal(checked.length, 2)
+  for (const { output } of checked) { assert.match(output, /WROTE x/); assert.doesNotMatch(output, /ESCAPED/) }
+  assert.equal(existsSync(join(task.dir, 'outside')), false)
 })
 
 for (const [name, edit, reason, extra] of [
@@ -279,6 +325,20 @@ test('a killed call is unknown: the next call gets the files, the command withou
   assert.ok(task.works())
 })
 
+test('a password that the model repeats is neither stored nor sent again', async (t) => {
+  const task = setup(t)
+  writeFileSync(join(task.dir, 'says'), 'curl -x http://corpuser:S3cretPassw0rd@proxy.test:8080')
+  task.on('hang')
+  const child = task.start('run', task.run)
+  await task.until(() => task.calls().length === 1 && readFileSync(join(task.calls()[0].cwd, 'one.mjs'), 'utf8').includes('= 1'))
+  process.kill(child.pid, 'SIGKILL'); await exited(child)
+  task.off('hang')
+  const result = task.cli('resume')
+  assert.equal(result.json.state, 'completed', result.stderr)
+  assert.match(task.calls()[1].prompt, /- Bash: curl -x/)
+  for (const text of [result.stdout, result.stderr, task.calls()[1].prompt, JSON.stringify(task.events())]) assert.doesNotMatch(text, /S3cret/)
+})
+
 test('a kill during the check repeats only the check', async (t) => {
   const task = setup(t)
   task.edit(`${FIX}; touch "$DIR/hang-check"`)
@@ -375,11 +435,59 @@ test('a check that never stops printing on the unchanged code costs no call, and
   assert.equal(task.calls().length, 0)
 })
 
+// The disk counts as full while the file `full` exists, or a copy holds a file `big`.
+function fakeDisk(task) {
+  Object.assign(task.env, { FAKE_DISK_COPIES: join(task.work, 'ariadne-copies'), FAKE_DISK_FULL: join(task.dir, 'full') })
+  const code = `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'
+    const { FAKE_DISK_COPIES: copies, FAKE_DISK_FULL: fullFile } = process.env, full = () => fs.existsSync(fullFile) || (fs.existsSync(copies) && fs.readdirSync(copies).some((name) => fs.existsSync(copies + '/' + name + '/big')))
+    fs.statfsSync = () => ({ bavail: full() ? 1 : 2 ** 40, bsize: 4096 }); syncBuiltinESMExports()`
+  task.env.NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(code)}`
+}
+
+test('a full disk costs no call, and a resume goes on when there is room', (t) => {
+  const task = setup(t)
+  fakeDisk(task)
+  task.edit('echo "export const one = 3" > one.mjs')
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  const { charged_usd } = task.cli('status').json
+  task.edit(FIX); task.on('full')
+  for (let i = 0; i < 2; i++) assert.equal(task.cli('resume').json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /less than 1 GiB is free on the disk/)
+  assert.equal(task.calls().length, 1)
+  assert.equal(task.cli('status').json.charged_usd, charged_usd)
+  task.off('full')
+  assert.equal(task.cli('resume').json.state, 'completed')
+})
+
+const WAITS = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000)"
+
+test('a disk that something else fills during the check says nothing about the change', (t) => {
+  const task = setup(t)
+  fakeDisk(task)
+  const once = join(task.dir, 'once')
+  task.edit(`cat > one.mjs <<'END'\nimport fs from 'node:fs'\nexport const one = 1\nif (!fs.existsSync('${once}')) { fs.writeFileSync('${once}', ''); fs.writeFileSync('${join(task.dir, 'full')}', ''); ${WAITS} }\nEND`)
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /less than 1 GiB is free on the disk/)
+  task.off('full')
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(task.calls().length, 1)
+})
+
+test('a check that fills the disk by itself is a failed check', (t) => {
+  const task = setup(t)
+  fakeDisk(task)
+  task.edit(`cat > one.mjs <<'END'\nimport fs from 'node:fs'\nexport const one = 1\nfs.writeFileSync('big', ''); ${WAITS}\nEND`)
+  assert.equal(task.cli('run', task.run).json.state, 'blocked')
+  assert.match(task.cli('status').json.reason, /check failed on its change: less than 1 GiB/)
+  task.edit(FIX)
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.match(task.calls()[1].prompt, /less than 1 GiB is free/)
+})
+
 test('a run is stopped while the disk still has room for its records', (t) => {
   const task = setup(t)
   task.on('hang-check')
-  const almostFull = "import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; fs.statfsSync = () => ({ bavail: 1, bsize: 4096 }); syncBuiltinESMExports()"
-  task.env.NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(almostFull)}`
+  fakeDisk(task); task.on('full')
   assert.equal(task.cli('run', [...task.run, '--timeout-seconds', '60']).json.state, 'blocked')
   assert.match(task.cli('status').json.reason, /less than 1 GiB is free on the disk/)
   assert.equal(task.calls().length, 0)

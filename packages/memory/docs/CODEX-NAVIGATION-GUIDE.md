@@ -33,7 +33,7 @@ architecture docs.
 | Compaction, archive, and retry workflows | `src/application/usecases/`, `src/interfaces/worker/` |
 | Goal runs | `src/application/tools/goal-run-handlers.ts`, `src/infrastructure/postgres/goal-run-repository.ts` |
 | Provider selection and wiring | `src/composition/runtime/` |
-| Schema history | `src/db/migrations/001_initial.sql` through `016_*` |
+| Schema history | `src/db/migrations/001_initial.sql` through `018_*` |
 
 Paths such as `src/mcp/`, `src/app/`, and `src/store/` are re-export facades
 kept for compatibility. Edit the layered owner they point to. Follow callers
@@ -85,7 +85,7 @@ and skipped counts, and whether evidence is local, client, or production.
 
 - Inspect branch, HEAD, dirty paths, and linked worktrees before editing.
 - Preserve unrelated tracked and untracked files; stage only the files you own.
-- Never rewrite or delete migrations `001-016`. New schema work gets the next
+- Never rewrite or delete migrations `001-018`. New schema work gets the next
   migration number after a data and rollback review.
 - Use explicit `organizationId` values in every memory test and operation.
 - Clean only the processes, containers, volumes, and fixtures the current task

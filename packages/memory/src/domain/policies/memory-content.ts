@@ -1,3 +1,5 @@
+import { CallerError } from "../errors.js";
+
 export function assertNonBlankText(
   value: unknown,
   label: string,
@@ -6,7 +8,7 @@ export function assertNonBlankText(
     throw new Error(`${label} must be a string`);
   }
   if (value.trim().length === 0) {
-    throw new Error(`${label} must contain non-whitespace text`);
+    throw new CallerError(`${label} must contain non-whitespace text`);
   }
 }
 

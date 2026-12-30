@@ -45,6 +45,33 @@ try.
 If it fails repeatedly, check `docker compose logs postgres` for
 container-level errors.
 
+<a id="another-c-library"></a>
+### `This database was created by a PostgreSQL image with another C library`
+
+The volume was created by one kind of image, for example `postgres:16-alpine`, and
+now runs under another, for example `pgvector/pgvector:pg16`. The two sort text
+differently, so existing indexes would miss rows and unique indexes would accept
+duplicates. PostgreSQL gives no warning, and `REINDEX` alone does not clear the
+state, so move the data:
+
+1. Start the previous image on the old volume and run `npm run backup:create`.
+2. Start the new image on a new, empty volume. Keep the old volume.
+3. Follow [Production restore](operations.md#production-restore).
+
+If the new image already ran with an earlier Akasha version, look for
+[duplicate records](#duplicate-records-keep-appearing) after the restore. A
+duplicate that breaks a unique index stops the restore with an error.
+
+### Log event `postgres.collation_version_changed`
+
+The C library is the same, but its version changed with the image. Stop the
+writers, then rebuild the indexes once:
+
+```sql
+REINDEX DATABASE memory_os;
+ALTER DATABASE memory_os REFRESH COLLATION VERSION;
+```
+
 ## Runtime errors
 
 ### `MEMORY_API_TOKENS must be set when binding to a non-loopback host`
@@ -108,14 +135,27 @@ request body / header asks for a different org. Either:
 
 `RATE_LIMIT_PER_MINUTE` exhausted for this token. The `Retry-After`
 response header tells you when to retry. Use a different token (load
-balance) or raise the limit.
+balance) or raise the limit. An MCP batch counts once per message, so a batch
+larger than the limit is always refused.
+
+### HTTP 503 with `the authorization server is unavailable`
+
+The server could not load the JWKS or the metadata of the token's issuer, so it
+cannot tell whether the token is valid. The log event
+`auth.identity_provider_unavailable` names the URL and the reason. Check that the
+server can reach the issuer, and that the `issuer` field of the metadata equals the
+`MCP_OAUTH_AUTHORIZATION_SERVERS` entry; otherwise set `MCP_OAUTH_JWKS_URLS`.
 
 ### `/readyz` returns 503
 
-A dependency is unreachable. The response body lists which:
+Postgres is unreachable:
 ```json
-{ "success": false, "data": { "checks": [{"name":"qdrant","status":"fail",...}] } }
+{ "success": false, "data": { "status": "fail", "checks": [{"name":"postgres","status":"fail",...}] } }
 ```
+
+A 200 with `"status": "degraded"` means that Qdrant or OpenAI is unreachable.
+Memories are still saved (`indexPending: true`) and searched as text
+(`vectorSearchUnavailable: true`).
 
 The reason, such as a refused connection or a wrong password, is in the server
 log: `docker compose logs app | grep readyz.failed`.
@@ -135,7 +175,8 @@ Common causes:
    `reindex_memory`.
 3. **Interrupted vector indexing** — `add_memory` normally waits for
    chunking, embedding, and vector upsert before returning. If the process
-   crashed or the vector store failed mid-write, inspect the ingest outbox:
+   crashed, or the answer had `indexPending: true`, only text search finds the
+   memory until it is indexed. Inspect the ingest outbox:
    `SELECT status, qdrant_status, qdrant_next_retry_at, qdrant_last_error FROM ingest_jobs WHERE memory_record_id = <id>`.
    Enable `INGEST_SWEEP_ENABLED=true` on one continuously running replica to
    retry rows with `qdrant_status='pending'`.
@@ -147,24 +188,21 @@ you've reviewed the plan. See [operations.md §Compaction](operations.md#compact
 
 ### Restored unarchive doesn't show in search
 
-Unarchive creates a NEW `memory_records` row (different id from the
-original). Searches by content / scope work; searches by the *original*
+Unarchive of a compacted memory creates a NEW `memory_records` row (different id from the
+original). Only the copy of an edit goes back into its own memory. Searches by content / scope work; searches by the *original*
 id won't find it. Use `sourceRecordId` from the unarchive response to
 map old → new.
 
 ### `memory_archive` keeps growing unbounded
 
-There's no built-in retention. Add a sweep:
+Nothing is deleted by age until you ask for it. Run the retention command on a timer:
 
-```sql
-DELETE FROM memory_archive
-WHERE archived_at < NOW() - INTERVAL '180 days'
-  AND qdrant_status = 'deleted';
+```bash
+node --env-file=.env dist/src/cli.js retention --older-than 180d --all --apply
 ```
 
-(Don't delete rows where `qdrant_status != 'deleted'` — those still
-hold the source-of-truth for orphan vectors the sweeper hasn't cleaned
-yet.)
+It keeps rows whose vector is not deleted yet. Without `--apply` it only counts. See
+[Delete old rows](operations.md#delete-old-rows).
 
 ## Build / test issues
 

@@ -13,6 +13,9 @@
 # For a truly qdrant-free production deploy, omit the qdrant service from
 # your own compose file rather than using the default compose.yaml.
 #
+# EXISTING DATA: use a new volume. The default postgres:16-alpine image sorts text
+# differently, and the app refuses its volume. See docs/troubleshooting.md#another-c-library.
+#
 # ADMIN PREREQUISITE (local Docker):
 #   The pgvector/pgvector:pg16 image ships the `vector` extension but does
 #   NOT create it automatically. Run once after first `docker compose up`:
@@ -26,7 +29,7 @@
 
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}
 
   app:
     environment:

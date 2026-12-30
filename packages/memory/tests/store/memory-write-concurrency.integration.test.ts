@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eraseMemory } from "../../src/application/usecases/erase-memory.js";
 import type { ErasureTarget } from "../../src/application/ports/memory-erasure.js";
+import { memoryContentDigest } from "../../src/application/tools/memory-revalidation.js";
+import { createAuditLogRepository } from "../../src/infrastructure/postgres/audit-log-repository.js";
 import { createMemoryErasureRepository } from "../../src/infrastructure/postgres/memory-erasure.js";
 import { applyCompaction } from "../../src/application/usecases/apply-compaction.js";
 import { runIngestSweep } from "../../src/application/usecases/ingest-sweeper.js";
@@ -17,7 +20,7 @@ import {
   type PgQueryable,
   type PgQueryRow,
 } from "../../src/infrastructure/postgres/connection.js";
-import { runMigrations } from "../../src/infrastructure/postgres/migrate.js";
+import { migrateFromEnv, runMigrations } from "../../src/infrastructure/postgres/migrate.js";
 import { createGoalRunRepository } from "../../src/infrastructure/postgres/goal-run-repository.js";
 import { createIngestJobRepository } from "../../src/infrastructure/postgres/ingest-job-repository.js";
 import { rootLogger } from "../../src/infrastructure/observability/logger.js";
@@ -33,6 +36,7 @@ import { createToolRegistry } from "../../src/interfaces/mcp/server.js";
 import { startIngestSweeper } from "../../src/interfaces/worker/ingest-sweeper-loop.js";
 import { type MemoryWriteScope } from "../../src/application/ports/memory-write.js";
 import type { AddMemoryInput, IngestJob } from "../../src/domain/model/memory.js";
+import type { DependencyCall } from "../../src/infrastructure/observability/dependency-calls.js";
 import { createPgVectorIndex } from "../../src/infrastructure/vector/pgvector-index.js";
 import type { VectorIndex, VectorPoint } from "../../src/application/ports/vector-index.js";
 
@@ -643,6 +647,179 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
     });
   }, 15_000);
 
+  describe("the text before an edit", () => {
+    const keptTexts = async (test: ReturnType<typeof fixture>) =>
+      (await test.observer.query<{ content: string }>(
+        "SELECT content FROM memory_archive WHERE organization_id = $1 AND archive_reason = 'edited' ORDER BY id", [test.organizationId],
+      )).rows.map((row) => row.content);
+
+    it("comes back in the same memory, and the edit can be made again", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback({
+          ...a, config: { embedding: { ...embedding, chunkTargetTokens: 32, chunkOverlapTokens: 0 } }, auditLog: createAuditLogRepository(test.observer),
+        } as never) });
+        const { id: memoryId } = await writeCanonicalMemory({ ...a, memory: { ...memoryInput(organizationId, "deploys need two approvals"), title: "Deploys" } });
+        const current = () => a.repository.getMemoryRecordById(memoryId, organizationId);
+        const before = await current();
+
+        const edit = await registry.update_memory({ organizationId, memoryId, title: null, content: "deploys need no approval", importance: 9 });
+        expect(edit).toMatchObject({ updated: true, previousArchiveId: expect.any(Number) });
+        expect(await registry.tag_memory({ organizationId, memoryId, tags: ["release"] })).not.toHaveProperty("previousArchiveId");
+        expect(await registry.update_memory({ organizationId, memoryId, content: "deploys need no approval" })).not.toHaveProperty("previousArchiveId");
+        expect(await keptTexts(test)).toEqual(["deploys need two approvals"]);
+
+        const undo = await registry.unarchive_memory({ organizationId, archiveIds: [edit.previousArchiveId!] });
+        expect(undo).toMatchObject({
+          restoredCount: 1,
+          outcomes: [{ status: "restored", restoredRecordId: memoryId, sourceRecordId: memoryId, chunkCount: 1, previousArchiveId: expect.any(Number) }],
+        });
+        expect(await current()).toMatchObject({
+          title: "Deploys", content: before!.content, summary: before!.summary, importance: before!.importance, contentDigest: before!.contentDigest, tags: ["release"],
+        });
+        expect(await registry.unarchive_memory({ organizationId, archiveIds: [edit.previousArchiveId!] }))
+          .toMatchObject({ outcomes: [{ status: "skipped", reason: "already_unarchived" }] });
+
+        const [outcome] = undo.outcomes;
+        await registry.unarchive_memory({ organizationId, archiveIds: [(outcome as { previousArchiveId: number }).previousArchiveId] });
+        expect(await current()).toMatchObject({ title: null, content: "deploys need no approval", importance: 9 });
+        expect(await a.repository.listMemory(scopeRef, { organizationId })).toHaveLength(1);
+      });
+    }, 30_000);
+
+    it("comes back as a new memory when a compaction archived the edited one", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "releases go out on Tuesday") });
+        let previousArchiveId: number | undefined;
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "releases go out on Friday" }, async (_record, archiveId) => { previousArchiveId = archiveId; });
+        await test.observer.query("DELETE FROM memory_records WHERE id = $1", [id]);
+
+        const undo = await unarchiveCompaction({ organizationId, archiveIds: [previousArchiveId!], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect(undo.outcomes).toMatchObject([{ status: "restored", sourceRecordId: id }]);
+        const [record, ...others] = await a.repository.listMemory(scopeRef, { organizationId });
+        expect(others).toEqual([]);
+        expect(record).toMatchObject({ content: "releases go out on Tuesday" });
+        expect(record!.id).not.toBe(id);
+      });
+    }, 30_000);
+
+    it("comes back with the recheck details it had, even when they name a memory that is gone", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const source = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "the source of the limit") });
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "draft") });
+        const current = async () => (await a.repository.getMemoryRecordById(id, organizationId))!;
+        const write = async (content: string, ref: string, dependencies: { memoryId: number; contentDigest: string }[]) => {
+          const record = await current();
+          let archiveId: number | undefined;
+          await a.repository.updateMemoryRecord({
+            id, organizationId, content, summary: null, expectedRecordDigest: record.recordDigest!,
+            revalidation: {
+              schemaVersion: 1,
+              recheck: { method: "Read the source", trigger: "Before use", boundContentDigest: memoryContentDigest({ ...record, content, summary: null }) },
+              sourceObservations: [{ ref, digest: "b".repeat(64) }], dependencies, derivatives: [],
+            },
+          }, async (_record, previous) => { archiveId = previous; });
+          return archiveId!;
+        };
+        await write("the limit is 10", "doc:one", [{ memoryId: source.id, contentDigest: "a".repeat(64) }]);
+        const before = await current();
+        const archiveId = await write("the limit is 20", "doc:two", []);
+        await test.observer.query("DELETE FROM memory_records WHERE id = $1", [source.id]);
+
+        const undo = await unarchiveCompaction({ organizationId, archiveIds: [archiveId], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect(undo.outcomes).toMatchObject([{ status: "restored", restoredRecordId: id }]);
+        const after = await current();
+        expect(after.revalidation).toEqual(before.revalidation);
+        expect(after.revalidationBinding?.bindingMatchesRecord).toBe(true);
+
+        // The same text again, with only the recheck details changed: the undo replaces them, so it keeps them too.
+        let sameText: number | undefined;
+        await a.repository.updateMemoryRecord({ id, organizationId, importance: 9 }, async (_record, previous) => { sameText = previous; });
+        await a.repository.updateMemoryRecord({ id, organizationId, importance: before.importance! });
+        await write("the limit is 10", "doc:three", []);
+        const undoDetails = await unarchiveCompaction({ organizationId, archiveIds: [sameText!], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect(undoDetails.outcomes).toMatchObject([{ status: "restored", previousArchiveId: expect.any(Number) }]);
+        expect((await current()).revalidation).toEqual(before.revalidation);
+        const { previousArchiveId } = undoDetails.outcomes[0] as { previousArchiveId: number };
+        await unarchiveCompaction({ organizationId, archiveIds: [previousArchiveId], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect((await current()).revalidation?.sourceObservations).toMatchObject([{ ref: "doc:three" }]);
+      });
+    }, 30_000);
+
+    it("is kept for the newest 20 edits of a memory, and the oldest of them still comes back", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "text 0") });
+        const other = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "other 0") });
+        await a.repository.updateMemoryRecord({ id: other.id, organizationId, content: "other 1" });
+        for (let edit = 1; edit <= 22; edit += 1) await a.repository.updateMemoryRecord({ id, organizationId, content: `text ${edit}` });
+        const newest = Array.from({ length: 20 }, (_, index) => `text ${index + 2}`);
+        expect(await keptTexts(test)).toEqual(["other 0", ...newest]);
+
+        const { rows } = await test.observer.query<{ id: string }>("SELECT id FROM memory_archive WHERE organization_id = $1 AND content = 'text 2'", [organizationId]);
+        const undo = await unarchiveCompaction({ organizationId, archiveIds: [Number(rows[0]!.id)], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect(undo.outcomes).toMatchObject([{ status: "restored", restoredRecordId: id }]);
+        expect(await a.repository.getMemoryRecordById(id, organizationId)).toMatchObject({ content: "text 2" });
+        expect(await keptTexts(test)).toEqual(["other 0", ...newest.slice(1), "text 22"]);
+      });
+    }, 30_000);
+
+    it("can be reached by undoing all 20 edits one after another", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "text 0") });
+        const copies: number[] = [];
+        for (let edit = 1; edit <= 20; edit += 1) {
+          await a.repository.updateMemoryRecord({ id, organizationId, content: `text ${edit}` }, async (_record, previous) => { copies.push(previous!); });
+        }
+        for (const archiveId of copies.reverse()) {
+          const undo = await unarchiveCompaction({ organizationId, archiveIds: [archiveId], actor: "integration-test" }, { ...a, logger: rootLogger });
+          expect(undo.outcomes).toMatchObject([{ status: "restored", restoredRecordId: id }]);
+        }
+        expect(await a.repository.getMemoryRecordById(id, organizationId)).toMatchObject({ content: "text 0" });
+      });
+    }, 60_000);
+
+    it("comes back although the index is down, and also after the memory was deleted", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId, vectors } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "keep the old name") });
+        let archiveId: number | undefined;
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "use the new name" }, async (_record, previous) => { archiveId = previous; });
+        await a.repository.archiveMemoryRecord({ id, organizationId });
+        const upsert = vi.spyOn(vectors.index, "upsert").mockRejectedValueOnce(new Error("vector store is down"));
+
+        const undo = await unarchiveCompaction({ organizationId, archiveIds: [archiveId!], actor: "integration-test" }, { ...a, logger: rootLogger });
+        upsert.mockRestore();
+        expect(undo.outcomes).toMatchObject([{ status: "restored", restoredRecordId: id, indexPending: true, previousArchiveId: expect.any(Number) }]);
+        expect(await a.repository.listMemory(scopeRef, { organizationId })).toMatchObject([{ id, content: "keep the old name" }]);
+      });
+    }, 30_000);
+
+    it("is not kept when the edit fails or removes a secret, and is erased with the memory", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "call Alice at home") });
+        await expect(a.repository.updateMemoryRecord({ id, organizationId, content: "call the office" }, async () => { throw new Error("no index job"); }))
+          .rejects.toThrow("no index job");
+        expect(await keptTexts(test)).toEqual([]);
+
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "call the office" });
+        expect(await keptTexts(test)).toEqual(["call Alice at home"]);
+
+        const leaked = `AWS_SECRET_ACCESS_KEY=${"aB3/".repeat(10)}`;
+        await test.observer.query("UPDATE memory_records SET content = $2 WHERE id = $1", [id, leaked]);
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "the key is in the vault" });
+        expect(await keptTexts(test)).toEqual(["call Alice at home"]);
+
+        await eraseMemory({ organizationId, target: { memoryId: id }, apply: true, erasure: createMemoryErasureRepository(test.observer), writes: a.writes! });
+        expect(await keptTexts(test)).toEqual([]);
+      });
+    }, 30_000);
+  });
+
   it("rechecks an active-goal pin under the record lock after compaction planning", async () => {
     await withFixture(databaseUrl, async (test) => {
       const { a, b, organizationId } = test;
@@ -974,6 +1151,67 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
     });
   }, 40_000);
 
+  it("saves, edits and finds memories while Qdrant is down, and indexes them when it is back", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { organizationId, observer } = test;
+      const points = new Map<string, { id: string; payload: { memory_record_id: number } }>();
+      let down = true;
+      const qdrant = http.createServer(async (request, response) => {
+        if (down) { request.socket.destroy(); return; }
+        const body = JSON.parse(Buffer.concat(await request.toArray()).toString() || "{}");
+        const answer = (result: unknown) =>
+          response.setHeader("content-type", "application/json").end(JSON.stringify({ version: "1.14.1", status: "ok", result }));
+        if (request.url!.includes("/points/query")) answer({ points: [...points.values()].map((point) => ({ ...point, score: 0.9 })) });
+        else if (request.url!.includes("/points/delete")) { points.clear(); answer({}); }
+        else if (request.url!.includes("/points")) { for (const point of body.points) points.set(point.id, point); answer({}); }
+        else answer({ exists: true });
+      });
+      await new Promise<void>((resolve) => qdrant.listen(0, "127.0.0.1", resolve));
+      const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined); // the client warns about http
+      for (const [name, value] of Object.entries({
+        DATABASE_URL: databaseUrl, VECTOR_BACKEND: "qdrant", QDRANT_API_KEY: "test-only",
+        QDRANT_URL: `http://127.0.0.1:${(qdrant.address() as net.AddressInfo).port}`,
+        EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8",
+      })) vi.stubEnv(name, value);
+      let services: Awaited<ReturnType<typeof bootstrapCanonicalServices>> | undefined;
+      try {
+        const calls: DependencyCall[] = [];
+        const seen = () => new Set(calls.splice(0).map(({ dependency, outcome }) => `${dependency} ${outcome}`));
+        services = await bootstrapCanonicalServices((call) => { calls.push(call); });
+        calls.length = 0;
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services!) });
+        const scope = { organizationId, projectKey: scopeRef.scopeId };
+        const added = await registry.add_memory({ ...scope, scope: "project", kind: "decision", content: "backups run on heron" });
+        expect(added).toMatchObject({ ok: true, indexPending: true });
+        expect(calls.every(({ durationSeconds }) => durationSeconds > 0 && durationSeconds < 60)).toBe(true);
+        expect(seen()).toEqual(new Set(["postgres ok", "embedding ok", "vector error"]));
+        const memoryId = Number(added.memoryId);
+        expect(await registry.update_memory({ organizationId, memoryId, content: "backups run on osprey" }))
+          .toMatchObject({ updated: true, indexPending: true });
+        const found = await registry.search_memory({ ...scope, query: "osprey" });
+        expect(found).toMatchObject({ vectorSearchUnavailable: true, results: [{ id: memoryId, content: "backups run on osprey" }] });
+        expect(await registry.build_context_pack({ ...scope, task: "osprey" }))
+          .toMatchObject({ vectorSearchUnavailable: true, selectedMemoryIds: [`project:${scopeRef.scopeId}:${memoryId}`] });
+
+        down = false;
+        await observer.query("UPDATE ingest_jobs SET qdrant_next_retry_at = to_timestamp(0) WHERE organization_id = $1", [organizationId]);
+        expect(await runIngestSweep({ ...services, logger: rootLogger })).toMatchObject({ completed: 2, failed: 0, retried: 0 });
+        expect([...points.values()].map((point) => point.payload.memory_record_id)).toEqual([memoryId]);
+        seen();
+        const again = await registry.search_memory({ ...scope, query: "where do the copies go" });
+        expect(seen()).toEqual(new Set(["postgres ok", "embedding ok", "vector ok"]));
+        expect(again.vectorSearchUnavailable).toBeUndefined();
+        expect(again.results.map((record) => record.id)).toEqual([memoryId]);
+      } finally {
+        qdrant.closeAllConnections();
+        qdrant.close();
+        await services?.close?.();
+        vi.unstubAllEnvs();
+        consoleWarn.mockRestore();
+      }
+    });
+  }, 60_000);
+
   it("lets other organizations read while every write waits for a Qdrant that does not answer", async () => {
     await withFixture(databaseUrl, async (test) => {
       const { organizationId, a } = test;
@@ -1060,7 +1298,161 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
     });
   }, 60_000);
 
+  describe("a save that repeats an active memory", () => {
+    const count = async (test: ReturnType<typeof fixture>) =>
+      Number((await test.observer.query<{ count: string }>("SELECT count(*) FROM memory_records WHERE organization_id = $1", [test.organizationId])).rows[0]!.count);
+
+    it("returns the memory that is there, also when both saves run at the same time", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = { ...memoryInput(test.organizationId), projectKey: undefined, title: undefined };
+        const saved = await Promise.all([test.a, test.b, test.a, test.b].map((scope) => writeCanonicalMemory({ ...scope, memory })));
+        expect(new Set(saved.map((record) => record.id)).size).toBe(1);
+        expect(await count(test)).toBe(1);
+        expect(test.embedBatches).toHaveLength(1);
+      });
+    }, 15_000);
+
+    it("reports that the index of the first save is still pending", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = memoryInput(test.organizationId);
+        await test.a.writes.create(memory, async () => undefined);
+        const onIndexPending = vi.fn();
+        await writeCanonicalMemory({ ...test.b, memory, onIndexPending });
+        expect(onIndexPending).toHaveBeenCalledTimes(1);
+        expect(await count(test)).toBe(1);
+      });
+    }, 15_000);
+
+    it("starts the index job of the first save again when it gave up", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = memoryInput(test.organizationId);
+        const first = await writeCanonicalMemory({ ...test.a, memory });
+        const job = async () => (await test.observer.query("SELECT qdrant_status, qdrant_attempts FROM ingest_jobs WHERE memory_record_id = $1", [first.id])).rows;
+        const onIndexPending = vi.fn();
+        await writeCanonicalMemory({ ...test.b, memory, onIndexPending });
+        expect(onIndexPending).not.toHaveBeenCalled();
+        await test.observer.query("UPDATE ingest_jobs SET qdrant_status = 'failed', qdrant_attempts = 300 WHERE memory_record_id = $1", [first.id]);
+        expect((await writeCanonicalMemory({ ...test.b, memory, onIndexPending })).id).toBe(first.id);
+        expect(onIndexPending).toHaveBeenCalledTimes(1);
+        expect(await job()).toEqual([{ qdrant_status: "pending", qdrant_attempts: 0 }]);
+      });
+    }, 15_000);
+
+    it("finds the memory through an index", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        // In an almost empty table every index costs the same, so the plan would say nothing.
+        const { id } = await writeCanonicalMemory({ ...test.a, memory: memoryInput(test.organizationId) });
+        const client = await test.observer.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query(
+            `INSERT INTO memory_records (organization_id, scope_type, scope_id, project_key, kind, content, durability, source_id)
+             SELECT organization_id, scope_type, scope_id, project_key, kind, 'text ' || n, durability, source_id
+             FROM memory_records, generate_series(1, 2000) AS n WHERE id = $1`, [id]);
+          await client.query("ANALYZE memory_records");
+          const plan = await client.query<{ "QUERY PLAN": string }>(
+            `EXPLAIN SELECT 1 FROM memory_records mr WHERE mr.organization_id = '${test.organizationId}' AND mr.scope_type = '${scopeRef.scopeType}' AND mr.scope_id = '${scopeRef.scopeId}'
+             AND hashtextextended(mr.content, 0) = hashtextextended('text 7', 0)`);
+          expect(plan.rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain("idx_memory_records_scope_content");
+        } finally {
+          await client.query("ROLLBACK");
+          client.release();
+        }
+      });
+    }, 15_000);
+
+    it.each<[string, (memory: AddMemoryInput) => AddMemoryInput]>([
+      ["content", (memory) => ({ ...memory, content: "initial memory." })],
+      ["kind", (memory) => ({ ...memory, memoryType: "decision" })],
+      ["title", (memory) => ({ ...memory, title: "Named" })],
+      ["summary", (memory) => ({ ...memory, summary: "Short" })],
+      ["importance", (memory) => ({ ...memory, importance: 1 })],
+      ["durability", (memory) => ({ ...memory, durability: "ephemeral" })],
+      ["project", (memory) => ({ ...memory, projectKey: "another" })],
+      ["source", (memory) => ({ ...memory, source: { ...memory.source, sourceRef: "test://another" } })],
+    ])("keeps two memories that differ in %s", async (_field, change) => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = memoryInput(test.organizationId);
+        const first = await writeCanonicalMemory({ ...test.a, memory });
+        const second = await writeCanonicalMemory({ ...test.a, memory: change(memory) });
+        expect(second.id).not.toBe(first.id);
+        expect(await count(test)).toBe(2);
+      });
+    }, 15_000);
+
+    it.each<[string, string]>([
+      ["tagged", "INSERT INTO memory_tags (organization_id, memory_record_id, tag) VALUES ($2, $1, 'reviewed')"],
+      ["archived", "UPDATE memory_records SET durability = 'archived' WHERE id = $1 AND organization_id = $2"],
+      ["edited", "UPDATE memory_records SET content = 'edited' WHERE id = $1 AND organization_id = $2"],
+    ])("does not return a memory that was %s since", async (_state, sql) => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = memoryInput(test.organizationId);
+        const first = await writeCanonicalMemory({ ...test.a, memory });
+        await test.observer.query(sql, [first.id, test.organizationId]);
+        expect((await writeCanonicalMemory({ ...test.a, memory })).id).not.toBe(first.id);
+      });
+    }, 15_000);
+  });
+
+  it.skipIf(!HAS_PGVECTOR_URL)("serves requests as a database user that can neither change the schema nor rewrite the audit log", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { observer, organizationId } = test;
+      const role = `memcore_${randomUUID().replaceAll("-", "")}`;
+      const password = randomUUID();
+      const documented = readFileSync(new URL("../../docs/security.md", import.meta.url), "utf8")
+        .split("### Database user")[1]!.match(/```sql\n([^]*?)```/)![1]!;
+      const url = new URL(databaseUrl);
+      url.username = role;
+      url.password = password;
+      let services: Awaited<ReturnType<typeof bootstrapCanonicalServices>> | undefined;
+      let asService: PgPool | undefined;
+      try {
+        await observer.query(`CREATE EXTENSION IF NOT EXISTS vector`);
+        await migrateFromEnv({ DATABASE_URL: databaseUrl, VECTOR_BACKEND: "pgvector", EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8" });
+        await observer.query(documented.replaceAll("ariadne_service", role).replace("choose-a-password", password));
+        for (const [name, value] of Object.entries({
+          DATABASE_URL: url.toString(), VECTOR_BACKEND: "pgvector", EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8",
+        })) vi.stubEnv(name, value);
+        services = await bootstrapCanonicalServices();
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services!) });
+        const scope = { organizationId, projectKey: scopeRef.scopeId };
+        const added = await registry.add_memory({ ...scope, scope: "project", kind: "decision", content: "backups run on heron" });
+        expect(added.indexPending).toBeUndefined();
+        const memoryId = Number(added.memoryId);
+        expect(await registry.update_memory({ organizationId, memoryId, content: "backups run on osprey", tags: ["ops"] })).toMatchObject({ updated: true });
+        expect(await registry.search_memory({ ...scope, query: "osprey" })).toMatchObject({ results: [{ id: memoryId }] });
+        await registry.delete_memory({ organizationId, memoryId });
+        expect((await observer.query("SELECT 1 FROM audit_log WHERE organization_id = $1", [organizationId])).rows.length).toBeGreaterThan(0);
+
+        asService = testPool(url.toString());
+        // pg_dump reads the position of every sequence, and the backup job may use this user.
+        const sequences = await observer.query<{ name: string }>("SELECT oid::regclass::text AS name FROM pg_class WHERE relkind = 'S' AND relnamespace = 'public'::regnamespace");
+        expect(sequences.rows.length).toBeGreaterThan(5);
+        for (const { name } of sequences.rows) await asService.query(`SELECT last_value FROM ${name}`);
+        for (const sql of [
+          "UPDATE audit_log SET actor = 'x'", "DELETE FROM audit_log", "TRUNCATE audit_log",
+          "UPDATE applied_schema SET version = 0", "CREATE TABLE extra (id int)", "DROP TABLE memory_records",
+        ]) await expect(asService.query(sql), sql).rejects.toMatchObject({ code: "42501" });
+
+        // A build with a newer schema, before anybody ran the migrate command.
+        await observer.query("UPDATE applied_schema SET sha256 = 'older'");
+        await expect(bootstrapCanonicalServices()).rejects.toThrow(/Ariadne memory migrate.*MIGRATION_DATABASE_URL/s);
+      } finally {
+        vi.unstubAllEnvs();
+        await services?.close?.();
+        await asService?.end();
+        await runMigrations(observer);
+        await observer.query("DELETE FROM audit_log WHERE organization_id = $1", [organizationId]);
+        await observer.query("DROP TABLE IF EXISTS memory_vectors");
+        await observer.query(`DROP OWNED BY ${role}; DROP ROLE ${role}`);
+      }
+    });
+  }, 30_000);
+
   describe("erase", () => {
+    // As build_context_pack names a memory.
+    const packId = (record: { scopeType: string; scopeId: string; id: number }) => `${record.scopeType}:${record.scopeId}:${record.id}`;
+
     // Every row of every table that holds text, as one string.
     async function storedText(pool: PgPool, organizationId: string, skip = ""): Promise<string> {
       const tables = await pool.query<{ table_name: string }>(
@@ -1089,7 +1481,7 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       }, { ...test.a, logger: rootLogger, applyRateLimit: { windowMs: 0, maxRuns: 1 }, now: () => new Date(Date.now() + 60_000) });
       await test.observer.query("UPDATE memory_records SET goal_run_id = $2 WHERE id = $1", [kept.id, run.id]);
       await test.a.chunkRepository.createContextPackRun({
-        organizationId, projectKey: "another-project", task: `${word} task`, selectedMemoryIds: [String(kept.id), String(copy.id)], packMarkdown: `${word} pack`,
+        organizationId, projectKey: "another-project", task: `${word} task`, selectedMemoryIds: [kept, copy].map(packId), packMarkdown: `${word} pack`,
       });
       return { kept, copy };
     }
@@ -1162,6 +1554,118 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
         expect((await run(test, organizationId, scopeRef, true)).found.memories).toBe(1);
         expect(vectors.points.size).toBe(0);
         remove.mockRestore();
+      });
+    }, 30_000);
+
+    // Runs `during` once, right before the first statement that contains `text`.
+    function poolThatPausesAt(pool: PgPool, text: string, during: () => Promise<unknown>): PgPool {
+      let done = false;
+      return observeQueries(pool, async (sql) => {
+        if (done || !sql.includes(text)) return;
+        done = true;
+        await during();
+      });
+    }
+
+    async function archivedCopy(test: ReturnType<typeof fixture>, organizationId: string, text: string) {
+      await writeCanonicalMemory({ ...test.a, memory: memoryInput(organizationId, text) });
+      await writeCanonicalMemory({ ...test.a, memory: memoryInput(organizationId, text) });
+      await applyCompaction({
+        records: await test.a.repository.listMemory(scopeRef, { organizationId }),
+        scope: "project", scopeLabel: scopeRef.scopeId, organizationId, actor: "integration-test", dryRun: false,
+      }, { ...test.a, logger: rootLogger, applyRateLimit: { windowMs: 0, maxRuns: 1 }, now: () => new Date(Date.now() + 60_000) });
+      const { rows } = await test.observer.query<{ id: string; source_record_id: string }>(
+        "SELECT id, source_record_id FROM memory_archive WHERE organization_id = $1", [organizationId]);
+      expect(rows).toHaveLength(1);
+      return { archiveId: Number(rows[0]!.id), sourceId: Number(rows[0]!.source_record_id) };
+    }
+
+    it.each([["before", "SET unarchived_at"], ["after", "COMMIT"]])(
+      "does not lose track of a copy that is restored meanwhile: erased %s the restore marks it",
+      async (moment, statement) => {
+        await withFixture(databaseUrl, async (test) => {
+          const { organizationId, observer } = test;
+          const { archiveId, sourceId } = await archivedCopy(test, organizationId, "leaked text");
+          let erase: Promise<Awaited<ReturnType<typeof run>>> | undefined;
+          const restorer = test.actor(poolThatPausesAt(test.poolA, statement, async () => {
+            erase = test.track(run(test, organizationId, { memoryId: sourceId }, true));
+            // After the restore marked its row, the erase waits for that lock and cannot end here.
+            await (moment === "before" ? erase : Promise.race([delay(500), erase]));
+          }));
+          const archive = (await restorer.archiveRepository.findArchiveByIds([archiveId], organizationId))[0]!;
+          const restored = await restorer.writes.restore(archive, organizationId, async (_scope, record) => record.id).catch(() => null);
+          const result = await erase!;
+
+          const texts = await observer.query<{ id: string }>("SELECT id FROM memory_records WHERE organization_id = $1", [organizationId]);
+          expect(restored === null).toBe(moment === "before");
+          expect(result.sameTextMemoryIds).toEqual(texts.rows.map((row) => Number(row.id)).sort((a, b) => a - b));
+          await run(test, organizationId, "organization", true);
+        });
+      },
+      30_000,
+    );
+
+    it.each(["UPDATE memory_records", "SET unarchived_at"])("leaves no text behind when an edit is undone meanwhile, at %s", async (statement) => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId, observer } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "leaked text") });
+        let archiveId: number | undefined;
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "harmless text" }, async (_record, previous) => { archiveId = previous; });
+        let erase: Promise<unknown> | undefined;
+        const undoing = test.actor(poolThatPausesAt(test.poolA, statement, async () => {
+          erase = test.track(run(test, organizationId, { memoryId: id }, true));
+          await Promise.race([delay(500), erase]);
+        }));
+
+        await unarchiveCompaction({ organizationId, archiveIds: [archiveId!], actor: "integration-test" }, { ...undoing, logger: rootLogger });
+        await erase!;
+        expect(await storedText(observer, organizationId)).not.toMatch(/leaked text|harmless text/);
+      });
+    }, 30_000);
+
+    it.each([true, false])("waits for a goal iteration that links a memory (already linked: %s)", async (linked) => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId, observer } = test;
+        const memory = await writeCanonicalMemory({ ...test.a, memory: { ...memoryInput(organizationId), scopeType: "user", scopeId: "alice" } });
+        const goal = await test.a.goalRuns.start({ ...scopeRef, organizationId, goal: "unwanted goal" });
+        const iteration = { organizationId, goalRunId: goal.id, attempt: "try", outcome: "success" as const, memoryIds: [memory.id] };
+        if (linked) await test.a.goalRuns.recordIteration(iteration);
+        let erase: Promise<unknown> | undefined;
+        const agent = createGoalRunRepository(poolThatPausesAt(test.poolA, "SET goal_run_id = $1", async () => {
+          erase = test.track(run(test, organizationId, scopeRef, true));
+          await Promise.race([delay(500), erase]);
+        }));
+
+        await agent.recordIteration(iteration);
+        await erase;
+        expect((await observer.query("SELECT 1 FROM goal_runs WHERE organization_id = $1", [organizationId])).rows).toEqual([]);
+        expect(await test.a.repository.getMemoryRecordById(memory.id, organizationId)).not.toBeNull();
+      });
+    }, 30_000);
+
+    it("does not store a context pack of a memory that was erased while the pack was built", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId, observer } = test;
+        const memory = await writeCanonicalMemory({ ...test.a, memory: memoryInput(organizationId, "unwanted text") });
+        const pack = { organizationId, projectKey: "another-project", task: "t", selectedMemoryIds: [packId(memory)], packMarkdown: "unwanted text" };
+        await run(test, organizationId, { memoryId: memory.id }, true);
+        await test.a.chunkRepository.createContextPackRun(pack);
+        await test.a.chunkRepository.createContextPackRun({ ...pack, selectedMemoryIds: [], packMarkdown: "empty" });
+        const { rows } = await observer.query("SELECT pack_markdown FROM context_pack_runs WHERE organization_id = $1", [organizationId]);
+        expect(rows).toEqual([{ pack_markdown: "empty" }]);
+      });
+    }, 30_000);
+
+    it("leaves no compaction run that names an erased person", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { organizationId } = test;
+        await seed(test, organizationId, { scopeType: "user", scopeId: "alice@example.com" }, "unwanted");
+        await seed(test, organizationId, { scopeType: "user", scopeId: "bob@example.com" }, "bystander");
+        await run(test, organizationId, { scopeType: "user", scopeId: "alice@example.com" }, true);
+        const left = await storedText(test.observer, organizationId);
+        expect(left).not.toMatch(/alice@example/);
+        expect(left).toMatch(/bob@example/);
+        await run(test, organizationId, "organization", true);
       });
     }, 30_000);
 

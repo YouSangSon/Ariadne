@@ -66,7 +66,7 @@ Qdrant collection 의 vector size는 생성 시점에 고정됩니다. transform
 ```bash
 # .env 의 값으로 설정:
 QDRANT_URL=${QDRANT_URL:-http://localhost:6333}
-QDRANT_API_KEY=${QDRANT_API_KEY:-local-qdrant-key}
+QDRANT_API_KEY=${QDRANT_API_KEY:?set it in .env}
 QDRANT_COLLECTION_NAME=${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
 
 # 옛 collection 삭제 (Qdrant point 전부 drop — Postgres 는 무관).
@@ -103,7 +103,7 @@ EMBEDDING_PROVIDER=transformers
 
 ```bash
 git pull
-npm install   # @huggingface/transformers 받아옴 (~50MB onnxruntime-node)
+npm ci        # @huggingface/transformers 받아옴 (~50MB onnxruntime-node)
 npm run build
 ```
 
@@ -117,7 +117,8 @@ npm run start:server
 
 메모리를 쓰는 첫 호출 (`add_memory` 또는 `reindex_memory` 등) 이 일어나면
 `Xenova/all-MiniLM-L6-v2` 모델 (~22MB) 을 한 번 다운로드해서
-`~/.cache/huggingface/hub/` 에 저장합니다. 이후 호출은 캐시 사용.
+`node_modules/@huggingface/transformers/.cache/` (Compose에서는 `model_cache` volume)에
+저장합니다. 이후 호출은 캐시 사용.
 
 ### 6단계 — 기존 메모리 reindex
 
@@ -125,6 +126,9 @@ Postgres 에는 canonical chunk 텍스트가 그대로 남아 있으므로, 새 
 재임베딩만 해서 재생성된 Qdrant collection 에 쓰면 됩니다.
 
 ```bash
+# 모든 조직과 프로젝트를 한 번에:
+node dist/src/cli.js reindex --all
+
 # CLI 를 통해:
 node dist/src/cli.js reindex --project my-project --organization-id default
 

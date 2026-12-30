@@ -20,7 +20,7 @@ export type ToolCaller = {
 };
 
 export type ToolMetrics = {
-  observeToolCall(tool: string, outcome: "ok" | "error" | "denied"): void;
+  observeToolCall(tool: string, outcome: "ok" | "error" | "denied" | "busy"): void;
   observeAuditWriteFailure(): void;
 };
 

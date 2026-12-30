@@ -36,9 +36,12 @@ type contractServer struct {
 
 type stubVerifier map[string]application.OAuthIdentity
 
-func (v stubVerifier) Verify(_ context.Context, token string) (application.OAuthIdentity, bool) {
+func (v stubVerifier) Verify(_ context.Context, token string) (application.OAuthIdentity, error) {
 	identity, ok := v[token]
-	return identity, ok
+	if !ok {
+		return identity, application.ErrInvalidToken
+	}
+	return identity, nil
 }
 
 func loadContract(t *testing.T, contract string, corpus, expected any) {

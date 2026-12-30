@@ -4,6 +4,7 @@ import type { DoctorAdapterRun, DoctorCoverage, DoctorIndexRun, DoctorReport, Do
 export interface DoctorSession {
   tables(): DoctorTableState;
   schemaVersion(tables: DoctorTableState): number | null;
+  damage(): string | null;
   vectorLoaded(): boolean;
   vecTables(): string[];
   factEmbeddingRows(): number;

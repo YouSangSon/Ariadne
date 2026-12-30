@@ -4,15 +4,15 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/src/domain/policies/assert-organization-id.ts": "80b0bfe8e961f9ac861fba478f0f7877302da699164f0500bd75d87a86901b47",
-      "packages/memory/src/domain/policies/memory-content.ts": "30af1693e6534f4cb20004863104b0a69d8ee59fbae1bad6d92d11abf2a9d6cf",
+      "packages/memory/src/domain/policies/memory-content.ts": "692824b93ef80d055b400c2d2a3caf6a565e177502c840679f35f1de21379143",
       "packages/memory/src/application/tools/tool-registry-validation.ts": "a2a10202b1c3e89bdc9ffbde0d340144427eedf9054388ab14d4640ddb858359",
-      "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "9e62ccaaa156cc8abe483cd7882abcb3817425d0aaf269c0ea4426e02def69dd",
-      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "179a0b2127ff716a5007d7dce15eb3a931b735362daf63e43104fcf93c49a68a",
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "0ad10b6cd06e579be3d884474e4823c0f760514c8cfbe3d982dc8ad211ce8afb",
+      "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "ba29a7f70fc2302470186066293f3d992c0948732c8346d58a046caf2b365fe1",
+      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "227c163e6fd23535bf167c298b9f11886930d7c401e0f4976eabb120a1ce9a60",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "7c720bc2901e4d0324fed359624cf10478040f64274fe6e7a30eb2d313bb4ff3",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
-      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/http/server.ts": "2e10c80bff351385cfa7600b6edf3b00e11a3974551044149ae23b0c84d3f4a0",
-      "packages/memory/scripts/auth-contract-goldens.ts": "65b539c71b9af4c2796249b2610e6f34e869b29e9ebd18d3bbc2aa5b9d9672a0"
+      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "c16b53a1c55b8396eae4a1feae0ec15d3138b4e9d92c9d9350e3b9eaa0c77a5a",
+      "packages/memory/src/interfaces/http/server.ts": "8235b1b4a98f24c4d021ee19a2ce212c20297a31c5b8165184fb90f024c399c5",
+      "packages/memory/scripts/auth-contract-goldens.ts": "d0339d549559d0069fdf164682a157b07c06f2c84a308d29369c0d3e508d7aea"
     },
     "inputs_sha256": "27ed237a94de54aa9e62a8e7dda9ac0e5e66bf1f86c8690607b5a9ffc414bfc9"
   },
@@ -757,16 +757,18 @@
     },
     {
       "id": "mcp-context-bound-empty-mismatch",
-      "error": "organizationId mismatch: token is bound to a different organization",
+      "error": "organizationId must contain non-whitespace text",
       "www_authenticate": null
     },
     {
       "id": "mcp-context-bound-non-string-skipped",
-      "ok": true
+      "error": "organizationId must be a string",
+      "www_authenticate": null
     },
     {
       "id": "mcp-context-bound-null-skipped",
-      "ok": true
+      "error": "organizationId must be a string",
+      "www_authenticate": null
     },
     {
       "id": "mcp-context-scope-denied",
@@ -781,13 +783,13 @@
     {
       "id": "mcp-context-scope-denied-no-config",
       "error": "insufficient_scope",
-      "www_authenticate": null
+      "www_authenticate": "Bearer error=\"insufficient_scope\", realm=\"akasha\", scope=\"akasha:read\""
     },
     {
       "id": "mcp-service-unbound-passthrough",
       "input": {
         "query": "q",
-        "organizationId": " org-x "
+        "organizationId": "org-x"
       }
     },
     {
@@ -817,7 +819,7 @@
     },
     {
       "id": "mcp-service-bound-blank-mismatch",
-      "error": "organizationId mismatch: token is bound to a different organization",
+      "error": "organizationId must contain non-whitespace text",
       "www_authenticate": null
     },
     {
@@ -835,7 +837,7 @@
     {
       "id": "mcp-service-compact-apply-denied",
       "error": "insufficient_scope",
-      "www_authenticate": null
+      "www_authenticate": "Bearer error=\"insufficient_scope\", realm=\"akasha\", scope=\"akasha:admin\""
     },
     {
       "id": "www-default",

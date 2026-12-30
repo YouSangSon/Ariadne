@@ -1,4 +1,5 @@
-import type { AddressInfo } from "node:net";
+import { once } from "node:events";
+import { connect, type AddressInfo, type Socket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ToolRegistry } from "../../src/application/contracts/tools.js";
 import { createToolRegistry } from "../../src/composition/runtime/tool-registry.js";
@@ -118,6 +119,132 @@ describe("a failure that the caller cannot correct", () => {
   });
 });
 
+describe("an overloaded server", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("refuses tool calls above the limit at once and still answers the probes", async () => {
+    vi.stubEnv("MAX_TOOL_CALLS_IN_PROGRESS", "1");
+    let finish!: () => void;
+    let first!: Promise<Response>;
+    await new Promise<void>((started) => {
+      void start({
+        list_memory: () => new Promise((resolve) => { finish = () => resolve({ ok: true }); started(); }),
+      } as unknown as ToolRegistry).then(() => { first = post("/v1/memory/list", { projectKey: "p" }); });
+    });
+
+    const refused = await post("/v1/memory/list", { projectKey: "p" });
+    expect(refused.status).toBe(503);
+    expect(refused.headers.get("retry-after")).toBe("1");
+    expect(await refused.json()).toMatchObject({ error: { code: "busy" } });
+    expect(await (await rpc("tools/call", { name: "list_memory", arguments: { projectKey: "p" } })).text())
+      .toContain("the server is handling too many requests; try again");
+    expect((await fetch(`${origin}/healthz`)).status).toBe(200);
+    expect((await fetch(`${origin}/readyz`)).status).toBe(200);
+    const metrics = await (await fetch(`${origin}/metrics`)).text();
+    expect(metrics).toContain("\nakasha_tool_calls_in_progress 1\n");
+    expect(metrics).toContain('\nakasha_tool_calls_total{tool="list_memory",outcome="busy"} 2\n');
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: "tool.overloaded", tool: "list_memory" }), expect.any(String));
+
+    finish();
+    expect((await first).status).toBe(200);
+    expect(await (await fetch(`${origin}/metrics`)).text()).toContain("\nakasha_tool_calls_in_progress 0\n");
+  });
+
+  it("keeps the place of a tool that still runs after its client left", async () => {
+    vi.stubEnv("MAX_TOOL_CALLS_IN_PROGRESS", "1");
+    let finish!: () => void;
+    const leave = new AbortController();
+    await new Promise<void>((started) => {
+      void start({
+        list_memory: () => new Promise((resolve) => { finish = () => resolve({ ok: true }); started(); }),
+      } as unknown as ToolRegistry).then(() => fetch(`${origin}/v1/memory/list`, {
+        method: "POST", headers: { authorization: "Bearer token-a" }, body: '{"projectKey":"p"}', signal: leave.signal,
+      }).catch(() => undefined));
+    });
+    leave.abort();
+    expect((await post("/v1/memory/list", { projectKey: "p" })).status).toBe(503);
+    finish();
+  });
+
+  it("is not reached by callers without a token or with an unfinished body", async () => {
+    vi.stubEnv("MAX_TOOL_CALLS_IN_PROGRESS", "1");
+    await start({ list_memory: async () => ({ ok: true }) } as unknown as ToolRegistry);
+    const port = (server!.address() as AddressInfo).port;
+    const send = async (text: string): Promise<Socket> => {
+      const socket = connect(port, "127.0.0.1");
+      await once(socket, "connect");
+      socket.pause().write(text);
+      return socket;
+    };
+    const request = (route: string, authorization: string) =>
+      `POST ${route} HTTP/1.1\r\nHost: 127.0.0.1\r\n${authorization}Content-Length: 20\r\n\r\n{`;
+    const sockets = await Promise.all([
+      send("GET /admin/memory HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".repeat(200)), // its answers stay unread
+      send(request("/v1/memory/list", "")),
+      send(request("/v1/memory/list", "Authorization: Bearer token-a\r\n")),
+      send(request("/mcp", "Authorization: Bearer token-a\r\n")),
+    ]);
+    try {
+      await vi.waitFor(async () => expect(await (await fetch(`${origin}/metrics`)).text()).toMatch(/route="\/admin\/memory"/));
+      expect((await post("/v1/memory/list", { projectKey: "p" })).status).toBe(200);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+    }
+  });
+
+  it("answers 413 to a client that sends its whole body before it reads", async () => {
+    await start({} as ToolRegistry);
+    const answers = await Promise.all(Array.from({ length: 12 }, async (_, index) =>
+      (await post(index % 2 ? "/v1/memory/list" : "/mcp", { text: "x".repeat(3_000_000) })).status));
+    expect(answers).toEqual(answers.map(() => 413));
+  });
+
+  it("rejects a limit that is not a positive integer", () => {
+    vi.stubEnv("MAX_TOOL_CALLS_IN_PROGRESS", "none");
+    expect(() => createOperatorServer({ logger, registry: {} as ToolRegistry, bearerTokens: ["a"], oauthProtectedResource: null }))
+      .toThrow("MAX_TOOL_CALLS_IN_PROGRESS must be a positive integer");
+  });
+
+  it("answers busy, not an internal error, when no database connection becomes free", async () => {
+    const waitedTooLong = async () => { throw new Error("timeout exceeded when trying to connect"); }; // the text of pg-pool
+    await start({ list_memory: waitedTooLong } as unknown as ToolRegistry);
+
+    const res = await post("/v1/memory/list", { projectKey: "p" });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("1");
+    expect(await res.json()).toEqual({ success: false, error: { code: "busy", message: "the server is busy; try again" } });
+    expect(await (await rpc("tools/call", { name: "list_memory", arguments: { projectKey: "p" } })).text())
+      .toContain("the server is busy; try again");
+  });
+});
+
+describe("a database that this build does not open", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("keeps /readyz at 503 with a schema check", async () => {
+    vi.stubEnv("DATABASE_URL", "postgres://memory:memory@127.0.0.1:1/none");
+    server = createOperatorServer({
+      logger, dependencyProbes: { postgres: async () => {} }, bearerTokens: ["token-a"], oauthProtectedResource: null,
+    });
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/readyz`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      data: { status: "fail", checks: [{ name: "postgres", status: "ok" }, { name: "schema", status: "fail" }] },
+    });
+  });
+});
+
+describe("the code of an error", () => {
+  it("names an internal error, a wrong token and an unknown route", async () => {
+    await start({ list_memory: async () => { throw new Error("no"); } } as unknown as ToolRegistry);
+    expect(await (await post("/v1/memory/list", { projectKey: "p" })).json()).toMatchObject({ error: { code: "internal_error" } });
+    expect(await (await post("/v1/nowhere", {})).json()).toMatchObject({ error: { code: "not_found" } });
+    expect(await (await fetch(`${origin}/v1/memory/list`, { method: "POST" })).json()).toMatchObject({ error: { code: "unauthorized" } });
+  });
+});
+
 describe("a call that the caller can correct", () => {
   const registry = createToolRegistry({
     logger,
@@ -145,13 +272,13 @@ describe("a call that the caller can correct", () => {
   });
 
   it.each([
-    ["invalid", 400],
-    ["forbidden", 403],
-    ["not_found", 404],
-    ["conflict", 409],
-    ["rate_limited", 429],
-    ["busy", 503],
-  ] as const)("answers a call that is %s with %i and its message", async (reason, status) => {
+    ["invalid", 400, "invalid_request"],
+    ["forbidden", 403, "forbidden"],
+    ["not_found", 404, "not_found"],
+    ["conflict", 409, "conflict"],
+    ["rate_limited", 429, "rate_limited"],
+    ["busy", 503, "busy"],
+  ] as const)("answers a call that is %s with %i, the code %s and its message", async (reason, status, code) => {
     await start({
       list_memory: async () => { throw new CallerError("what to change", reason); },
     } as unknown as ToolRegistry);
@@ -159,7 +286,7 @@ describe("a call that the caller can correct", () => {
     const rest = await post("/v1/memory/list", { projectKey: "p" });
     expect({ status: rest.status, body: await rest.json() }).toEqual({
       status,
-      body: { success: false, error: { message: "what to change" } },
+      body: { success: false, error: { code, message: "what to change" } },
     });
     const mcp = await rpc("tools/call", { name: "list_memory", arguments: { projectKey: "p" } });
     expect(await mcp.text()).toContain("what to change");

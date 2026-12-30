@@ -1,7 +1,7 @@
 import type { ToolRegistry } from "../contracts/tools.js";
 import type { AuditLogRepository } from "../ports/audit-log.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
-import { assertOptionalPositiveInteger } from "./tool-utils.js";
+import { assertOptionalAllowedValue, assertOptionalIsoDateTime, assertOptionalPositiveInteger } from "./tool-utils.js";
 
 type AuditToolHandlers = Pick<ToolRegistry, "list_audit_log">;
 
@@ -20,6 +20,9 @@ export function createAuditToolHandlers(input: {
       assertOptionalPositiveInteger(toolInput.limit, "limit", 1000);
       assertOptionalPositiveInteger(toolInput.memoryId, "memoryId");
       assertOptionalPositiveInteger(toolInput.beforeId, "beforeId");
+      assertOptionalAllowedValue(toolInput.outcome, "outcome", ["ok", "error"]);
+      assertOptionalIsoDateTime(toolInput.since, "since");
+      assertOptionalIsoDateTime(toolInput.until, "until");
       if (toolInput.tool !== undefined) assertNonBlankText(toolInput.tool, "tool");
       if (toolInput.actor !== undefined) assertNonBlankText(toolInput.actor, "actor");
       const organizationId = toolInput.organizationId?.trim() ?? "default";
@@ -29,6 +32,9 @@ export function createAuditToolHandlers(input: {
         actor: toolInput.actor?.trim(),
         memoryId: toolInput.memoryId,
         beforeId: toolInput.beforeId,
+        outcome: toolInput.outcome,
+        since: toolInput.since,
+        until: toolInput.until,
       });
       return {
         ok: true,

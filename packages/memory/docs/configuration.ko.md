@@ -44,13 +44,16 @@ fail-closed gate가 거부합니다 — 실수로 zero-auth public 노출되는 
 
 ## Postgres
 
-compose 번들 Postgres가 기본. 외부 인스턴스를 가리키려면 `DATABASE_URL` 오버라이드.
+compose 번들 Postgres가 기본. 외부 인스턴스를 쓰려면 `DATABASE_URL` 과
+`COMPOSE_DATABASE_URL` 을 그 주소로 설정합니다.
 
 | 변수 | 기본값 | 메모 |
 |---|---|---|
-| `DATABASE_URL` | (계산됨) | 전체 URL. `POSTGRES_*` 보다 우선. |
+| `DATABASE_URL` | (계산됨) | 호스트에서 실행하는 명령이 쓰는 전체 URL. `POSTGRES_*` 보다 우선. compose의 `app` 컨테이너는 읽지 않습니다. |
+| `COMPOSE_DATABASE_URL` | `POSTGRES_*` 로 만듦 | compose의 `app` 컨테이너가 쓰는 전체 URL. |
+| `MIGRATION_DATABASE_URL` | (없음) | `Ariadne memory migrate` (`npm run db:migrate`) 전용이며 `DATABASE_URL` 보다 먼저 씁니다. 서비스가 [권한이 적은 사용자](security.ko.md#데이터베이스-사용자)로 돌 때 테이블 소유자를 넣으세요. |
 | `POSTGRES_USER` | `memory` | |
-| `POSTGRES_PASSWORD` | `memory` | production 에서는 변경. |
+| `POSTGRES_PASSWORD` | (없음) | `compose.yaml` 에 필수. `./install.sh` 가 생성. |
 | `POSTGRES_DB` | `memory_os` | |
 | `POSTGRES_HOST` | `127.0.0.1` (호스트 프로세스) / `postgres` (compose) | |
 | `POSTGRES_PORT` | `5432` | |
@@ -81,6 +84,19 @@ prefix가 붙은 숫자 형식은 시작 시 거부됩니다.
 인덱스 준비, `reindex_memory` 는 몇 분씩 걸릴 수 있습니다. 그래서 서버 프로세스마다
 이런 제한이 없는 연결을 최대 두 개 더 씁니다. `npm run db:migrate` 와 `pg_dump` 에도
 제한이 없습니다.
+
+스키마를 바꾸는 migration은 테이블을 최대 5초 기다리고, 뒤에 밀린 쿼리를 보낸 다음 다시
+시도합니다. 모두 5번 시도합니다. 그래도 안 되면 아무것도 바꾸지 않고 오류로 끝납니다. 백업이나
+다른 긴 트랜잭션이 끝난 뒤 다시 시작하세요. 다른 migration을 기다리는 시간에는 제한이
+없습니다.
+
+### 암호화된 연결
+
+데이터베이스가 다른 컴퓨터에 있으면 `DATABASE_URL` 에 `?sslmode=verify-full` 을 붙이고
+`QDRANT_URL` 에는 `https` 주소를 쓰세요. 빠져 있으면 프로세스가 시작할 때 경고
+(`connection.plain_text`)를 남깁니다. 이 컴퓨터, `host.docker.internal`, `postgres` 처럼 점이
+없는 이름에는 경고하지 않습니다. 점이 없는 이름은 같은 네트워크의 컨테이너로 봅니다. 사설
+인증 기관을 쓰면 `&sslrootcert=/path/to/ca.pem` 을 더하세요.
 
 네트워크가 아무 신호 없이 끊기면 데이터베이스 호스트는 자기 쪽 TCP keep-alive가
 알아챌 때까지 끊긴 세션과 그 lock을 붙잡고 있습니다. Linux에서는 Postgres의
@@ -120,7 +136,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 **RDS / Cloud SQL / Supabase**: 관리형 확장 패널 또는 일회성 슈퍼유저 마이그레이션 스크립트로 활성화. Supabase 신규 프로젝트는 기본 활성화됨. RDS 는 `rds_superuser` 권한으로 마이그레이션 실행.
 
-확장이 존재하면 이후 테이블·인덱스 생성은 앱 role (테이블 소유자 권한으로 충분) 이 처리합니다.
+확장이 존재하면 테이블과 인덱스는 앱 role이 만듭니다 (테이블 소유자 권한으로 충분). [권한이 적은 서비스 사용자](security.ko.md#데이터베이스-사용자)를 쓰면 migrate 명령이 만듭니다.
 
 ## Qdrant
 
@@ -130,7 +146,7 @@ Qdrant 변수는 `VECTOR_BACKEND=qdrant` (기본값) 일 때만 필요합니다.
 |---|---|---|
 | `QDRANT_URL` | `http://localhost:6333` | 호스트에서 실행하는 명령이 쓰는 주소. compose의 `app` 컨테이너는 `COMPOSE_QDRANT_URL` 이 없을 때만 이 값을 씁니다. |
 | `COMPOSE_QDRANT_URL` | `http://qdrant:6333` | compose의 `app` 컨테이너가 쓰는 주소. 외부 Qdrant를 쓰면 두 값을 모두 그 주소로 설정합니다. |
-| `QDRANT_API_KEY` | `local-qdrant-key` | 개발 전용 기본값. production 에서는 강한 값으로 생성해서 교체. |
+| `QDRANT_API_KEY` | (없음) | `compose.yaml` 에 필수. `./install.sh` 가 생성. |
 | `QDRANT_COLLECTION_NAME` | `memory_chunks_v1` | 버전 bump 시 reindex 필요. |
 
 프로세스가 Memory 서비스를 처음 열 때 collection의 `organization_id`에
@@ -138,8 +154,9 @@ Qdrant 변수는 `VECTOR_BACKEND=qdrant` (기본값) 일 때만 필요합니다.
 HTTP 서버는 첫 tool 호출 때, sweeper를 켰다면 listen 직후에 하고, CLI는 명령마다
 합니다. Qdrant 1.11 이상과 collection index를 관리할 수 있는 key나 JWT(전체 권한
 key 또는 collection `rw`)가 필요합니다. compose와 CI는 v1.13.2와 전체 권한 key를
-씁니다. 요청이 실패하면 `/readyz`는 Qdrant를 정상으로 보고하지만 모든 tool 호출이
-실패합니다. 새 collection은 point를 쓰기 전에 index를 받습니다. 이전 snapshot에서
+씁니다. 요청이 실패하면 `vector.open_failed` 로그를 남기고, 기억을 글자로만 저장·검색하며,
+다음 호출 때 요청을 다시 보냅니다. 권한만 없는 경우 `/readyz`는 Qdrant를 정상으로
+보고합니다. 새 collection은 point를 쓰기 전에 index를 받습니다. 이전 snapshot에서
 복원한 collection을 포함해 기존 collection은 서비스를 다음에 열 때 index를
 받습니다. Qdrant는 저장된 payload로 index를 만들므로 다시 올리거나 reindex할
 필요가 없고, 첫 tool 호출은 index가 끝날 때까지 기다립니다. 이후에도 같은 요청을
@@ -173,9 +190,8 @@ curl -fsS -X PATCH "$QDRANT_URL/collections/$QDRANT_COLLECTION_NAME" \
 그러면 Qdrant가 background에서 segment를 다시 만듭니다. 107,005개 point의 시험
 collection은 약 32초 걸렸습니다.
 
-compose 기본 자격증명은 로컬 개발 전용입니다. production 운영자는 첫 배포 전에
-`POSTGRES_PASSWORD`, `QDRANT_API_KEY`, `MEMORY_API_TOKENS` 의 모든 값을
-생성한 secret으로 교체해야 합니다.
+데이터베이스는 만들 때의 비밀번호를 계속 씁니다. 바꾸려면 먼저
+`ALTER ROLE memory PASSWORD '...'` 를 실행하고 `POSTGRES_PASSWORD` 를 고치세요.
 
 ## Qdrant와 OpenAI 호출
 
@@ -207,7 +223,7 @@ collection을 준비하는 호출은 각각 30초까지 기다립니다.
 |---|---|---|
 | `EMBEDDING_PROVIDER` | `transformers` | `transformers` (무료 로컬 ONNX, 기본값), `openai` (유료 API), 또는 `local` (CI용 결정론적 스텁). |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 1536-dim. 변경 시 reindex 필요. |
-| `TRANSFORMERS_EMBEDDING_MODEL` | `Xenova/all-MiniLM-L6-v2` | Hugging Face ONNX 모델 id. 기본 모델은 384차원이며 다른 모델은 `EMBEDDING_DIMENSIONS`도 맞춰야 합니다. |
+| `TRANSFORMERS_EMBEDDING_MODEL` | `Xenova/all-MiniLM-L6-v2` | Hugging Face ONNX 모델 id. 기본 모델은 384차원이고 고정된 revision을 받으며, 다른 모델은 `EMBEDDING_DIMENSIONS`도 맞춰야 합니다. |
 | `EMBEDDING_DIMENSIONS` | `384` | `transformers` / `local` provider의 일반 십진수 양의 정수 벡터 크기. |
 | `EMBEDDING_MODEL` | `local-deterministic-v1` | `EMBEDDING_PROVIDER=local` 일 때만 의미. |
 
@@ -290,7 +306,9 @@ MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 ```
 
 토큰은 `openssl rand -hex 32` 의 출력처럼 길고 무작위인 값을 쓰세요. 감사 기록은 토큰을 짧은
-해시로 표시하므로, 짧거나 흔한 토큰은 그 해시로 추측할 수 있습니다.
+해시로 표시하므로, 짧거나 흔한 토큰은 그 해시로 추측할 수 있습니다. Non-loopback
+호스트에서 토큰이 32자보다 짧거나 조직이 없으면 시작할 때 `auth.weak_tokens` 경고를
+남깁니다. Static token은 기계가 쓰는 용도이고, 사람은 OAuth로 로그인하게 하세요.
 
 ### 토큰 역할
 
@@ -301,8 +319,26 @@ MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 | `admin` | 수정, 삭제, 태그, 보관 해제, 재색인, 압축 적용, 감사 기록을 포함한 모든 도구 |
 | 없음 | `admin` 과 같음 |
 
-역할을 넘는 호출은 **403** `insufficient_scope` 로 거부하고 감사 기록에 남깁니다. 역할은
+역할을 넘는 호출은 `/v1/*` 와 `/mcp` 모두 **403** `insufficient_scope` 로 거부하고 감사 기록에 남깁니다. 역할은
 OAuth scope와 같지만, `akasha:write` 만으로는 읽을 수 없다는 점이 다릅니다.
+
+### 토큰 바꾸기
+
+1. `openssl rand -hex 32` 로 새 토큰을 만들어 `MEMORY_API_TOKENS` 의 옛 토큰 옆에 같은 조직과
+   역할로 넣습니다. 서버를 다시 시작하면(`docker compose up -d app`) 두 토큰이 모두 됩니다.
+2. 모든 클라이언트에 새 토큰을 넣습니다.
+3. 옛 토큰을 쓰는 클라이언트가 남지 않았는지 확인합니다. 감사 기록에는 토큰의 hash가 남습니다.
+
+   ```bash
+   printf 'token:%s\n' "$(printf %s "$OLD_TOKEN" | openssl dgst -sha256 -r | cut -c1-12)"
+   ```
+
+   이 값을 `actor` 로, 2번을 마친 시각을 `since` 로 넣어
+   [`list_audit_log`](api-reference.ko.md#list_audit_log--감사-로그-읽기) 를 부르면 결과가 없어야 합니다.
+4. `MEMORY_API_TOKENS` 에서 옛 토큰을 빼고 다시 시작합니다. 옛 토큰은 이제 **401** 을 받습니다.
+
+토큰이 새어 나갔다면 4번을 먼저 하고 새 토큰은 그 뒤에 나눠 주세요. 그런 다음 옛 토큰의
+`actor` 로 감사 기록을 읽어 그 토큰으로 무엇을 했는지 확인하세요.
 
 설정된 콤마 리스트 안의 빈 항목은 거부됩니다. 앞/뒤 콤마, 반복 콤마,
 whitespace-only 항목은 invalid 입니다. 전체 값을 비운
@@ -310,10 +346,12 @@ whitespace-only 항목은 invalid 입니다. 전체 값을 비운
 
 토큰에 org 바인딩이 있을 때:
 - 요청은 자동으로 `organizationId = <bound org>` 상속.
-- 요청 body 또는 `x-organization-id` 헤더가 다르면 → **403**.
+- 요청 body 또는 `x-organization-id` 헤더가 다르면 → `/v1/*` 는 **403**, `/mcp` 는 도구
+  오류.
 
 토큰에 바인딩이 없을 때 (legacy):
-- `x-organization-id` 헤더 또는 body의 `organizationId` 사용.
+- `x-organization-id` 헤더를 쓰고, 없으면 body 또는 MCP 도구 인자의
+  `organizationId` 를 사용. 헤더는 `/mcp` 에서도 똑같이 동작합니다.
 - 둘 다 없으면 default-strict 가드가 명확한 에러로 차단 — 운영자가 (토큰
   org 바인딩 / 헤더 / body) 세 가지 수정 경로 중 하나를 선택하도록 안내.
   production 에서는 반드시 토큰을 org에 바인딩.
@@ -340,15 +378,24 @@ Metadata를 광고하고, 설정된 authorization server가 발급한 JWT access
 - `/.well-known/oauth-protected-resource`
 - `/.well-known/oauth-protected-resource/mcp`
 
-인증되지 않은 `/mcp`, `/v1/*` 요청의 401 응답에는 `resource_metadata` 와
-`scope` 파라미터가 들어간 `WWW-Authenticate` challenge도 포함됩니다.
+그러면 401 응답의 `WWW-Authenticate` challenge에 `resource_metadata` 와 `scope` 가
+들어가고, 요청이 토큰을 보냈으면 `error="invalid_token"` 도 들어갑니다. Metadata에는
+authorization server를 적은 그대로 싣습니다. 마지막 `/` 까지 provider가 쓰는 issuer와
+똑같이 적으세요.
 
 OAuth access token은 다음 조건을 모두 만족할 때만 허용됩니다:
 - `iss` 가 `MCP_OAUTH_AUTHORIZATION_SERVERS` 중 하나와 일치.
 - `aud` 가 `MCP_OAUTH_RESOURCE_URL` 을 포함.
 - Signature가 issuer의 JWKS로 검증됨.
+- 만료 시각(`exp`)과 주체(`sub`)가 있음.
 - `MCP_OAUTH_JWT_CLOCK_TOLERANCE_SECONDS` 허용치 안에서 만료/nbf 검증 통과.
 - 요청한 tool에 필요한 scope 보유.
+
+JWKS나 issuer metadata를 받지 못하면 OAuth 요청에 401이 아니라 **503**과
+`Retry-After` 로 답합니다. 그래서 클라이언트가 멀쩡한 토큰을 버리지 않습니다.
+정적 토큰은 계속 동작합니다. RFC 8414에 따라 metadata의 `issuer` 는 설정한
+issuer와 같아야 합니다. 다르게 적는 provider라면 `MCP_OAUTH_JWKS_URLS` 를
+설정하세요.
 
 Scope:
 - `akasha:read` — `search_memory`, `build_context_pack`,
@@ -365,7 +412,9 @@ Scope:
 
 JWT에 `MCP_OAUTH_ORGANIZATION_CLAIM` (기본 `organization_id`) 이 비어 있지
 않은 문자열로 있으면 Akasha는 이를 토큰-org 바인딩처럼 취급합니다. 요청은 해당
-`organizationId` 를 자동 상속하고, body/header org가 충돌하면 403을 반환합니다.
+`organizationId` 를 자동 상속하고, body/header org가 충돌하면 똑같이 거부합니다. claim이 없는
+JWT는 묶이지 않으며, 요청이 직접 조직을 적습니다. 조직이 둘 이상이면 모든 토큰에 claim이
+들어가도록 identity provider를 설정하세요.
 
 | 변수 | 기본값 | 메모 |
 |---|---|---|
@@ -375,9 +424,9 @@ JWT에 `MCP_OAUTH_ORGANIZATION_CLAIM` (기본 `organization_id`) 이 비어 있�
 | `MCP_OAUTH_JWKS_URLS` | issuer metadata에서 discovery | 선택적 HTTPS JWKS URL 콤마 구분 목록. 설정 시 authorization server마다 하나씩 제공하며 빈 항목은 거부됩니다. |
 | `MCP_OAUTH_JWT_ALGORITHMS` | `RS256,RS384,RS512,PS256,PS384,PS512,ES256,ES384,ES512,EdDSA` | 허용할 JWS `alg` 값. 설정하면 빈 항목은 거부됩니다. |
 | `MCP_OAUTH_JWT_CLOCK_TOLERANCE_SECONDS` | `60` | `exp` / `nbf` 검증 시 clock skew 허용치. |
-| `MCP_OAUTH_JWT_TYPE` | unset | 선택적 JWT `typ` header 강제값. 예: `at+jwt`. 설정한다면 non-whitespace text가 필요합니다. Provider 호환성을 위해 기본은 미강제. |
+| `MCP_OAUTH_JWT_TYPE` | unset | 선택적 JWT `typ` header 강제값. 예: `at+jwt`. 설정한다면 non-whitespace text가 필요합니다. Provider가 access token에 `at+jwt` 를 적는다면(RFC 9068) 설정하세요. 그러면 ID token을 거부합니다. Provider 호환성을 위해 기본은 미강제. |
 | `MCP_OAUTH_ORGANIZATION_CLAIM` | `organization_id` | 존재할 때 org 바인딩으로 쓰는 JWT claim. 설정한다면 non-whitespace text가 필요합니다. |
-| `MCP_OAUTH_JWKS_TIMEOUT_MS` | `5000` | 원격 JWKS fetch timeout. |
+| `MCP_OAUTH_JWKS_TIMEOUT_MS` | `5000` | JWKS와 issuer metadata 요청 하나의 시간 제한. |
 | `MCP_OAUTH_RESOURCE_NAME` | unset | 선택적 human-readable `resource_name`. 설정한다면 non-whitespace text가 필요합니다. |
 | `MCP_OAUTH_RESOURCE_DOCUMENTATION_URL` | unset | 선택적 HTTPS URL. Metadata의 `resource_documentation` 으로 노출. 설정한다면 non-whitespace text가 필요합니다. |
 
@@ -408,7 +457,8 @@ SaaS 형으로 서빙) 가 필요하면 각 사용자에게 `token:org` 쌍을 �
 
 | 변수 | 기본값 | 메모 |
 |---|---|---|
-| `RATE_LIMIT_PER_MINUTE` | unset → 제한 없음 (compose 배포 기본값 **60**) | 토큰별 양의 정수 token-bucket 캡. production 권장. |
+| `RATE_LIMIT_PER_MINUTE` | unset → 제한 없음 (compose 배포 기본값 **60**) | 토큰별 양의 정수 token-bucket 캡. MCP batch는 메시지마다 하나로 셉니다. production 권장. |
+| `MAX_TOOL_CALLS_IN_PROGRESS` | `200` | 양의 정수. 한 프로세스에서 모든 호출자를 합쳐 동시에 실행할 도구 호출 수. 넘으면 기다리게 하지 않고 바로 거절합니다. HTTP API는 **503** 과 `Retry-After` 로 답하고, MCP는 다시 시도하라는 도구 오류를 돌려줍니다. 다른 요청은 세지 않습니다. |
 
 이 limiter는 in-memory이며 프로세스-local입니다. 다중 replica 배포에서는 각
 app replica가 자체 bucket을 가지므로 유효 limit이 replica 수만큼 커질 수
@@ -419,6 +469,24 @@ rate limiting rules).
 Compaction-apply 경로에는 별도 더 엄격한 limit (org당 1회/시간 기본) 이
 `applyCompaction` deps에 하드코딩되어 있습니다. 커스텀 통합에서는 다르게
 구성 가능.
+
+## 바꿀 수 없는 한도
+
+설정으로 바꿀 수 없습니다. 넘는 요청은 어떤 한도인지 알려 주는 오류로 거절합니다.
+
+| 대상 | 한도 |
+|---|---|
+| HTTP와 MCP 요청 본문. HTTP로 저장하는 기억 하나의 크기도 여기에 걸립니다 | 1 MB (**413**) |
+| `search_memory` 와 `build_context_pack` 의 결과 | 100개 |
+| `list_memory`, `compact_memory`, `inspect_memory_graph` 가 읽는 기억 | 호출마다 5,000개 |
+| `inspect_memory_impact` 와 `list_audit_log` 의 결과 | 호출마다 1,000개 |
+| `build_goal_context` 의 기억 | 200개 |
+| 쓰기용 연결이 모두 바쁠 때 쓰기가 차례를 기다리는 시간 | 30초 (**503**) |
+
+기억, 프로젝트, 사용자의 수에는 한도가 없습니다. 디스크 크기를 지켜보고, 정리할 테이블은
+[테이블 증가](operations.ko.md#테이블-증가)를 보세요. 설정으로 바꾸는 한도는
+[시간 제한](#시간-제한), [Rate limit](#rate-limit),
+[Resource limit](deployment.ko.md#배포-전-체크리스트)에 있습니다.
 
 ## Compaction sweeper
 
@@ -431,25 +499,24 @@ archive 된 레코드의 인라인 Qdrant delete가 실패한 경우 sweeper가 
 | `COMPACTION_SWEEP_ENABLED` | `false` | truthy 값: `true`, `1`, `yes` (대소문자 무관). 그 외 = false. |
 | `COMPACTION_SWEEP_INTERVAL_MS` | `30000` | tick 간격. ≥ 1000 필수. |
 
-활성 시 각 tick 에서 pending row 최대 100개 처리, 5회 시도 후 포기
+활성 시 각 tick 에서 pending row 최대 100개 처리, 300회(약 하루) 시도 후 포기
 (`qdrant_status='failed'` 로 표시 — ops 검토용). 시도 횟수는 시도를 시작할 때
 센다(archive 직후 인라인 정리, sweeper 삭제). 그래서 정리 도중 죽은 worker도 한도에 닿는다.
 claim만 되고 시작하지 않은 row는 횟수를 쓰지 않는다.
 
 ## Ingest sweeper
 
-ingest sweeper 는 write-ahead `markQdrantPending` 과 `markQdrantCompleted`
-사이에 프로세스 크래시로 Qdrant upsert 가 중단된 메모리 레코드를 재인덱스합니다.
-활성화하지 않으면 크래시 고아 레코드는 Qdrant 대기열에 무기한 남아 검색에 노출되지
-않습니다. 기본 off — 지속 실행 HTTP replica 하나에서 켜거나, 이 값을 설정한 전용
+ingest sweeper 는 크래시로 Qdrant upsert 가 중단됐거나, Qdrant나 embedding 서비스가
+멈춘 동안 저장된(응답에 `indexPending: true`) 메모리 레코드를 재인덱스합니다.
+활성화하지 않으면 이런 레코드는 대기열에 남고 글자 검색으로만 찾을 수 있습니다. 기본 off — 지속 실행 HTTP replica 하나에서 켜거나, 이 값을 설정한 전용
 `npm run start:worker` 프로세스로 실행합니다.
 
 | 변수 | 기본값 | 메모 |
 |---|---|---|
-| `INGEST_SWEEP_ENABLED` | `false` | truthy 값: `true`, `1`, `yes` (대소문자 무관). 그 외 = false. |
+| `INGEST_SWEEP_ENABLED` | `false` | truthy 값: `true`, `1`, `yes` (대소문자 무관). 그 외 = false. 비워 두면 `compose.yaml` 이 `true` 로 설정. |
 | `INGEST_SWEEP_INTERVAL_MS` | `30000` | tick 간격(ms). ≥ 1000 필수. |
 
-활성 시 각 tick 에서 만료된 row 최대 100개 claim, 5회 시도 후 포기
+활성 시 각 tick 에서 만료된 row 최대 100개 claim, 300회(약 하루) 시도 후 포기
 (`qdrant_status='failed'` 로 표시 — ops 검토용). 시도 횟수는 sweeper가 row 작업을
 시작할 때 세므로 sweep 도중 죽은 worker의 row도 한도에 닿는다. claim만 되고 시작하지 않은
 row는 횟수를 쓰지 않는다. 백오프는 지수 증가:
@@ -460,7 +527,7 @@ row는 횟수를 쓰지 않는다. 백오프는 지수 증가:
 | 변수 | 기본값 | 메모 |
 |---|---|---|
 | `BACKUP_DIR` | `./.developer-memory-os/backups` | `npm run backup:create` 의 출력 디렉토리. |
-| `BACKUP_TARGET_HOST` | unset | 옵션. 오프-호스트 복제용 SSH/scp 대상. 비워두면 `backup:create` 는 로컬에만 저장; `backup:verify` 는 비어 있지 않은 원격 대상 필요. |
+| `BACKUP_TARGET_HOST` | unset | 옵션. 오프-호스트 복제용 SSH/scp 대상. 비워두면 `backup:create` 는 로컬에만 저장; 그때 `backup:verify` 는 로컬 파일만 확인. |
 | `BACKUP_TARGET_DIR` | `BACKUP_DIR` | 옵션. 백업 복사와 검증 스크립트가 사용하는 원격 디렉토리. 설정한다면 non-whitespace text가 필요합니다. |
 | `BACKUP_ENCRYPTION_KEY_FILE` | unset | 32-byte AES key(hex, base64, raw bytes)를 담은 선택적 파일. 설정한다면 non-whitespace text가 필요합니다. 설정하면 off-host copy 전에 backup artifact를 AES-256-GCM으로 암호화. |
 | `BACKUP_ENCRYPTION_KEEP_PLAINTEXT` | `false` | 로컬 디버깅 때만 `true`; 앞뒤 공백을 제거한 뒤 대소문자 구분 없이 `true` 또는 `false` 만 허용. 그 외 설정값은 encryption 시작 전 실패. 기본값은 encrypted `.enc` artifact와 manifest checksum 작성 후 plaintext artifact 제거. |
@@ -546,7 +613,7 @@ Loopback 바인드 + 빈 토큰 = fail-closed gate가 dev에서는 허용. 임�
 ```bash
 EMBEDDING_PROVIDER=openai
 OPENAI_API_KEY=sk-...
-MEMORY_API_TOKENS=local-dev-token
+MEMORY_API_TOKENS=YOUR_GENERATED_TOKEN
 HOST=127.0.0.1
 PORT=8787
 ```
@@ -557,6 +624,7 @@ PORT=8787
 HOST=0.0.0.0
 PORT=8787
 DATABASE_URL=postgres://memory:STRONG_PW@db.internal:5432/memory_os
+COMPOSE_DATABASE_URL=postgres://memory:STRONG_PW@db.internal:5432/memory_os
 QDRANT_URL=https://qdrant.internal:6333
 COMPOSE_QDRANT_URL=https://qdrant.internal:6333
 QDRANT_API_KEY=STRONG_QDRANT_KEY

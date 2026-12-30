@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { entityKindForPath, isImportableSourcePath, isTestPath as isSharedTestPath, languageIdForPath } from "../indexing/entity-classification.js";
+import { inferFilenameTestTargets } from "../indexing/test-targets.js";
 import type { Confidence, EntityKind, EntityRef, Evidence, UncheckedFile } from "../model.js";
 import { asConfidence } from "./confidence.js";
 
@@ -91,7 +92,7 @@ const importStatements: Readonly<Record<string, RegExp>> = {
   c: /#[ \t]*include\b[^\n]*/g
 };
 
-/** For a file that the index does not know: tells whether the names in its text may import a changed file. */
+/** For a file that the index does not know: tells whether its name or its text may link it to a changed file. */
 export function mayImport(text: string, sourcePath: string, aliasTargets: AliasTargets): (changedPath: string) => boolean {
   const family = importFamily(sourcePath);
   if (family === 'javascript') return mayImportQuoted(text, sourcePath, aliasTargets);
@@ -101,7 +102,8 @@ export function mayImport(text: string, sourcePath: string, aliasTargets: AliasT
   const words = new Set(imports.match(/[\p{L}\p{N}_]+/gu));
   const contains = (name: string) => words.has(name) || (/[^\p{L}\p{N}_]/u.test(name) && containsWord(imports, name));
   return (changedPath) => {
-    if (importable && importFamily(changedPath) !== family) return false;
+    if (importable && importFamily(changedPath) !== family) return family === 'shell' && containsWord(text, path.posix.basename(changedPath)); // A script calls programs of any language.
+    if (inferFilenameTestTargets(sourcePath, languageIdForPath(sourcePath) ?? '', new Set([changedPath])).length > 0) return true;
     const directory = path.posix.dirname(changedPath);
     const basename = path.posix.basename(changedPath);
     const stem = basename.split('.')[0] || basename;

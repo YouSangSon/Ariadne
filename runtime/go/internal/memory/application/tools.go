@@ -41,23 +41,14 @@ type ToolCaller struct {
 
 // Call returns the tool's structured result. Client-context tools answer as unsupported after authorization,
 // because a stateless HTTP request never negotiates roots, elicitation or sampling.
-func (c ToolCaller) Call(ctx context.Context, principal *domain.Principal, tool toolschema.Tool, arguments *jsvalue.Object) (jsvalue.Value, error) {
+func (c ToolCaller) Call(ctx context.Context, principal *domain.Principal, organizationHeader []string, tool toolschema.Tool, arguments *jsvalue.Object) (jsvalue.Value, error) {
 	validated, issues, total := toolschema.Parse(tool.Input, arguments)
 	if total > 0 {
 		return nil, &InvalidArgumentsError{Tool: tool.Name, Issues: issues, Total: total}
 	}
-	object := validated.(*jsvalue.Object)
-	input := make(map[string]json.RawMessage, len(object.Keys()))
-	for _, key := range object.Keys() {
-		value, _ := object.Get(key)
-		input[key] = jsvalue.Stringify(value)
-	}
-	if principal != nil {
-		authorized, err := domain.AuthorizeToolCall(*principal, tool.Name, input, c.Resource)
-		if err != nil {
-			return nil, err
-		}
-		input = authorized
+	input, err := domain.AuthorizeToolCall(principal, organizationHeader, tool.Name, rawMembers(validated.(*jsvalue.Object)), c.Resource)
+	if err != nil {
+		return nil, err
 	}
 	if tool.ClientContext {
 		return unsupported(tool.Name), nil
@@ -74,6 +65,56 @@ func (c ToolCaller) Call(ctx context.Context, principal *domain.Principal, tool 
 		return nil, fmt.Errorf("tool %s did not return a JSON object, which MCP structured content requires", tool.Name)
 	}
 	return result, nil
+}
+
+// MissingScope returns the scope a call lacks, or "" when it may proceed. The transport answers 200 before a tool runs,
+// and a client asks for more rights only after a 403, so the HTTP adapter checks this before the transport.
+func (c ToolCaller) MissingScope(principal *domain.Principal, tool toolschema.Tool, arguments *jsvalue.Object) (string, error) {
+	challenge, err := domain.CheckScopes(principal, tool.Name, rawMembers(arguments), c.Resource)
+	if challenge == nil {
+		return "", err
+	}
+	return challenge.Scope, nil
+}
+
+func rawMembers(object *jsvalue.Object) map[string]json.RawMessage {
+	members := make(map[string]json.RawMessage, len(object.Keys()))
+	for _, key := range object.Keys() {
+		value, _ := object.Get(key)
+		members[key] = jsvalue.Stringify(value)
+	}
+	return members
+}
+
+// WithVisibleText removes invisible characters from the input and the result of every call. The executor checks the
+// input for secrets, and an invisible character would hide a secret from that check.
+func WithVisibleText(execute ToolExecutor) ToolExecutor {
+	return func(ctx context.Context, principal *domain.Principal, tool string, input map[string]json.RawMessage) (json.RawMessage, error) {
+		visible := make(map[string]json.RawMessage, len(input))
+		for key, raw := range input {
+			if !domain.IsIdentifierField(key) {
+				raw = visibleJSON(raw)
+			}
+			visible[key] = raw
+		}
+		result, err := execute(ctx, principal, tool, visible)
+		if err != nil {
+			return nil, err
+		}
+		return visibleJSON(result), nil
+	}
+}
+
+// visibleJSON returns raw itself when nothing changes, and leaves invalid JSON to the caller's own check.
+func visibleJSON(raw json.RawMessage) json.RawMessage {
+	value, err := jsvalue.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	if visible, changed := domain.WithoutInvisible(value); changed {
+		return jsvalue.Stringify(visible)
+	}
+	return raw
 }
 
 // unsupported is the Node result for a client-context tool when the client advertised no capability.

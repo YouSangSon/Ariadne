@@ -12,6 +12,7 @@ export function registerServiceTools(
       descriptor.name,
       {
         description: descriptor.description,
+        annotations: descriptor.annotations,
         inputSchema: descriptor.inputSchema,
         outputSchema: descriptor.outputSchema,
       },

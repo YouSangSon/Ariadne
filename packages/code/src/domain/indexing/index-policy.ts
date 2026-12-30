@@ -161,7 +161,7 @@ export function extractorVersionFor(
   adapters: readonly SemanticAdapter[],
   outputOwnership: ReadonlyMap<SemanticAdapter, AdapterOutputOwnership>
 ): string {
-  const semanticsRevision = `s1-output-ownership-carry-v2:${adapters.map((adapter) => outputOwnership.get(adapter)).join(',')}`;
+  const semanticsRevision = `s1-output-ownership-carry-v3:${adapters.map((adapter) => outputOwnership.get(adapter)).join(',')}`;
   if (adapters.length === 1) {
     const adapter = adapters[0]!;
     return `${adapter.id}-${adapter.version}-${semanticsRevision}`;

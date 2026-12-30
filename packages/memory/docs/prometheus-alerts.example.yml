@@ -1,0 +1,73 @@
+# Example alert rules for Prometheus. Copy the file, set the job name and the limits, and check it with:
+#   promtool check rules prometheus-alerts.example.yml
+# The scrape job is called "akasha" here. What each alert needs is in docs/operations.md.
+groups:
+  - name: akasha
+    rules:
+      - alert: AkashaDown
+        expr: up{job="akasha"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The memory service does not answer /metrics.
+          runbook: docs/operations.md#health-probes
+
+      # Set by the newest /readyz call, so something must call /readyz. The Compose health check does.
+      - alert: AkashaDependencyDown
+        expr: akasha_dependency_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.name }} does not answer the memory service."
+          runbook: docs/operations.md#health-probes
+
+      # Target: 99.5 % of requests without a server error. This fires at ten times the allowed share.
+      # The second condition keeps a single error in a quiet hour from raising the alert.
+      - alert: AkashaServerErrors
+        expr: |
+          sum(rate(akasha_http_requests_total{status=~"5..",route!="/readyz"}[10m]))
+            / sum(rate(akasha_http_requests_total{route!="/readyz"}[10m])) > 0.05
+          and sum(increase(akasha_http_requests_total{route!="/readyz"}[10m])) > 50
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: More than 5 % of the requests end with a server error.
+          runbook: docs/operations.md#process-logs
+
+      - alert: AkashaQueueFailed
+        expr: akasha_background_queue_rows{state="failed"} > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The {{ $labels.queue }} queue has rows that are not retried any more."
+          runbook: docs/operations.md#stuck-rows
+
+      - alert: AkashaQueueStuck
+        expr: akasha_background_queue_oldest_due_seconds > 1800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The {{ $labels.queue }} queue has a job that has waited for more than 30 minutes. Is its sweeper on?"
+          runbook: docs/operations.md#sweeper-backlog
+
+      - alert: AkashaQueueUnknown
+        expr: akasha_background_queue_collect_success == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The queue sizes could not be read, so the two alerts above are blind.
+          runbook: docs/operations.md#metrics
+
+      - alert: AkashaAuditWriteFailures
+        expr: increase(akasha_audit_write_failures_total[15m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Audit rows were lost. The calls themselves succeeded.
+          runbook: docs/operations.md#process-logs

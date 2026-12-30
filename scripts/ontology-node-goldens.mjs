@@ -14,7 +14,7 @@ const profile = { node: 'v24.22.2', icu: '78.3', unicode: '17.0' }
 const originalSources = {
   'modules/ontology/domain.mjs': 'cf68cacb4b69e6cf71ab2decb57fbe1536b2dc487394473c4636a751708ea416',
   'modules/ontology/application.mjs': '10dc974179343796ed9ad91ab299b295f243655ab3ff5c90613e92d099e9d3bf',
-  'lib/scrub.mjs': '3ae94b8e4e70d043a922c539900128a25ce7a2073290a17f6cc0d4d51951a7aa',
+  'lib/scrub.mjs': 'c6d696dfe61869e3b34c2336960e975561ef8902d3bf73f68d32d994ded6a113',
 }
 
 // JSON.parse diagnostics may contain authored text; only the error class is a fixture contract.

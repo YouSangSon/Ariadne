@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { createBranch, mergeBranches, recall, recallSemantic, remember, trace, withAgentMemoryDb } from '../src/agent_memory.js';
 import { abandonBranch, gcBranches, restoreBranch } from '../src/infrastructure/sqlite/branch-gc.js';
+import { forget } from '../src/infrastructure/sqlite/local-memory.js';
 import { computeEmbeddingSync } from '../src/infrastructure/models/embeddings.js';
 import { persistSessionFacts } from '../src/infrastructure/sqlite/session-import.js';
 import { indexProject, initProject, profileEntity } from '../src/index.js';
@@ -268,4 +270,85 @@ test('an indexed relation first asserted on another branch is visible on main', 
     assert.deepEqual(rows.map((row) => row.value), ['file:a.ts']);
     assert.equal(db.prepare('SELECT count(*) AS n FROM fact_reassertions').get()?.n, 1);
   });
+});
+
+test('a forgotten fact leaves no text, search row, or embedding in the database file', async () => {
+  const root = await makeRepo();
+  const secret = { entity: 'person:42', attribute: 'note', value: 'zanzibar quokka lives at 7 Elm Street' };
+  const others = Array.from({ length: 60 }, (_, index) => ({ entity: E, attribute: 'ttl', value: `${index}s` }));
+  // One connection per write, as in separate commands, so the search index merges its segments on the way.
+  const [assertedId, retractedId] = [secret, { ...secret, op: 'retract' as const }].map((input) => write(root, (db) => remember(db, input).factId));
+  for (const input of others) write(root, (db) => remember(db, input));
+  const vector = Buffer.from(write(root, (db) => db.prepare('SELECT vector FROM fact_embeddings WHERE fact_id = ?').get(assertedId!)?.vector) as Uint8Array);
+  await writeFile(path.join(root, '.parallax', 'impact.v17.db'), 'a copy from an earlier upgrade');
+  await writeFile(path.join(root, '.parallax', 'notes.db'), 'not a copy');
+
+  const planned = write(root, (db) => forget(db, { factId: assertedId!, dryRun: true }));
+  assert.deepEqual(planned.factIds, [assertedId, retractedId].sort());
+  assert.equal(write(root, (db) => recall(db, { entity: 'person:42' })).facts.length, 2, 'a dry run deletes nothing');
+
+  const result = write(root, (db) => forget(db, { factId: retractedId! }));
+  assert.deepEqual(result.factIds, [assertedId, retractedId].sort(), 'the retraction repeats the text, so both go');
+  assert.deepEqual(result.copies, ['.parallax/impact.v17.db']);
+  assert.deepEqual(result.warnings, []);
+
+  write(root, (db) => {
+    assert.deepEqual(recall(db, { entity: 'person:42' }).facts, []);
+    assert.deepEqual(db.prepare("SELECT fact_id FROM search_facts_fts WHERE search_facts_fts MATCH 'zanzibar'").all(), []);
+    assert.equal(recallSemantic(db, computeEmbeddingSync('x'), { k: 100 }).facts.length, others.length);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.equal(db.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
+    assert.equal(recall(db, { entity: E, k: 100 }).facts.length, others.length);
+  });
+  for (const suffix of ['', '-wal']) {
+    if (!existsSync(databasePath(root) + suffix)) continue;
+    const bytes = readFileSync(databasePath(root) + suffix);
+    for (const word of ['zanzibar', 'quokka', 'person:42']) assert.equal(bytes.includes(word), false, `${word} in impact.db${suffix}`);
+    assert.equal(bytes.includes(vector), false, `embedding in impact.db${suffix}`);
+  }
+});
+
+test('a fact with an embedding from before schema v6 can be forgotten', async () => {
+  const root = await makeRepo();
+  write(root, (db) => {
+    const { factId } = remember(db, { entity: E, attribute: 'ttl', value: '60s' });
+    db.prepare('INSERT INTO embeddings (fact_id, dim768_int8) VALUES (?, ?)').run(factId, Buffer.from('old'));
+    assert.deepEqual(forget(db, { factId }).factIds, [factId]);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM embeddings').get()?.n, 0);
+  });
+});
+
+test('forgetting a fact names the facts that depend on it', async () => {
+  const root = await makeRepo();
+  write(root, (db) => {
+    const old = remember(db, { entity: E, attribute: 'ttl', value: '60s' });
+    const target = remember(db, { entity: E, attribute: 'ttl', value: '30s', supersedesFactIds: [old.factId] });
+    const summary = remember(db, { entity: E, attribute: 'reflection', value: 'ttl is 30s', evidenceFactIds: [target.factId] });
+    assert.throws(() => forget(db, { factId: 'nope' }), /fact not found: nope/);
+    const result = forget(db, { factId: target.factId });
+    assert.deepEqual(result.derivedFactIds, [summary.factId]);
+    assert.deepEqual(result.replacedFactIds, [old.factId]);
+    assert.deepEqual(values(db), ['60s', 'ttl is 30s'], 'nothing else is deleted');
+    assert.deepEqual(forget(db, { factId: summary.factId }).derivedFactIds, []);
+  });
+});
+
+test('a relation that the index found cannot be forgotten', async () => {
+  const root = await makeRepo();
+  await writeFile(path.join(root, 'a.ts'), 'export const a = 1;\n');
+  await writeFile(path.join(root, 'b.ts'), "import { a } from './a.js';\nexport const b = a;\n");
+  await indexProject({ repoRoot: root });
+  write(root, (db) => {
+    const { id } = db.prepare("SELECT id FROM facts WHERE attribute = 'imports'").get() as { id: string };
+    assert.throws(() => forget(db, { factId: id }), /comes from the index/);
+  });
+});
+
+test('a relation that was remembered before the index found it cannot be forgotten', async () => {
+  const root = await makeRepo();
+  await writeFile(path.join(root, 'a.ts'), 'export const a = 1;\n');
+  await writeFile(path.join(root, 'b.ts'), "import { a } from './a.js';\nexport const b = a;\n");
+  const { factId } = write(root, (db) => remember(db, { entity: 'file:b.ts', attribute: 'imports', value: 'file:a.ts' }));
+  await indexProject({ repoRoot: root });
+  write(root, (db) => assert.throws(() => forget(db, { factId }), /comes from the index/));
 });

@@ -134,10 +134,7 @@ func assertStatus(t *testing.T, recorder *httptest.ResponseRecorder, status int)
 	}
 }
 
-const (
-	restBusy = `{"success":false,"error":{"message":"server busy"}}`
-	mcpBusy  = `{"jsonrpc":"2.0","error":{"code":-32000,"message":"Server busy"},"id":null}`
-)
+const busyBody = `{"success":false,"error":{"code":"busy","message":"the server is handling too many requests; try again"}}`
 
 var oneEach = Limits{Requests: 1, Streams: 1, StreamLifetime: time.Hour}
 
@@ -147,8 +144,8 @@ func TestLimiterRejectsRequestsBeyondTheCap(t *testing.T) {
 		handler := h.limitedHandler(application.Authenticator{}, oneEach, context.Background())
 		h.hold(t, handler, newRequest(http.MethodPost, toolTarget, ""))
 
-		assertBusy(t, serve(t, handler, newRequest(http.MethodPost, "/v1/memory/search", "")), restBusy)
-		assertBusy(t, serve(t, handler, newRequest(http.MethodPost, "/mcp", "")), mcpBusy)
+		assertBusy(t, serve(t, handler, newRequest(http.MethodPost, "/v1/memory/search", "")), busyBody)
+		assertBusy(t, serve(t, handler, newRequest(http.MethodPost, "/mcp", "")), busyBody)
 		// Requests the handler refuses before a tool runs need no slot.
 		assertStatus(t, serve(t, handler, newRequest(http.MethodGet, "/mcp?x=1", "")), http.StatusNotFound)
 		assertStatus(t, serve(t, handler, newRequest(http.MethodPut, "/mcp", "")), http.StatusMethodNotAllowed)
@@ -194,7 +191,7 @@ func TestLimiterRejectsStreamsBeyondTheCap(t *testing.T) {
 		handler := h.limitedHandler(application.Authenticator{}, oneEach, context.Background())
 		h.hold(t, handler, newRequest(http.MethodGet, "/mcp", ""))
 
-		assertBusy(t, serve(t, handler, newRequest(http.MethodGet, "/mcp", "")), mcpBusy)
+		assertBusy(t, serve(t, handler, newRequest(http.MethodGet, "/mcp", "")), busyBody)
 		h.hold(t, handler, newRequest(http.MethodPost, "/mcp", ""))
 	})
 }
@@ -202,13 +199,13 @@ func TestLimiterRejectsStreamsBeyondTheCap(t *testing.T) {
 // pendingVerifier stands in for an authorization server that never answers.
 type pendingVerifier struct{ entered, release chan struct{} }
 
-func (v pendingVerifier) Verify(ctx context.Context, _ string) (application.OAuthIdentity, bool) {
+func (v pendingVerifier) Verify(ctx context.Context, _ string) (application.OAuthIdentity, error) {
 	v.entered <- struct{}{}
 	select {
 	case <-ctx.Done():
 	case <-v.release:
 	}
-	return application.OAuthIdentity{}, false
+	return application.OAuthIdentity{}, application.ErrInvalidToken
 }
 
 func TestLimiterAdmitsOnlyAuthenticatedCallers(t *testing.T) {
@@ -238,7 +235,7 @@ func TestLimiterAdmitsOnlyAuthenticatedCallers(t *testing.T) {
 		// With every slot taken, an unauthenticated caller still gets 401 and an authenticated one 503.
 		assertStatus(t, serve(t, handler, newRequest(http.MethodPost, toolTarget, "")), http.StatusUnauthorized)
 		assertStatus(t, serve(t, handler, newRequest(http.MethodPost, "/mcp", "")), http.StatusUnauthorized)
-		assertBusy(t, serve(t, handler, newRequest(http.MethodPost, "/mcp", "Bearer static-token")), mcpBusy)
+		assertBusy(t, serve(t, handler, newRequest(http.MethodPost, "/mcp", "Bearer static-token")), busyBody)
 	})
 }
 
@@ -288,4 +285,22 @@ func TestLimiterEndsStreamsWhenClosingAndLetsRequestsDrain(t *testing.T) {
 			t.Fatalf("tool call ended with %v, want a normal finish", err)
 		}
 	})
+}
+
+type unavailableVerifier struct{}
+
+func (unavailableVerifier) Verify(context.Context, string) (application.OAuthIdentity, error) {
+	return application.OAuthIdentity{}, application.ErrIdentityProviderUnavailable
+}
+
+// A 401 would make every client drop a good token and sign in again while the authorization server is down.
+func TestUnavailableAuthorizationServerIsNotARejectedToken(t *testing.T) {
+	handler := NewHandler(Options{Authenticator: application.NewAuthenticator(nil, unavailableVerifier{}), Logger: quietLogger})
+	for _, target := range []string{"/mcp", "/v1/memory/search"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, newRequest(http.MethodPost, target, "Bearer jwt"))
+		if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") != "5" || response.Header().Get("WWW-Authenticate") != "" {
+			t.Errorf("%s: status %d, headers %v", target, response.Code, response.Header())
+		}
+	}
 }

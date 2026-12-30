@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -96,11 +97,14 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.writeFailure(w, http.StatusForbidden, "Forbidden origin")
 		return
 	}
-	principal, ok := h.authenticate(r)
-	if !ok {
-		if strings.HasPrefix(path, "/v1/") {
-			h.challenge(w)
-		}
+	principal, err := h.authenticate(r)
+	if errors.Is(err, application.ErrIdentityProviderUnavailable) {
+		h.warnUnavailable(w, path)
+		h.writeFailure(w, http.StatusServiceUnavailable, "cannot check the token: the authorization server is unavailable")
+		return
+	}
+	if err != nil {
+		h.challenge(w, r)
 		h.writeFailure(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
@@ -109,26 +113,38 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.writeFailure(w, http.StatusNotFound, "not found")
 		return
 	}
-	h.Limiter.admit(w, r, false, func() { h.writeFailure(w, http.StatusServiceUnavailable, "server busy") },
-		func(r *http.Request) { h.serveTool(w, r, principal, tool) })
+	h.Limiter.admit(w, r, false, h.busy, func(r *http.Request) { h.serveTool(w, r, principal, tool) })
 }
 
-// authenticate returns a nil principal and true when no credential source is configured.
-func (h handler) authenticate(r *http.Request) (*domain.Principal, bool) {
+// authenticate returns a nil principal and no error when no credential source is configured.
+func (h handler) authenticate(r *http.Request) (*domain.Principal, error) {
 	if !h.Authenticator.Required() {
-		return nil, true
+		return nil, nil
 	}
-	principal, ok := h.Authenticator.Authenticate(r.Context(), latin1(r.Header.Get("Authorization")))
-	if !ok {
-		return nil, false
+	principal, err := h.Authenticator.Authenticate(r.Context(), latin1(r.Header.Get("Authorization")))
+	if err != nil {
+		return nil, err
 	}
-	return &principal, true
+	return &principal, nil
 }
 
-func (h handler) challenge(w http.ResponseWriter) {
-	if h.Resource != nil {
-		w.Header().Set("WWW-Authenticate", h.Resource.Challenge())
-	}
+func (h handler) warnUnavailable(w http.ResponseWriter, path string) {
+	h.Logger.Warn("cannot check OAuth tokens: the authorization server is unavailable", "path", path)
+	w.Header().Set("Retry-After", "5")
+}
+
+func (h handler) challenge(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("WWW-Authenticate", h.Resource.Challenge(latin1(r.Header.Get("Authorization"))))
+}
+
+// busy answers a request that finds no free slot. Like Node, /mcp gets the same envelope as REST.
+func (h handler) busy(w http.ResponseWriter) {
+	h.writeBusy(w, "the server is handling too many requests; try again")
+}
+
+func (h handler) writeBusy(w http.ResponseWriter, message string) {
+	w.Header().Set("Retry-After", "1")
+	h.writeFailureCode(w, http.StatusServiceUnavailable, "busy", message)
 }
 
 func (h handler) serveTool(w http.ResponseWriter, r *http.Request, principal *domain.Principal, tool string) {
@@ -147,11 +163,7 @@ func (h handler) serveTool(w http.ResponseWriter, r *http.Request, principal *do
 	if principal != nil {
 		bound = principal.Organization
 	}
-	var headerValues []string
-	for _, value := range r.Header.Values("X-Organization-Id") {
-		headerValues = append(headerValues, latin1(value))
-	}
-	organization, err := domain.ResolveOrganization(headerValues, input["organizationId"], bound)
+	organization, err := domain.ResolveOrganization(organizationHeader(r), input["organizationId"], bound)
 	var invalid *domain.OrganizationError
 	switch {
 	case errors.As(err, &invalid):
@@ -173,10 +185,8 @@ func (h handler) serveTool(w http.ResponseWriter, r *http.Request, principal *do
 		return
 	}
 	if challenge != nil {
-		if h.Resource != nil {
-			w.Header().Set("WWW-Authenticate", h.Resource.InsufficientScope(challenge.Scope))
-		}
-		h.writeFailure(w, http.StatusForbidden, "insufficient_scope")
+		w.Header().Set("WWW-Authenticate", h.Resource.InsufficientScope(challenge.Scope))
+		h.writeFailureCode(w, http.StatusForbidden, "insufficient_scope", "insufficient_scope")
 		return
 	}
 	var invalidInput *domain.ToolInputError
@@ -190,6 +200,10 @@ func (h handler) serveTool(w http.ResponseWriter, r *http.Request, principal *do
 	}
 	result, err := h.Execute(r.Context(), principal, tool, input)
 	if errors.As(err, &rejected) {
+		if rejected.Status == http.StatusServiceUnavailable {
+			h.writeBusy(w, rejected.Message)
+			return
+		}
 		h.writeFailure(w, rejected.Status, rejected.Message)
 		return
 	}
@@ -203,10 +217,18 @@ func (h handler) serveTool(w http.ResponseWriter, r *http.Request, principal *do
 	}{true, result})
 }
 
+func organizationHeader(r *http.Request) []string {
+	var values []string
+	for _, value := range r.Header.Values("X-Organization-Id") {
+		values = append(values, latin1(value))
+	}
+	return values
+}
+
 // parseObject applies the Node body limit and requires a top-level JSON object.
 func parseObject(data []byte) (map[string]json.RawMessage, *application.ToolError) {
 	if len(data) > maxJSONBodyBytes {
-		return nil, &application.ToolError{Status: http.StatusBadRequest, Message: "request body exceeds 1 MB"}
+		return nil, &application.ToolError{Status: http.StatusRequestEntityTooLarge, Message: "request body exceeds 1 MB"}
 	}
 	if len(data) == 0 {
 		return nil, &application.ToolError{Status: http.StatusBadRequest, Message: "request body must be a JSON object"}
@@ -237,16 +259,19 @@ func (h handler) serveMCP(w http.ResponseWriter, r *http.Request) {
 		writeRPCError(w, h.Logger, http.StatusForbidden, -32000, "Forbidden origin")
 		return
 	}
-	principal, ok := h.authenticate(r)
-	if !ok {
-		h.challenge(w)
+	principal, err := h.authenticate(r)
+	if errors.Is(err, application.ErrIdentityProviderUnavailable) {
+		h.warnUnavailable(w, r.RequestURI)
+		writeRPCError(w, h.Logger, http.StatusServiceUnavailable, -32000, "Cannot check the token: the authorization server is unavailable")
+		return
+	}
+	if err != nil {
+		h.challenge(w, r)
 		writeRPCError(w, h.Logger, http.StatusUnauthorized, -32001, "Unauthorized")
 		return
 	}
 	r = r.WithContext(context.WithValue(r.Context(), principalKey{}, principal))
-	h.Limiter.admit(w, r, r.Method == http.MethodGet,
-		func() { writeRPCError(w, h.Logger, http.StatusServiceUnavailable, -32000, "Server busy") },
-		func(r *http.Request) { h.MCP.ServeHTTP(w, r) })
+	h.Limiter.admit(w, r, r.Method == http.MethodGet, h.busy, func(r *http.Request) { h.MCP.ServeHTTP(w, r) })
 }
 
 func (h handler) hostError(r *http.Request) string {
@@ -349,15 +374,29 @@ func (h handler) internalError(w http.ResponseWriter, tool string, err error) {
 	h.writeFailure(w, http.StatusInternalServerError, "internal server error")
 }
 
+const internalErrorCode = "internal_error"
+
+// failureCodes are the error codes that Node derives from a status.
+var failureCodes = map[int]string{
+	http.StatusBadRequest: "invalid_request", http.StatusUnauthorized: "unauthorized", http.StatusForbidden: "forbidden",
+	http.StatusNotFound: "not_found", http.StatusConflict: "conflict", http.StatusRequestEntityTooLarge: "payload_too_large",
+	http.StatusTooManyRequests: "rate_limited", http.StatusInternalServerError: internalErrorCode,
+	http.StatusServiceUnavailable: "unavailable",
+}
+
 func (h handler) writeFailure(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, h.Logger, status, struct {
-		Success bool `json:"success"`
-		Error   struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}{Success: false, Error: struct {
+	h.writeFailureCode(w, status, cmp.Or(failureCodes[status], internalErrorCode), message)
+}
+
+func (h handler) writeFailureCode(w http.ResponseWriter, status int, code, message string) {
+	type failure struct {
+		Code    string `json:"code"`
 		Message string `json:"message"`
-	}{message}})
+	}
+	writeJSON(w, h.Logger, status, struct {
+		Success bool    `json:"success"`
+		Error   failure `json:"error"`
+	}{false, failure{code, message}})
 }
 
 func writeRPCError(w http.ResponseWriter, logger *slog.Logger, status int, code int, message string) {
@@ -378,7 +417,7 @@ func writeJSON(w http.ResponseWriter, logger *slog.Logger, status int, value any
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(value); err != nil {
 		logger.Error("memory response encoding failed", "err", err)
-		status, buffer = http.StatusInternalServerError, *bytes.NewBufferString(`{"success":false,"error":{"message":"internal server error"}}` + "\n")
+		status, buffer = http.StatusInternalServerError, *bytes.NewBufferString(`{"success":false,"error":{"code":"internal_error","message":"internal server error"}}` + "\n")
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

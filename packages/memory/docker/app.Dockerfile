@@ -28,7 +28,9 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/src/db/migrations ./dist/src/db/migrations
 COPY --from=builder /app/scripts ./scripts
 
-RUN chown -R akasha:akasha /app /var/lib/developer-memory-os
+# The service user can read everything and write only the model cache and the backups.
+RUN chmod -R a+rX package*.json dist scripts \
+  && chown -R akasha:akasha node_modules/@huggingface/transformers/.cache /var/lib/developer-memory-os
 
 USER akasha
 

@@ -260,7 +260,7 @@ describe("GET /metrics", () => {
     expect(qdrant).not.toHaveBeenCalled();
 
     const ready = await fetch(`${handle.baseUrl}/readyz`);
-    expect(ready.status).toBe(503);
+    expect(ready.status).toBe(200);
     expect(postgres).toHaveBeenCalledOnce();
     expect(qdrant).toHaveBeenCalledOnce();
 
@@ -286,7 +286,7 @@ describe("GET /metrics", () => {
         collectSuccess: true,
         rows: [
           { queue: "ingest", state: "pending", count: 8 },
-          { queue: "ingest", state: "due", count: 3 },
+          { queue: "ingest", state: "due", count: 3, oldestSeconds: 95 },
           { queue: "ingest", state: "failed", count: 1 },
           { queue: "compaction", state: "pending", count: 5 },
           { queue: "compaction", state: "due", count: 2 },
@@ -306,6 +306,7 @@ describe("GET /metrics", () => {
     expect(text).toContain(
       'akasha_background_queue_rows{queue="compaction",state="pending"} 5',
     );
+    expect(text).toContain('akasha_background_queue_oldest_due_seconds{queue="ingest"} 95');
     expect(text).not.toContain("org-");
     expect(text).not.toContain("qdrant exploded");
   });
@@ -333,6 +334,39 @@ describe("GET /metrics", () => {
 });
 
 describe("createMetricsRegistry HTTP metrics", () => {
+  it("counts request durations in cumulative buckets", () => {
+    const metrics = createMetricsRegistry();
+    for (const durationSeconds of [0.005, 0.3, 60]) {
+      metrics.observeHttpRequest({ method: "GET", route: "/mcp", statusCode: 200, durationSeconds });
+    }
+    const labels = 'method="GET",route="/mcp",status="200"';
+    const lines = metrics.render().split("\n");
+
+    expect(lines).toContain("# TYPE akasha_http_request_duration_seconds histogram");
+    const buckets = lines.filter((line) => line.startsWith(`akasha_http_request_duration_seconds_bucket{${labels},le=`));
+    expect(buckets.map((line) => line.replace(/^.*le="(.+)"\} /, "$1 "))).toEqual([
+      "0.005 1", "0.01 1", "0.025 1", "0.05 1", "0.075 1", "0.1 1", "0.25 1", "0.5 2", "0.75 2", "1 2",
+      "2.5 2", "5 2", "7.5 2", "10 2", "+Inf 3",
+    ]);
+    expect(lines).toContain(`akasha_http_request_duration_seconds_count{${labels}} 3`);
+    expect(lines).toContain(`akasha_http_request_duration_seconds_sum{${labels}} 60.305`);
+  });
+
+  it("shows how long each dependency took, failed calls apart", () => {
+    const metrics = createMetricsRegistry();
+    metrics.observeDependencyCall({ dependency: "vector", outcome: "error", durationSeconds: 30 });
+    for (const durationSeconds of [0.0004, 0.02]) metrics.observeDependencyCall({ dependency: "postgres", outcome: "ok", durationSeconds });
+    const lines = metrics.render().split("\n");
+
+    expect(lines).toContain("# TYPE akasha_dependency_call_duration_seconds histogram");
+    const buckets = lines.filter((line) => line.startsWith('akasha_dependency_call_duration_seconds_bucket{dependency="postgres",outcome="ok",le='));
+    expect(buckets.map((line) => line.replace(/^.*le="(.+)"\} /, "$1 "))).toEqual([
+      "0.001 1", "0.005 1", "0.01 1", "0.05 2", "0.1 2", "0.5 2", "1 2", "5 2", "10 2", "+Inf 2",
+    ]);
+    expect(lines).toContain('akasha_dependency_call_duration_seconds_count{dependency="vector",outcome="error"} 1');
+    expect(lines).toContain('akasha_dependency_call_duration_seconds_sum{dependency="vector",outcome="error"} 30');
+  });
+
   it.each([
     {
       input: null,

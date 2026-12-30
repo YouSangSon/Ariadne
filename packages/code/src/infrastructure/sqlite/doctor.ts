@@ -1,7 +1,7 @@
 import type { DoctorSession } from "../../application/indexing/doctor-ports.js";
 import type { IndexRunColumnState } from "../../domain/indexing/diagnostics-state.js";
 import type { DoctorAdapterRun, DoctorCoverage, DoctorIndexRun, DoctorReport, DoctorTableState } from "../../domain/indexing/diagnostics.js";
-import { CURRENT_SCHEMA_VERSION, isVectorExtensionLoaded, openDatabase, vecTableName } from "./store.js";
+import { CURRENT_SCHEMA_VERSION, isVectorExtensionLoaded, listVecTables, openDatabase } from "./store.js";
 import type { Db } from "./store.js";
 
 export const REQUIRED_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION;
@@ -63,7 +63,10 @@ function readLatestIndexRun(
   completedOnly: boolean,
   columns: IndexRunColumnState
 ): DoctorIndexRun | null {
-  const statusClause = completedOnly ? 'AND status = ?' : '';
+  // A later index from another folder replaced this one; see currentIndexRunId.
+  const statusClause = completedOnly
+    ? "AND status = ? AND id = (SELECT max(id) FROM index_runs WHERE status = 'completed')"
+    : '';
   const params = completedOnly ? [repoId, 'completed'] : [repoId];
   const gitCommitShaSelect = columns.gitCommitSha ? 'git_commit_sha AS gitCommitSha' : 'NULL AS gitCommitSha';
   const gitBranchNameSelect = columns.gitBranchName ? 'git_branch_name AS gitBranchName' : 'NULL AS gitBranchName';
@@ -186,16 +189,10 @@ function parseStringArray(value: string): string[] {
   }
 }
 
-function readVecTables(db: Db): string[] {
-  return db
-    .prepare(
-      `SELECT name
-         FROM sqlite_master
-        WHERE name GLOB ? AND sql LIKE '%USING vec0%'
-        ORDER BY name`
-    )
-    .all(`${vecTableName('')}*`)
-    .map((row) => (row as { name: string }).name);
+/** What SQLite says is wrong with the file, or null. */
+function readDamage(db: Db): string | null {
+  const row = db.prepare('PRAGMA quick_check(1)').get() as { quick_check: string };
+  return row.quick_check === 'ok' ? null : row.quick_check;
 }
 
 function readCount(db: Db, sql: string): number {
@@ -242,7 +239,8 @@ export function openDoctorSession(root: string): DoctorSession {
     tables: () => readTableState(db),
     schemaVersion: (tables) => readSchemaVersion(db, tables),
     vectorLoaded: () => isVectorExtensionLoaded(db),
-    vecTables: () => readVecTables(db),
+    vecTables: () => listVecTables(db),
+    damage: () => readDamage(db),
     factEmbeddingRows: () => readCount(db, 'SELECT count(*) AS count FROM fact_embeddings'),
     embeddingModels: () => readEmbeddingModels(db),
     repoId: () => readRepoId(db, root),

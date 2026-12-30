@@ -1,6 +1,6 @@
 import type { BackupReplica, LocalBackupArtifacts } from "../ports/backup-artifacts.js";
 import { type BackupManifest, manifestsEqual, parseManifest } from "./backup-verify-policy.js";
-export type VerifyBackupReplicasInput = { now: Date; local: LocalBackupArtifacts; remote: BackupReplica };
+export type VerifyBackupReplicasInput = { now: Date; local: LocalBackupArtifacts; remote?: BackupReplica };
 
 
 export async function verifyBackups(
@@ -31,6 +31,8 @@ export async function verifyBackups(
       store: input.local,
     });
   }
+
+  if (!input.remote) return { manifestFileName, manifest };
 
   const remoteManifest = parseManifest(
     await input.remote.readManifest(manifestFileName),

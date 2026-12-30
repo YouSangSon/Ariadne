@@ -557,6 +557,10 @@
       "layer": "infrastructure",
       "context": "memory"
     },
+    "src/infrastructure/vector/open-on-first-use.ts": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
     "src/vector/qdrant-index.ts": {
       "layer": "compatibility",
       "context": "memory",
@@ -589,6 +593,10 @@
       "context": "memory",
       "target": "src/infrastructure/observability/logger.ts"
     },
+    "src/infrastructure/observability/dependency-calls.ts": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
     "src/infrastructure/observability/logger.ts": {
       "layer": "infrastructure",
       "context": "memory"
@@ -599,6 +607,10 @@
       "target": "src/infrastructure/health/check-dependencies.ts"
     },
     "src/infrastructure/health/check-dependencies.ts": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "src/infrastructure/health/package-version.ts": {
       "layer": "infrastructure",
       "context": "memory"
     },
@@ -615,6 +627,10 @@
       "layer": "compatibility",
       "context": "memory",
       "target": "src/composition/runtime/lifecycle.ts"
+    },
+    "src/infrastructure/files/entry-point.ts": {
+      "layer": "infrastructure",
+      "context": "memory"
     },
     "src/infrastructure/files/init.ts": {
       "layer": "infrastructure",
@@ -1249,10 +1265,56 @@
       "layer": "application",
       "context": "memory"
     },
+    "src/db/migrations/018_edited_memory_copies.sql": {
+      "layer": "infrastructure",
+      "context": "memory",
+      "anchor": "migration asset"
+    },
+    "src/db/migrations/017_identical_memory_index.sql": {
+      "layer": "infrastructure",
+      "context": "memory",
+      "anchor": "migration asset"
+    },
     "src/db/migrations/016_memory_revalidation.sql": {
       "layer": "infrastructure",
       "context": "memory",
       "anchor": "migration asset"
+    },
+    "src/application/ports/operator-maintenance.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "src/application/ports/vector-reader.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "src/application/usecases/check-index.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "src/application/usecases/reindex-all.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "src/application/usecases/apply-retention.ts": {
+      "layer": "application",
+      "context": "memory"
+    },
+    "src/infrastructure/postgres/operator-maintenance.ts": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
+    "src/composition/runtime/operator-services.ts": {
+      "layer": "composition",
+      "context": "memory"
+    },
+    "src/interfaces/cli/help.ts": {
+      "layer": "interfaces",
+      "context": "memory"
+    },
+    "src/interfaces/cli/operator-commands.ts": {
+      "layer": "interfaces",
+      "context": "memory"
     }
   }
 }

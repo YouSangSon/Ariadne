@@ -60,6 +60,51 @@ describe("createToolRegistry", () => {
   });
 });
 
+describe("invisible characters", () => {
+  const TAGS = "\u{E0069}\u{E0067}\u{E006E}\u{E007F}";
+  const HIDDEN = `a${TAGS}b\u{202E}c\u{2066}d\u{200B}e\u{2060}f`;
+  const KEPT = "\u{1F468}\u{200D}\u{1F469} \u{2764}\u{FE0F} \u0646\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
+  const registryWith = (options: object) => createToolRegistry({
+    withCanonicalServices: async () => { throw new Error("not used"); },
+    ...options,
+  });
+
+  it("are not saved, and the words and emoji that need joiners stay whole", async () => {
+    const addMemory = vi.fn(async (input: { content: string }) => ({ id: 1, content: input.content }));
+    const registry = registryWith({ repository: { addMemory } });
+    await registry.add_memory({ projectKey: "p", kind: "fact", content: `${HIDDEN} ${KEPT}` });
+    expect(addMemory).toHaveBeenCalledWith(expect.objectContaining({ content: `abcdef ${KEPT}` }));
+  });
+
+  it("cannot hide a secret", async () => {
+    const addMemory = vi.fn();
+    const registry = registryWith({ repository: { addMemory } });
+    const token = "ghp" + "_AAAA1111BBBB2222CC\u200BCC3333DDDD4444EEEE";
+    await expect(registry.add_memory({ projectKey: "p", kind: "fact", content: token })).rejects.toThrow(/secret/i);
+    expect(addMemory).not.toHaveBeenCalled();
+  });
+
+  it.each(["\u200B", "\u2060", "\u{E0041}", "\uFEFF"])("cannot hide a secret behind the word before it (%j)", async (invisible) => {
+    const addMemory = vi.fn();
+    const registry = registryWith({ repository: { addMemory } });
+    const content = `deploy notes${invisible}sk-ant-${"a".repeat(40)}`;
+    await expect(registry.add_memory({ projectKey: "p", kind: "fact", content })).rejects.toThrow(/secret/i);
+    expect(addMemory).not.toHaveBeenCalled();
+  });
+
+  it("are refused as the only content", async () => {
+    const registry = registryWith({ repository: { addMemory: vi.fn() } });
+    await expect(registry.add_memory({ projectKey: "p", kind: "fact", content: TAGS })).rejects.toThrow("non-whitespace text");
+  });
+
+  it("do not come back from a memory that was saved before", async () => {
+    const stored = { id: 1, scopeType: "project", scopeId: "p\u200Bq", projectKey: "p\u200Bq", title: HIDDEN, content: HIDDEN, tags: [HIDDEN] };
+    const registry = registryWith({ retrieveMemory: async () => [stored] });
+    const { results } = await registry.search_memory({ projectKey: "p\u200Bq", query: "x", includeUser: false });
+    expect(results[0]).toMatchObject({ title: "abcdef", content: "abcdef", scopeId: "p\u200Bq" });
+  });
+});
+
 describe("createToolHandlers", () => {
   const withCanonicalServices = async () => {
     throw new Error("not used");

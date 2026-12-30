@@ -2552,6 +2552,7 @@ describe("createMemoryRepository (unit — no PG required)", () => {
             rows: [hydrationReads === 1 ? currentRow : updatedRow],
           });
         }
+        if (sql.includes("INSERT INTO memory_archive")) return Promise.resolve({ rows: [{ id: 77 }] });
         if (sql.includes("UPDATE memory_records")) {
           return Promise.resolve({
             rows: [{
@@ -2643,6 +2644,7 @@ describe("createMemoryRepository (unit — no PG required)", () => {
             rows: [hydrationReads === 1 ? currentRow : updatedHydratedRow],
           });
         }
+        if (sql.includes("INSERT INTO memory_archive")) return Promise.resolve({ rows: [{ id: 77 }] });
         if (sql.includes("UPDATE memory_records")) {
           return Promise.resolve({
             rows: [{
@@ -2859,6 +2861,7 @@ describe("createMemoryRepository (unit — no PG required)", () => {
             rows: [hydrationReads === 1 ? hydratedMemoryRow() : updatedRow],
           });
         }
+        if (sql.includes("INSERT INTO memory_archive")) return Promise.resolve({ rows: [{ id: 77 }] });
         if (sql.includes("UPDATE memory_records")) {
           return Promise.resolve({ rows: [updatedRow] });
         }
@@ -2911,6 +2914,7 @@ describe("createMemoryRepository (unit — no PG required)", () => {
             rows: [hydrationReads === 1 ? hydratedMemoryRow() : updatedRow],
           });
         }
+        if (sql.includes("INSERT INTO memory_archive")) return Promise.resolve({ rows: [{ id: 77 }] });
         if (sql.includes("UPDATE memory_records")) {
           return Promise.resolve({ rows: [updatedRow] });
         }
@@ -4048,6 +4052,19 @@ describe.skipIf(!process.env.POSTGRES_HOST)("reported revalidation integration",
       await expect(repository.updateMemoryRecord({id:record.id,organizationId:"org-a",revalidation:null})).rejects.toThrow("expectedRecordDigest");
     } finally { await pool.end(); }
   });
+  it("drops corrected text from the summary unless the caller sends one", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+    try {
+      const repository = createMemoryRepository(pool);
+      const { id } = await repository.addMemory({ organizationId: "org-a", scopeType: "project", scopeId: "alpha", memoryType: "fact", content: "The door code is 4711", source: { scopeType: "project", scopeId: "alpha", sourceType: "document", sourceRef: "alpha" } });
+      const update = (change: { content?: string; summary?: string; importance?: number }) =>
+        repository.updateMemoryRecord({ id, organizationId: "org-a", ...change });
+      expect((await update({ content: "The door code was removed" }))?.summary).toBe("The door code was removed");
+      expect((await update({ content: "Ask the front desk", summary: "Door access" }))?.summary).toBe("Door access");
+      expect((await update({ importance: 3 }))?.summary).toBe("Door access");
+      expect((await update({ content: "Ask the front desk", importance: 4 }))?.summary).toBe("Door access");
+    } finally { await pool.end(); }
+  });
   it("keeps dependencies scoped and reports archived rows in a bounded snapshot", async()=>{
     const pool=createPgPool({connectionString:testConnectionString});
     try{
@@ -4071,8 +4088,8 @@ describe.skipIf(!process.env.POSTGRES_HOST)("reported revalidation integration",
       const repository = createMemoryRepository(pool);
       const archive = createMemoryArchiveRepository(pool);
       const original = await repository.addMemory({ organizationId: "org-a", scopeType: "project", scopeId: "alpha", memoryType: "fact", content: "Cleanup attempts", source: { scopeType: "project", scopeId: "alpha", sourceType: "document", sourceRef: "alpha" } });
-      const run = await archive.createCompactionRun({ organizationId: "org-a", actor: "test", scopeType: "project", scopeId: "alpha", dryRun: false, planGeneratedAt: new Date(Date.now() + 1000), idempotencyKey: randomUUID() });
-      const { archiveId } = await archive.applyCompactionRecord({ organizationId: "org-a", recordId: original.id, runId: run.id, reason: "decay", planGeneratedAt: new Date(Date.now() + 1000) });
+      const run = await archive.createCompactionRun({ organizationId: "org-a", actor: "test", scopeType: "project", scopeId: "alpha", dryRun: false, planGeneratedAt: new Date(Date.now() + 60_000), idempotencyKey: randomUUID() });
+      const { archiveId } = await archive.applyCompactionRecord({ organizationId: "org-a", recordId: original.id, runId: run.id, reason: "decay", planGeneratedAt: new Date(Date.now() + 60_000) });
       const attempts = async () => (await pool.query<{ n: number }>("SELECT qdrant_attempt_count AS n FROM memory_archive WHERE id = $1", [archiveId])).rows[0]!.n;
 
       expect(await attempts()).toBe(1); // the inline cleanup attempt
@@ -4103,8 +4120,8 @@ describe.skipIf(!process.env.POSTGRES_HOST)("reported revalidation integration",
       const original=await repository.addMemory({organizationId:"org-a",scopeType:"project",scopeId:"alpha",memoryType:"fact",content:"Original",source:{scopeType:"project",scopeId:"alpha",sourceType:"document",sourceRef:"alpha"}});
       const metadata={schemaVersion:1 as const,recheck:{method:"Read",trigger:"Reuse",boundContentDigest:original.contentDigest!},sourceObservations:[],dependencies:[{memoryId:original.id,contentDigest:original.contentDigest!}],derivatives:[]};
       const annotated=await repository.updateMemoryRecord({id:original.id,organizationId:"org-a",revalidation:metadata,expectedRecordDigest:original.recordDigest});
-      const run=await archive.createCompactionRun({organizationId:"org-a",actor:"test",scopeType:"project",scopeId:"alpha",dryRun:false,planGeneratedAt:new Date(Date.now()+1000),idempotencyKey:randomUUID()});
-      const result=await archive.applyCompactionRecord({organizationId:"org-a",recordId:original.id,runId:run.id,reason:"decay",planGeneratedAt:new Date(Date.now()+1000)});
+      const run=await archive.createCompactionRun({organizationId:"org-a",actor:"test",scopeType:"project",scopeId:"alpha",dryRun:false,planGeneratedAt:new Date(Date.now()+60_000),idempotencyKey:randomUUID()});
+      const result=await archive.applyCompactionRecord({organizationId:"org-a",recordId:original.id,runId:run.id,reason:"decay",planGeneratedAt:new Date(Date.now()+60_000)});
       const [stored]=await archive.findArchiveByIds([result.archiveId!],"org-a");
       expect(stored?.revalidation).toEqual(annotated?.revalidation);
       const restored=await archive.restoreToCanonical(stored!,"org-a");
@@ -4132,6 +4149,31 @@ describe.skipIf(!process.env.POSTGRES_HOST)("reported revalidation integration",
       ]);
       await expect(log.listByOrganization("audit-a", { tool: "delete_memory", actor: "oauth:alice" })).resolves.toHaveLength(1);
       await expect(log.listByOrganization("audit-a", { beforeId: all[0]!.id, limit: 1 })).resolves.toEqual([all[1]]);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("finds the audit rows of a period or an outcome, and two periods side by side share and miss nothing", async () => {
+    const { createAuditLogRepository } = await import("../../src/infrastructure/postgres/audit-log-repository.js");
+    const pool = createPgPool({ connectionString: testConnectionString });
+    try {
+      const log = createAuditLogRepository(pool);
+      const row = { organizationId: "audit-time", actor: "cli", tool: "erase_memory", durationMs: 1 };
+      for (const outcome of ["ok", "error", "ok"] as const) await log.record({ ...row, outcome });
+      const [newest, middle, oldest] = await log.listByOrganization("audit-time");
+      const times: [number, string][] = [
+        [oldest!.id, "2026-12-29T23:59:59.999999Z"], [middle!.id, "2026-12-30T00:00:00Z"], [newest!.id, "2026-12-31T00:00:00Z"],
+      ];
+      for (const [id, time] of times) await pool.query("UPDATE audit_log SET created_at = $2 WHERE id = $1", [id, time]);
+      const ids = async (filter: Parameters<typeof log.listByOrganization>[1]) =>
+        (await log.listByOrganization("audit-time", filter)).map((entry) => entry.id);
+
+      expect(await ids({ outcome: "error" })).toEqual([middle!.id]);
+      expect(await ids({ until: "2026-12-30T00:00:00Z" })).toEqual([oldest!.id]);
+      expect(await ids({ since: "2026-12-30T00:00:00Z", until: "2026-12-31T00:00:00Z" })).toEqual([middle!.id]);
+      expect(await ids({ since: "2026-12-31T09:00:00+09:00" })).toEqual([newest!.id]);
+      expect(await ids({ since: "0000-01-01T00:00:00Z", outcome: "ok" })).toEqual([newest!.id, oldest!.id]);
     } finally {
       await pool.end();
     }

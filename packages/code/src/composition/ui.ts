@@ -11,7 +11,7 @@ import { doctorProject } from "./project.js";
 
 export function buildUiSnapshot(options: UiOptions) {
   return snapshot(options, {
-    normalizeRoot: normalizeRepoRoot, doctor: doctorProject,
+    normalizeRoot: normalizeRepoRoot, doctor: (input) => doctorProject({ ...input, skipFileCheck: true }),
     hasDatabase: (root) => existsSync(databasePath(root)), openSession: openUiSession,
     graphPreview: (root, id) => previewGraph(root, id, exportImpactGraph), deltaPolicy: readReportDeltaPolicy
   });

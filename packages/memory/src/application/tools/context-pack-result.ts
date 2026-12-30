@@ -19,8 +19,10 @@ export function buildContextPackResult(input: {
   projectKey: string;
   task: string;
   records: readonly SearchMemoryResult[];
+  vectorSearchUnavailable?: boolean;
   maxOutputBytes?: number;
 }): BuildContextPackToolResult {
+  const availability = input.vectorSearchUnavailable ? { vectorSearchUnavailable: true } : {};
   const pack = buildContextPack({ records: input.records });
   const compose = (selected: ReadonlySet<number>): BuildContextPackToolResult => {
     const sections: ContextPackSections = {
@@ -28,14 +30,14 @@ export function buildContextPackResult(input: {
     };
     const rationale = pack.selectionRationale.filter((entry) => selected.has(entry.inputRank));
     for (const entry of rationale) sections[entry.section].push(input.records[entry.inputRank - 1]!);
-    return toResult(input.projectKey, input.task, {
+    return { ...toResult(input.projectKey, input.task, {
       sections, selectionRationale: rationale, markdown: renderContextPackSections(sections),
     }, input.maxOutputBytes === undefined ? undefined : {
       maxOutputBytes: input.maxOutputBytes,
       omittedCount: pack.selectionRationale.length - rationale.length,
-    });
+    }), ...availability };
   };
-  if (input.maxOutputBytes === undefined) return toResult(input.projectKey, input.task, pack);
+  if (input.maxOutputBytes === undefined) return { ...toResult(input.projectKey, input.task, pack), ...availability };
 
   const selected = new Set(pack.selectionRationale.map((entry) => entry.inputRank));
   const full = compose(selected);

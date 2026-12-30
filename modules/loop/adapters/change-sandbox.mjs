@@ -4,7 +4,7 @@ import { closeSync, existsSync, openSync, statfsSync, writeFileSync } from 'node
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { claudeAnswer } from './claude-text.mjs'
-import { absolutePath, cleanEnv, runProcess, startedAt, tail } from './process.mjs'
+import { absolutePath, cleanEnv, networkEnv, runProcess, startedAt, tail } from './process.mjs'
 
 const MAX_OUTPUT = 8000
 const NODE = dirname(process.execPath)
@@ -22,7 +22,7 @@ export const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`
 const env = (tmp) => ({ ...cleanEnv(), PATH: `${NODE}:${absolutePath()}`, TMPDIR: tmp })
 
 // The size of files is not limited, so a loop that writes one is stopped here, while the change and the records can still be saved.
-const almostFull = (workspace) => { const { bavail, bsize } = statfsSync(workspace); return bavail * bsize < 1024 ** 3 && 'less than 1 GiB is free on the disk of the workspace' }
+export const almostFull = (workspace) => { const { bavail, bsize } = statfsSync(workspace); return bavail * bsize < 1024 ** 3 && 'less than 1 GiB is free on the disk of the workspace' }
 
 export function claudeEdit({ command, model, effort, timeout, workspace, repo }) {
   startedAt(process.pid)
@@ -37,7 +37,7 @@ export function claudeEdit({ command, model, effort, timeout, workspace, repo })
     try {
       const run = await runProcess(command, ['-p', '--model', model, '--effort', effort, '--output-format', 'stream-json', '--verbose', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk',
         '--tools', 'Bash,Read,Edit,Write', '--allowedTools', 'Bash,Edit(./**),Write(./**)', '--settings', JSON.stringify(settings), '--max-budget-usd', String(allowance_usd)],
-      { cwd: folder, env: { ...env(tmp), CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stdout: out, stderr: errors, timeout, limit: () => almostFull(workspace), stopped, onStart })
+      { cwd: folder, env: { ...env(tmp), ...networkEnv(), CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stdout: out, stderr: errors, timeout, limit: () => almostFull(workspace), stopped, onStart })
       return claudeAnswer(run, tail(out, Infinity).split('\n').map((line) => { try { return JSON.parse(line) } catch { return null } }), tail(errors, MAX_OUTPUT))
     } finally { closeSync(out); closeSync(errors) }
   }

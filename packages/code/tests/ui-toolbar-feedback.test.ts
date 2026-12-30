@@ -23,6 +23,7 @@ function toolbar(messages: Record<string, string>, modernClipboard = true) {
     }
     static override revokeObjectURL(_url: string): void {}
   }
+  const status = { textContent: '' };
   runInNewContext(UI_CLIENT_JS, {
     Blob, URL: BrowserUrl,
     navigator: modernClipboard ? { clipboard: { async writeText(value: string) {
@@ -37,6 +38,7 @@ function toolbar(messages: Record<string, string>, modernClipboard = true) {
       getElementById(id: string) {
         if (id === 'impact-data') return { textContent: '{}' };
         if (id === 'ui-messages') return { textContent: JSON.stringify(messages) };
+        if (id === 'actionStatus') return status;
         return buttons[id] ?? null;
       },
       querySelector: () => null,
@@ -56,7 +58,7 @@ function toolbar(messages: Record<string, string>, modernClipboard = true) {
       }
     }
   });
-  return { buttons, platform, textareas, click: async (id: string) => { await listeners.get(id)!(); },
+  return { buttons, status, platform, textareas, click: async (id: string) => { await listeners.get(id)!(); },
     settle() { while (timers.length) timers.shift()!(); } };
 }
 
@@ -133,4 +135,17 @@ test('successful toolbar exports and copy retain their existing feedback and res
   }
   assert.equal(ui.platform.downloads, 2);
   assert.equal(ui.platform.copies, 1);
+});
+
+test('copy and export results are announced in one status message', async () => {
+  const ui = toolbar({ copyCopied: '복사됨', copyFailed: '복사 실패', exportDone: '내보냄', exportFailed: '내보내기 실패' });
+  for (const [denied, copy, exported] of [[true, '복사 실패', '내보내기 실패'], [false, '복사됨', '내보냄']] as const) {
+    ui.platform.denied = denied;
+    for (const [id, message] of [['copyLinkButton', copy], ['copyCommandButton', copy], ['exportJsonButton', exported]] as const) {
+      await ui.click(id);
+      assert.equal(ui.status.textContent, message, id);
+      ui.settle();
+      assert.equal(ui.status.textContent, '', 'the same result can be announced again');
+    }
+  }
 });

@@ -17,6 +17,24 @@ export interface RememberResult {
   warning?: string;
 }
 
+export interface ForgetInput {
+  factId: string;
+  dryRun?: boolean;
+}
+
+export interface ForgetResult {
+  dryRun: boolean;
+  /** The deleted facts: the assertion and the retraction of one value hold the same text. */
+  factIds: string[];
+  /** Facts that used a deleted fact as a source, such as summaries. They are kept and can repeat its text. */
+  derivedFactIds: string[];
+  /** Facts that a deleted fact had superseded. They can be current again. */
+  replacedFactIds: string[];
+  /** Database copies from schema upgrades that can still hold the text. */
+  copies: string[];
+  warnings: string[];
+}
+
 export interface RecallInput {
   query?: string;
   entity?: string;

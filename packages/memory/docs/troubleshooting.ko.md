@@ -42,6 +42,31 @@ healthcheck 가 마이그레이션 시작 시점에 green 안 되어 있을 수 
 
 반복 실패 시 `docker compose logs postgres` 로 컨테이너 레벨 에러 확인.
 
+<a id="another-c-library"></a>
+### `This database was created by a PostgreSQL image with another C library`
+
+`postgres:16-alpine` 같은 이미지로 만든 볼륨을 `pgvector/pgvector:pg16` 같은 다른 종류의
+이미지로 띄웠다는 뜻입니다. 두 이미지는 글자를 정렬하는 순서가 달라서, 기존 색인이 행을
+찾지 못하고 유일 색인이 중복을 받아들입니다. PostgreSQL은 경고하지 않고 `REINDEX`만으로는
+이 상태가 풀리지 않으니 데이터를 옮기세요.
+
+1. 이전 이미지를 옛 볼륨으로 띄우고 `npm run backup:create`를 실행합니다.
+2. 새 이미지를 비어 있는 새 볼륨으로 띄웁니다. 옛 볼륨은 남겨 두세요.
+3. [Production 복원](operations.ko.md#production-복원)을 따릅니다.
+
+예전 Akasha 버전이 이미 새 이미지로 실행된 적이 있다면 복원한 뒤 중복 기억이 있는지
+확인하세요. 유일 색인을 어기는 중복이 있으면 복원이 오류로 멈춥니다.
+
+### 로그 이벤트 `postgres.collation_version_changed`
+
+C 라이브러리는 같지만 이미지와 함께 버전이 바뀌었습니다. 쓰는 프로세스를 멈추고 색인을 한 번
+다시 만드세요.
+
+```sql
+REINDEX DATABASE memory_os;
+ALTER DATABASE memory_os REFRESH COLLATION VERSION;
+```
+
 ## 런타임 에러
 
 ### `MEMORY_API_TOKENS must be set when binding to a non-loopback host`
@@ -100,14 +125,27 @@ org 요청. 둘 중 하나:
 ### HTTP 429 with `rate limit exceeded`
 
 이 토큰의 `RATE_LIMIT_PER_MINUTE` 소진. `Retry-After` 응답 헤더가 재시도
-시점 알림. 다른 토큰 (load balance) 사용 또는 limit 상향.
+시점 알림. 다른 토큰 (load balance) 사용 또는 limit 상향. MCP batch는 메시지마다 하나로 세므로, 한도보다 큰
+batch는 항상 거절됩니다.
+
+### HTTP 503 과 `the authorization server is unavailable`
+
+토큰 issuer의 JWKS나 metadata를 받지 못해 토큰이 유효한지 판단할 수 없는
+상태입니다. 로그 이벤트 `auth.identity_provider_unavailable` 에 URL과 이유가
+남습니다. 서버가 issuer에 접속할 수 있는지, metadata의 `issuer` 가
+`MCP_OAUTH_AUTHORIZATION_SERVERS` 항목과 같은지 확인하세요. 다르다면
+`MCP_OAUTH_JWKS_URLS` 를 설정합니다.
 
 ### `/readyz` 가 503
 
-의존성 도달 불가. 응답 body가 어느 것인지 표시:
+Postgres에 연결할 수 없습니다:
 ```json
-{ "success": false, "data": { "checks": [{"name":"qdrant","status":"fail",...}] } }
+{ "success": false, "data": { "status": "fail", "checks": [{"name":"postgres","status":"fail",...}] } }
 ```
+
+200과 `"status": "degraded"` 는 Qdrant나 OpenAI에 연결할 수 없다는 뜻입니다.
+그동안에도 기억을 저장하고(`indexPending: true`) 글자로
+검색합니다(`vectorSearchUnavailable: true`).
 
 연결 거부나 틀린 비밀번호 같은 이유는 서버 로그에 있습니다:
 `docker compose logs app | grep readyz.failed`.
@@ -125,8 +163,8 @@ org 요청. 둘 중 하나:
 2. **Embedding provider 불일치** — reindex 없이 `EMBEDDING_PROVIDER` 변경 시
    기존 chunk가 호환 안 되는 vector. `reindex_memory` 실행.
 3. **Vector indexing 중단** — `add_memory` 는 정상적으로 chunking, embedding,
-   vector upsert 완료를 기다린 뒤 반환. 프로세스 크래시나 vector store 오류가
-   write 중간에 발생했다면 ingest outbox 확인:
+   vector upsert 완료를 기다린 뒤 반환. 프로세스가 크래시했거나 응답에
+   `indexPending: true` 가 있었다면 색인될 때까지 글자 검색으로만 찾습니다. ingest outbox 확인:
    `SELECT status, qdrant_status, qdrant_next_retry_at, qdrant_last_error FROM ingest_jobs WHERE memory_record_id = <id>`.
    `qdrant_status='pending'` row 재시도는 연속 실행 replica 하나에서
    `INGEST_SWEEP_ENABLED=true` 활성화.
@@ -138,22 +176,21 @@ org 요청. 둘 중 하나:
 
 ### Unarchive 복원 후 검색에 안 보임
 
-Unarchive는 새 `memory_records` 행 생성 (원본과 다른 id). 컨텐츠 / scope
+Compaction으로 보관된 기억의 unarchive는 새 `memory_records` 행 생성 (원본과 다른 id).
+수정 전 사본만 원래 기억으로 돌아갑니다. 컨텐츠 / scope
 검색은 작동; *원본* id 검색은 못 찾음. unarchive 응답의 `sourceRecordId` 로
 old → new 매핑.
 
 ### `memory_archive` 가 무한 증가
 
-기본 retention 없음. sweep 추가:
+요청하기 전에는 오래된 행을 지우지 않습니다. 보존 명령을 타이머로 실행하세요.
 
-```sql
-DELETE FROM memory_archive
-WHERE archived_at < NOW() - INTERVAL '180 days'
-  AND qdrant_status = 'deleted';
+```bash
+node --env-file=.env dist/src/cli.js retention --older-than 180d --all --apply
 ```
 
-(`qdrant_status != 'deleted'` 인 행은 삭제 금지 — sweeper가 아직 정리 안 한
-orphan vector의 source-of-truth 보유.)
+벡터가 아직 지워지지 않은 행은 남깁니다. `--apply` 가 없으면 세기만 합니다.
+[오래된 행 삭제](operations.ko.md#오래된-행-삭제)를 보세요.
 
 ## 빌드 / 테스트 이슈
 

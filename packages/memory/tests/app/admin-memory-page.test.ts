@@ -37,6 +37,11 @@ describe("memory admin page", () => {
     expect(html).not.toContain("renderList();\n          renderDetail(memory);");
   });
 
+  it("marks the memories that the server calls suspicious, in words", () => {
+    expect(html).toContain("state.suspiciousIds = new Set(data.suspiciousMemoryIds || [])");
+    expect(html).toContain('if (state.suspiciousIds.has(memory.id)) meta.append(pill("reads like an instruction"));');
+  });
+
   it("announces count changes and lets narrow status text wrap", () => {
     expect(html).toContain(
       'id="status" class="status" role="status" aria-live="polite" aria-atomic="true"',

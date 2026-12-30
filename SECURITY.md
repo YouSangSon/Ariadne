@@ -4,7 +4,17 @@
 
 ## 지원 범위
 
-보안 수정은 `main`과 최신 출시 버전에만 넣는다. 메모리 서비스의 위협 모델은 [메모리 보안 문서](packages/memory/docs/security.ko.md), 코드 분석의 보안 원칙은 [코드 패키지 정책](packages/code/SECURITY.ko.md)에 있다.
+이 정책은 `packages/memory`와 `packages/code`를 포함한 저장소 전체에 적용한다.
+
+아직 출시한 버전이 없다. `package.json`에 적힌 번호는 출시 버전이 아니다. 첫 출시 전까지 보안 수정은 `main`의 최신 커밋에만 넣는다. 출시한 뒤에는 `main`과 최신 출시 버전에 넣는다. 지원 종료일이나 최소 지원 기간은 약속하지 않는다.
+
+| 구성 요소 | 시험하는 버전 | 만든 곳의 지원 종료 일정 |
+| --- | --- | --- |
+| Node.js | [`.tool-versions`](.tool-versions). 메모리 서비스는 [CI](.github/workflows/memory.yml)와 [이미지](packages/memory/docker/app.Dockerfile)에 적은 버전도 시험한다 | [Node.js 출시 일정](https://github.com/nodejs/Release#release-schedule) |
+| PostgreSQL과 pgvector | 메모리 [CI](.github/workflows/memory.yml)의 이미지 | [PostgreSQL 버전 정책](https://www.postgresql.org/support/versioning/) |
+| Qdrant | 메모리 [CI](.github/workflows/memory.yml)의 이미지 | [Qdrant 출시 목록](https://github.com/qdrant/qdrant/releases) |
+
+메모리 서비스의 위협 모델은 [메모리 보안 문서](packages/memory/docs/security.ko.md), 코드 분석의 보안 원칙은 [코드 패키지 정책](packages/code/SECURITY.ko.md)에 있다.
 
 ## 취약점 신고
 
@@ -17,6 +27,14 @@
 - 실제 비밀값과 개인 경로는 빼거나 가린다
 
 한 사람이 관리하는 프로젝트라 응답 기한을 보장하지 않는다.
+
+수정한 내용은 변경 기록에 적고, 신고받은 취약점이면 [GitHub security advisory](https://github.com/YouSangSon/Ariadne/security/advisories)로도 알린다. 신고자 이름은 동의할 때만 적는다.
+
+## 관리자가 그만두면
+
+- 한 사람이 관리하며, GitHub 저장소에 쓸 수 있는 사람도 그 한 명뿐이다. 정해 둔 후임자는 없다.
+- 관리가 멈추면 이곳에 수정을 올릴 사람이 없다. Ariadne에 의존한다면 fork로 이어 갈 준비를 해 둔다. [Apache License 2.0](LICENSE)이 이를 허용한다.
+- 체크아웃에서 `npm run setup`이 전체를 설치하고 빌드하며, `npm run verify`가 전체 검사를 실행한다. 둘 다 관리자의 계정이나 키가 필요 없다.
 
 ## 알려진 경계
 

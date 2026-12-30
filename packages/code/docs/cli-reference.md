@@ -4,7 +4,7 @@
 
 The `parallax` CLI is the local entry point to indexing, impact analysis, graph export, agent memory, the workspace catalog, diagnostics, the MCP server, and the UI. Commands use the repo in the current working directory, with local state in `<repo>/.parallax/impact.db`. Run `parallax --help` (or `-h`) for the built-in summary.
 
-Help also works immediately after a command or subcommand, before other options: `parallax index --help`, `parallax workspace init -h`, or `parallax mcp serve --help`. It prints the same summary and exits without running the command, opening the database, or starting a server. Help-looking tokens later in the arguments keep their existing option-value and validation behavior.
+Help works anywhere in a command: `parallax index --help`, `parallax workspace init -h`, or `parallax analyze --changed src/a.ts --help`. It prints the same summary and exits without running the command, opening the database, or starting a server. Two places are not a request for help: right after an option that takes a value (`--value -h` stores `-h`), and after `--`. `parallax --version` prints the version.
 
 Most machine-oriented commands can print JSON through command-specific flags. `analyze` defaults to a human summary, and `graph export` defaults to Mermaid text.
 
@@ -46,7 +46,7 @@ Flags:
 - Warnings, such as a stale index or a fan-out limit that was reached, go to stderr.
 - A changed data file over `--max-file-bytes`, such as a lockfile, is listed as `Not checked` and does not fail the gate unless an indexed file imports it.
 - The index skips directories such as `build`, `dist`, `vendor`, `target` and `coverage`. A changed file there, or a changed symlink that leads outside the repository, affects the indexed files that import it; if there are none, it is listed as `Not checked`. Unchanged files inside skipped directories are never seen, so importers there are not reported.
-- `--base` / `--head` — Git refs; `--head` requires `--base`. Without `--base`/`--head`/`--changed`, positional file paths are accepted.
+- `--base` / `--head` — Git refs; `--head` requires `--base`. Without `--base`/`--head`/`--changed`, positional file paths are accepted. Put them after `--` when a script passes them, so that a file named `-h` is not read as an option.
 - `--depth` — maximum traversal depth for ripple computation.
 - `--max-fanout` — maximum number of relations followed into each node (default 200, at most 2000). When there are more, `proven` relations are kept before `inferred` and `heuristic` ones. If what was left out may be more certain than every file listed, the node is listed as `Impact unknown`.
 - `--json` — print the full report JSON instead of the summary, and skip writing the report to the store. The output validates against the published [report JSON Schema](report-schema.md).
@@ -83,6 +83,7 @@ When the changed file is an indexed provider contract and the workspace already 
 | :--- | :--- |
 | `parallax remember --entity <id> --attribute <name> --value <json\|string> [--branch <name>] [--agent <id>] [--op assert\|retract] [--evidence-fact-ids id1,id2] [--supersedes-fact-ids id1,id2]` | Persist a fact as a content-addressable observation |
 | `parallax retract --entity <id> --attribute <name> --value <json\|string> [--branch <name>] [--agent <id>]` | Persist a retraction (equivalent to `remember --op retract`) |
+| `parallax forget --fact-id <id> [--dry-run]` | Delete a remembered fact for good; `--dry-run` only shows what would be deleted |
 | `parallax recall [--query <text>] [--semantic] [--entity <id>] [--attribute <name>] [--branch <name>] [--k <n>] [--as-of-tx <tx-id>] [--current-only]` | Query facts by filter or semantic similarity |
 | `parallax profile --entity <id> [--branch <name>] [--k <n>] [--as-of-tx <tx-id>]` | Aggregate an entity's facts into static / dynamic / summary buckets |
 | `parallax trace --fact-id <id> [--depth <n>]` | Walk a fact's provenance/evidence chain |
@@ -96,6 +97,14 @@ When the changed file is an indexed provider contract and the workspace already 
 | `parallax import-session --file <path> --format codex\|claude [--branch <name>] [--agent <id>]` | Import an agent session transcript into memory |
 
 The `remember`/`recall` value passed via `--value` is parsed as JSON when possible and otherwise treated as a string. The `--op` flag accepts `assert` or `retract`; `retract` is shorthand for `remember --op retract`.
+
+`retract` hides a fact but keeps its text in the history. `forget` deletes the text: the assertion and the retraction of that value on every branch, their full-text search rows, and their embeddings. It cannot be undone. Take the id from `recall` or `retract`. The output also names what `forget` leaves for you to decide:
+
+- `derivedFactIds`: facts that used the deleted one as a source, such as summaries. They can repeat its text; forget them too if they do.
+- `replacedFactIds`: older facts that the deleted one had superseded. They can be current again.
+- `copies`: database copies from schema upgrades that can still hold the text. Delete them yourself, and your own backups.
+
+A deleted fact comes back if you import the same session again. `forget` rewrites the database file, so it needs free disk space of up to twice the size of `impact.db`: one copy in the system's temporary folder and one in `.parallax`. If a warning says that the file can still hold the text, the exit code is `1`; do what the warning says. It does not wipe old disk blocks or file system snapshots, and it leaves the search queries that the MCP server recorded in the same database. It is a CLI command only; the MCP server has no tool for it. Relations that `index` found cannot be forgotten.
 
 ## Workspace
 
@@ -121,7 +130,7 @@ The `remember`/`recall` value passed via `--value` is parsed as JSON when possib
 
 | Command | Purpose |
 | :--- | :--- |
-| `parallax doctor` | Print a health report (schema, latest index, coverage, adapter runs, vector state) |
+| `parallax doctor` | Print a health report (file damage, schema, latest index, coverage, adapter runs, vector state) |
 
 ## MCP
 
@@ -146,8 +155,8 @@ The UI runs until interrupted (`SIGINT`/`SIGTERM`); it prints its URL on startup
 | Code | Meaning |
 | :--- | :--- |
 | `0` | Success |
-| `1` | `analyze` found one or more affected files (an intentional CI/agent signal that a change has impact), or `doctor` found health errors |
-| `2` | The command threw an error (unknown command, missing required flag, or other failure) |
+| `1` | `analyze` or `pr triage` found affected files that reach `--fail-on` (any affected file without that option), or could not tell the impact of a changed file (`Impact unknown`) and `--fail-on none` was not set; `workspace verify` found bad links; `doctor` found health errors; or `forget` deleted the fact but the file can still hold its text |
+| `2` | The command threw an error (unknown command, missing required flag, a base commit that the clone does not have, or other failure) |
 
 The `analyze` exit code of `1` on impact is deliberate: it lets CI jobs and agent hooks treat "this change affects other files" as a non-zero signal without parsing the report.
 

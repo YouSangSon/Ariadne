@@ -54,11 +54,12 @@ import type {
   VectorIndex,
   VectorPoint,
 } from "../../application/ports/vector-index.js";
+import type { StoredVector, VectorReader } from "../../application/ports/vector-reader.js";
 import {
   assertVectorPointOrganizationIds,
   normalizeOptionalVectorOrganizationId,
 } from "../../domain/policies/organization-id.js";
-import type { PgPool } from "../postgres/connection.js";
+import { explainMissingSchemaRights, type PgPool } from "../postgres/connection.js";
 
 // Max rows per INSERT batch — 14 params/row × 4000 = 56000 < 65535 cap.
 const UPSERT_BATCH_ROWS = 4000;
@@ -92,7 +93,7 @@ type PgVectorQueryRow = {
 export function createPgVectorIndex(
   pool: PgPool,
   options: CreatePgVectorIndexOptions = {},
-): VectorIndex {
+): VectorIndex & VectorReader {
   // tableName is a trusted-caller constant (table names can't be parameterized
   // in SQL; callers supply either the production default or an isolated test table).
   const tableName = options.tableName ?? "memory_vectors";
@@ -116,7 +117,14 @@ export function createPgVectorIndex(
         );
       }
 
-      await pool.query(`
+      // PostgreSQL checks the right to create before it looks for the name, and a service user may not have it.
+      const createMissing = async (name: string, sql: string) => {
+        const { rows } = await pool.query<{ present: boolean }>("SELECT to_regclass($1) IS NOT NULL AS present", [name]);
+        if (rows[0]?.present) return;
+        await pool.query(sql).catch((error: unknown) => { throw explainMissingSchemaRights(error); });
+      };
+
+      await createMissing(tableName, `
         CREATE TABLE IF NOT EXISTS ${tableName} (
           point_id            TEXT        PRIMARY KEY,
           memory_record_id    BIGINT,
@@ -150,23 +158,23 @@ export function createPgVectorIndex(
             ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT '[]'::jsonb,
             ADD COLUMN IF NOT EXISTS updated_at TEXT,
             ADD COLUMN IF NOT EXISTS embedding_version TEXT
-        `);
+        `).catch((error: unknown) => { throw explainMissingSchemaRights(error); });
       }
 
       // HNSW index for cosine similarity — preferred over IVFFlat for recall
       // without training; tolerates small tables well (no min-row requirement).
-      await pool.query(`
+      await createMissing(`${tableName}_embedding_hnsw_idx`, `
         CREATE INDEX IF NOT EXISTS ${tableName}_embedding_hnsw_idx
         ON ${tableName} USING hnsw (embedding vector_cosine_ops)
       `);
 
       // HIGH 1(a): Composite BTree indexes so the planner can do an exact
       // filtered scan for selective tenants instead of relying on HNSW post-filter.
-      await pool.query(`
+      await createMissing(`idx_${tableName}_org_scope`, `
         CREATE INDEX IF NOT EXISTS idx_${tableName}_org_scope
         ON ${tableName} (organization_id, scope_type, scope_id)
       `);
-      await pool.query(`
+      await createMissing(`idx_${tableName}_org_project`, `
         CREATE INDEX IF NOT EXISTS idx_${tableName}_org_project
         ON ${tableName} (organization_id, scope_type, project_key)
       `);
@@ -455,8 +463,40 @@ export function createPgVectorIndex(
         [recordIds],
       );
     },
+
+    async listVectors({ organizationId, after = "", limit }) {
+      const values: unknown[] = [after, limit];
+      const inOrganization = organizationId ? `AND organization_id = $${values.push(organizationId)}` : "";
+      const { rows } = await pool.query<StoredVectorRow>(
+        `SELECT ${STORED_VECTOR_COLUMNS} FROM ${tableName} WHERE point_id > $1 ${inOrganization} ORDER BY point_id LIMIT $2`,
+        values,
+      );
+      return {
+        vectors: rows.map(toStoredVector),
+        ...(rows.length < limit ? {} : { next: rows[rows.length - 1]!.point_id }),
+      };
+    },
+
+    async getVectors(ids) {
+      const { rows } = await pool.query<StoredVectorRow>(
+        `SELECT ${STORED_VECTOR_COLUMNS} FROM ${tableName} WHERE point_id = ANY($1)`,
+        [ids],
+      );
+      return rows.map(toStoredVector);
+    },
   };
 }
+
+const STORED_VECTOR_COLUMNS = "point_id, memory_record_id, organization_id, updated_at, embedding_version";
+type StoredVectorRow = Pick<PgVectorQueryRow, "point_id" | "memory_record_id" | "organization_id" | "updated_at" | "embedding_version">;
+
+const toStoredVector = (row: StoredVectorRow): StoredVector => ({
+  id: row.point_id,
+  memoryId: row.memory_record_id === null ? null : Number(row.memory_record_id),
+  organizationId: row.organization_id,
+  updatedAt: row.updated_at,
+  embeddingVersion: row.embedding_version,
+});
 
 function mapPgVectorQueryRow(row: PgVectorQueryRow): VectorHit {
   return {

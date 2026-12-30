@@ -1,10 +1,14 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { execFile } from "node:child_process";
+import { rmSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { buildRestoreSmokeToolInput, readRestoreSmokeToolResult, resolveOptionalRestoreSmokeTextEnv, resolveRestoreAppPort as resolvePort, resolveQdrantCollectionName, resolveRestoreSmokeTextEnv, runRestoreSmoke } from "../../application/operations/restore-smoke-policy.js";
-import { buildRestoreSmokeCommandEnv, execShell, findLatestManifest, waitForHealth } from "../../infrastructure/operations/restore-smoke.js";
+import { buildRestoreSmokeToolInput, compareRestoredContents, readRestoreSmokeToolResult, resolveOptionalRestoreSmokeTextEnv, resolveRestoreAppPort as resolvePort, resolveQdrantCollectionName, resolveRestoreSmokeTextEnv, runRestoreSmoke } from "../../application/operations/restore-smoke-policy.js";
+import { loadBackupEncryptionKeyFromEnv } from "../../infrastructure/operations/backup-encryption.js";
+import { buildRestoreSmokeCommandEnv, decryptArtifacts, execShell, findLatestManifest, readRestoredContents, waitForHealth } from "../../infrastructure/operations/restore-smoke.js";
 
 
 function requireEnv(name: string): string {
@@ -59,8 +63,8 @@ export async function runOperator() {
       ? requireEnv("RESTORE_SMOKE_QDRANT_RESTORE_CMD")
       : undefined;
   const manifestPath = path.join(backupDir, manifestFileName);
-  const postgresArtifactPath = path.join(backupDir, manifest.postgres.fileName);
-  const qdrantArtifactPath = manifest.qdrant?.fileName
+  let postgresArtifactPath = path.join(backupDir, manifest.postgres.fileName);
+  let qdrantArtifactPath = manifest.qdrant?.fileName
     ? path.join(backupDir, manifest.qdrant.fileName)
     : "";
   const qdrantMetadataPath = manifest.qdrant?.metadataFileName
@@ -83,13 +87,14 @@ export async function runOperator() {
   const composeEnv = {
     ...process.env,
     VECTOR_BACKEND: vectorBackend,
-    // The name that wins in compose.yaml: the drill must never reach the operator's own Qdrant.
+    // The names that win in compose.yaml: the drill must never reach the operator's own servers.
+    COMPOSE_DATABASE_URL: "",
     COMPOSE_QDRANT_URL: "http://qdrant:6333",
     ...(qdrantCollectionName
       ? { QDRANT_COLLECTION_NAME: qdrantCollectionName }
       : {}),
   };
-  const restoreCommandEnv = buildRestoreSmokeCommandEnv({
+  const restoreCommandEnv = () => buildRestoreSmokeCommandEnv({
     databaseUrl: restorePostgresUrl,
     vectorBackend,
     qdrantUrl: restoreQdrantUrl,
@@ -104,9 +109,30 @@ export async function runOperator() {
   const apiToken = process.env.RESTORE_SMOKE_API_TOKEN?.trim();
   const toolInput = buildRestoreSmokeToolInput({ projectKey, userScopeId, organizationId });
 
+  console.log(
+    `backup: ${manifestFileName}, ${formatDuration(Date.now() - new Date(manifest.createdAt).getTime())} old, made by version ${manifest.productVersion ?? "unknown"}`,
+  );
+  let decryptedDir: string | undefined;
+  let startedAt = 0;
+
   await runRestoreSmoke({
     expectedContent: resolveOptionalRestoreSmokeTextEnv(process.env, "RESTORE_SMOKE_EXPECTED_CONTENT"),
     async startEnvironment() {
+      if (manifest.encryption !== undefined) {
+        const directory = decryptedDir = await mkdtemp(path.join(os.tmpdir(), "akasha-restore-"));
+        for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+          process.once(signal, () => {
+            rmSync(directory, { recursive: true, force: true });
+            console.error(`stopped; the containers may still run: docker ${composeArgs.join(" ")} down -v`);
+            process.exit(130);
+          });
+        }
+        [postgresArtifactPath = "", qdrantArtifactPath = ""] = await decryptArtifacts({
+          paths: [postgresArtifactPath, ...(qdrantArtifactPath ? [qdrantArtifactPath] : [])],
+          outputDir: decryptedDir,
+          key: await loadBackupEncryptionKeyFromEnv(),
+        });
+      }
       await execFileAsync("docker", [
         ...composeArgs,
         "up",
@@ -122,27 +148,40 @@ export async function runOperator() {
       if (restoreQdrantUrl) {
         await waitForHealth(`${restoreQdrantUrl}/collections`, { "api-key": process.env.QDRANT_API_KEY ?? "" });
       }
+      startedAt = Date.now();
     },
     restorePostgres() {
-      return execShell(restorePostgresCommand, restoreCommandEnv).then(
+      return execShell(restorePostgresCommand, restoreCommandEnv()).then(
         () => undefined,
       );
     },
     ...(restoreQdrantCommand
       ? {
           restoreQdrant() {
-            return execShell(restoreQdrantCommand, restoreCommandEnv).then(
+            return execShell(restoreQdrantCommand, restoreCommandEnv()).then(
               () => undefined,
             );
           },
         }
       : {}),
+    async checkContents() {
+      const contents = await readRestoredContents({
+        databaseUrl: restorePostgresUrl,
+        tables: Object.keys(manifest.postgres.rowCounts ?? {}),
+        qdrant: restoreQdrantUrl && qdrantCollectionName
+          ? { url: restoreQdrantUrl, apiKey: process.env.QDRANT_API_KEY, collectionName: qdrantCollectionName }
+          : undefined,
+      });
+      for (const line of compareRestoredContents(manifest, contents)) console.log(line);
+    },
     async startApp() {
-      const startup = execFileAsync("docker", [...composeArgs, "up", "-d", "app"], { env: composeEnv, maxBuffer: 16 * 1024 * 1024 });
+      // The image of the last drill can be from an older version.
+      const startup = execFileAsync("docker", [...composeArgs, "up", "-d", "--build", "app"], { env: composeEnv, maxBuffer: 16 * 1024 * 1024 });
       startup.child.stdout?.pipe(process.stdout);
       startup.child.stderr?.pipe(process.stderr);
       await startup;
       await waitForHealth(`http://127.0.0.1:${appPort}/readyz`);
+      console.log(`restore time: ${formatDuration(Date.now() - startedAt)} from the empty databases to a ready server`);
       await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${appPort}/mcp`), {
         requestInit: apiToken ? { headers: { authorization: `Bearer ${apiToken}` } } : undefined,
       }));
@@ -165,6 +204,7 @@ export async function runOperator() {
       return { ok: true, packMarkdown: result.packMarkdown, selectedMemoryIds: result.selectedMemoryIds };
     },
     async stopEnvironment() {
+      if (decryptedDir) await rm(decryptedDir, { recursive: true, force: true });
       try {
         await client.close();
       } finally {
@@ -174,6 +214,13 @@ export async function runOperator() {
   });
 
   console.log("restore smoke passed");
+}
+
+function formatDuration(milliseconds: number): string {
+  const seconds = Math.round(milliseconds / 1000);
+  if (seconds < 120) return `${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 120 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
 }
 const execFileAsync = promisify(execFile);
 

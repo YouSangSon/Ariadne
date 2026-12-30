@@ -15,7 +15,8 @@ export type MemoryErasureRepository = {
   nextMemoryIds(organizationId: string, target: ErasureTarget, limit: number): Promise<number[]>;
   /** Other memories with exactly the same text, such as a restored copy. */
   sameTextMemoryIds(organizationId: string, memoryId: number): Promise<number[]>;
-  eraseMemories(organizationId: string, memoryIds: readonly number[]): Promise<void>;
-  /** Goal runs and context packs of the target, then sources and entities that no memory uses any more. */
+  /** For one memory, returns the same IDs as `sameTextMemoryIds` at the moment of the erasure. */
+  eraseMemories(organizationId: string, memoryIds: readonly number[]): Promise<number[]>;
+  /** Goal runs, compaction runs and context packs of the target, then sources and entities that no memory uses any more. */
   eraseRest(organizationId: string, target: ErasureTarget): Promise<void>;
 };

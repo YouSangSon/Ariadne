@@ -1,10 +1,10 @@
-import { pathToFileURL } from "node:url";
 
 import {
   startBackgroundWorkers,
   type BackgroundWorkersHandle,
   type StartBackgroundWorkersOptions,
 } from "../../composition/runtime/background-workers.js";
+import { isEntryPoint } from "../../infrastructure/files/entry-point.js";
 import { rootLogger, type Logger } from "../../infrastructure/observability/logger.js";
 import { createMetricsRegistry, type MetricsRegistry } from "./metrics.js";
 
@@ -138,7 +138,7 @@ function assertOptionalFunction(value: unknown, fieldName: string): void {
   assertFunction(value, fieldName);
 }
 
-if (process.argv[1] && [import.meta.url, new URL(import.meta.url.endsWith(".ts") ? "../../app/worker.ts" : "../../app/worker.js", import.meta.url).href].includes(pathToFileURL(process.argv[1]).href)) {
+if (isEntryPoint(import.meta.url, "../../app/worker")) {
   void main();
 }
 

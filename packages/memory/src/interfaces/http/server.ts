@@ -3,7 +3,6 @@ import http, {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import { pathToFileURL } from "node:url";
 
 import type { ToolRegistry } from "../../application/contracts/tools.js";
 import type { AuditLogRepository } from "../../application/ports/audit-log.js";
@@ -16,15 +15,18 @@ import {
   startBackgroundWorkers,
   type BackgroundWorkersHandle,
 } from "../../composition/runtime/background-workers.js";
-import { createCanonicalServicesResolver, createServiceBackedAuditLog } from "../../composition/runtime/canonical-services.js";
+import { bootstrapCanonicalServices, createCanonicalServicesResolver, createServiceBackedAuditLog } from "../../composition/runtime/canonical-services.js";
 import { resolveServiceConfig, type ServiceConfig } from "../../infrastructure/configuration/config.js";
+import { isEntryPoint } from "../../infrastructure/files/entry-point.js";
 import {
   buildOpenAiProbe,
   buildPostgresProbe,
   buildQdrantProbe,
+  buildSchemaProbe,
   checkDependencies,
   type DependencyProbes,
 } from "../../infrastructure/health/check-dependencies.js";
+import { PACKAGE_VERSION } from "../../infrastructure/health/package-version.js";
 import { runAsCaller } from "../../infrastructure/identity/tool-caller.js";
 import { rootLogger, type Logger } from "../../infrastructure/observability/logger.js";
 import {
@@ -43,6 +45,7 @@ import {
 } from "./metrics.js";
 import {
   authenticateBearer,
+  IdentityProviderUnavailableError,
   loadBearerTokens,
   type BearerToken,
   type OAuthTokenVerifier,
@@ -55,6 +58,8 @@ import {
 import {
   assertRateLimitDecision,
   createTokenBucketLimiter,
+  limitToolCalls,
+  loadMaxToolCallsInProgress,
   loadRateLimitFromEnv,
   type RateLimiter,
 } from "./middleware/rate-limit.js";
@@ -90,7 +95,8 @@ export type CreateOperatorServerOptions = {
   // BearerToken objects with optional org binding.
   bearerTokens?: readonly (string | BearerToken)[];
   // Dependency probes for /readyz. When provided, /readyz checks each probe
-  // and returns 200 if all pass, 503 otherwise. Tests inject mocked probes.
+  // and returns 503 if Postgres or its schema fails. The default registry adds the
+  // schema probe. Tests inject mocked probes.
   dependencyProbes?: DependencyProbes;
   // When provided, every non-health request is rate-limited per-token. Tests
   // inject a precomputed limiter; production reads RATE_LIMIT_PER_MINUTE.
@@ -146,6 +152,20 @@ export function isLoopbackHost(host: string): boolean {
   return false;
 }
 
+// The value that .env.example had before install.sh generated tokens.
+const PUBLISHED_EXAMPLE_TOKEN = "local-dev-token";
+
+const MIN_TOKEN_LENGTH = 32;
+
+// The page has its script and style inline, and calls only the server that it came from.
+const ADMIN_PAGE_HEADERS = {
+  "content-type": "text/html; charset=utf-8",
+  "cache-control": "no-store",
+  "x-content-type-options": "nosniff",
+  "content-security-policy":
+    "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+};
+
 // Fail-closed startup gate. When auth is disabled (no MEMORY_API_TOKENS) AND
 // the bind host is reachable from off-box, refuse to start. Local dev keeps
 // working because `127.0.0.1` / `localhost` / `::1` are loopback. Tests that
@@ -155,15 +175,36 @@ export function assertSafeAuthConfig(args: {
   tokenCount: number;
   host: string;
   oauthTokenValidationEnabled?: boolean;
+  tokens?: readonly BearerToken[];
 }): void {
+  if (isLoopbackHost(args.host)) return;
+  if (args.tokens?.some(({ token }) => token === PUBLISHED_EXAMPLE_TOKEN)) {
+    throw new Error(
+      `MEMORY_API_TOKENS holds "${PUBLISHED_EXAMPLE_TOKEN}", an example that everyone can read in the public repository, ` +
+        `and the server listens on a non-loopback host (got host=${args.host}). ` +
+        `Replace it with a generated token such as the output of "openssl rand -hex 32".`,
+    );
+  }
   if (args.tokenCount > 0) return;
   if (args.oauthTokenValidationEnabled) return;
-  if (isLoopbackHost(args.host)) return;
   throw new Error(
     `MEMORY_API_TOKENS or OAuth token validation must be set when binding to a non-loopback host ` +
       `(got host=${args.host}). Set MEMORY_API_TOKENS=<comma-separated> or ` +
       `configure MCP_OAUTH_AUTHORIZATION_SERVERS + MCP_OAUTH_RESOURCE_URL, or ` +
       `bind to 127.0.0.1 / localhost / ::1 for local dev.`,
+  );
+}
+
+function warnAboutWeakTokens(log: Logger, host: string, tokens: readonly BearerToken[]): void {
+  if (isLoopbackHost(host)) return;
+  const unbound = tokens.filter(({ organizationId }) => organizationId === undefined).length;
+  const short = tokens.filter(({ token }) => token.length < MIN_TOKEN_LENGTH).length;
+  if (unbound === 0 && short === 0) return;
+  log.warn(
+    { event: "auth.weak_tokens", unbound, short },
+    `MEMORY_API_TOKENS on a non-loopback host: ${unbound} token(s) without an organization can use every organization, ` +
+      `and ${short} token(s) are shorter than ${MIN_TOKEN_LENGTH} characters. ` +
+      `Use token:org:role with a token from "openssl rand -hex 32".`,
   );
 }
 
@@ -192,12 +233,20 @@ export function createOperatorServer(
       : options.oauthTokenVerifier;
   const metrics = options.metrics ?? createMetricsRegistry();
   const defaults = options.registry ? undefined : createDefaultToolRegistry(log, metrics);
-  const registry = options.registry ?? defaults!.registry;
+  const dependencyProbes = options.dependencyProbes && defaults
+    ? { ...options.dependencyProbes, schema: buildSchemaProbe(defaults.open) }
+    : options.dependencyProbes;
   const refused = createRefusedRequests({
     logger: log,
     auditLog: options.auditLog ?? defaults?.auditLog,
     metrics,
   });
+  const limited = limitToolCalls(
+    options.registry ?? defaults!.registry,
+    loadMaxToolCallsInProgress(process.env),
+    refused.overloaded,
+  );
+  const { registry } = limited;
   const allowedHostnames =
     config && isLoopbackHost(config.host) ? LOOPBACK_HOSTNAMES : undefined;
   const routes: Route[] = createMemoryRoutes({
@@ -253,18 +302,19 @@ export function createOperatorServer(
         if (req.url === "/healthz" && req.method === "GET") {
           sendOk(res, 200, {
             ok: true,
-            host: config?.host ?? "0.0.0.0",
-            port: config?.port ?? 0,
+            version: PACKAGE_VERSION,
           });
           return;
         }
 
-        // Readiness: dependencies are reachable. Returns 503 on any failure
+        // Readiness: Postgres is reachable and its schema fits this build. Returns 503 otherwise
         // so a load balancer can drain traffic until the underlying issue
-        // resolves. Unauthenticated by design — orchestrators (k8s, ALB)
+        // resolves. A failed Qdrant or OpenAI is only reported as degraded:
+        // it fails for every replica at once, and draining them all would
+        // stop the requests that still work. Unauthenticated by design — orchestrators (k8s, ALB)
         // should be able to probe without holding a credential.
         if (req.url === "/readyz" && req.method === "GET") {
-          if (!options.dependencyProbes) {
+          if (!dependencyProbes) {
             sendOk(res, 200, {
               ok: true,
               checks: [],
@@ -272,7 +322,7 @@ export function createOperatorServer(
             });
             return;
           }
-          const report = await checkDependencies(options.dependencyProbes);
+          const report = await checkDependencies(dependencyProbes);
           metrics.setDependencyReport(report);
           for (const { name, message } of report.checks) {
             if (message !== undefined && failingChecks.get(name) !== message) {
@@ -285,7 +335,7 @@ export function createOperatorServer(
             status: report.status,
             checks: report.checks.map(({ name, status, durationMs }) => ({ name, status, durationMs })),
           };
-          if (report.status === "ok") {
+          if (report.status !== "fail") {
             sendOk(res, 200, answer);
           } else {
             res.writeHead(503, { "content-type": "application/json" });
@@ -300,15 +350,12 @@ export function createOperatorServer(
             logger: log,
           });
           res.writeHead(200, { "content-type": METRICS_CONTENT_TYPE });
-          res.end(metrics.render(backgroundQueueBacklog));
+          res.end(metrics.render(backgroundQueueBacklog, limited.inProgress()));
           return;
         }
 
         if (requestPath === "/admin/memory" && req.method === "GET") {
-          res.writeHead(200, {
-            "content-type": "text/html; charset=utf-8",
-            "x-content-type-options": "nosniff",
-          });
+          res.writeHead(200, ADMIN_PAGE_HEADERS);
           res.end(renderMemoryAdminPage());
           return;
         }
@@ -361,9 +408,7 @@ export function createOperatorServer(
             oauthTokenVerifier,
           );
           if (!matchedToken) {
-            if (requestPath.startsWith("/v1/")) {
-              setOAuthWwwAuthenticateHeader(res, oauthProtectedResource);
-            }
+            setOAuthWwwAuthenticateHeader(res, oauthProtectedResource, req.headers.authorization);
             refused.unauthorized(toolCallerFor(null, origin), routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }));
             sendError(res, 401, "unauthorized");
             return;
@@ -380,16 +425,8 @@ export function createOperatorServer(
           assertRateLimitDecision(decision);
           if (!decision.allowed) {
             refused.rateLimited(caller, routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }));
-            res.writeHead(429, {
-              "content-type": "application/json",
-              "retry-after": Math.ceil(decision.retryAfterMs / 1000).toString(),
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error: { message: "rate limit exceeded" },
-              }),
-            );
+            res.setHeader("retry-after", Math.ceil(decision.retryAfterMs / 1000).toString());
+            sendError(res, 429, "rate limit exceeded");
             return;
           }
         }
@@ -405,6 +442,12 @@ export function createOperatorServer(
 
         await runAsCaller(caller, () => route.handle(req, res, matchedToken));
       } catch (error: unknown) {
+        if (error instanceof IdentityProviderUnavailableError) {
+          refused.identityProviderUnavailable(toolCallerFor(null, origin), routeLabelForMetrics({ path: requestPath, routes, oauthProtectedResource }), error);
+          res.setHeader("retry-after", "5");
+          sendError(res, 503, "cannot check the token: the authorization server is unavailable");
+          return;
+        }
         log.error(
           { event: "http.unhandled", err: error },
           "unhandled error in HTTP request",
@@ -475,8 +518,8 @@ function parseRequestPath(url: string | undefined): string | null {
 function createDefaultToolRegistry(
   log: Logger,
   metrics: MetricsRegistry,
-): { registry: ToolRegistry; auditLog: AuditLogRepository } {
-  const withCanonicalServices = createCanonicalServicesResolver({});
+): { registry: ToolRegistry; auditLog: AuditLogRepository; open: () => Promise<void> } {
+  const withCanonicalServices = createCanonicalServicesResolver({}, metrics.observeDependencyCall);
   const auditLog = createServiceBackedAuditLog(withCanonicalServices);
 
   const registry = createToolRegistry({
@@ -486,7 +529,8 @@ function createDefaultToolRegistry(
     auditLog,
     metrics,
   });
-  return { registry, auditLog };
+  // Opened once and then kept, so a later migration by a newer build does not drain a server that still works.
+  return { registry, auditLog, open: () => withCanonicalServices(async () => {}) };
 }
 
 // Pure helper: select which dependency probes to register based on config
@@ -509,7 +553,7 @@ export function selectDependencyProbes(
   }
 
   if (config.embedding.provider === "openai") {
-    probes.openai = buildOpenAiProbe({ apiKey: config.openai.apiKey });
+    probes.openai = buildOpenAiProbe({ apiKey: config.openai.apiKey, baseUrl: process.env.OPENAI_BASE_URL });
   }
 
   return probes;
@@ -542,9 +586,11 @@ export function startOperatorServer(
       : options.oauthTokenVerifier;
   assertSafeAuthConfig({
     tokenCount: tokens.length,
+    tokens,
     host: config.host,
     oauthTokenValidationEnabled: oauthTokenVerifier !== null,
   });
+  warnAboutWeakTokens(log, config.host, tokens);
 
   // Dedicated pool for /readyz dependency probes. Kept separate from
   // canonical-services so /readyz works before (or without) any tool call
@@ -590,7 +636,8 @@ export function startOperatorServer(
           logger: log,
           metrics,
           failFast: false,
-          bootstrapServices: () => bootstrapWithRetry(log, stopping.signal),
+          bootstrapServices: () =>
+            bootstrapWithRetry(log, stopping.signal, () => bootstrapCanonicalServices(metrics.observeDependencyCall)),
         }),
       )
       .then((handle) => {
@@ -965,7 +1012,7 @@ function assertPositiveSafeInteger(
   }
 }
 
-if (process.argv[1] && [import.meta.url, new URL(import.meta.url.endsWith(".ts") ? "../../app/server.ts" : "../../app/server.js", import.meta.url).href].includes(pathToFileURL(process.argv[1]).href)) {
+if (isEntryPoint(import.meta.url, "../../app/server")) {
   const server = startOperatorServer();
   let shuttingDown = false;
   const shutdown = () => {

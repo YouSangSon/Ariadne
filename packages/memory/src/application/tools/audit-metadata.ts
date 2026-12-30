@@ -31,7 +31,7 @@ export function auditMetadata(input: {
     pick(result.outcomes, "restoredRecordId"),
     pick(result.outcomes, "sourceRecordId"),
   );
-  const archiveIds = ids(toolInput.archiveIds);
+  const archiveIds = ids(toolInput.archiveIds, result.previousArchiveId, pick(result.outcomes, "previousArchiveId"));
   const goalRunIds = ids(toolInput.goalRunId, goalRun?.id, pick(result.goalRuns, "id"));
 
   return {
@@ -50,7 +50,9 @@ export function auditMetadata(input: {
 
 function ids(...values: unknown[]): number[] {
   // Some tools name an ID as text.
-  return [...new Set(values.flat().map(Number))].filter((id) => Number.isSafeInteger(id) && id > 0);
+  // A denied call is not validated yet, so a value may be an object that has no number.
+  const named = values.flat().filter((value) => typeof value === "number" || typeof value === "string");
+  return [...new Set(named.map(Number))].filter((id) => Number.isSafeInteger(id) && id > 0);
 }
 
 function pick(rows: unknown, field: string): unknown[] {

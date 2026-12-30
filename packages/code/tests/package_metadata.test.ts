@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { parse as parseYaml } from 'yaml';
 
@@ -116,8 +118,9 @@ test('SARIF composite action runs local PR triage through shell environment vari
   assert.equal(action.inputs?.head?.default, 'HEAD');
   assert.ok(step?.run);
   assert.equal(step.run.includes('${{'), false);
-  assert.match(step.run, /npx parallax init/);
-  assert.match(step.run, /npx parallax index/);
+  assert.match(step.run, /^\s*parallax init/m);
+  assert.match(step.run, /^\s*parallax index/m);
+  assert.doesNotMatch(step.run, /^\s*npx/m, 'npx can run a stranger\'s package');
   assert.match(step.run, /pr triage/);
   assert.match(step.run, /--sarif-output "\$PARALLAX_SARIF_OUTPUT"/);
   assert.match(step.run, /--sarif-category "\$PARALLAX_SARIF_CATEGORY"/);
@@ -139,6 +142,38 @@ test('SARIF composite action runs local PR triage through shell environment vari
     PARALLAX_QUERY: '${{ inputs.query }}',
     PARALLAX_BUDGET: '${{ inputs.budget }}'
   });
+});
+
+test('the action runs only an installed parallax command', { skip: process.platform === 'win32' }, async () => {
+  const action = parseYaml(await readFile(new URL('../action.yml', import.meta.url), 'utf8')) as CompositeAction;
+  const root = await mkdtemp(path.join(tmpdir(), 'parallax-action-'));
+  spawnSync('git', ['init', '-q'], { cwd: root });
+  const names = Object.keys(action.runs!.steps![0]!.env!);
+  const run = () => spawnSync('bash', ['-c', action.runs!.steps![0]!.run!], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...Object.fromEntries(names.map((name) => [name, ''])), PATH: `${path.join(root, 'installed')}:/usr/bin:/bin`, PARALLAX_CHANGED: 'a.ts', PARALLAX_FAIL_ON: 'none' }
+  });
+
+  const missing = run();
+  assert.equal(missing.status, 2, missing.stderr);
+  assert.match(missing.stderr, /the parallax command is not installed/);
+
+  const bin = path.join(root, 'node_modules', '.bin');
+  spawnSync('mkdir', ['-p', bin]);
+  await writeFile(path.join(bin, 'parallax'), '#!/bin/sh\necho "$1" >> calls\n[ "$1" != pr ] || exit 1\n', { mode: 0o755 });
+  assert.equal(run().status, 1, 'the exit code of pr triage is the exit code of the step');
+  assert.equal(await readFile(path.join(root, 'calls'), 'utf8'), 'init\nindex\npr\n');
+
+  // A pull request decides what is in node_modules, so the command that the job installed wins.
+  spawnSync('mkdir', [path.join(root, 'installed')]);
+  await writeFile(path.join(root, 'installed', 'parallax'), '#!/bin/sh\n[ "$1" != pr ] || exit 7\n', { mode: 0o755 });
+  assert.equal(run().status, 7);
+
+  spawnSync('git', ['add', '-f', 'node_modules/.bin/parallax'], { cwd: root });
+  const committed = run();
+  assert.equal(committed.status, 2);
+  assert.match(committed.stderr, /node_modules\/\.bin is committed/);
 });
 
 test('built SARIF module imports and uses root package metadata', async () => {

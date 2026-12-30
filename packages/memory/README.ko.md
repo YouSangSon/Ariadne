@@ -64,15 +64,11 @@ Docker(Postgres + Qdrant용)와 Node.js ≥ 22가 필요합니다.
 git clone https://github.com/YouSangSon/Ariadne.git
 cd Ariadne/packages/memory
 
-# 1. 로컬 개발용 템플릿을 복사하고 인증정보를 확인하세요.
-#    OPENAI_API_KEY는 EMBEDDING_PROVIDER=openai일 때만 필요합니다.
-cp .env.example .env
-${EDITOR:-nano} .env
-
-# 2. Postgres + Qdrant 실행 + 마이그레이션 + 빌드.
+# 1. 무작위 인증정보로 .env를 만들고 Postgres + Qdrant 실행,
+#    마이그레이션, 빌드까지 합니다.
 ./install.sh
 
-# 3. 생성된 설정을 MCP 클라이언트에 추가하세요.
+# 2. 생성된 설정을 MCP 클라이언트에 추가하세요.
 cat .akasha/mcp/claude-desktop.json
 cat .akasha/mcp/codex.toml
 
@@ -94,8 +90,8 @@ npm run start:server
 ```
 
 설정 방법은 [클라이언트 연동 예제](docs/integrations.ko.md)를 참고하세요.
-기본 Compose 인증정보는 로컬 개발용입니다. 다른 머신에서 서비스에 접근할 수
-있게 하기 전에 교체하세요.
+`EMBEDDING_PROVIDER=openai`와 `OPENAI_API_KEY`처럼 설정을 바꾸려면 `.env`를 고치고
+`./install.sh`를 다시 실행하세요.
 
 <a id="features"></a>
 ## 주요 기능
@@ -120,7 +116,9 @@ npm run start:server
   저장 실패는 로그에 남깁니다. 토큰별 HTTP 호출 제한은 설정 가능하며 프로세스별로 적용됩니다.
 - **두 가지 MCP 전송 방식과 JSON HTTP.** MCP 클라이언트는 stdio 또는
   `POST /mcp`의 Streamable HTTP를 사용할 수 있습니다. 스크립트와 MCP를 쓰지 않는
-  클라이언트는 `/v1/*`의 JSON HTTP를 사용할 수 있습니다.
+  클라이언트는 `/v1/*`의 JSON HTTP를 사용할 수 있습니다. 서버는 MCP 2025-11-25,
+  2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07 버전을 지원합니다. 2026-07-28
+  클라이언트는 그 버전이 정한 대로 `initialize` 로 물러설 수 있으면 쓸 수 있습니다.
 - **메모리 관리 UI.** 운영자는 정적 `/admin/memory` 화면에서 레코드를
   검토·수정하고 태그를 지정하거나 보관할 수 있습니다. 모든 데이터 요청은
   인증된 `/v1/*` API를 거칩니다.
@@ -162,7 +160,7 @@ HTTP와 MCP는 같은 서비스 스키마를 공유하므로 입력 검증과 �
 | `update_memory` | 원본 레코드 1개 수정 후 벡터 상태 갱신 | `POST /v1/memory/update` |
 | `delete_memory` | 관리 목적으로 레코드 1개를 보관하고 벡터 정리 | `POST /v1/memory/delete` |
 | `tag_memory` | 레코드 1개의 관리 태그 교체 | `POST /v1/memory/tag` |
-| `unarchive_memory` | 조사·복구를 위해 보관된 레코드 복원 | `POST /v1/memory/unarchive` |
+| `unarchive_memory` | 보관된 레코드 복원 또는 수정 되돌리기 | `POST /v1/memory/unarchive` |
 | `list_audit_log` | 규정 준수·디버깅을 위한 감사 기록 조회 | `POST /v1/audit/list` |
 | `start_goal_run` | 종료 조건을 선택적으로 지정해 지속적인 목표 실행 시작 | `POST /v1/goal-run/start` |
 | `record_iteration` | 시도·결과 추가 및 관련 메모리 고정(선택 사항) | `POST /v1/goal-run/iteration` |

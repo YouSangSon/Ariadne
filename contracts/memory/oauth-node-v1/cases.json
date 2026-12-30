@@ -280,17 +280,22 @@
     { "id": "verify-no-fetch-before-issuer-match", "op": "verify", "steps": [{ "token": "iss-other" }, { "token": "not-jwt" }, { "token": "payload-array" }] },
     { "id": "verify-discovery", "op": "verify", "env": { "MCP_OAUTH_JWKS_URLS": null }, "responses": {
       "https://issuer.example/.well-known/oauth-authorization-server": [{ "status": 404, "json": {} }],
-      "https://issuer.example/.well-known/openid-configuration": [{ "status": 200, "json": { "jwks_uri": "HTTPS://ISSUER.example:443/keys" } }],
+      "https://issuer.example/.well-known/openid-configuration": [{ "status": 200, "json": { "issuer": "https://issuer.example/", "jwks_uri": "HTTPS://ISSUER.example:443/keys" } }],
       "https://issuer.example/keys": [{ "status": 200, "jwks": "main" }]
     }, "steps": [{ "token": "rs256" }, { "token": "es256" }] },
     { "id": "verify-discovery-path-issuer", "op": "verify", "env": { "MCP_OAUTH_AUTHORIZATION_SERVERS": "https://issuer.example/tenant/", "MCP_OAUTH_JWKS_URLS": null }, "responses": {
-      "https://issuer.example/.well-known/oauth-authorization-server/tenant": [{ "status": 200, "json": { "jwks_uri": "http://issuer.example/keys" } }],
-      "https://issuer.example/.well-known/openid-configuration/tenant": [{ "status": 302, "json": { "jwks_uri": "https://issuer.example/keys" } }],
-      "https://issuer.example/tenant/.well-known/openid-configuration": [{ "status": 200, "json": { "jwks_uri": "https://issuer.example/tenant/keys" } }],
+      "https://issuer.example/.well-known/oauth-authorization-server/tenant": [{ "status": 200, "json": { "issuer": "https://issuer.example/tenant", "jwks_uri": "http://issuer.example/keys" } }],
+      "https://issuer.example/.well-known/openid-configuration/tenant": [{ "status": 302, "json": { "issuer": "https://issuer.example/tenant", "jwks_uri": "https://issuer.example/keys" } }],
+      "https://issuer.example/tenant/.well-known/openid-configuration": [{ "status": 200, "json": { "issuer": "https://issuer.example/tenant", "jwks_uri": "https://issuer.example/tenant/keys" } }],
       "https://issuer.example/tenant/keys": [{ "status": 200, "jwks": "main" }]
     }, "steps": [{ "token": "tenant-iss" }, { "token": "rs256" }] },
+    { "id": "verify-discovery-other-issuer", "op": "verify", "env": { "MCP_OAUTH_JWKS_URLS": null }, "responses": {
+      "https://issuer.example/.well-known/oauth-authorization-server": [{ "status": 200, "json": { "issuer": "https://other.example/", "jwks_uri": "https://issuer.example/keys" } }],
+      "https://issuer.example/.well-known/openid-configuration": [{ "status": 200, "json": { "jwks_uri": "https://issuer.example/keys" } }],
+      "https://issuer.example/keys": [{ "status": 200, "jwks": "main" }]
+    }, "steps": [{ "token": "rs256" }] },
     { "id": "verify-discovery-failure-retried", "op": "verify", "env": { "MCP_OAUTH_JWKS_URLS": null }, "responses": {
-      "https://issuer.example/.well-known/oauth-authorization-server": [{ "status": 200, "json": [] }, { "status": 200, "json": { "jwks_uri": "https://issuer.example/keys" } }],
+      "https://issuer.example/.well-known/oauth-authorization-server": [{ "status": 200, "json": [] }, { "status": 200, "json": { "issuer": "https://issuer.example/", "jwks_uri": "https://issuer.example/keys" } }],
       "https://issuer.example/.well-known/openid-configuration": [{ "status": 200, "body": "null" }],
       "https://issuer.example/keys": [{ "status": 200, "jwks": "main" }]
     }, "steps": [{ "token": "rs256" }, { "token": "rs256" }, { "token": "rs256" }] },

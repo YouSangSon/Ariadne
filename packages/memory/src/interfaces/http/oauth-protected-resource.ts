@@ -46,9 +46,11 @@ export function loadOAuthProtectedResourceConfig(
 
   const metadata: OAuthProtectedResourceMetadata = {
     resource,
-    authorization_servers: authorizationServers.map((value) =>
-      requireHttpsUrl(value, "MCP_OAUTH_AUTHORIZATION_SERVERS"),
-    ),
+    // A client compares the issuer character by character, so a parsed URL with an added slash would not match.
+    authorization_servers: authorizationServers.map((value) => {
+      requireHttpsUrl(value, "MCP_OAUTH_AUTHORIZATION_SERVERS");
+      return value;
+    }),
     bearer_methods_supported: ["header"],
     scopes_supported: scopes,
   };
@@ -93,11 +95,9 @@ export function sendOAuthProtectedResourceMetadata(
 export function setOAuthWwwAuthenticateHeader(
   res: ServerResponse,
   config: OAuthProtectedResourceConfig | null,
+  authorization?: string,
 ): void {
-  if (!config) {
-    return;
-  }
-  res.setHeader("WWW-Authenticate", buildOAuthWwwAuthenticateHeader(config));
+  res.setHeader("WWW-Authenticate", buildOAuthWwwAuthenticateHeader(config, authorization));
 }
 
 export function setOAuthInsufficientScopeHeader(
@@ -105,30 +105,41 @@ export function setOAuthInsufficientScopeHeader(
   config: OAuthProtectedResourceConfig | null,
   scope: string,
 ): void {
-  if (!config) {
-    return;
-  }
   res.setHeader(
     "WWW-Authenticate",
     buildOAuthInsufficientScopeHeader(config, scope),
   );
 }
 
+/** `authorization` is the header of the refused request: only a token that was sent can be invalid (RFC 6750, section 3.1). */
 export function buildOAuthWwwAuthenticateHeader(
-  config: OAuthProtectedResourceConfig,
+  config: OAuthProtectedResourceConfig | null,
+  authorization = "",
 ): string {
-  assertOAuthProtectedResourceConfig(config);
-  const scope = config.metadata.scopes_supported.join(" ");
-  return `Bearer resource_metadata="${quoteAuthParam(config.metadataUrl)}", scope="${quoteAuthParam(scope)}"`;
+  return bearerChallenge({
+    ...(/^bearer +\S/i.test(authorization) ? { error: "invalid_token" } : {}),
+    ...whereToSignIn(config),
+    ...(config ? { scope: config.metadata.scopes_supported.join(" ") } : {}),
+  });
 }
 
 export function buildOAuthInsufficientScopeHeader(
-  config: OAuthProtectedResourceConfig,
+  config: OAuthProtectedResourceConfig | null,
   scope: string,
 ): string {
-  assertOAuthProtectedResourceConfig(config);
   assertNonBlankString(scope, "scope");
-  return `Bearer error="insufficient_scope", resource_metadata="${quoteAuthParam(config.metadataUrl)}", scope="${quoteAuthParam(scope)}"`;
+  return bearerChallenge({ error: "insufficient_scope", ...whereToSignIn(config), scope });
+}
+
+// A Bearer challenge needs at least one parameter, so without OAuth it names a realm.
+function whereToSignIn(config: OAuthProtectedResourceConfig | null): Record<string, string> {
+  if (config === null) return { realm: "akasha" };
+  assertOAuthProtectedResourceConfig(config);
+  return { resource_metadata: config.metadataUrl };
+}
+
+function bearerChallenge(params: Record<string, string>): string {
+  return `Bearer ${Object.entries(params).map(([name, value]) => `${name}="${quoteAuthParam(value)}"`).join(", ")}`;
 }
 
 export function buildProtectedResourceMetadataUrl(resource: string): string {

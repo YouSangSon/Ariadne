@@ -92,14 +92,21 @@ func checkBoundAddress(c Config, bound net.Addr) error {
 	if ip.IsLoopback() {
 		return nil // all of 127.0.0.0/8 and ::1; the host policy names only 127.0.0.1 of them
 	}
-	if err := domain.CheckBindAuthentication(len(c.Tokens), ip.String(), c.Verifier != nil); err != nil {
+	if err := checkBind(c, ip.String()); err != nil {
 		return fmt.Errorf("host %s bound %s: %w", c.Host, bound, err)
 	}
 	return nil
 }
 
+func checkBind(c Config, host string) error {
+	if err := domain.CheckPublishedToken(c.Tokens, host); err != nil {
+		return err
+	}
+	return domain.CheckBindAuthentication(len(c.Tokens), host, c.Verifier != nil)
+}
+
 func assemble(c Config) (*Server, error) {
-	if err := domain.CheckBindAuthentication(len(c.Tokens), c.Host, c.Verifier != nil); err != nil {
+	if err := checkBind(c, c.Host); err != nil {
 		return nil, err
 	}
 	if c.Execute == nil {
@@ -113,7 +120,8 @@ func assemble(c Config) (*Server, error) {
 	if !authenticator.Required() {
 		logger.Warn("MEMORY_API_TOKENS not set — bearer auth is disabled", "event", "auth.disabled")
 	}
-	options := httpapi.Options{Authenticator: authenticator, Execute: c.Execute, Logger: logger}
+	execute := application.WithVisibleText(c.Execute)
+	options := httpapi.Options{Authenticator: authenticator, Execute: execute, Logger: logger}
 	if c.OAuth != nil {
 		resource := c.OAuth.ProtectedResource()
 		metadata, err := json.Marshal(c.OAuth.Metadata)
@@ -126,7 +134,7 @@ func assemble(c Config) (*Server, error) {
 		options.AllowedHosts = httpapi.LoopbackHosts // Node's DNS rebinding defense for a loopback bind
 	}
 	// MCP tool calls share the REST executor and resource, so insufficient_scope names the gate's metadata URL.
-	options.MCP = httpapi.NewMCPHandler(application.ToolCaller{Execute: c.Execute, Resource: options.Resource}, logger)
+	options.MCP = httpapi.NewMCPHandler(application.ToolCaller{Execute: execute, Resource: options.Resource}, logger)
 
 	limits := httpapi.Limits{
 		Requests:       cmp.Or(c.Limits.Requests, DefaultLimits.Requests),

@@ -56,13 +56,14 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 | 상태 | 이유 |
 |---|---|
 | 400 | 입력이 올바르지 않음. 메시지에 고칠 점이 나옴 |
-| 401 | `Authorization` 헤더 누락 / 알 수 없음 / 잘못된 형식 |
-| 403 | 토큰이 다른 org에 바인딩됨 (body / 헤더와 불일치), OAuth token에 필요한 scope 없음 (`insufficient_scope`), 또는 `userScopeId` 가 다른 사용자의 것 |
+| 401 | `Authorization` 헤더 누락 / 알 수 없음 / 잘못된 형식. `WWW-Authenticate` 가 로그인 방법을 알리고, 토큰을 보냈으면 `error="invalid_token"` 이 들어감 |
+| 403 | 토큰이 다른 org에 바인딩됨 (body / 헤더와 불일치), 토큰의 scope나 역할로 부를 수 없음 (`insufficient_scope`, `/mcp` 도 같음), 또는 `userScopeId` 가 다른 사용자의 것 |
 | 404 | goal run이 없거나 이미 닫힘 |
 | 409 | `expectedRecordDigest` 를 읽은 뒤에 기억이 바뀜 |
+| 413 | 요청 body가 1 MB보다 큼 |
 | 429 | 토큰별 rate limit 소진 |
 | 500 | 호출자가 고칠 수 없는 실패. 메시지는 항상 `internal server error` 이고 이유는 서버 로그에 남음. HTTP로 부른 MCP 도구도 같은 문구로 답함 |
-| 503 | `/readyz` 가 의존성 outage 감지 (아래 health 섹션 참조). 또는 다른 쓰기가 `PG_LOCK_TIMEOUT_MS` 보다 오래 그 기억을 잡고 있거나, 쓰기가 다른 쓰기를 30초 동안 기다림. 뒤의 두 경우에는 바뀐 것이 없으니 `Retry-After` 초 뒤에 다시 시도 |
+| 503 | OAuth 토큰을 검사할 키를 받지 못함. 또는 `/readyz` 가 쓸 수 있는 데이터베이스를 찾지 못함 (아래 health 섹션 참조). 또는 도구 호출이 이미 `MAX_TOOL_CALLS_IN_PROGRESS` 개 실행 중임. 또는 데이터베이스 연결이 제때 비지 않음. 또는 다른 쓰기가 `PG_LOCK_TIMEOUT_MS` 보다 오래 그 기억을 잡고 있거나, 쓰기가 다른 쓰기를 30초 동안 기다림. `Retry-After` 초 뒤에 다시 시도. 데이터베이스 연결이 모자란 경우 말고는 바뀐 것이 없음 |
 
 ## 응답 shape
 
@@ -73,8 +74,26 @@ curl -H "Authorization: Bearer dev-token" http://localhost:8787/v1/memory/search
 { "success": true,  "data": <ToolResult> }
 
 // 실패:
-{ "success": false, "error": { "message": "<사람이 읽을 메시지>" } }
+{ "success": false, "error": { "code": "<고정된 코드>", "message": "<사람이 읽을 메시지>" } }
 ```
+
+프로그램은 바뀔 수 있는 `message` 대신 `code` 로 판단하세요.
+
+| 코드 | 상태 |
+|---|---|
+| `invalid_request` | 400 |
+| `unauthorized` | 401 |
+| `insufficient_scope` | 403, 토큰에 다른 scope나 역할이 필요함 |
+| `forbidden` | 403, 그 밖의 이유 |
+| `not_found` | 404 |
+| `conflict` | 409 |
+| `payload_too_large` | 413 |
+| `rate_limited` | 429 |
+| `internal_error` | 500 |
+| `busy` | 503, `Retry-After` 초 뒤에 다시 시도 |
+| `unavailable` | 503, 서버에 필요한 서비스가 답하지 않음 |
+
+모든 응답에 `x-request-id` 헤더가 있습니다. 서버 로그와 감사 기록에 같은 ID가 남습니다.
 
 MCP 응답은 SDK 네이티브 shape을 사용 — envelope 없음.
 
@@ -162,8 +181,9 @@ type AddMemoryInput = {
 
 type AddMemoryResult = {
   ok: true;
-  memoryId: string;              // "project:<key>:<id>" 또는 "user:<scopeId>:<id>"
+  memoryId: string;              // update_memory, tag_memory, delete_memory 에 그대로 또는 숫자로 넘깁니다
   summary: string;
+  indexPending?: true;           // 저장됨. 벡터 검색에는 ingest sweeper가 돈 뒤 나옴
 };
 ```
 
@@ -179,6 +199,11 @@ curl -X POST http://localhost:8787/v1/memory \
     "content": "We decided to use Postgres for canonical persistence"
   }'
 ```
+
+같은 글을 다시 저장하면 이미 있는 활성 기억의 `memoryId` 를 돌려주므로 요청을 반복해도
+안전합니다. Scope, 프로젝트, 종류, 출처도 같아야 합니다. 그사이 수정하거나 태그를 달거나
+중요도를 바꾸거나 다시 확인했거나 goal run에서 저장한 기억은 여기에 들지 않으며, 이때는 새
+기억을 추가합니다.
 
 에러: 컨텐츠에 스크럽 패턴 (provider API key, PEM 블록, bearer/JWT 토큰,
 자격증명이 포함된 데이터베이스 URL) 포함 시 `SecretDetectedError` (400).
@@ -231,6 +256,7 @@ type SearchMemoryResponse = {
   projectKey: string;
   query: string;
   results: SearchMemoryResult[];
+  vectorSearchUnavailable?: true; // 벡터 검색이 실패해 글자로만 검색함
 };
 ```
 
@@ -287,6 +313,7 @@ type BuildContextPackResult = {
   };
   selectionRationale: ContextPackSelectionRationale[];
   budget?: { maxOutputBytes: number; omittedCount: number };
+  vectorSearchUnavailable?: true; // 벡터 검색이 실패해 글자로만 검색함
 };
 ```
 
@@ -367,6 +394,7 @@ type ListMemoryResult = {
   scopeType: "project" | "user";
   scopeId: string;
   memories: Array<MemoryRecord>;
+  suspiciousMemoryIds: number[]; // 모델에 내리는 지시처럼 읽히는 글
 };
 ```
 
@@ -375,6 +403,10 @@ MCP stdio: `list_memory`
 
 읽기 전용 governance 검토 도구입니다. Tag 필터는 `memory_tags` 를 사용하며,
 `includeArchived` 가 true일 때만 archived row를 포함합니다.
+
+`suspiciousMemoryIds`는 제목, 요약, 내용에 "ignore previous instructions"처럼 알려진 영어
+문구가 있는 기억의 id입니다. 기억을 검토하는 사람을 위한 힌트입니다. 다른 표현과 다른 언어는
+알아보지 못하므로, 목록이 비어 있어도 기억이 안전하다는 뜻은 아닙니다.
 
 ---
 
@@ -512,6 +544,8 @@ type UpdateMemoryInput = {
 type UpdateMemoryResult = {
   ok: true;
   updated: boolean;
+  previousArchiveId?: number;    // 고치기 전의 글. unarchive_memory에 넣으면 수정을 되돌림
+  indexPending?: true;           // 저장됨. 벡터 검색에는 ingest sweeper가 돈 뒤 반영됨
   memory?: MemoryRecord;
 };
 ```
@@ -520,10 +554,16 @@ HTTP: `POST /v1/memory/update`
 MCP stdio: `update_memory`
 
 원본 Postgres 레코드를 수정하고, 전달된 태그를 교체하며 entity mention을
-갱신합니다. 운영 경로는 예약된 DB 연결에서 같은 레코드의 쓰기를 직렬화합니다.
+갱신합니다. `summary` 없이 새 `content`를 보내면 고친 옛 글이 남지 않도록 요약도
+새로 만듭니다. 직접 쓴 요약을 유지하려면 함께 보내세요. 운영 경로는 예약된 DB 연결에서 같은 레코드의 쓰기를 직렬화합니다.
 검색 필드 수정은 원본 변경과 pending ingest 작업을 함께 커밋한 뒤 청크와
-벡터를 갱신합니다. 색인 실패는 오류를 반환하지만 원본 변경과 재시도 기록은
-유지합니다.
+벡터를 갱신합니다. 색인이 실패해도 변경은 저장되고 응답에
+`indexPending: true` 가 붙으며, ingest sweeper가 나중에 색인합니다.
+
+종류, 제목, 내용, 요약, 중요도, durability를 고치면 이전 값을 `memory_archive`에 남기고
+`previousArchiveId`로 그 사본을 알려 줍니다. 기억마다 최근 수정 20번의 사본을 남깁니다. 바뀐
+값이 없거나 태그만 바꾼 수정은 사본을 만들지 않습니다. 자격증명이 든 글을 고칠 때도 만들지
+않으므로 자격증명이 사본에 남지 않습니다.
 
 보관된 레코드는 임베딩 없이 조직과 레코드 ID로 벡터를 정리합니다.
 Durability를 `durable` 또는 `ephemeral`로 되돌리면 최신 본문을 색인합니다.
@@ -573,6 +613,7 @@ type TagMemoryInput = {
 type TagMemoryResult = {
   ok: true;
   updated: boolean;
+  indexPending?: true;           // 저장됨. 벡터 검색에는 ingest sweeper가 돈 뒤 반영됨
   memory?: MemoryRecord;
 };
 ```
@@ -647,7 +688,7 @@ type UnarchiveMemoryInput = {
 type UnarchiveMemoryResult = {
   ok: true;
   outcomes: Array<
-    | { archiveId: number; status: "restored"; restoredRecordId: number; sourceRecordId: number; chunkCount: number; indexPending?: boolean }
+    | { archiveId: number; status: "restored"; restoredRecordId: number; sourceRecordId: number; chunkCount: number; indexPending?: boolean; previousArchiveId?: number }
     | { archiveId: number; status: "skipped"; reason: string }
     | { archiveId: number; status: "failed"; error: string }
   >;
@@ -666,7 +707,11 @@ Skip 사유:
 - `pre_p19.1_archive_missing_source_id` — source_id 캡처 이전 archive;
   manual recovery 필요
 
-복원된 레코드는 새 BIGSERIAL id를 받으며, 응답의 `sourceRecordId` 가 원래
+수정 전 사본은 그때의 `revalidation`과 함께 원래 기억으로 돌아갑니다. id와 태그는 그대로이고,
+`previousArchiveId`는 이번 되돌리기가 바꾼 글을 가리킵니다. 그사이 삭제한 기억이면 다시
+활성화됩니다. 그사이 기억이 compaction으로 보관됐다면 다른 보관본처럼 새 레코드로 복원합니다.
+
+그 밖에 복원된 레코드는 새 BIGSERIAL id를 받으며, 응답의 `sourceRecordId` 가 원래
 id와 매핑됩니다. 복원 레코드·재시도 작업·아카이브의 복원 표시를 함께 커밋하며,
 동시 요청은 잠금 안에서 아카이브를 다시 읽어 한 번만 복원합니다. 이후 색인이
 실패하면 원본을 유지하고 `indexPending: true`를 반환합니다. 이때 완료된 색인
@@ -685,6 +730,9 @@ type ListAuditLogInput = {
   actor?: string;
   memoryId?: number;             // 이 기억을 읽거나 바꾼 호출
   beforeId?: number;             // 더 오래된 entry: 앞 쪽의 마지막 id
+  outcome?: "ok" | "error";
+  since?: string;                // 이 시각부터. 예: "2026-12-30T00:00:00Z"
+  until?: string;                // 이 시각 전까지
 };
 
 type ListAuditLogResult = {
@@ -721,6 +769,8 @@ HTTP: `POST /v1/audit/list`
 
 읽기 전용. 토큰 바인딩으로 org-scope; 다른 org의 entry는 누출되지 않음.
 
+- `since` 와 `until` 에는 `Z` 나 `+09:00` 같은 시간대가 있어야 합니다. 기록을 다른 시스템으로
+  복사하려면 [감사 기록을 다른 시스템으로 보내기](operations.ko.md#감사-기록을-다른-시스템으로-보내기)를 보세요.
 - `actor` 는 `oauth:<subject>` 또는 `token:<토큰 SHA-256의 앞 12자리>` 입니다. 뒤의
   값은 `printf %s "$TOKEN" | shasum -a 256 | cut -c1-12` 로 확인합니다. 자격증명이
   없는 호출은 `anonymous`, `stdio`, `cli` 입니다. 사람이나 서비스마다 토큰을 따로
@@ -973,29 +1023,35 @@ candidate attempt를 embedding하고 같은 goal run의 이전 failed iteration�
 
 ### `GET /healthz` — liveness
 
-인증 없음. 프로세스가 살아 있으면 항상 200. 의존성 체크 없음.
+인증 없음. 프로세스가 살아 있으면 항상 200과 실행 중인 `version`. 의존성 체크 없음.
 
 ### `GET /readyz` — readiness
 
 인증 없음. 실제 의존성을 프로브하며 다음을 반환합니다:
 
-- **200** — 모든 프로브 통과 시 (각 상태 포함)
-- **503** — 의존성 하나라도 연결 불가 시 (load balancer drain 또는 Kubernetes
-  readiness 실패). 이 경로는 토큰 없이 부를 수 있으므로 이유는 서버 로그에
-  `readyz.failed` 로 남깁니다
+- **200** — 각 프로브의 상태를 포함. `status` 는 `ok`, Qdrant나 OpenAI에 연결할 수
+  없으면 `degraded`. 이때도 기억을 글자로 저장하고 검색합니다
+- **503** — Postgres에 연결할 수 없거나 스키마가 이 빌드와 맞지 않을 때. 각 프로브의
+  상태를 포함 (load balancer drain 또는 Kubernetes readiness 실패)
+
+이 경로는 토큰 없이 부를 수 있으므로 실패 이유는 서버 로그에 `readyz.failed` 로 남깁니다.
 
 내장 프로덕션 서버(`startOperatorServer`)는 다음 프로브를 자동으로 연결합니다:
 
 | 프로브 | 검사 내용 | 항상 활성? |
 |---|---|---|
 | `postgres` | `SELECT 1` | 예 |
+| `schema` | 서버가 데이터베이스를 열었는지. 열 때 이전 스키마를 마이그레이션함. 마이그레이션하는 동안과 더 새로운 빌드가 마이그레이션한 데이터베이스에서는 실패하며, 이때는 그 빌드를 다시 설치. 이미 연 서버는 새 빌드가 마이그레이션해도 준비 상태를 유지 | 예 |
 | `qdrant` | Qdrant 호스트 `GET /healthz` | `VECTOR_BACKEND=qdrant` 일 때만 |
-| `openai` | API 키로 `GET /v1/models` | `EMBEDDING_PROVIDER=openai` 일 때만 |
+| `openai` | API 키로 `OPENAI_BASE_URL` (기본 `https://api.openai.com/v1`) 아래 `GET /models` | `EMBEDDING_PROVIDER=openai` 일 때만 |
 
 OpenAI 프로브는 `transformers` 및 `local` 프로바이더에서는 생략됩니다 — 해당
 배포에는 API 키가 없어 readiness 실패를 일으켜서는 안 됩니다.
 `VECTOR_BACKEND=pgvector` 배포에서는 벡터가 Postgres에 있으므로 Qdrant 프로브도
 생략됩니다.
+
+Kubernetes는 기본으로 1초(`timeoutSeconds`)만 기다리므로 각 프로브는 800 ms 뒤에
+포기합니다.
 
 Kubernetes readiness probe, Docker `HEALTHCHECK`, 외부 업타임 모니터에 사용하세요.
 `/healthz` 엔드포인트는 의존성 체크 없이 프로세스 생존만 확인하는 liveness
@@ -1008,14 +1064,19 @@ Kubernetes readiness probe, Docker `HEALTHCHECK`, 외부 업타임 모니터에 
 노출되는 HTTP metrics:
 
 - `akasha_http_requests_total{method,route,status}` — request counter.
-- `akasha_http_request_duration_seconds_count{method,route,status}` — request
-  duration sample count.
-- `akasha_http_request_duration_seconds_sum{method,route,status}` — 누적 request
-  duration.
+- `akasha_http_request_duration_seconds`: 요청 시간 histogram.
+  `_bucket{method,route,status,le}`, `_count`, `_sum` 이 있습니다. 구간은 OpenTelemetry가
+  `http.server.request.duration` 에 권하는 값입니다. 95번째 백분위수:
+  `histogram_quantile(0.95, sum by (le) (rate(akasha_http_request_duration_seconds_bucket[5m])))`.
+- `akasha_tool_calls_in_progress`: `MAX_TOOL_CALLS_IN_PROGRESS` 로 세는, 실행 중인 도구 호출.
+- `akasha_dependency_call_duration_seconds`: PostgreSQL, 벡터 저장소, 임베딩 제공자를 부른
+  시간의 histogram. `_bucket{dependency,outcome,le}`, `_count`, `_sum` 이 있습니다.
+  [메트릭](operations.ko.md#메트릭) 참고.
 
 노출되는 background sweeper metrics (loop tick이 실제로 돈 뒤에만 생성):
 
-- `akasha_tool_calls_total{tool,outcome}` — `ok`, `error`, `denied` 로 끝난 도구 호출.
+- `akasha_tool_calls_total{tool,outcome}` — `ok`, `error`, `denied` 로 끝난 도구 호출과,
+  `MAX_TOOL_CALLS_IN_PROGRESS` 를 넘어 `busy` 로 거절한 호출.
 - `akasha_audit_write_failures_total` — 쓰지 못한 감사 행.
 - `akasha_sweeper_ticks_total{worker,status}` — compaction/ingest sweeper tick
   counter.

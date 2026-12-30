@@ -14,6 +14,7 @@ import {
 import {
   createMcpToolAuthorizer,
   withAuthenticatedRegistry,
+  type McpCallGate,
 } from "../src/interfaces/http/middleware/mcp-http-auth.js";
 import {
   checkOAuthScopes,
@@ -146,9 +147,13 @@ function checkScopes(entry: Case): Json {
   };
 }
 
+function gate(entry: Case, res: ServerResponse): McpCallGate {
+  return { req: { headers: {} } as IncomingMessage, res, auth: bearer(entry.auth as AuthInput)!, oauthProtectedResource: challengeConfig(entry.scopes_supported) };
+}
+
 function mcpContext(entry: Case): Json {
   const { headers, res } = headerRecorder();
-  const authorize = createMcpToolAuthorizer(bearer(entry.auth as AuthInput)!, challengeConfig(entry.scopes_supported), res);
+  const authorize = createMcpToolAuthorizer(gate(entry, res));
   try {
     authorize({ toolName: entry.tool as ToolName, input: entry.input as ToolInput });
     return { ok: true };
@@ -160,7 +165,7 @@ function mcpContext(entry: Case): Json {
 async function mcpService(entry: Case): Promise<Json> {
   const { headers, res } = headerRecorder();
   const registry = Object.fromEntries(SERVICE_TOOLS.map((name) => [name, async (input: Json) => input]));
-  const guarded = withAuthenticatedRegistry(registry as unknown as Parameters<typeof withAuthenticatedRegistry>[0], bearer(entry.auth as AuthInput)!, challengeConfig(entry.scopes_supported), res);
+  const guarded = withAuthenticatedRegistry(registry as unknown as Parameters<typeof withAuthenticatedRegistry>[0], gate(entry, res));
   try {
     const handler = (guarded as unknown as Record<string, (input: Json) => Promise<Json>>)[entry.tool as string];
     return { input: await handler(entry.input) };

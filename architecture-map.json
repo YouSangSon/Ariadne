@@ -1390,6 +1390,10 @@
       "layer": "composition",
       "context": "wiki"
     },
+    "modules/llm-wiki/options.mjs": {
+      "layer": "composition",
+      "context": "wiki"
+    },
     "modules/llm-wiki/promote.mjs": {
       "layer": "composition",
       "context": "wiki"
@@ -2013,6 +2017,14 @@
       "context": "memory"
     },
     "runtime/go/internal/memory/domain/toolschema/schema_test.go": {
+      "layer": "tooling",
+      "context": "validation"
+    },
+    "runtime/go/internal/memory/domain/visible_text.go": {
+      "layer": "domain",
+      "context": "memory"
+    },
+    "runtime/go/internal/memory/domain/visible_text_test.go": {
       "layer": "tooling",
       "context": "validation"
     },

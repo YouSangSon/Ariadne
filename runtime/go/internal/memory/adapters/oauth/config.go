@@ -24,14 +24,15 @@ var (
 	defaultAlgorithms = []string{"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
 )
 
-// Metadata is the oauth-protected-resource well-known document, in Node's field names and order.
+// Metadata is the oauth-protected-resource well-known document, in Node's field names and order. AuthorizationServers
+// holds the configured text, because a client compares the issuer character by character.
 type Metadata struct {
-	Resource               HTTPSURL   `json:"resource"`
-	AuthorizationServers   []HTTPSURL `json:"authorization_servers"`
-	BearerMethodsSupported []string   `json:"bearer_methods_supported"`
-	ScopesSupported        []string   `json:"scopes_supported"`
-	ResourceName           string     `json:"resource_name,omitempty"`
-	ResourceDocumentation  HTTPSURL   `json:"resource_documentation,omitzero"`
+	Resource               HTTPSURL `json:"resource"`
+	AuthorizationServers   []string `json:"authorization_servers"`
+	BearerMethodsSupported []string `json:"bearer_methods_supported"`
+	ScopesSupported        []string `json:"scopes_supported"`
+	ResourceName           string   `json:"resource_name,omitempty"`
+	ResourceDocumentation  HTTPSURL `json:"resource_documentation,omitzero"`
 }
 
 // Config is the enabled OAuth configuration; its JSON form is Node's OAuthProtectedResourceConfig.
@@ -46,7 +47,7 @@ func (c *Config) ProtectedResource() domain.ProtectedResource {
 }
 
 type IssuerConfig struct {
-	AuthorizationServer HTTPSURL `json:"authorizationServer"`
+	AuthorizationServer string   `json:"authorizationServer"`
 	IssuerCandidates    []string `json:"issuerCandidates"`
 	MetadataURLs        []string `json:"metadataUrls"`
 	JWKSURL             HTTPSURL `json:"jwksUrl,omitzero"`
@@ -101,7 +102,7 @@ func LoadConfig(lookup func(string) (string, bool)) (*Config, error) {
 	}
 	metadata := Metadata{
 		Resource:               resource,
-		AuthorizationServers:   authorizationServers,
+		AuthorizationServers:   servers,
 		BearerMethodsSupported: []string{"header"},
 		ScopesSupported:        scopes,
 		ResourceName:           name,
@@ -111,7 +112,7 @@ func LoadConfig(lookup func(string) (string, bool)) (*Config, error) {
 			return nil, err
 		}
 	}
-	verifier, err := loadVerifierConfig(lookup, resource, authorizationServers)
+	verifier, err := loadVerifierConfig(lookup, resource, servers, authorizationServers)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +123,7 @@ func LoadConfig(lookup func(string) (string, bool)) (*Config, error) {
 	return &Config{Metadata: metadata, MetadataURL: metadataURL, Verifier: verifier}, nil
 }
 
-func loadVerifierConfig(lookup func(string) (string, bool), resource HTTPSURL, servers []HTTPSURL) (VerifierConfig, error) {
+func loadVerifierConfig(lookup func(string) (string, bool), resource HTTPSURL, configured []string, servers []HTTPSURL) (VerifierConfig, error) {
 	jwksEntries, err := commaList(lookup, "MCP_OAUTH_JWKS_URLS")
 	if err != nil {
 		return VerifierConfig{}, err
@@ -159,7 +160,7 @@ func loadVerifierConfig(lookup func(string) (string, bool), resource HTTPSURL, s
 	}
 	issuers := make([]IssuerConfig, len(servers))
 	for i, server := range servers {
-		issuers[i] = IssuerConfig{AuthorizationServer: server, IssuerCandidates: issuerCandidates(server), MetadataURLs: metadataURLs(server)}
+		issuers[i] = IssuerConfig{AuthorizationServer: configured[i], IssuerCandidates: issuerCandidates(configured[i], server), MetadataURLs: metadataURLs(server)}
 		if len(jwksURLs) > 0 {
 			issuers[i].JWKSURL = jwksURLs[i]
 		}
@@ -175,12 +176,16 @@ func loadVerifierConfig(lookup func(string) (string, bool), resource HTTPSURL, s
 	}, nil
 }
 
-// issuerCandidates accepts the configured URL and, when it ends in "/", the same URL without it.
-func issuerCandidates(server HTTPSURL) []string {
-	if trimmed, cut := strings.CutSuffix(server.href, "/"); cut {
-		return []string{server.href, trimmed}
+// issuerCandidates accepts the parsed URL, the configured text and, when the parsed URL ends in "/", the same URL
+// without it.
+func issuerCandidates(configured string, server HTTPSURL) []string {
+	candidates := []string{server.href}
+	for _, candidate := range []string{configured, strings.TrimSuffix(server.href, "/")} {
+		if !slices.Contains(candidates, candidate) {
+			candidates = append(candidates, candidate)
+		}
 	}
-	return []string{server.href}
+	return candidates
 }
 
 // metadataURLs lists RFC 8414 and OpenID discovery locations in the order Node tries them.

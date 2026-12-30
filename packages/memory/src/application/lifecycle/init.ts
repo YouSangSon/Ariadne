@@ -287,7 +287,8 @@ if [ -n "$USER_SCOPE_ID" ]; then
   set -- "$@" --user "$USER_SCOPE_ID"
 fi
 
-exec node "$RUNTIME_DIR/dist/src/cli.js" "$@"
+# Not exec: the trap above has to remove the plaintext file afterwards.
+node "$RUNTIME_DIR/dist/src/cli.js" "$@"
 `;
 }
 

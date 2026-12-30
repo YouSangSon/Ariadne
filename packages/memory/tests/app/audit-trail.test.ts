@@ -195,6 +195,34 @@ describe("audit trail of the HTTP server", () => {
     expect(JSON.stringify([rows, logged])).not.toMatch(new RegExp(`${awsKey}|u0000|ud83d|x{100}`));
   });
 
+  it.each([
+    ["an object", { memoryId: { toString: 0 } }],
+    ["a nested list", { memoryIds: [[{ toString: 0 }], 7] }],
+  ])("records a denied call whose ID is %s", async (_name, body) => {
+    expect((await rest("memory/delete", body, "reader")).status).toBe(403);
+    expect((await rest("memory/list", { ...body, organizationId: "other" })).status).toBe(403);
+    await vi.waitFor(() => expect(rows).toHaveLength(2));
+    for (const row of rows) expect(row.metadata).toMatchObject({ denied: true });
+  });
+
+  it("stores a bounded part of the IDs that a denied call names", async () => {
+    const memoryIds = Array.from({ length: 50_000 }, (_, index) => index + 1);
+    expect((await rest("memory/delete", { memoryIds }, "reader")).status).toBe(403);
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]?.metadata).toMatchObject({ memoryIds: memoryIds.slice(0, 100), memoryIdsCount: 50_000 });
+  });
+
+  it("names the organization that only the header asked for", async () => {
+    const response = await fetch(`${origin}/v1/memory/list`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer team-token", "x-organization-id": "other" },
+      body: JSON.stringify({ projectKey: "p", organizationId: "team" }),
+    });
+    expect(response.status).toBe(403);
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]?.metadata).toMatchObject({ denied: true, requestedOrganizationId: "other" });
+  });
+
   it.each(["a\0b", "half of a pair \ud83d"])("answers 400 to text that Postgres cannot store: %j", async (projectKey) => {
     expect((await rest("memory/list", { projectKey })).status).toBe(400);
   });
@@ -209,11 +237,13 @@ describe("audit trail of the HTTP server", () => {
       organizationId: "team", projectKey: "p", memoryId: 7, content: "c", title: "t", query: "q", task: "t", goal: "g", goalRunId: 1, attempt: "a", scope: "project",
       outcome: "success", tags: ["t"], archiveIds: [1], changedMemoryIds: [7], kind: "decision", memoryType: "semantic",
     };
+    // Fields that mean something else in these two tools.
+    const own: Record<string, object> = { inspect_memory_graph: { kind: "path" }, list_audit_log: { outcome: "ok" } };
     for (const [token, tools] of [["reader", readTools], ["writer", writeTools], ["boss", allTools], ["team-token", allTools]] as const) {
       const allowed: string[] = [];
       for (const { path, name } of TOOL_ROUTES) {
         const denied = (await send(path, {}, token)).status === 403;
-        const answer = await (await send("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: name === "inspect_memory_graph" ? { ...input, kind: "path" } : input } }, token)).text();
+        const answer = await (await send("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { ...input, ...own[name] } } }, token)).text();
         expect(answer).not.toMatch(/Invalid arguments/);
         expect([name, answer.includes("insufficient_scope")]).toEqual([name, denied]);
         if (!denied) allowed.push(name);
@@ -221,6 +251,16 @@ describe("audit trail of the HTTP server", () => {
       expect(allowed.sort()).toEqual([...tools].sort());
     }
     expect((await rest("memory/compact", { projectKey: "p", dryRun: false }, "writer")).status).toBe(403);
+  });
+
+  it("refuses a batch of over 100 messages before it records one denied call", async () => {
+    const batch = (size: number) => send("/mcp", Array.from({ length: size }, (_, id) => (
+      { jsonrpc: "2.0", id, method: "tools/call", params: { name: "delete_memory", arguments: { memoryId: 1 } } })), "reader");
+    const refused = await batch(5_000);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ error: { code: -32600 } });
+    expect((await batch(1)).status).toBe(403);
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
   });
 
   it("logs wrong tokens without the token and without a flood", async () => {

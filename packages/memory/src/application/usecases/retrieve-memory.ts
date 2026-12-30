@@ -20,7 +20,10 @@ export type RetrieveMemoryInput = {
       allowLegacyAnonymous?: boolean,
     ): Promise<SearchMemoryResult[]>;
   };
-  vector: number[];
+  /** Absent when the query could not be embedded: only the text of the memories is searched. */
+  vector?: number[];
+  /** With this, a failed vector search leaves the text results instead of failing the search. */
+  onVectorSearchFailed?: (error: unknown) => void;
   query?: string;
   organizationId?: string;
   // Escape hatch for the documented legacy single-tenant behavior. When
@@ -55,15 +58,22 @@ export async function retrieveMemory(
     MAX_REPOSITORY_LEXICAL_LIMIT,
   );
 
-  const [projectVectorHits, userVectorHits, lexicalRecords] = await Promise.all([
+  const vectorSearch = Promise.all([
     queryScope(normalizedInput, organizationId, scopes[0]!, normalizedInput.projectKey),
     normalizedInput.userScopeId
       ? queryScope(normalizedInput, organizationId, scopes[1]!, null)
       : Promise.resolve([]),
+  ]).catch((error: unknown) => {
+    if (!input.onVectorSearchFailed) throw error;
+    input.onVectorSearchFailed(error);
+    return [];
+  });
+  const [vectorHits, lexicalRecords] = await Promise.all([
+    vectorSearch,
     queryLexicalCandidates(normalizedInput, scopes, lexicalLimit, lexicalQuery),
   ]);
 
-  const hits = [...projectVectorHits, ...userVectorHits];
+  const hits = vectorHits.flat();
   const ids = uniqueMemoryRecordIds(hits);
 
   // Pass organizationId so the PG hydration filters by org even if Qdrant
@@ -138,7 +148,7 @@ function assertRetrieveMemoryInput(
   const candidate = input as Record<string, unknown>;
   assertVectorIndex(candidate.vectorIndex);
   assertRepository(candidate.repository);
-  assertFiniteVector(candidate.vector);
+  if (candidate.vector !== undefined) assertFiniteVector(candidate.vector);
   assertOptionalNonBlankString(candidate.organizationId, "organizationId");
   assertOptionalString(candidate.query, "query");
   assertOptionalBoolean(candidate.allowLegacyAnonymous, "allowLegacyAnonymous");
@@ -270,6 +280,7 @@ async function queryScope(
   scope: { scopeType: string; scopeId: string },
   projectKey: string | null,
 ): Promise<VectorHit[]> {
+  if (!input.vector) return [];
   const filter: VectorFilter = {
     organizationId,
     scopes: [scope],

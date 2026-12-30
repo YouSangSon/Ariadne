@@ -55,11 +55,11 @@ export function renderImpactMapPanel(
       ? ` class="${escapeHtml(edgeClasses)}" tabindex="0" role="button" data-impact-path="${escapeHtml(targetPath)}" data-filter-text="${escapeHtml(`${from?.label ?? edge.from} ${edge.label} ${to?.label ?? edge.to}`)}"`
       : ` class="${escapeHtml(edgeClasses)}"`;
     return `
-      <li${edgeAttrs}>
+      <li><div${edgeAttrs}>
         <strong>${escapeHtml(from?.label ?? edge.from)}</strong>
         <span>${escapeHtml(edge.label)}</span>
         <strong>${escapeHtml(to?.label ?? edge.to)}</strong>
-      </li>
+      </div></li>
     `;
   }).join('');
 
@@ -100,12 +100,12 @@ export function renderImpactRouteStrip(map: ReturnType<typeof buildImpactMap>, m
       ? ` class="impact-route-card selectable-impact${selectedClass}" tabindex="0" role="button" data-impact-path="${escapeHtml(node.path)}" data-filter-text="${escapeHtml(`${node.label} ${edge?.label ?? ''} ${node.laneLabel ?? ''} ${node.confidence ?? ''}`)}"`
       : ` class="impact-route-card"`;
     return `
-      <li${attrs}>
+      <li class="card-item"><div${attrs}>
         <b>${escapeHtml(String(index + 1))}</b>
         <strong>${escapeHtml(compactMapLabel(pathValue, 34))}</strong>
         <span>${escapeHtml(edge?.label ?? 'IMPACTS')} · ${escapeHtml(node.laneLabel ?? node.kind)}</span>
         <em class="confidence-${escapeHtml(node.confidence ?? 'unknown')}">${escapeHtml(node.confidence ?? 'unknown')}</em>
-      </li>
+      </div></li>
     `;
   }).join('');
   return `<ol class="impact-route-strip" aria-label="${escapeHtml(m.ariaRankedRoutes)}">${rows}</ol>`;
@@ -295,7 +295,7 @@ function renderImpactMapSvg(map: ReturnType<typeof buildImpactMap>, selectedPath
   ).join('');
 
   return `
-    <svg class="impact-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMin meet" role="img" aria-label="${escapeHtml(m.ariaMapSvg)}">
+    <svg class="impact-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMin meet" role="group" aria-label="${escapeHtml(m.ariaMapSvg)}">
       <defs>
         <marker id="impactArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
           <path class="map-arrow" d="M 0 0 L 10 5 L 0 10 z" />

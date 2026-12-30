@@ -741,6 +741,10 @@
       "layer": "domain",
       "context": "code"
     },
+    "src/domain/indexing/test-targets.ts": {
+      "layer": "domain",
+      "context": "code"
+    },
     "src/domain/local-memory/branches.ts": {
       "layer": "domain",
       "context": "code"

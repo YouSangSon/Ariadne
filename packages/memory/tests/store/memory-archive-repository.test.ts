@@ -1630,7 +1630,7 @@ describe("MemoryArchiveRepository.deleteRestoredCanonicalRecord", () => {
 
 describe("MemoryArchiveRepository.markUnarchived", () => {
   it("sets unarchived_at = NOW() for the given archive id", async () => {
-    const { pool, query } = makeMockPool(async () => ({ rows: [] }));
+    const { pool, query } = makeMockPool(async () => ({ rows: [{ id: 50 }] }));
     const repo = createMemoryArchiveRepository(pool);
 
     await repo.markUnarchived(50);

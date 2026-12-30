@@ -1,4 +1,5 @@
 import { validateMemoryRevalidation } from "../../domain/policies/memory-revalidation.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import * as z from "zod/v4";
 import {
   POSTGRES_INTEGER_MAX,
@@ -11,9 +12,16 @@ import {
 } from "../../application/tools/tool-utils.js";
 import { ENTITY_KIND_VALUES } from "../../domain/policies/entity-extraction.js";
 
+// Clients use these hints to decide when to ask the user. All tools reach only this server's own data.
+const READS = { readOnlyHint: true, openWorldHint: false } as const;
+const ADDS = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+const ADDS_ONCE = { ...ADDS, idempotentHint: true } as const;
+const REPLACES = { ...ADDS_ONCE, destructiveHint: true } as const;
+
 export type ToolDescriptor = {
   readonly name: string;
   readonly description: string;
+  readonly annotations: ToolAnnotations;
   readonly inputSchema: Record<string, z.ZodTypeAny>;
   readonly outputSchema: Record<string, z.ZodTypeAny>;
 };
@@ -162,6 +170,7 @@ const archiveOutcomeOutputSchema = z.union([
     sourceRecordId: z.number(),
     chunkCount: z.number(),
     indexPending: z.boolean().optional(),
+    previousArchiveId: z.number().optional(),
   }),
   z.object({
     archiveId: z.number(),
@@ -207,13 +216,13 @@ export const nonBlankTextInputSchema = z
   });
 const organizationIdInputSchema = nonBlankTextInputSchema;
 const tagInputSchema = nonBlankTextInputSchema;
-const positiveSafeIntegerInputSchema = z
-  .number()
-  .int()
-  .positive()
-  .refine((value) => Number.isSafeInteger(value), {
+// add_memory and compact_memory return IDs as text, so an ID is accepted as text too.
+const idInputSchema = z.preprocess(
+  (value) => typeof value === "string" && /^[1-9]\d{0,15}$/.test(value) ? Number(value) : value,
+  z.number().int().positive().refine((value) => Number.isSafeInteger(value), {
     message: "must be a safe integer",
-  });
+  }),
+);
 const postgresIntegerInputSchema = z
   .number()
   .int()
@@ -223,6 +232,7 @@ const postgresIntegerInputSchema = z
 export const SERVICE_TOOL_DESCRIPTORS = [
   {
     name: "add_memory",
+    annotations: ADDS_ONCE,
     description: "Persist a memory record for a project or user scope.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
@@ -236,10 +246,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       ok: z.literal(true),
       memoryId: z.string(),
       summary: z.string(),
+      indexPending: z.boolean().optional(),
     },
   },
   {
     name: "search_memory",
+    annotations: READS,
     description: "Search persisted memory records across one or more scopes.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
@@ -254,10 +266,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       projectKey: z.string(),
       query: z.string(),
       results: z.array(memoryRecordOutputSchema),
+      vectorSearchUnavailable: z.boolean().optional(),
     },
   },
   {
     name: "build_context_pack",
+    annotations: ADDS,
     description: "Search memory and assemble a markdown context pack.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
@@ -279,10 +293,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
         maxOutputBytes: z.number().int().positive(),
         omittedCount: z.number().int().nonnegative(),
       }).optional(),
+      vectorSearchUnavailable: z.boolean().optional(),
     },
   },
   {
     name: "reindex_memory",
+    annotations: ADDS_ONCE,
     description: "Reindex all memory chunks for a project and optional user scope into the active vector backend.",
     inputSchema: {
       organizationId: organizationIdInputSchema,
@@ -298,6 +314,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "compact_memory",
+    annotations: REPLACES,
     description: "Preview or apply conservative memory compaction heuristics.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
@@ -326,8 +343,9 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "list_memory",
+    annotations: READS,
     description:
-      "List memory records for governance review with optional tag and archived filters.",
+      "List memory records for governance review with optional tag and archived filters. suspiciousMemoryIds names those whose text reads like an instruction to a model.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
       projectKey: nonBlankTextInputSchema.optional(),
@@ -342,10 +360,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       scopeType: z.enum(SUPPORTED_SCOPE_TYPES),
       scopeId: z.string(),
       memories: z.array(memoryRecordOutputSchema),
+      suspiciousMemoryIds: z.array(z.number()),
     },
   },
   {
     name: "inspect_memory_graph",
+    annotations: READS,
     description:
       "Inspect persisted entity mentions and relationships for one scoped memory graph.",
     inputSchema: {
@@ -369,11 +389,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "inspect_memory_impact",
+    annotations: READS,
     description: "Inspect explicitly registered correction dependencies in one scope. Read only; coverage and source currentness remain unknown beyond registered links.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(), projectKey: nonBlankTextInputSchema.optional(),
       scope: z.enum(SUPPORTED_SCOPE_TYPES), userScopeId: nonBlankTextInputSchema.optional(),
-      changedMemoryIds: z.array(positiveSafeIntegerInputSchema).max(64).optional(),
+      changedMemoryIds: z.array(idInputSchema).max(64).optional(),
       changedSourceRefs: z.array(nonBlankTextInputSchema.max(1024)).max(64).optional(),
       limit: z.number().int().positive().max(1000).optional(),
     },
@@ -386,11 +407,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "update_memory",
+    annotations: REPLACES,
     description:
-      "Update one memory record through governance controls and refresh its vector index state.",
+      "Update one memory record through governance controls and refresh its vector index state. previousArchiveId in the answer undoes the edit with unarchive_memory.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      memoryId: positiveSafeIntegerInputSchema,
+      memoryId: idInputSchema,
       kind: z.enum(SUPPORTED_MEMORY_KINDS).optional(),
       title: z.string().nullable().optional(),
       content: nonBlankTextInputSchema.optional(),
@@ -405,15 +427,18 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       ok: z.literal(true),
       updated: z.boolean(),
       memory: memoryRecordOutputSchema.optional(),
+      previousArchiveId: z.number().optional(),
+      indexPending: z.boolean().optional(),
     },
   },
   {
     name: "delete_memory",
+    annotations: REPLACES,
     description:
       "Archive one memory record for governance deletion and remove its vector points.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      memoryId: positiveSafeIntegerInputSchema,
+      memoryId: idInputSchema,
     },
     outputSchema: {
       ok: z.literal(true),
@@ -425,25 +450,29 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "tag_memory",
+    annotations: REPLACES,
     description:
       "Replace normalized governance tags on one memory record and refresh its vector index state.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      memoryId: positiveSafeIntegerInputSchema,
+      memoryId: idInputSchema,
       tags: z.array(tagInputSchema),
     },
     outputSchema: {
       ok: z.literal(true),
       updated: z.boolean(),
       memory: memoryRecordOutputSchema.optional(),
+      indexPending: z.boolean().optional(),
     },
   },
   {
     name: "unarchive_memory",
-    description: "Restore one or more archived memory records back to active canonical storage.",
+    annotations: REPLACES,
+    description:
+      "Restore one or more archived memory records back to active canonical storage, or put back the text that an edit replaced.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      archiveIds: z.array(positiveSafeIntegerInputSchema),
+      archiveIds: z.array(idInputSchema),
     },
     outputSchema: {
       ok: z.literal(true),
@@ -455,14 +484,18 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "list_audit_log",
-    description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
+    annotations: READS,
+    description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor, memory, outcome or time (from since, before until); pass the last ID as beforeId for older entries.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
       limit: z.number().int().positive().max(1000).optional(),
       tool: nonBlankTextInputSchema.optional(),
       actor: nonBlankTextInputSchema.optional(),
-      memoryId: positiveSafeIntegerInputSchema.optional(),
-      beforeId: positiveSafeIntegerInputSchema.optional(),
+      memoryId: idInputSchema.optional(),
+      beforeId: idInputSchema.optional(),
+      outcome: z.enum(["ok", "error"]).optional(),
+      since: z.iso.datetime({ offset: true }).optional(),
+      until: z.iso.datetime({ offset: true }).optional(),
     },
     outputSchema: {
       ok: z.literal(true),
@@ -472,6 +505,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "start_goal_run",
+    annotations: ADDS,
     description:
       "Start a goal run: a persistent objective plus termination criteria the agent iterates toward.",
     inputSchema: {
@@ -489,16 +523,17 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "record_iteration",
+    annotations: ADDS,
     description:
       "Record one iteration of a goal run (attempt + outcome) and optionally link memories to the run.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       attempt: nonBlankTextInputSchema,
       outcome: z.enum(SUPPORTED_GOAL_RUN_OUTCOMES),
       summary: z.string().nullable().optional(),
       error: z.string().nullable().optional(),
-      memoryIds: z.array(positiveSafeIntegerInputSchema).optional(),
+      memoryIds: z.array(idInputSchema).optional(),
     },
     outputSchema: {
       ok: z.literal(true),
@@ -507,11 +542,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "get_goal_run",
+    annotations: READS,
     description:
       "Fetch a goal run with its ordered iterations, for continuity and termination evidence.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
     },
     outputSchema: {
       ok: z.literal(true),
@@ -520,6 +556,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "list_goal_runs",
+    annotations: READS,
     description: "List goal runs for a scope, optionally filtered by status.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
@@ -535,11 +572,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "complete_goal_run",
+    annotations: ADDS,
     description:
       "Mark a goal run completed; its memories become eligible for compaction again.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       resolution: z.string().nullable().optional(),
     },
     outputSchema: {
@@ -549,11 +587,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "abandon_goal_run",
+    annotations: ADDS,
     description:
       "Mark a goal run abandoned; its memories become eligible for compaction again.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       reason: z.string().nullable().optional(),
     },
     outputSchema: {
@@ -563,11 +602,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "build_goal_context",
+    annotations: READS,
     description:
       "Build a compact, goal-oriented context pack for one goal run: goal, termination criteria, recent iterations, last error, and scope constraints/notes.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       limit: z.number().int().positive().max(200).optional(),
     },
     outputSchema: {
@@ -579,11 +619,12 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "check_repeat_attempt",
+    annotations: READS,
     description:
       "Warn if a candidate attempt is semantically close to a prior failed attempt in the goal run (already-tried-and-failed detection).",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
-      goalRunId: positiveSafeIntegerInputSchema,
+      goalRunId: idInputSchema,
       attempt: nonBlankTextInputSchema,
       threshold: z.number().gt(0).max(1).optional(),
     },
@@ -606,6 +647,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
 export const MCP_CONTEXT_TOOL_DESCRIPTORS = [
   {
     name: "list_workspace_roots",
+    annotations: READS,
     description:
       "List workspace roots advertised by the connected MCP client, when supported.",
     inputSchema: {
@@ -620,6 +662,7 @@ export const MCP_CONTEXT_TOOL_DESCRIPTORS = [
   },
   {
     name: "add_memory_interactive",
+    annotations: ADDS,
     description:
       "Use MCP elicitation to ask the user for memory details, then store the accepted memory.",
     inputSchema: {
@@ -636,12 +679,14 @@ export const MCP_CONTEXT_TOOL_DESCRIPTORS = [
       stored: z.boolean(),
       memoryId: z.string().optional(),
       summary: z.string().optional(),
+      indexPending: z.boolean().optional(),
       collected: elicitedMemoryOutputSchema.optional(),
       message: z.string().optional(),
     },
   },
   {
     name: "classify_memory_candidate",
+    annotations: READS,
     description:
       "Use MCP sampling to suggest a memory kind and concise summary for candidate memory text.",
     inputSchema: {

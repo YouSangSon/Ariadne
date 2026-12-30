@@ -1,6 +1,7 @@
 import { validateMemoryRevalidation } from "../../domain/policies/memory-revalidation.js";
 import { MemoryRecordConflictError, memoryContentDigest, memoryRecordDigest, describeMemoryRevalidation } from "../../application/tools/memory-revalidation.js";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { CanonicalMemoryRepository } from "../../application/ports/memory-repositories.js";
 import type { AddMemoryInput, MemoryGraphEntity, MemoryGraphRelationship, MemoryGraphView, MemorySource, ScopeRef, SearchMemoryResult } from "../../domain/model/memory.js";
 import { assertOrganizationId } from "../../domain/policies/assert-organization-id.js";
@@ -167,7 +168,7 @@ export function createMemoryRepository(
   pool: PgPool,
 ): CanonicalMemoryRepository {
   return {
-    async addMemory(input, beforeCommit) {
+    async addMemory(input, beforeCommit, onIdentical) {
       assertNonBlankMemoryContent(input.content);
 
       const memoryType = normalizeMemoryType(input.memoryType);
@@ -213,6 +214,12 @@ export function createMemoryRepository(
 
       try {
         await client.query("BEGIN");
+        if (onIdentical) {
+          // The second of two identical saves waits here until the first one is visible.
+          await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+            JSON.stringify(["akasha", "save", organizationId, scopeType, scopeId, memoryType, input.content]),
+          ]);
+        }
 
         const sourceRow = await upsertPostgresSource(
           client,
@@ -223,6 +230,69 @@ export function createMemoryRepository(
           sourceRow.source_id_joined,
           "source id",
         );
+
+        if (onIdentical) {
+          // A memory that somebody tagged, rated, rechecked or tied to a goal run says more than this save, so it does not count.
+          const identical = await client.query<PostgresHydratedRow & { index_pending: boolean }>(
+            `
+              SELECT ${SEARCH_RETURN_COLUMNS},
+                EXISTS (
+                  SELECT 1 FROM ingest_jobs
+                  WHERE ingest_jobs.memory_record_id = mr.id AND ingest_jobs.qdrant_status = 'pending'
+                ) AS index_pending
+              FROM memory_records mr
+              JOIN sources s ON s.id = mr.source_id
+              ${TAG_LATERAL_JOIN}
+              WHERE mr.organization_id = $1
+                AND mr.scope_type = $2
+                AND mr.scope_id = $3
+                AND mr.project_key IS NOT DISTINCT FROM $4
+                AND mr.kind = $5
+                AND mr.title IS NOT DISTINCT FROM $6
+                AND mr.content = $7
+                AND hashtextextended(mr.content, 0) = hashtextextended($7, 0)
+                AND mr.summary IS NOT DISTINCT FROM $8
+                AND mr.durability = $9
+                AND mr.importance = $10
+                AND mr.source_id = $11
+                AND mr.durability <> 'archived'
+                AND mr.goal_run_id IS NULL
+                AND mr.revalidation IS NULL
+                AND mt.tags IS NULL
+              ORDER BY mr.id
+              LIMIT 1
+            `,
+            [
+              organizationId,
+              scopeType,
+              scopeId,
+              input.projectKey ?? null,
+              memoryType,
+              title,
+              input.content,
+              summary,
+              durability,
+              importance,
+              sourceId,
+            ],
+          );
+          const found = identical.rows[0];
+          if (found) {
+            // This save asks for a searchable memory, so a last index job that gave up gets all its attempts again.
+            const requeued = await client.query(
+              `
+                UPDATE ingest_jobs
+                SET qdrant_status = 'pending', qdrant_attempts = 0, qdrant_next_retry_at = NOW(), updated_at = NOW()
+                WHERE id = (SELECT MAX(id) FROM ingest_jobs WHERE memory_record_id = $1) AND qdrant_status = 'failed'
+                RETURNING id
+              `,
+              [found.id],
+            );
+            await client.query("COMMIT");
+            onIdentical({ indexPending: found.index_pending || requeued.rows.length > 0 });
+            return mapPostgresSearchResult(found);
+          }
+        }
 
         const memoryResult = await client.query<PostgresMemoryRow>(
           `
@@ -631,7 +701,9 @@ export function createMemoryRepository(
         const currentRecord = mapPostgresSearchResult(currentRow);
         if (input.revalidation !== undefined && (!input.expectedRecordDigest || !/^[a-f0-9]{64}$/.test(input.expectedRecordDigest))) throw new Error("expectedRecordDigest required for revalidation write");
         if (input.expectedRecordDigest !== undefined && input.expectedRecordDigest !== memoryRecordDigest(currentRecord)) throw new MemoryRecordConflictError();
-        const nextRevalidation = input.revalidation === undefined ? currentRecord.revalidation : input.revalidation === null ? null : validateMemoryRevalidation(input.revalidation);
+        const nextRevalidation = input.revalidation === undefined
+          ? input.restoredRevalidation === undefined ? currentRecord.revalidation : input.restoredRevalidation
+          : input.revalidation === null ? null : validateMemoryRevalidation(input.revalidation);
 
         const nextTitle =
           input.title === undefined
@@ -641,10 +713,13 @@ export function createMemoryRepository(
         if (input.content !== undefined) {
           assertNonBlankMemoryContent(nextContent);
         }
+        // A summary of the old content would keep serving text that the caller just corrected or removed.
         const nextSummary =
-          input.summary === undefined
-            ? currentRow.summary
-            : normalizeNullableText(input.summary, "summary");
+          input.summary !== undefined
+            ? normalizeNullableText(input.summary, "summary")
+            : nextContent === currentRow.content
+              ? currentRow.summary
+              : summarize(nextContent);
         const currentKind = mapMemoryType(currentRow.kind);
         const nextKind = normalizeMemoryType(input.kind, currentKind);
         const currentDurability = mapDurability(currentRow.durability);
@@ -675,6 +750,14 @@ export function createMemoryRepository(
             if (nextRevalidation.dependencies.some((item) => !found.has(item.memoryId))) throw new Error("dependency unavailable in record scope");
           }
         }
+        const edited = nextKind !== currentKind || nextTitle !== currentRow.title || nextContent !== currentRow.content ||
+          nextSummary !== currentRow.summary || nextDurability !== currentDurability || nextImportance !== currentImportance ||
+          (input.restoredRevalidation !== undefined && !isDeepStrictEqual(nextRevalidation ?? null, currentRecord.revalidation ?? null));
+        // Somebody who edits a secret out of a memory must not leave it in the copy.
+        const hasSecret = [currentRow.title, currentRow.content, currentRow.summary].some((text) => scanForSecrets(text ?? "").length > 0);
+        const previousArchiveId = edited && !hasSecret
+          ? await keepTextBeforeEdit(client, input.id, organizationId)
+          : undefined;
         const updateResult = await client.query<PostgresMemoryRow>(
           `
             UPDATE memory_records
@@ -767,8 +850,10 @@ export function createMemoryRepository(
 
         const record = hydrated ? mapPostgresSearchResult(hydrated) : null;
         if (record) {
-          await beforeCommit?.(record);
+          await beforeCommit?.(record, previousArchiveId);
         }
+        // After the hook: an undo marks its copy there, and that may be the oldest one.
+        if (previousArchiveId !== undefined) await dropOldestCopies(client, input.id, organizationId);
         await client.query("COMMIT");
         return record;
       } catch (error: unknown) {
@@ -915,6 +1000,46 @@ function mapPostgresSearchResult(row: PostgresHydratedRow): SearchMemoryResult {
     },
   };
   return {...record, contentDigest:memoryContentDigest(record), recordDigest:memoryRecordDigest(record), revalidationBinding:describeMemoryRevalidation(record)};
+}
+
+async function keepTextBeforeEdit(client: PgQueryable, id: number, organizationId: string): Promise<number> {
+  // It has no vectors of its own, so there is nothing to clean up.
+  const result = await client.query<{ id: number | string }>(
+    `
+      INSERT INTO memory_archive (
+        organization_id, source_record_id, archive_reason, scope_type, scope_id, project_key, kind, title,
+        content, summary, durability, importance, qdrant_status, source_id,
+        original_created_at, original_updated_at, revalidation
+      )
+      SELECT organization_id, id, 'edited', scope_type, scope_id, project_key, kind, title,
+             content, summary, durability, importance, 'deleted', source_id,
+             created_at, updated_at, revalidation
+      FROM memory_records
+      WHERE id = $1 AND organization_id = $2
+      RETURNING id
+    `,
+    [id, organizationId],
+  );
+  return mapPositiveSafeInteger(requireSingleRow(result.rows[0], "memory archive").id, "memory archive id");
+}
+
+// Without a limit, a memory that a program edits all the time would fill the database with its copies.
+const KEPT_EDITS = 20;
+
+async function dropOldestCopies(client: PgQueryable, id: number, organizationId: string): Promise<void> {
+  await client.query(
+    `
+      DELETE FROM memory_archive
+      WHERE id IN (
+        SELECT id FROM memory_archive
+        WHERE organization_id = $2 AND source_record_id = $1 AND archive_reason = 'edited'
+        -- A restored copy cannot be restored again, so it goes first.
+        ORDER BY (unarchived_at IS NULL) DESC, id DESC
+        OFFSET ${KEPT_EDITS}
+      )
+    `,
+    [id, organizationId],
+  );
 }
 
 async function getPostgresMemoryRecordById(

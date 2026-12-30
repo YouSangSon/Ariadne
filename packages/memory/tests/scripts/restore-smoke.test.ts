@@ -1,4 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { access, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { encryptFile } from "../../src/infrastructure/operations/backup-encryption.js";
 import {
   type BackupManifest,
   buildRestoreSmokeCommandEnv,
@@ -174,6 +180,40 @@ describe("restore smoke proof", () => {
   it.each([{ isError: true, structuredContent: { ok: true } }, { structuredContent: { ok: false } }, {}])("rejects failed or malformed MCP responses", (result) => {
     expect(() => readRestoreSmokeToolResult(result)).toThrow("MCP tool call failed");
   });
+
+  it("rejects an answer that was found without the restored vectors", () => {
+    expect(() => readRestoreSmokeToolResult({ structuredContent: { ok: true, results: [{ id: 1 }], vectorSearchUnavailable: true } }))
+      .toThrow("cannot search the vectors");
+  });
+
+  it("deletes the decrypted dump when the operator stops the drill", async () => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), "akasha-drill-"));
+    onTestFinished(() => rm(folder, { recursive: true, force: true }));
+    const [backupDir, bin, temp] = ["backups", "bin", "tmp"].map((name) => path.join(folder, name)) as [string, string, string];
+    await Promise.all([backupDir, bin, temp].map((directory) => mkdir(directory)));
+    await writeFile(path.join(folder, "key"), Buffer.alloc(32, 7));
+    await writeFile(path.join(folder, "plain"), "memories");
+    await encryptFile({ inputPath: path.join(folder, "plain"), outputPath: path.join(backupDir, "dump.enc"), key: Buffer.alloc(32, 7) });
+    await writeFile(path.join(backupDir, "manifest-20260329-1200.json"), JSON.stringify({
+      createdAt: "2026-03-29T12:00:00.000Z", vectorBackend: "pgvector", encryption: {}, postgres: { fileName: "dump.enc", sha256: "x" },
+    }));
+    await writeFile(path.join(bin, "docker"), "#!/bin/sh\necho started > \"$STARTED\"\nexec sleep 60\n", { mode: 0o755 });
+    const started = path.join(folder, "started");
+    const drill = spawn(process.execPath, ["--import", "tsx", "scripts/restore-smoke.ts"], {
+      env: {
+        PATH: `${bin}:${process.env.PATH}`, TMPDIR: temp, STARTED: started, BACKUP_DIR: backupDir,
+        BACKUP_ENCRYPTION_KEY_FILE: path.join(folder, "key"), RESTORE_POSTGRES_URL: "postgres://unused", RESTORE_SMOKE_POSTGRES_RESTORE_CMD: "true",
+      },
+      detached: true,
+    });
+    const ended = once(drill, "exit");
+    await vi.waitFor(() => access(started), { timeout: 60_000, interval: 50 });
+    const decrypted = async () => (await readdir(temp)).filter((name) => name.startsWith("akasha-restore-"));
+    expect(await decrypted()).toHaveLength(1);
+    process.kill(-drill.pid!, "SIGINT"); // like Ctrl-C, which reaches docker too
+    await ended;
+    expect(await decrypted()).toEqual([]);
+  }, 90_000);
 });
 
 describe("buildRestoreSmokeCommandEnv", () => {

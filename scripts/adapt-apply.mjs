@@ -9,5 +9,5 @@ try {
   console.log(`adapt-apply: target=${target} created=${created} updated=${updated} skipped=${skipped}`)
 } catch (error) {
   console.error(`adapt-apply: ${error.message}`)
-  process.exit(1)
+  process.exit(error.exitCode ?? 1)
 }

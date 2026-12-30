@@ -6,22 +6,34 @@ export const DEFAULT_RESTORE_APP_PORT = "18787";
 export type BackupManifest = {
   createdAt: string;
   vectorBackend?: "qdrant" | "pgvector";
+  productVersion?: string;
+  schemaVersion?: number;
   postgres: {
     fileName: string;
     sha256: string;
+    rowCounts?: Record<string, number>;
   };
   qdrant?: {
     fileName: string;
     sha256: string;
     metadataFileName?: string;
     collectionName?: string;
+    points?: { before: number; after: number };
   };
+  encryption?: unknown;
+};
+
+export type RestoredContents = {
+  rowCounts: Record<string, number>;
+  schemaVersion?: number;
+  points?: number;
 };
 
 export type RunRestoreSmokeInput = {
   startEnvironment: () => Promise<void>;
   restorePostgres: () => Promise<void>;
   restoreQdrant?: () => Promise<void>;
+  checkContents?: () => Promise<void>;
   startApp: () => Promise<void>;
   callSearch: () => Promise<unknown[]>;
   callPack: () => Promise<{ ok: boolean; packMarkdown?: string; selectedMemoryIds?: string[] }>;
@@ -147,6 +159,9 @@ export function parseRestoreBackupManifest(raw: string): BackupManifest {
       "postgres.fileName",
     ),
     sha256: requireManifestText(parsed.postgres?.sha256, "postgres.sha256"),
+    ...(parsed.postgres?.rowCounts !== undefined
+      ? { rowCounts: requireRowCounts(parsed.postgres.rowCounts) }
+      : {}),
   };
 
   let qdrant: BackupManifest["qdrant"];
@@ -168,6 +183,14 @@ export function parseRestoreBackupManifest(raw: string): BackupManifest {
       sha256: requireManifestText(parsed.qdrant?.sha256, "qdrant.sha256"),
       ...(metadataFileName !== undefined ? { metadataFileName } : {}),
       ...(collectionName !== undefined ? { collectionName } : {}),
+      ...(parsed.qdrant?.points !== undefined
+        ? {
+            points: {
+              before: requireManifestCount(parsed.qdrant.points?.before, "qdrant.points.before"),
+              after: requireManifestCount(parsed.qdrant.points?.after, "qdrant.points.after"),
+            },
+          }
+        : {}),
     };
   }
 
@@ -209,6 +232,65 @@ export function optionalManifestText(
   return requireManifestText(value, name);
 }
 
+function requireManifestCount(value: unknown, name: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`backup manifest ${name} must be a whole number`);
+  }
+  return value;
+}
+
+// The names go into SQL as they are, so only what pg_dump writes for a table is accepted.
+const TABLE_NAME = /^(?:[a-z_][a-z0-9_$]*|"(?:[^"]|"")+")\.(?:[a-z_][a-z0-9_$]*|"(?:[^"]|"")+")$/;
+
+function requireRowCounts(value: unknown): Record<string, number> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("backup manifest postgres.rowCounts must be an object");
+  }
+  for (const [table, count] of Object.entries(value)) {
+    if (!TABLE_NAME.test(table)) {
+      throw new Error("backup manifest postgres.rowCounts has an invalid table name");
+    }
+    requireManifestCount(count, `postgres.rowCounts ${table}`);
+  }
+  return value as Record<string, number>;
+}
+
+// Returns one line per check for the operator, and throws when the restored data is not what was backed up.
+export function compareRestoredContents(
+  manifest: BackupManifest,
+  restored: RestoredContents,
+): string[] {
+  const expected = manifest.postgres.rowCounts;
+  if (expected === undefined) {
+    return ["not compared: this backup is from an older version and its manifest has no row counts"];
+  }
+
+  const problems = Object.entries(expected)
+    .filter(([table, count]) => restored.rowCounts[table] !== count)
+    .map(([table, count]) => `${table} has ${restored.rowCounts[table] ?? "no"} rows, not ${count}`);
+  if (restored.schemaVersion !== manifest.schemaVersion) {
+    problems.push(`the schema number is ${restored.schemaVersion ?? "missing"}, not ${manifest.schemaVersion ?? "missing"}`);
+  }
+  const points = manifest.qdrant?.points;
+  if (points !== undefined) {
+    const least = Math.min(points.before, points.after);
+    const most = Math.max(points.before, points.after);
+    if (restored.points === undefined || restored.points < least || restored.points > most) {
+      problems.push(`Qdrant has ${restored.points ?? "no"} vectors, not ${least === most ? least : `${least} to ${most}`}`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(`the restored data differs from the backup manifest: ${problems.join("; ")}`);
+  }
+
+  const rows = Object.values(expected).reduce((sum, count) => sum + count, 0);
+  return [
+    `schema number: ${manifest.schemaVersion ?? "none"}`,
+    `rows: ${rows} in ${Object.keys(expected).length} tables, all as in the manifest`,
+    ...(points !== undefined ? [`vectors: ${restored.points}, as in the manifest`] : []),
+  ];
+}
+
 export async function runRestoreSmoke(input: RunRestoreSmokeInput) {
   try {
     await input.startEnvironment();
@@ -216,6 +298,8 @@ export async function runRestoreSmoke(input: RunRestoreSmokeInput) {
     if (input.restoreQdrant) {
       await input.restoreQdrant();
     }
+    // Before the app starts, because it may migrate and write.
+    await input.checkContents?.();
     await input.startApp();
 
     const searchResults = await input.callSearch();
@@ -252,6 +336,10 @@ export function readRestoreSmokeToolResult(result: Record<string, unknown>): Rec
   const content = result.structuredContent;
   if (result.isError || typeof content !== "object" || content === null || Array.isArray(content) || !("ok" in content) || content.ok !== true) {
     throw new Error("restore smoke MCP tool call failed");
+  }
+  // The server then answers from the text alone, so the restored vectors were not used.
+  if ("vectorSearchUnavailable" in content && content.vectorSearchUnavailable) {
+    throw new Error("the restored server cannot search the vectors; its log says why (search.vector_failed)");
   }
   return content as Record<string, unknown>;
 }

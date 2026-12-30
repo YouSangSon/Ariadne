@@ -9,8 +9,8 @@
 // election or find-then-update races.
 //
 // Caller decides cadence (setInterval, cron, or one-shot). Default policy
-// per design doc §10: scan up to 100 rows per cycle, fail-mark after 5
-// attempts so ops can investigate.
+// per design doc §10: scan up to 100 rows per cycle, fail-mark after
+// about a day of attempts so ops can investigate.
 
 import type { Logger } from "../ports/logger.js";
 import type { MemoryArchiveRepository, PendingQdrantCleanup } from "../ports/memory-archive.js";
@@ -24,6 +24,8 @@ export type RunOutboxSweepInput = {
   batchSize?: number;
   maxAttempts?: number;
   now?: () => Date;
+  // Ends the sweep after the organization that is running. The other claimed rows come back when their claim runs out.
+  signal?: AbortSignal;
 };
 
 export type SweepResult = {
@@ -34,7 +36,8 @@ export type SweepResult = {
 };
 
 const DEFAULT_BATCH_SIZE = 100;
-const DEFAULT_MAX_ATTEMPTS = 5;
+// About a day at the 5 minute cap of the backoff, so an outage overnight leaves nothing to repair by hand.
+const DEFAULT_MAX_ATTEMPTS = 300;
 
 export async function runOutboxSweep(
   input: Readonly<RunOutboxSweepInput>,
@@ -58,6 +61,7 @@ export async function runOutboxSweep(
   let failed = 0;
 
   for (const rows of groupRowsByOrganization(pending).values()) {
+    if (input.signal?.aborted) break;
     const outcome = await sweepBatch(input, rows, maxAttempts);
     cleaned += outcome.cleaned;
     retried += outcome.retried;

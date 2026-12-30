@@ -23,6 +23,37 @@ afterEach(async () => {
   );
 });
 
+describe("startOperatorServer token warnings", () => {
+  const strong = "s".repeat(32);
+
+  it.each([
+    ["short and unbound", "0.0.0.0", ["short"], { unbound: 1, short: 1 }],
+    ["unbound", "0.0.0.0", [strong, { token: strong, organizationId: "team" }], { unbound: 1, short: 0 }],
+    ["strong and bound", "0.0.0.0", [{ token: strong, organizationId: "team" }], null],
+    ["on this machine only", "127.0.0.1", ["short"], null],
+  ])("tokens that are %s", async (_name, host, bearerTokens, expected) => {
+    const logger = buildLogger();
+    const server = startOperatorServer({
+      config: { ...buildTestConfig(), host },
+      registry: {} as ToolRegistry,
+      logger,
+      bearerTokens,
+      dependencyProbes: {},
+      backgroundQueueMetrics: null,
+      oauthProtectedResource: null,
+      oauthTokenVerifier: null,
+      backgroundWorkerStarter: vi.fn().mockResolvedValue({ startedWorkers: [], stop: async () => {} }),
+      probePool: buildProbePool(),
+    });
+    servers.push(server);
+    if (!server.address()) await once(server, "listening");
+
+    const warned = vi.mocked(logger.warn).mock.calls.filter(([fields]) => (fields as { event?: string }).event === "auth.weak_tokens");
+    expect(warned.map(([fields]) => fields)).toEqual(expected ? [{ event: "auth.weak_tokens", ...expected }] : []);
+    expect(JSON.stringify(warned)).not.toContain("sss");
+  });
+});
+
 describe("startOperatorServer background worker startup", () => {
   it("logs worker startup failures and still serves HTTP", async () => {
     const startBackgroundWorkers = vi

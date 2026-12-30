@@ -63,6 +63,8 @@ parallax ui
 parallax ui --report <report-id> --port 3717
 ```
 
+UI에는 로그인이 없습니다. `127.0.0.1`에서만 열리지만, 실행하는 동안 같은 컴퓨터의 모든 사용자가 인덱스와 보고서를 읽을 수 있습니다. 여러 사람이 함께 쓰는 컴퓨터에서는 실행하지 마세요.
+
 UI는 선택한 영향 경로, 필터, 정책 프리셋을 URL에 남깁니다. 툴바에서 현재 화면을 JSON, 영향 경로 CSV, PNG/SVG 영향 맵으로 내보낼 수 있습니다.
 
 같은 흐름을 MCP와 CI까지 이어서 보려면 [시작하기](docs/getting-started.ko.md)를 읽으세요.
@@ -95,9 +97,13 @@ steps:
       category: parallax-pr
 ```
 
-`<ref>`에는 Ariadne 태그나 커밋 SHA를 넣습니다. action은 `npx parallax`를 호출하므로 이 단계 전에 CLI를 설치해야 합니다. 예를 들어 Ariadne를 체크아웃하고 `packages/code`에서 `npm ci && npm run build`를 실행한 뒤 `npm link`를 실행합니다. 이 단계를 빼면 `npx`가 npm registry에서 `parallax`라는 이름의 다른 패키지를 내려받으려 합니다.
+`<ref>`에는 Ariadne 태그나 커밋 SHA를 넣습니다. action은 `PATH`에 있는 `parallax` 명령을, 없으면 `node_modules/.bin`의 것을 실행하므로 이 단계 전에 CLI를 설치해야 합니다. 예를 들어 Ariadne를 체크아웃하고 `packages/code`에서 `npm ci && npm run build`를 실행한 뒤 `npm link`를 실행합니다. 이 단계를 빼면 action이 종료 코드 2로 실패합니다. npm의 `parallax` 패키지는 이 도구가 아니므로 `npx`를 쓰지 않습니다.
 
 action에는 `changed`(쉼표로 구분한 파일 목록)나 `base`(필요하면 `head`도)를 넘깁니다. 그 밖의 입력은 `query`, `budget`, `sarif-output`, `sarif-category`, `fail-on`입니다. 결과가 있어도 업로드 단계가 실행되어야 하면 `fail-on: none`을 유지하고, job을 실패시키는 단계는 `parallax analyze --base <sha> --fail-on proven`처럼 따로 둡니다.
+
+checkout 단계의 `fetch-depth: 0`은 그대로 둡니다. 이력이 없으면 Parallax가 base 커밋과 비교할 수 없어 종료 코드 2로 멈춥니다.
+
+처음에는 `fail-on: none`으로 두고 한동안 보고서만 확인합니다. 그다음 `--fail-on proven`으로 막습니다. 영향 분석이 모든 의존 관계를 찾지는 못하므로, main 브랜치나 야간 작업에서 전체 테스트도 정기적으로 실행합니다.
 
 ### Git hook
 
@@ -141,6 +147,7 @@ parallax workspace contract-diff --contract openapi.yaml --name platform --json
 | 명령 | 역할 |
 | :--- | :--- |
 | `remember` / `retract` | entity에 대한 fact를 기록하거나 철회 |
+| `forget` | fact와 그 글을 완전히 삭제 |
 | `recall` | entity, attribute, 키워드, 의미 유사도로 fact 조회 |
 | `branch` / `merge` | 데이터를 복사하지 않고 추론 흐름을 나누고 합침 |
 | `trace` | fact의 출처 사슬을 따라감 |

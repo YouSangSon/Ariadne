@@ -65,15 +65,11 @@ Requires Docker (for Postgres + Qdrant) and Node.js ≥ 22.
 git clone https://github.com/YouSangSon/Ariadne.git
 cd Ariadne/packages/memory
 
-# 1. Copy the local development template and review its credentials.
-#    OPENAI_API_KEY is only needed with EMBEDDING_PROVIDER=openai.
-cp .env.example .env
-${EDITOR:-nano} .env
-
-# 2. Bring up Postgres + Qdrant + run migrations + build.
+# 1. Create .env with random credentials, bring up Postgres + Qdrant,
+#    run migrations and build.
 ./install.sh
 
-# 3. Add the generated configuration to your MCP client:
+# 2. Add the generated configuration to your MCP client:
 cat .akasha/mcp/claude-desktop.json
 cat .akasha/mcp/codex.toml
 
@@ -95,8 +91,8 @@ npm run start:server
 ```
 
 See [client integration recipes](docs/integrations.md) for configuration details.
-Default Compose credentials are for local development; replace them before
-exposing the service to other machines.
+To change a setting, for example `EMBEDDING_PROVIDER=openai` with an
+`OPENAI_API_KEY`, edit `.env` and run `./install.sh` again.
 
 <a id="features"></a>
 ## Features
@@ -120,7 +116,9 @@ depends on your configuration, backups, and workload checks:
   audit failures are logged. Configurable per-token HTTP limits are process-local.
 - **Dual MCP transports plus JSON HTTP.** MCP clients can use stdio or
   Streamable HTTP at `POST /mcp`; scripts and non-MCP clients can keep using
-  JSON HTTP under `/v1/*`.
+  JSON HTTP under `/v1/*`. The server speaks MCP versions 2025-11-25, 2025-06-18,
+  2025-03-26, 2024-11-05 and 2024-10-07. A client of 2026-07-28 works when it can fall
+  back to `initialize`, as that version describes.
 - **Memory governance UI.** Operators can review, edit, tag, and archive
   records from the static `/admin/memory` shell while all data calls still go
   through the authenticated `/v1/*` API.
@@ -164,7 +162,7 @@ the connected client advertises those capabilities.
 | `update_memory` | Edit one canonical record and refresh its vector state | `POST /v1/memory/update` |
 | `delete_memory` | Governance archive of one record plus vector cleanup | `POST /v1/memory/delete` |
 | `tag_memory` | Replace governance tags on one record | `POST /v1/memory/tag` |
-| `unarchive_memory` | Restore archived records for forensic recovery | `POST /v1/memory/unarchive` |
+| `unarchive_memory` | Restore archived records, or undo an edit | `POST /v1/memory/unarchive` |
 | `list_audit_log` | Read the audit trail for compliance / debugging | `POST /v1/audit/list` |
 | `start_goal_run` | Start a persistent objective with optional termination criteria | `POST /v1/goal-run/start` |
 | `record_iteration` | Append an attempt/outcome and optionally pin linked memories | `POST /v1/goal-run/iteration` |

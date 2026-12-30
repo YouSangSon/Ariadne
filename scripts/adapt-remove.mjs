@@ -11,5 +11,5 @@ try {
   console.log(`adapt-remove: target=${target} restored=${result.restored} removed=${result.removed} kept=${result.kept}`)
 } catch (error) {
   console.error(`adapt-remove: ${error.message}`)
-  process.exit(1)
+  process.exit(error.exitCode ?? 1)
 }

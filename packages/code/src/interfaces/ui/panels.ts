@@ -29,15 +29,14 @@ export function renderImpactSummaryPanel(snapshot: UiSnapshot, m: UiMessages): s
     return `<span class="confidence-meter confidence-${escapeHtml(confidence)}"><b>${count}</b>${escapeHtml(confidence)}</span>`;
   }).join('');
   const laneRows = impactLanes.map((lane) => {
-    const selectableAttrs = lane.topPath
-      ? ` tabindex="0" role="button" data-impact-path="${escapeHtml(lane.topPath)}" data-filter-text="${escapeHtml(`${lane.label} ${lane.summary} ${lane.topPath}`)}"`
-      : ` data-filter-text="${escapeHtml(`${lane.label} ${lane.summary}`)}"`;
+    const selectableAttrs = lane.topPath ? ` tabindex="0" role="button" data-impact-path="${escapeHtml(lane.topPath)}"` : '';
+    const filterText = [lane.label, lane.summary, lane.topPath].filter(Boolean).join(' ');
     return `
-      <li class="impact-lane impact-lane-${escapeHtml(lane.tone)}${lane.topPath ? ' selectable-impact' : ''}"${selectableAttrs}>
+      <li class="card-item" data-filter-text="${escapeHtml(filterText)}"><div class="impact-lane impact-lane-${escapeHtml(lane.tone)}${lane.topPath ? ' selectable-impact' : ''}"${selectableAttrs}>
         <span>${escapeHtml(lane.label)}</span>
         <b>${escapeHtml(String(lane.count))}</b>
         <small>${escapeHtml(lane.summary)}</small>
-      </li>
+      </div></li>
     `;
   }).join('');
   const changedPreview = report.changed.slice(0, 4).map((entity) => `
@@ -48,14 +47,14 @@ export function renderImpactSummaryPanel(snapshot: UiSnapshot, m: UiMessages): s
     </li>
   `).join('');
   const affectedPreview = affectedFiles.map((item, index) => `
-    <li class="priority-row selectable-impact" tabindex="0" role="button" data-impact-path="${escapeHtml(item.path)}" data-filter-text="${escapeHtml(`${item.path} ${item.reason} ${item.confidence}`)}">
+    <li class="card-item" data-filter-text="${escapeHtml(`${item.path} ${item.reason} ${item.confidence}`)}"><div class="priority-row selectable-impact" tabindex="0" role="button" data-impact-path="${escapeHtml(item.path)}">
       <b>${index + 1}</b>
       <span>
         <strong>${escapeHtml(item.path)}</strong>
         <small>${escapeHtml(item.reason)}</small>
       </span>
       <em class="badge confidence-${escapeHtml(item.confidence)}">${escapeHtml(item.confidence)}</em>
-    </li>
+    </div></li>
   `).join('');
 
   return `
@@ -184,21 +183,21 @@ export function renderImpactTriageStrip(snapshot: UiSnapshot, m: UiMessages): st
         <p>${escapeHtml(riskDetail)}</p>
       </div>
       <ol class="triage-flow">
-        <li class="triage-step triage-step-changed">
+        <li class="card-item"><div class="triage-step triage-step-changed">
           <span>${escapeHtml(m.changedRoot)}</span>
           <strong title="${escapeHtml(primaryChange)}">${escapeHtml(shortenMiddle(primaryChange, 44))}</strong>
           <small>${escapeHtml(String(report.changedCount))} ${escapeHtml(m.changedInput)}</small>
-        </li>
-        <li class="triage-step triage-step-affected${topTargetPath ? ' selectable-impact' : ''}"${topTargetAttrs}>
+        </div></li>
+        <li class="card-item"><div class="triage-step triage-step-affected${topTargetPath ? ' selectable-impact' : ''}"${topTargetAttrs}>
           <span>${escapeHtml(m.affectedTargets)}</span>
           <strong>${escapeHtml(String(report.affectedCount))} ${escapeHtml(m.targets)}</strong>
           <small title="${escapeHtml(topTarget)}">${escapeHtml(shortenMiddle(topTarget, 58))}</small>
-        </li>
-        <li class="triage-step triage-step-action${nextActionPath ? ' selectable-impact' : ''}"${nextActionAttrs}>
+        </div></li>
+        <li class="card-item"><div class="triage-step triage-step-action${nextActionPath ? ' selectable-impact' : ''}"${nextActionAttrs}>
           <span>${escapeHtml(m.nextVerification)}</span>
           <strong title="${escapeHtml(nextActionLabel)}">${escapeHtml(shortenMiddle(nextActionLabel, 44))}</strong>
           <small title="${escapeHtml(nextCommand ?? '')}">${escapeHtml(nextCommand ? shortenMiddle(nextCommand, 64) : m.noVerificationActionShort)}</small>
-        </li>
+        </div></li>
       </ol>
     </section>
   `;

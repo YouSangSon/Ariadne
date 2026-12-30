@@ -15,9 +15,12 @@ export type MemoryRepository = {
 };
 
 export type CanonicalMemoryRepository = {
+  // With onIdentical, an active memory that this save would only repeat is returned instead of a second row,
+  // and onIdentical runs in place of beforeCommit.
   addMemory(
     input: AddMemoryInput,
     beforeCommit?: (record: SearchMemoryResult) => Promise<void>,
+    onIdentical?: (found: { indexPending: boolean }) => void,
   ): Promise<SearchMemoryResult>;
   searchMemory(input: SearchMemoryInput): Promise<SearchMemoryResult[]>;
   listMemory(
@@ -65,6 +68,8 @@ export type CanonicalMemoryRepository = {
       id: number;
       organizationId: string;
       revalidation?: MemoryRevalidation | null;
+      /** Written unchecked: what an undone edit had may name a memory that is gone by now. */
+      restoredRevalidation?: MemoryRevalidation | null;
       expectedRecordDigest?: string;
       kind?: MemoryType;
       title?: string | null;
@@ -74,7 +79,8 @@ export type CanonicalMemoryRepository = {
       durability?: Durability;
       tags?: string[];
     },
-    beforeCommit?: (record: SearchMemoryResult) => Promise<void>,
+    // `previousArchiveId` names the archived copy of the text that this edit replaced.
+    beforeCommit?: (record: SearchMemoryResult, previousArchiveId?: number) => Promise<void>,
   ): Promise<SearchMemoryResult | null>;
   archiveMemoryRecord(
     input: {

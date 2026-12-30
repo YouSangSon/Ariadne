@@ -109,7 +109,7 @@ git -C "$(git -C ../my-app rev-parse --show-toplevel)" apply "$PWD/fix/change.pa
 - **재개:** `run`과 `resume`은 한 번에 모델을 최대 한 번 부른다. 중간에 죽었으면 `resume`이 남은 변경을 새 사본으로 옮기고, 결과를 모르는 명령의 목록을 모델에게 주어 이어서 할지 판단하게 한다. 검사 중에 죽었거나 검사의 샌드박스가 뜨지 못했으면 모델을 부르지 않고 다시 검사한다. 단, 그 검사가 실패하면 모델을 부른다. 변경을 저장하지 못하면 모델이 쓰던 폴더를 지우지 않고 `blocked`로 끝내며, 원인을 고치고 그 폴더에서 나온 뒤 `resume`하면 모델을 부르지 않고 다시 저장한다. `status`의 `next_calls`에 이유가 나온다.
 - **비용:** 호출 한 번은 남은 예산의 절반까지만 쓴다. 비용을 확인하지 못한 호출은 그 몫을 모두 쓴 것으로 계산한다.
 - **시간:** 모델 호출과 검사는 각각 30분까지다. `--timeout-seconds`로 바꾼다(최대 3600). `resume`은 새 값을 주지 않으면 그 값을 그대로 쓴다.
-- **출력과 디스크:** 모델 호출이나 검사가 64 MiB 넘게 출력하면 멈추고, 그 로그는 끝의 1 MiB만 남긴다. 이유는 `status`에 나온다. 바뀐 코드의 검사에서 이런 일이 생기면 `resume`은 같은 검사를 다시 돌리지 않고 모델에게 이유를 알린다. 모델이나 검사가 만드는 파일의 크기는 제한하지 않지만, 작업 폴더가 있는 디스크의 빈 공간이 1 GiB보다 적어지면 멈춘다. 임시 폴더는 `/tmp` 아래에 있다. 그곳이 다른 디스크이면 빈 공간을 살피지 않는다. patch는 256 MiB까지 담으며, 그보다 큰 변경은 저장하지 못한다.
+- **출력과 디스크:** 모델 호출이나 검사가 64 MiB 넘게 출력하면 멈추고, 그 로그는 끝의 1 MiB만 남긴다. 이유는 `status`에 나온다. 바뀐 코드의 검사에서 이런 일이 생기면 `resume`은 같은 검사를 다시 돌리지 않고 모델에게 이유를 알린다. 모델이나 검사가 만드는 파일의 크기는 제한하지 않지만, 작업 폴더가 있는 디스크의 빈 공간이 1 GiB보다 적어지면 멈춘다. 공간을 비우고 `resume`하면 멈춘 단계만 다시 한다. 사본을 지우자 공간이 돌아오면 검사가 스스로 디스크를 채운 것이므로 실패한 검사로 센다. 임시 폴더는 `/tmp` 아래에 있다. 그곳이 다른 디스크이면 빈 공간을 살피지 않는다. patch는 256 MiB까지 담으며, 그보다 큰 변경은 저장하지 못한다.
 
 검사가 통과했다는 것이 목표를 이뤘다는 증명은 아니다. 결과의 `check_before`가 `passed`면 고치기 전에도 통과하던 검사이므로, 기존 동작을 깨지 않았다는 것만 알 수 있다. 모델은 시험 파일이나 시험이 부르는 코드를 고쳐 검사를 통과시킬 수도 있다. `tests_changed`와 patch를 읽고 적용한다.
 
@@ -119,7 +119,7 @@ git -C "$(git -C ../my-app rev-parse --show-toplevel)" apply "$PWD/fix/change.pa
 - 모델이 띄워 둔 서버가 검사에 대신 답하지 않도록, 그 시도의 폴더에서 돌고 있는 프로세스를 검사 전에 끝낸다. 터미널에서 연 프로세스는 끝내지 않고 멈춰서 알린다. `ariadne-copies/`를 편집기로 열어 두면 편집기가 끝날 수 있다. `lsof`로 찾으므로 `lsof`가 없거나 다른 폴더로 옮겨 간 프로세스는 남을 수 있다.
 - 홈에 설치한 도구는 실행 중인 Node와 그 전역 패키지를 빼고 읽지 못한다. conda처럼 공유 라이브러리를 함께 쓰는 Node도 실행되지 않을 수 있다. 그런 도구가 필요한 검사는 고치기 전 검사부터 실패한다.
 - 악의적인 저장소를 막는 경계는 아니다. 모델의 실수와 검사 우회를 막는 장치다.
-- macOS에서 확인했다. Linux에서는 실제 샌드박스로 확인하지 않았다.
+- macOS에서 확인했다. Linux에서는 실제 샌드박스로 확인하지 않았다. `PATH`에 `srt` 0.0.84가 있으면 `node --test tests/change-task.test.mjs`가 실제 샌드박스에서도 확인한다. 검사가 홈과 저장소를 읽거나, 자기 폴더 밖에 쓰거나, 외부 네트워크에 접속하면 실패하는 시험이다. `srt`가 없으면 이 시험을 건너뛴다.
 
 상태는 보고서 작업과 같다. `unknown`이면 `resume`이 남은 모델 프로세스를 끝내고 이어 간다. `stale`은 완료한 뒤 `change.patch`가 바뀌었다는 뜻이고, `resume`이 검사한 patch로 되돌린다. 기록과 모델의 명령 로그는 `<workspace>/.ariadne-task/`에 남는다. 사본은 `<workspace>/ariadne-copies/`에 만들고 다 쓰면 지운다. 중간에 죽어서 남은 사본은 `resume`이 지운다.
 
@@ -143,6 +143,34 @@ node /path/to/Ariadne/bin/Ariadne.mjs memory init --project my-project --organiz
 ```
 
 이 명령은 대상 저장소의 `.akasha/`에 MCP 서버 래퍼와 세션 시작·종료 훅 스크립트를 만든다. 래퍼는 이 Ariadne 설치와 루트 `.env`를 가리키고, 상대 경로 읽기는 대상 저장소를 기준으로 한다. 자격 증명은 실행할 때 읽으며 생성한 설정 파일에 값을 넣지 않는다.
+
+## 회사 네트워크와 외부 접속 주소
+
+제품이 직접 접속하는 외부 주소다. PostgreSQL·Qdrant·게이트웨이로 직접 지정한 주소는 여기에 더해진다.
+
+| 언제 | 주소 | 보내는 내용 |
+| --- | --- | --- |
+| `git clone`, `git pull` | `github.com` | 소스 요청 |
+| `npm run setup`, `srt` 설치 | `registry.npmjs.org` | 패키지 이름과 버전 |
+| `npm run verify` | `registry.npmjs.org` | 취약점 확인용 패키지 이름과 버전 |
+| `task` | Claude Code가 쓰는 주소. 주로 `api.anthropic.com` | 목표와 자료, 또는 모델이 연 파일 |
+| 메모리, `EMBEDDING_PROVIDER=transformers`(기본값) | 처음 쓸 때 `huggingface.co`와 그곳이 넘겨 주는 다운로드 주소 | 모델 이름. 본문은 컴퓨터 밖으로 나가지 않는다 |
+| Docker Compose로 메모리를 쓸 때 | 이미지는 `registry-1.docker.io`, `auth.docker.io`와 [Docker의 다운로드 주소](https://docs.docker.com/desktop/setup/allow-list/). 서비스 이미지를 만들 때는 `deb.debian.org`와 `registry.npmjs.org` | 이미지와 패키지의 이름과 버전 |
+| 메모리, `EMBEDDING_PROVIDER=openai` | `api.openai.com` | 메모리 본문과 검색어 |
+| `code reflect`에서 `anthropic:`·`openai:` 모델을 고른 경우 | `api.anthropic.com` 또는 `api.openai.com` | 요약할 사실. 비밀값은 가린다. 기본값은 이 컴퓨터의 Ollama다 |
+
+로그인과 사용 통계를 포함한 Claude Code의 주소는 [Claude Code 문서](https://code.claude.com/docs/en/network-config#network-access-requirements)에 있다.
+
+**프록시 뒤에서 `task` 쓰기.** `task`를 실행하는 셸에 변수를 설정한다. 모델 프로그램만 이 값을 받는다. `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`(소문자도 가능), `NODE_EXTRA_CA_CERTS`, `CLAUDE_CODE_CERT_STORE`, `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`(키 파일의 경로), `ANTHROPIC_BASE_URL`이다.
+
+- API 키, 토큰, 클라이언트 키의 암호는 넘기지 않는다. 대신 Claude Code에 로그인한다. 별도 토큰이 필요한 게이트웨이는 `task`에서 쓸 수 없다.
+- `ANTHROPIC_BASE_URL`을 설정하면 모델 요청과 그 안의 자료가 그 주소로 간다. Claude Code 로그인 정보를 맡겨도 되는 주소만 쓴다.
+- 검사는 이 변수를 받지 않는다. `--repo` 작업에서는 모델이 실행한 명령이 읽을 수 있으므로 프록시 주소와 `ANTHROPIC_BASE_URL`에 비밀번호를 넣지 않는다.
+- 회사 프록시의 주소를 직접 쓴다. 이 컴퓨터에서 듣는 프록시(`127.0.0.1`)를 쓰면 모델이 실행한 명령과 검사도 그 프록시에 요청할 수 있다. 둘 다 로컬 서비스에 접속할 수 있으므로 외부 네트워크가 열린다.
+
+**프록시 뒤에서 다른 명령 쓰기.** `npm`과 `git`은 각자의 프록시 설정을 읽는다. 메모리 서비스와 `code reflect`에서는 [`NODE_USE_ENV_PROXY=1`](https://nodejs.org/api/cli.html#node_use_env_proxy1)을 줘야 Node.js가 프록시 변수를 쓴다. 로컬 서비스는 `localhost,127.0.0.1`처럼 `NO_PROXY`에 넣는다. 회사 인증서는 `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`으로 지정한다.
+
+**인터넷 없이 쓰기.** 인터넷이 되는 컴퓨터에서 메모리 서비스를 한 번 실행해 모델을 내려받고, `packages/memory/node_modules/@huggingface/transformers/.cache`를 다른 컴퓨터의 같은 위치로 복사한다. `npm run setup`은 이 폴더를 다시 설치하므로 그 뒤에는 캐시도 다시 복사한다. Docker Compose를 쓰면 [인터넷 없이 설치하기](../packages/memory/docs/deployment.ko.md#인터넷-없이-설치하기)를 따른다.
 
 ## 에이전트 클라이언트 연결
 
@@ -245,9 +273,66 @@ node scripts/verify.mjs
 node scripts/install.mjs
 ```
 
-설치 버전은 `manifest.json`과 프로젝트 `AGENTS.md`의 마커(`<!-- harness:begin v0.1.0 -->`)에 기록된다. `install.mjs`는 `--global-pointer` 없이 실행해도 전에 넣은 전역 마커 블록을 함께 갱신하고, 새 버전에서 빠진 파일을 지운다. 사용자가 지운 블록은 되살리지 않고, 블록 안을 고쳤으면 갱신하지 않고 알린다. 전역 규칙은 블록 밖에 쓴다. 파일 해시를 기록하지 않던 이전 설치본에서 처음 갱신할 때는 고친 파일과 블록을 구분하지 못하고 덮어쓴다. 고친 내용이 있으면 먼저 옮긴다. 설치 경로를 둘 이상 쓰면 Codex 전역 블록은 내용이 같아 어느 설치본의 것인지 구분하지 못한다.
+설치 버전은 `manifest.json`과 프로젝트 `AGENTS.md`의 마커(`<!-- harness:begin v0.1.0 -->`)에 기록된다. `install.mjs`는 `--global-pointer` 없이 실행해도 전에 넣은 전역 마커 블록을 함께 갱신하고, 새 버전에서 빠진 파일을 지운다. 사용자가 지운 블록은 되살리지 않고, 블록 안을 고쳤으면 갱신하지 않고 알린다. 전역 규칙은 블록 밖에 쓴다. 파일 해시를 기록하지 않던 이전 설치본에서는 고친 파일을 구분하지 못한다. 그래서 처음 갱신할 때 바꾸거나 지울 파일을 모두 설치 경로의 `backup/files/`에 복사하고 목록을 보여 준다. 그곳에 다른 내용의 사본이 이미 있으면 덮어쓰지 않고 `backup/files.2/`처럼 새 폴더에 남긴다. 이때 전역 블록 안을 고친 내용은 덮어쓰므로 먼저 옮긴다. 설치 경로를 둘 이상 쓰면 Codex 전역 블록은 내용이 같아 어느 설치본의 것인지 구분하지 못한다.
 
 각 프로젝트에서 `adapt-apply.mjs --target <프로젝트>`를 다시 실행하면 마커 블록이 새 버전으로 바뀐다. `--verify-cmd`를 생략하면 저장된 검증 명령을 유지한다.
+
+### 이전 버전으로 돌아가기
+
+갱신하기 전에 커밋(`git rev-parse HEAD`)을 적어 두고, 메모리 DB와 `.parallax`를 [백업](#데이터-보존과-복구)한다. 돌아가는 순서는 다음과 같다.
+
+1. 메모리 서비스와 worker, Ariadne를 쓰는 에이전트 세션을 멈춘다.
+2. 그 커밋으로 돌아가 다시 빌드한다.
+
+   ```sh
+   cd /path/to/Ariadne
+   git checkout <commit>
+   npm run setup
+   node scripts/verify.mjs
+   ```
+
+3. 공통 규칙을 설치했다면 `node scripts/install.mjs`를 다시 실행한다. 프로젝트마다 `adapt-apply.mjs`도 다시 실행한다.
+4. 데이터를 확인한다. 새 버전이 형식을 바꿨을 수 있고, 되돌려 주는 기능은 없다.
+
+| 데이터 | 이전 버전의 동작 | 이어 가는 방법 |
+| --- | --- | --- |
+| 메모리 DB | `memory migrate`가 더 새로운 스키마를 거절하고 두 버전을 알려 준다 | 갱신 전에 만든 백업을 [복원](../packages/memory/docs/deployment.ko.md#재해-복구)한다. 그 뒤에 저장한 메모리는 새 DB에만 있다 |
+| `.parallax/impact.db` | 더 새로운 스키마에는 쓰기를 거절하고 두 버전을 알려 준다 | [업그레이드 전에 만든 복사본](../packages/code/docs/operations.ko.md#스키마-업그레이드-전-복사본)을 쓴다 |
+| `task` 폴더 | 버전 번호가 더 높은 기록을 거절하고 아무것도 바꾸지 않는다 | 새 버전에서 작업을 마치거나 새로 시작한다 |
+
+`git switch main`으로 최신 버전에 돌아온다.
+
+## 종료 코드
+
+| 코드 | 뜻 |
+| --- | --- |
+| `0` | 성공 |
+| `1` | 실행했지만 성공이 아니다. 검사가 실패했거나, 작업을 끝내지 못했거나, 파일을 쓰지 못했다 |
+| `2` | 잘못 썼거나 시작하지 못했다. 모르는 명령이나 옵션, 빠진 값, 빌드 없음, 낮은 Node.js 버전 |
+| `128` + 시그널 번호 | 실행한 명령이 시그널로 끝났다 |
+
+실패한 명령은 이유를 stderr에 쓴다. 다음 명령은 다르다.
+
+| 명령 | 차이 |
+| --- | --- |
+| `setup`, `verify` | `npm`이 실패하면 그 종료 코드를 그대로 전한다. `npm`이 없으면 Node.js 오류 내용과 함께 `1`로 끝난다 |
+| `code` | `analyze`가 영향받는 파일을 찾아도 `1`이다. 오류는 모두 `2`다. [코드 CLI 참조](../packages/code/docs/cli-reference.ko.md)를 본다 |
+| `ontology`, `eval`, `skills` | 오류는 모두 `2`다 |
+| `context` | 잘못된 옵션을 포함해 오류는 `1`이다. `--root`가 폴더가 아니면 `2`다. 모르는 `--budget`은 `standard`로 읽는다 |
+| `task` | `blocked`·`stopped`·`stale`로 끝나면 `1`, 실행을 거절하면 `2`다 |
+
+## 공개 인터페이스와 버전
+
+아직 출시한 버전이 없다. 첫 출시부터 버전 번호는 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다. 주 버전이 0인 동안에는 어느 출시에서나 호환되지 않는 변경이 있을 수 있다. 그런 변경과 해야 할 일은 변경 기록에 적는다.
+
+공개 인터페이스는 다음과 같다.
+
+- `node bin/Ariadne.mjs --help`에 나오는 명령과 옵션, 위의 종료 코드
+- `task`, `eval`, `ontology`, `skills`가 출력하는 JSON의 필드
+- 코드 분석의 [명령](../packages/code/docs/cli-reference.ko.md), [MCP 도구](../packages/code/docs/mcp.ko.md), [보고서 형식](../packages/code/docs/report-schema.ko.md)
+- 메모리 서비스의 [HTTP·MCP 계약](../packages/memory/CONTRACTS.md)과 [환경 변수](../packages/memory/docs/configuration.ko.md)
+
+나머지는 어느 버전에서나 바뀔 수 있다. 메시지 문구, 소스에서 직접 import하는 파일, `runtime/`, `contracts/`, DB·`.ariadne-task/`·`manifest.json`의 형식이 그렇다.
 
 ## 제거
 
@@ -280,11 +365,12 @@ node scripts/install.mjs
 
 ## 의존성 갱신 PR
 
-`.github/dependabot.yml`은 매주 npm(`packages/memory`, `packages/code`), Go(`runtime/go`), Cargo(`runtime/rust`), GitHub Actions의 갱신 PR을 연다. minor와 patch는 생태계별 PR 하나로 묶고 major는 따로 연다. 고정된 계약에 닿는 PR은 아래 단계를 같은 PR에서 마친다.
+`.github/dependabot.yml`은 매주 npm(`packages/memory`, `packages/code`), Go(`runtime/go`), Cargo(`runtime/rust`), GitHub Actions의 갱신 PR을 연다. 메모리 서비스의 컨테이너 이미지는 직접 올린다. minor와 patch는 생태계별 PR 하나로 묶고 major는 따로 연다. 고정된 계약에 닿는 PR은 아래 단계를 같은 PR에서 마친다.
 
 - **모든 갱신 PR:** Verify의 `commit-req-invariant`는 `Signed-off-by: dependabot[bot] <support@github.com>` 줄이 있는 커밋을 `REQ:` 줄 없이 통과시킨다. 봇 커밋은 고치지 않는다. 같은 PR에 사람이 더하는 커밋에는 `REQ:` 줄을 둔다. Verify는 main의 최근 커밋 20개도 읽으므로 squash merge 메시지에 서명 줄을 남기거나 `REQ: none (dependency update)`를 넣는다. GitHub의 Update branch 버튼은 REQ 줄 없는 merge 커밋을 만들어 Verify를 실패시키므로 쓰지 않는다. 봇 커밋만 있는 PR은 `@dependabot rebase` 댓글로, 사람 커밋을 더한 PR은 직접 rebase해 `--force-with-lease`로 push한다.
 - **Memory npm:** `packages/memory/package-lock.json`의 SHA-256이 Memory 골든 `http`·`mcp`·`oauth`의 출처 정보에 들어 있어 Verify가 실패한다. 세 생성기를 `--check`로 실행해 차이가 해시 한 줄뿐이면 `--write`로 갱신한다. 다른 줄도 바뀌었다면 Node 동작이 바뀐 것이므로 Go 구현과 해당 README를 함께 검토한다. 명령은 `contracts/memory/*-node-v1/README.md`에 있다.
 - **Go:** `golang.org/x/text`가 바뀌면 `contracts/ontology/unicode-17/license-provenance.json`의 버전 URL도 함께 고친다. 새 버전의 라이선스 본문이 기록한 해시와 같은지 먼저 확인한다. URL이 맞지 않으면 Go 테스트가 실패한다.
+- **이미지:** 갱신 PR은 Dockerfile이나 Compose 파일만 바꾼다. 같은 PR에서 `.github/workflows/memory.yml`의 같은 이미지도 바꿔 배포하는 버전을 CI가 시험하게 한다. Qdrant는 `@qdrant/js-client-rest`와 함께 올린다. PostgreSQL의 새 주 버전은 이전 버전의 데이터 폴더를 읽지 못하므로 [데이터를 먼저 옮긴다](https://www.postgresql.org/docs/current/upgrading.html).
 - **보안 갱신:** 취약점 alert와 보안 갱신 PR은 저장소 설정에서 Dependabot alerts와 security updates를 켜야 열린다. 이 파일은 정기 버전 갱신만 정한다.
 
 ## 여러 세션을 함께 쓸 때

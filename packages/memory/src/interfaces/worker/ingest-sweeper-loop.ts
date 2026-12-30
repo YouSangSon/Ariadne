@@ -2,8 +2,8 @@
 // calls the one-shot sweep on a fixed interval. Caller (startOperatorServer)
 // decides cadence via INGEST_SWEEP_INTERVAL_MS env, defaults to 30 s.
 //
-// Stop handle: returned `{ stop }` cancels the next tick and awaits any
-// in-flight sweep so process shutdown doesn't leave a dangling Qdrant call.
+// Stop handle: returned `{ stop }` cancels the next tick and awaits the
+// job that an in-flight sweep is working on, so process shutdown doesn't leave a dangling Qdrant call.
 //
 // Errors during sweep are logged and swallowed — the loop must not die on
 // transient infra failures. Per-job max-attempts in runIngestSweep prevents
@@ -33,14 +33,14 @@ export function startIngestSweeper(
   assertStartIngestSweeperInput(input);
   const intervalMs = resolveIntervalMs(input.intervalMs, "startIngestSweeper");
 
-  let stopped = false;
+  const stopping = new AbortController();
   let inFlight: Promise<IngestSweepResult> | null = null;
   let timer: NodeJS.Timeout | null = null;
 
   const tick = async () => {
-    if (stopped) return;
+    if (stopping.signal.aborted) return;
     const start = process.hrtime.bigint();
-    inFlight = runIngestSweep(input);
+    inFlight = runIngestSweep({ ...input, signal: stopping.signal });
     try {
       const result = await inFlight;
       input.metrics?.observeSweeperTick({
@@ -85,7 +85,7 @@ export function startIngestSweeper(
   };
 
   const schedule = () => {
-    if (stopped) return;
+    if (stopping.signal.aborted) return;
     timer = setTimeout(async () => {
       await tick();
       schedule();
@@ -103,7 +103,7 @@ export function startIngestSweeper(
 
   return {
     async stop(): Promise<void> {
-      stopped = true;
+      stopping.abort();
       if (timer) {
         clearTimeout(timer);
         timer = null;

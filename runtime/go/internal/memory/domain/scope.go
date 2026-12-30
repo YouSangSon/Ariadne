@@ -69,12 +69,38 @@ type ProtectedResource struct {
 	ScopesSupported []string
 }
 
-func (r ProtectedResource) Challenge() string {
-	return `Bearer resource_metadata="` + quoteAuthParam(r.MetadataURL) + `", scope="` + quoteAuthParam(strings.Join(r.ScopesSupported, " ")) + `"`
+// Challenge is the WWW-Authenticate value of a 401. authorization is the header of the refused request: only a token
+// that was sent can be invalid (RFC 6750, section 3.1). A nil resource means that OAuth is not configured.
+func (r *ProtectedResource) Challenge(authorization string) string {
+	challenge := "Bearer "
+	if sentBearerToken(authorization) {
+		challenge += `error="invalid_token", `
+	}
+	challenge += r.whereToSignIn()
+	if r != nil {
+		challenge += `, scope="` + quoteAuthParam(strings.Join(r.ScopesSupported, " ")) + `"`
+	}
+	return challenge
 }
 
-func (r ProtectedResource) InsufficientScope(scope string) string {
-	return `Bearer error="insufficient_scope", resource_metadata="` + quoteAuthParam(r.MetadataURL) + `", scope="` + quoteAuthParam(scope) + `"`
+// InsufficientScope is the WWW-Authenticate value of a 403 for a missing scope.
+func (r *ProtectedResource) InsufficientScope(scope string) string {
+	return `Bearer error="insufficient_scope", ` + r.whereToSignIn() + `, scope="` + quoteAuthParam(scope) + `"`
+}
+
+// whereToSignIn names a realm without OAuth, because a Bearer challenge needs at least one parameter.
+func (r *ProtectedResource) whereToSignIn() string {
+	if r == nil {
+		return `realm="akasha"`
+	}
+	return `resource_metadata="` + quoteAuthParam(r.MetadataURL) + `"`
+}
+
+// sentBearerToken is Node's /^bearer +\S/i.
+func sentBearerToken(authorization string) bool {
+	scheme, rest, spaced := strings.Cut(authorization, " ")
+	token := strings.TrimLeft(rest, " ")
+	return spaced && strings.EqualFold(scheme, "bearer") && token != "" && strings.IndexFunc(token, IsJSSpace) != 0
 }
 
 // CheckScopes returns nil when the call may proceed. A static token without a role has nil scopes and full access.
@@ -181,33 +207,32 @@ func jsonType(raw json.RawMessage, present bool) string {
 }
 
 // AuthorizeToolCall applies the MCP scope and organization checks and returns the input the tool receives.
-// The Node MCP SDK validates the tool schema first, so the gate fields are checked before the scopes. Tool
-// schemas admit only string organizationId values, so other values are left to schema validation.
-func AuthorizeToolCall(principal Principal, tool string, input map[string]json.RawMessage, resource *ProtectedResource) (map[string]json.RawMessage, error) {
+// The Node MCP SDK validates the tool schema first, so the gate fields are checked before the scopes.
+// organizationHeader holds the received x-organization-id values; principal is nil without authentication.
+func AuthorizeToolCall(principal *Principal, organizationHeader []string, tool string, input map[string]json.RawMessage, resource *ProtectedResource) (map[string]json.RawMessage, error) {
 	input = WithoutShadowingFields(input)
 	if err := CheckGateFields(tool, input); err != nil {
 		return nil, err
 	}
-	challenge, err := CheckScopes(&principal, tool, input, resource)
+	challenge, err := CheckScopes(principal, tool, input, resource)
 	if err != nil {
 		return nil, err
 	}
 	if challenge != nil {
 		return nil, &InsufficientScopeError{Challenge: *challenge}
 	}
-	if principal.Organization == "" {
+	var bound OrganizationID
+	if principal != nil {
+		bound = principal.Organization
+	}
+	organization, err := ResolveOrganization(organizationHeader, input["organizationId"], bound)
+	if err != nil {
+		return nil, err
+	}
+	if organization == "" {
 		return input, nil
 	}
-	var requested any
-	if raw, present := input["organizationId"]; present {
-		if err := json.Unmarshal(raw, &requested); err != nil {
-			return nil, err
-		}
-	}
-	if text, isString := requested.(string); isString && OrganizationID(jsTrim(text)) != principal.Organization {
-		return nil, ErrOrganizationMismatch
-	}
-	return WithOrganization(input, principal.Organization), nil
+	return WithOrganization(input, organization), nil
 }
 
 func quoteAuthParam(value string) string {

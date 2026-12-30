@@ -287,15 +287,26 @@ export function createMemoryChunkRepository(pool: PgPool): MemoryChunkRepository
       assertContextPackRunInput(input);
       const organizationId = input.organizationId.trim();
 
+      // A memory that was erased after the pack read it must not leave its text here, where no later erase finds it.
       await pool.query(
         `
+          WITH active AS (
+            SELECT id FROM memory_records
+            WHERE organization_id = $1 AND id = ANY($6::bigint[])
+            ORDER BY id FOR KEY SHARE
+          ), archived AS (
+            SELECT source_record_id AS id FROM memory_archive
+            WHERE organization_id = $1 AND source_record_id = ANY($6::bigint[])
+            ORDER BY memory_archive.id FOR KEY SHARE
+          )
           INSERT INTO context_pack_runs (
             organization_id,
             project_key,
             task,
             selected_memory_ids,
             pack_markdown
-          ) VALUES ($1, $2, $3, $4::jsonb, $5)
+          ) SELECT $1, $2, $3, $4::jsonb, $5
+          WHERE (SELECT count(*) FROM (SELECT id FROM active UNION SELECT id FROM archived) AS used) = cardinality($6::bigint[])
         `,
         [
           organizationId,
@@ -303,6 +314,8 @@ export function createMemoryChunkRepository(pool: PgPool): MemoryChunkRepository
           input.task,
           JSON.stringify(input.selectedMemoryIds),
           input.packMarkdown,
+          // A pack names a memory as <scope type>:<scope id>:<id>, and a scope id can contain a colon.
+          [...new Set(input.selectedMemoryIds.map((id) => id.slice(id.lastIndexOf(":") + 1)))],
         ],
       );
     },
