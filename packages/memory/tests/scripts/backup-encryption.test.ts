@@ -276,9 +276,9 @@ describe("backup encryption", () => {
 
     await decryptFile({ inputPath, outputPath, key });
     expect((await readFile(outputPath)).equals(plain)).toBe(true);
-    expect((await stat(outputPath)).mode & 0o777).toBe(0o600);
     await expect(decryptFile({ inputPath, outputPath, key })).rejects.toThrow("EEXIST");
     expect((await readFile(outputPath)).equals(plain)).toBe(true);
+    expect((await stat(outputPath)).mode & 0o777).toBe(0o600);
     await rm(outputPath);
 
     const encrypted = await readFile(inputPath);

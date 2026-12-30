@@ -1340,10 +1340,24 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
 
     it("finds the memory through an index", async () => {
       await withFixture(databaseUrl, async (test) => {
-        const plan = await test.observer.query<{ "QUERY PLAN": string }>(
-          `EXPLAIN SELECT 1 FROM memory_records mr WHERE mr.organization_id = 'a' AND mr.scope_type = 'project' AND mr.scope_id = 'b'
-           AND hashtextextended(mr.content, 0) = hashtextextended('text', 0)`);
-        expect(plan.rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain("idx_memory_records_scope_content");
+        // In an almost empty table every index costs the same, so the plan would say nothing.
+        const { id } = await writeCanonicalMemory({ ...test.a, memory: memoryInput(test.organizationId) });
+        const client = await test.observer.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query(
+            `INSERT INTO memory_records (organization_id, scope_type, scope_id, project_key, kind, content, durability, source_id)
+             SELECT organization_id, scope_type, scope_id, project_key, kind, 'text ' || n, durability, source_id
+             FROM memory_records, generate_series(1, 2000) AS n WHERE id = $1`, [id]);
+          await client.query("ANALYZE memory_records");
+          const plan = await client.query<{ "QUERY PLAN": string }>(
+            `EXPLAIN SELECT 1 FROM memory_records mr WHERE mr.organization_id = '${test.organizationId}' AND mr.scope_type = '${scopeRef.scopeType}' AND mr.scope_id = '${scopeRef.scopeId}'
+             AND hashtextextended(mr.content, 0) = hashtextextended('text 7', 0)`);
+          expect(plan.rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain("idx_memory_records_scope_content");
+        } finally {
+          await client.query("ROLLBACK");
+          client.release();
+        }
       });
     }, 15_000);
 

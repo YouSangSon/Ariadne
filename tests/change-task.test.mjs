@@ -437,9 +437,9 @@ test('a check that never stops printing on the unchanged code costs no call, and
 
 // The disk counts as full while the file `full` exists, or a copy holds a file `big`.
 function fakeDisk(task) {
-  const copies = join(task.work, 'ariadne-copies')
+  Object.assign(task.env, { FAKE_DISK_COPIES: join(task.work, 'ariadne-copies'), FAKE_DISK_FULL: join(task.dir, 'full') })
   const code = `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'
-    const copies = ${JSON.stringify(copies)}, full = () => fs.existsSync(${JSON.stringify(join(task.dir, 'full'))}) || (fs.existsSync(copies) && fs.readdirSync(copies).some((name) => fs.existsSync(copies + '/' + name + '/big')))
+    const { FAKE_DISK_COPIES: copies, FAKE_DISK_FULL: fullFile } = process.env, full = () => fs.existsSync(fullFile) || (fs.existsSync(copies) && fs.readdirSync(copies).some((name) => fs.existsSync(copies + '/' + name + '/big')))
     fs.statfsSync = () => ({ bavail: full() ? 1 : 2 ** 40, bsize: 4096 }); syncBuiltinESMExports()`
   task.env.NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(code)}`
 }
