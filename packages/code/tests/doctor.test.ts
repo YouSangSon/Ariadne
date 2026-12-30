@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { closeSync, existsSync, openSync, writeSync } from 'node:fs';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-import { doctorProject, indexProject, initProject } from '../src/index.js';
+import { buildUiSnapshot, doctorProject, indexProject, initProject } from '../src/index.js';
 import { databasePath } from '../src/store.js';
 
 process.env.PARALLAX_EMBEDDING_MODEL = 'stub-sha256';
@@ -228,4 +228,75 @@ test('CLI doctor returns non-zero when the database is missing', async () => {
   assert.equal(result.status, 1);
   const report = JSON.parse(result.stdout) as Awaited<ReturnType<typeof doctorProject>>;
   assert.ok(findingCodes(report).includes('database_missing'));
+});
+
+test('the UI does not read the whole database file for every page', async () => {
+  const repoRoot = await makeRepo('parallax-doctor-ui-');
+  await initProject({ repoRoot });
+  await indexProject({ repoRoot });
+  // Damage in a table that the UI never reads shows whether the whole file was checked.
+  const db = new DatabaseSync(databasePath(repoRoot));
+  db.exec('CREATE TABLE unread (a); INSERT INTO unread VALUES (1); PRAGMA wal_checkpoint(TRUNCATE)');
+  const { page, size } = db.prepare(`
+    SELECT rootpage AS page, (SELECT page_size FROM pragma_page_size) AS size FROM sqlite_master WHERE name = 'unread'
+  `).get() as { page: number; size: number };
+  db.close();
+  const file = openSync(databasePath(repoRoot), 'r+');
+  writeSync(file, Buffer.alloc(size), 0, size, (page - 1) * size);
+  closeSync(file);
+
+  assert.ok(findingCodes(doctorProject({ repoRoot })).includes('database_damaged'));
+  assert.equal(findingCodes((await buildUiSnapshot({ repoRoot })).doctor).includes('database_damaged'), false);
+});
+
+test('a damaged database fails doctor and the impact gate', async () => {
+  const repoRoot = await makeRepo('parallax-doctor-damaged-');
+  await initProject({ repoRoot });
+  await indexProject({ repoRoot });
+  const db = new DatabaseSync(databasePath(repoRoot));
+  const { page, size } = db.prepare(`
+    SELECT rootpage AS page, (SELECT page_size FROM pragma_page_size) AS size FROM sqlite_master WHERE name = 'relations'
+  `).get() as { page: number; size: number };
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  db.close();
+  const file = openSync(databasePath(repoRoot), 'r+');
+  writeSync(file, Buffer.alloc(size), 0, size, (page - 1) * size);
+  closeSync(file);
+
+  const run = (...args: string[]) => spawnSync(process.execPath, ['--import', tsxLoaderPath, path.resolve('src/cli.ts'), ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8'
+  });
+  const doctor = run('doctor');
+  assert.equal(doctor.status, 1, doctor.stderr);
+  const finding = (JSON.parse(doctor.stdout) as ReturnType<typeof doctorProject>).findings.find((item) => item.code === 'database_damaged');
+  assert.equal(finding?.severity, 'error');
+  assert.match(finding?.fix ?? '', /\.recover/);
+  assert.notEqual(run('analyze', '--changed', 'src/a.ts', '--fail-on', 'proven').status, 0);
+
+  const header = openSync(databasePath(repoRoot), 'r+');
+  writeSync(header, Buffer.alloc(size), 0, size, 0);
+  closeSync(header);
+  assert.ok(findingCodes(doctorProject({ repoRoot })).includes('database_damaged'), 'a file that SQLite cannot read at all is damaged too');
+});
+
+test('a database from a newer build is reported by doctor and by commands that read it', async () => {
+  const repoRoot = await makeRepo('parallax-doctor-newer-');
+  await initProject({ repoRoot });
+  await indexProject({ repoRoot });
+  const db = new DatabaseSync(databasePath(repoRoot));
+  db.exec("INSERT INTO schema_versions (version, applied_at) VALUES (99, datetime('now'))");
+  db.close();
+
+  const run = (...args: string[]) => spawnSync(process.execPath, ['--import', tsxLoaderPath, path.resolve('src/cli.ts'), ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8'
+  });
+  const doctor = run('doctor');
+  assert.equal(doctor.status, 1);
+  assert.ok(findingCodes(JSON.parse(doctor.stdout)).includes('schema_newer'));
+  const map = run('repo-map', '--changed', 'src/a.ts', '--json');
+  assert.equal(map.status, 0, map.stderr);
+  assert.ok(JSON.parse(map.stdout));
+  assert.equal(map.stderr.split('\n').filter((line) => /schema v99 .*v19/.test(line)).length, 1, map.stderr);
 });

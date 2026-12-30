@@ -4,13 +4,7 @@
 
 Parallax는 로컬 저장소를 읽고 분석하므로 보안 문제를 일반 버그보다 먼저 처리합니다.
 
-## 지원 범위
-
-보안 수정은 [Ariadne](https://github.com/YouSangSon/Ariadne)의 `main` 브랜치에 반영합니다. Parallax에는 별도 릴리스 계열이 없습니다.
-
-## 취약점 신고
-
-Ariadne 저장소의 GitHub security advisory로 비공개 신고해 주세요. **Security** 탭에서 **Report a vulnerability**를 선택하면 됩니다. 공개 이슈에는 실제 비밀값, 비공개 저장소 경로, exploit payload를 올리지 마세요.
+보안 수정을 받는 버전과 취약점 신고 방법은 [저장소 전체의 보안 정책](../../SECURITY.md)에 있습니다. 공개 이슈에는 실제 비밀값, 비공개 저장소 경로, exploit payload를 올리지 마세요.
 
 보안 문제의 예:
 

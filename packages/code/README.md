@@ -63,6 +63,8 @@ parallax ui
 parallax ui --report <report-id> --port 3717
 ```
 
+The UI has no login. It listens on `127.0.0.1` only, but every user of the same computer can read the index and reports while it runs. Do not start it on a shared machine.
+
 The UI keeps the selected impact path, filter, and policy preset in the URL. Its toolbar exports the workbench as JSON, an affected-path CSV, or a PNG/SVG impact map.
 
 [Getting started](docs/getting-started.md) walks through the same steps and continues to MCP and CI.
@@ -95,9 +97,13 @@ steps:
       category: parallax-pr
 ```
 
-Replace `<ref>` with an Ariadne tag or commit SHA. The action calls `npx parallax`, so the job must install the CLI before this step, for example by checking out Ariadne, running `npm ci && npm run build` in `packages/code`, and then `npm link`. Without that step, `npx` tries to download a package named `parallax` from the npm registry, which is not this tool.
+Replace `<ref>` with an Ariadne tag or commit SHA. The action runs the `parallax` command from `PATH`, or else from `node_modules/.bin`, so the job must install the CLI before this step, for example by checking out Ariadne, running `npm ci && npm run build` in `packages/code`, and then `npm link`. Without that step the action fails with exit code 2. It does not use `npx`, because the npm package named `parallax` is not this tool.
 
 The action accepts either `changed` (a comma-separated file list) or `base` with an optional `head`. Other inputs are `query`, `budget`, `sarif-output`, `sarif-category`, and `fail-on`. Keep `fail-on: none` when the upload step must run even if findings exist, and add a separate gate step such as `parallax analyze --base <sha> --fail-on proven` to fail the job.
+
+Keep `fetch-depth: 0` in the checkout step. Without the history, Parallax cannot compare with the base commit and stops with exit code 2.
+
+Start with `fail-on: none` and read the reports for a while. Then block with `--fail-on proven`. Impact analysis does not see every dependency, so also run the full test suite regularly, for example on the main branch or every night.
 
 ### Git hooks
 
@@ -141,6 +147,7 @@ Agents can store decisions and observations as content-addressed facts in the sa
 | Command | Role |
 | :--- | :--- |
 | `remember` / `retract` | Assert or retract a fact about an entity |
+| `forget` | Delete a fact and its text for good |
 | `recall` | Query facts by entity, attribute, keyword, or semantic similarity |
 | `branch` / `merge` | Fork and merge lines of reasoning without copying data |
 | `trace` | Follow the provenance chain behind a fact |

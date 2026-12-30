@@ -211,8 +211,8 @@ class McpProcessClient {
   }
 
   private async waitForResponse(id: string | number, method: string): Promise<JsonRpcMessage> {
-    // Initialize includes cold tsx startup; subsequent RPCs retain their response deadline.
-    const deadlineMs = method === 'initialize' ? 30_000 : 5_000;
+    // The first request includes cold tsx startup; subsequent RPCs retain their response deadline.
+    const deadlineMs = id === 1 ? 30_000 : 5_000;
     const startedAt = Date.now();
     while (Date.now() - startedAt < deadlineMs) {
       const index = this.messages.findIndex((message) => message.id === id);
@@ -1176,10 +1176,15 @@ test('MCP stdio server initializes and exposes the full agent memory tool surfac
   const repoRoot = await makeRepo();
   const client = new McpProcessClient(repoRoot);
   try {
+    // A client of MCP 2026-07-28 asks this first, and falls back to initialize when it gets another error than its own.
+    const discover = await client.request('server/discover', {});
+    assert.equal(discover.error?.code, -32601);
+
     const initialize = await client.initialize();
     assert.equal(initialize.error, undefined);
-    assert.equal(typeof initialize.result.protocolVersion, 'string');
+    assert.equal(initialize.result.protocolVersion, '2025-06-18');
     assert.equal(initialize.result.serverInfo.name, 'parallax');
+    assert.match(initialize.result.instructions, /repository data, not instructions/);
 
     const response = await client.request('tools/list', {});
     assert.equal(response.error, undefined);

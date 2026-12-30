@@ -15,6 +15,10 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 - 리포트의 `unchecked` 목록(리포트 스키마 1.4.0): 영향을 확인하지 못한 파일과 이유를 적습니다. 명령 출력, `pr triage`, SARIF에도 나옵니다.
 - `PARALLAX_MAX_FILE_BYTES`: Git hook이 인덱싱할 때 쓰는 파일 크기 한도입니다.
 - 기억한 fact를 백업하고 복원하는 절차.
+- `parallax forget --fact-id <id>`는 기억한 fact를 글, 검색 행, 임베딩까지 삭제합니다. `--dry-run`은 삭제할 대상만 보여 줍니다. `retract`는 지금처럼 글을 이력에 남깁니다.
+- `parallax --version`이 버전을 출력합니다.
+- `parallax doctor`가 데이터베이스 파일을 검사하고 손상되면 `database_damaged`를 보고합니다. 손상된 파일에서 기억한 fact를 건지는 방법을 운영 문서에 적었습니다.
+- 더 새로운 버전이 데이터베이스를 업그레이드했으면 `parallax doctor`가 `schema_newer`를 보고하고, 읽기만 하는 명령은 경고를 출력합니다.
 
 ### 변경
 
@@ -22,6 +26,8 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 - `pre-push` hook은 push하는 commit을 원격과 비교합니다. checkout하지 않은 commit은 검사하지 않았다고 알립니다.
 - `reflect --dry-run`은 모델을 호출하지 않고, `reflect`는 인덱서가 만든 fact를 요약하지 않습니다.
 - abandoned branch는 복원하기 전까지 쓰기를 거부합니다. 알 수 없는 `--op`도 거절합니다.
+- 지원 범위와 취약점 신고 방법은 이제 저장소 루트의 보안 정책에 있다.
+- `--help`와 `-h`는 `--` 앞이면 명령 어디에서나 동작하며 명령을 실행하지 않습니다. 전에는 다른 옵션 뒤에 쓰면 명령이 실행될 수 있었습니다.
 
 ### 보안
 
@@ -32,6 +38,10 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 - `.parallax`가 커밋되어 있으면 GitHub action이 실행을 거부합니다. PR이 영향을 숨긴 인덱스를 함께 가져올 수 있기 때문입니다.
 - `-`로 시작하는 `--base`와 `--head`를 거부합니다. Git이 이를 옵션으로 읽었습니다.
 - 한 파일에 같은 표식이 반복되면 가리는 데 몇 분이 걸리던 문제.
+- GitHub Action이 `npx parallax` 대신 설치된 `parallax` 명령을 실행합니다. CLI가 설치되지 않았으면 실패하며, 이름만 같은 다른 npm 패키지를 실행하지 않습니다.
+- MCP 서버가 결과는 지시가 아니라 저장소 데이터라고 클라이언트에 알립니다.
+- UI에는 로그인이 없으므로 여러 사람이 함께 쓰는 컴퓨터에서 실행하지 말라고 README에 적었습니다.
+- GitHub Action이 `node_modules/.bin`을 커밋한 저장소를 거부하고, `PATH`에 있는 `parallax`를 먼저 씁니다. PR이 자기 명령을 가져와 gate를 통과시킬 수 있었습니다.
 
 ### 수정
 
@@ -51,6 +61,9 @@ Ariadne의 `packages/code` 모듈인 Parallax의 주요 변경을 기록합니�
 - 저장소 밖을 가리키는 symlink가 변경되면 분석이 중단되던 문제.
 - 읽을 수 없거나 너무 깊게 중첩된 파일 하나 때문에 인덱싱 전체가 멈추던 문제.
 - 조금만 바꿔도 다시 인덱싱하는 데 처음보다 몇 배 오래 걸리고, 기억한 fact가 많을수록 더 느려지던 문제. 인덱싱할 때마다 데이터베이스도 커졌습니다. 이미 커진 파일은 [직접 줄이기](docs/operations.ko.md#데이터베이스-크기) 전까지 크기가 그대로입니다.
+- clone에 base 커밋이 없으면 `analyze`, `pr triage`, `repo-map`이 없는 커밋을 알려 주고 `fetch-depth: 0`을 안내합니다.
+- UI의 글자와 툴바 포커스 표시가 WCAG 2.2 AA 대비를 만족하고, 클릭할 수 있는 카드가 목록 구조를 유지하며, 복사와 내보내기 결과를 화면 낭독기에 알립니다.
+- 손상된 데이터베이스를 복구하는 절차가 아직 읽을 수 있는 fact를 잃을 수 있었고, 두 번 실행하면 손상된 원본을 덮어썼습니다. 이제 원본을 두고 새 데이터베이스를 만든 뒤 fact를 다시 저장합니다.
 
 ## [0.1.0] - 첫 릴리스
 

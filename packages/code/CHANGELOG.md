@@ -15,6 +15,10 @@ The first write moves the database to schema v19. Before that, a [copy of the ol
 - The report's `unchecked` list (report schema 1.4.0) names the files whose impact is not known, with the reason. The command output, `pr triage` and SARIF show them too.
 - `PARALLAX_MAX_FILE_BYTES` sets the file size limit that the Git hooks index with.
 - Steps to back up and restore remembered facts.
+- `parallax forget --fact-id <id>` deletes a remembered fact with its text, search rows and embeddings. `--dry-run` shows what would be deleted. `retract` still keeps the text in the history.
+- `parallax --version` prints the version.
+- `parallax doctor` checks the database file and reports `database_damaged`. The operations guide describes how to save remembered facts from a damaged file.
+- `parallax doctor` reports `schema_newer` when a newer version has upgraded the database, and commands that only read print a warning.
 
 ### Changed
 
@@ -22,6 +26,8 @@ The first write moves the database to schema v19. Before that, a [copy of the ol
 - The `pre-push` hook compares the pushed commit with the remote. It says so when it did not check a commit that is not checked out.
 - `reflect --dry-run` calls no model, and `reflect` does not summarize facts the indexer made.
 - An abandoned branch refuses writes until it is restored. An unknown `--op` is rejected.
+- The supported versions and the way to report a vulnerability are now in the security policy at the root of the repository.
+- `--help` and `-h` work anywhere in a command before `--` and never run it. Before, a help flag after other options could run the command.
 
 ### Security
 
@@ -32,6 +38,10 @@ The first write moves the database to schema v19. Before that, a [copy of the ol
 - The GitHub action refuses to run when `.parallax` is committed, because a pull request could bring an index that hides its impact.
 - `--base` and `--head` that start with `-` are refused. Git read them as options.
 - A repeated marker in one file could stall redaction for minutes.
+- The GitHub Action runs the installed `parallax` command instead of `npx parallax`. When the CLI is not installed it fails, and it no longer runs an unrelated npm package of the same name.
+- The MCP server tells clients that its results are repository data, not instructions.
+- The README says that the UI has no login and must not run on a shared machine.
+- The GitHub Action refuses a repository with a committed `node_modules/.bin`, and a `parallax` on `PATH` now comes first. A pull request could bring its own command and turn the gate green.
 
 ### Fixed
 
@@ -51,6 +61,9 @@ The first write moves the database to schema v19. Before that, a [copy of the ol
 - A changed symlink that leads outside the repository stopped the analysis.
 - One unreadable or too deeply nested file stopped the whole index.
 - An index run after a small change took several times longer than the first run, and longer still with many remembered facts. The database also grew with every run. A file that is already large keeps its size until you [shrink it](docs/operations.md#database-size).
+- When the clone does not have the base commit, `analyze`, `pr triage` and `repo-map` name the missing commit and suggest `fetch-depth: 0`.
+- The UI meets WCAG 2.2 AA contrast for text and toolbar focus, keeps list semantics for clickable cards, and announces copy and export results to screen readers.
+- The steps for a damaged database could lose facts that were still readable, and running them twice replaced the damaged original. They now build a new database, keep the original, and store the facts again.
 
 ## [0.1.0] - Initial release
 

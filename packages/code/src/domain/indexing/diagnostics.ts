@@ -2,6 +2,8 @@ import { DATA_DIR, PACKAGE_NAME } from "../branding.js";
 
 export type DoctorOptions = {
   repoRoot: string;
+  /** Skip the check that reads the whole database file, which takes seconds on a large index. */
+  skipFileCheck?: boolean;
 };
 
 export type DoctorFindingSeverity = 'info' | 'warn' | 'error';
@@ -85,6 +87,24 @@ export type DoctorReport = {
   findings: DoctorFinding[];
 };
 
+const SQLITE_CORRUPT = 11;
+const SQLITE_NOTADB = 26;
+
+export function isDamageError(error: unknown): boolean {
+  const { errcode } = error as { errcode?: unknown };
+  // The low byte is the primary code; the rest says which check failed.
+  return typeof errcode === 'number' && [SQLITE_CORRUPT, SQLITE_NOTADB].includes(errcode & 0xff);
+}
+
+export function damageFinding(): DoctorFinding {
+  return {
+    severity: 'error',
+    code: 'database_damaged',
+    message: `${DATA_DIR}/impact.db is damaged. Results from it cannot be trusted.`,
+    fix: `Stop every process that uses it and keep the file. Restore a backup, or save the remembered facts with "sqlite3 ${DATA_DIR}/impact.db .recover"; see "Damaged database" in docs/operations.md.`
+  };
+}
+
 export function addSchemaFindings(report: DoctorReport): void {
   if (report.database.schemaVersion === null) {
     report.findings.push({
@@ -101,6 +121,14 @@ export function addSchemaFindings(report: DoctorReport): void {
       code: 'schema_outdated',
       message: `Database schema is v${report.database.schemaVersion}; this build expects v${report.database.requiredSchemaVersion}.`,
       fix: `Run ${PACKAGE_NAME} init with the current build to apply additive migrations.`
+    });
+  }
+  if (report.database.schemaVersion > report.database.requiredSchemaVersion) {
+    report.findings.push({
+      severity: 'error',
+      code: 'schema_newer',
+      message: `Database schema is v${report.database.schemaVersion}; this build knows v${report.database.requiredSchemaVersion}. It refuses to write, and what it reads can be incomplete.`,
+      fix: `Use the newer ${PACKAGE_NAME} build that upgraded the database.`
     });
   }
   if (!report.database.telemetryTables) {

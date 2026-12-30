@@ -4,7 +4,7 @@
 
 `parallax` CLI는 indexing, impact 분석, graph export, agent memory, workspace catalog, 진단, MCP 서버, UI로 들어가는 로컬 진입점이다. 명령은 현재 작업 디렉터리의 repo를 사용하며 로컬 상태는 `<repo>/.parallax/impact.db`에 저장한다. 내장 요약은 `parallax --help`(또는 `-h`)로 본다.
 
-도움말은 다른 옵션보다 앞인 명령·하위 명령 바로 뒤에서도 사용할 수 있다: `parallax index --help`, `parallax workspace init -h`, `parallax mcp serve --help`. 같은 요약을 출력하고 명령 실행, DB 열기, 서버 시작 없이 종료한다. 그 뒤의 인자에 있는 도움말 형태의 토큰은 기존 옵션 값과 입력 검증 규칙을 따른다.
+도움말은 명령 어디에서나 쓸 수 있다: `parallax index --help`, `parallax workspace init -h`, `parallax analyze --changed src/a.ts --help`. 같은 요약을 출력하고 명령 실행, DB 열기, 서버 시작 없이 종료한다. 두 곳에서는 도움말 요청이 아니다. 값을 받는 옵션 바로 뒤(`--value -h`는 `-h`를 저장한다)와 `--` 뒤다. `parallax --version`은 버전을 출력한다.
 
 대부분의 machine-oriented 명령은 command-specific flag로 JSON을 출력할 수 있다. `analyze`는 기본적으로 사람이 읽는 요약을 출력하고, `graph export`는 기본적으로 Mermaid 텍스트를 출력한다.
 
@@ -46,7 +46,7 @@
 - index가 오래됐거나 fan-out 한도에 닿았다는 것 같은 경고는 stderr에 나온다.
 - `--max-file-bytes`를 넘는 lockfile 같은 데이터 파일이 변경되면 `Not checked`로 표시되고, index된 파일이 import하지 않는 한 gate를 실패시키지 않는다.
 - index는 `build`, `dist`, `vendor`, `target`, `coverage` 같은 디렉터리를 건너뛴다. 그 안의 파일이나 저장소 밖을 가리키는 symlink가 변경되면 그것을 import하는 index된 파일을 영향으로 판정하고, 없으면 `Not checked`로 표시한다. 건너뛴 디렉터리의 변경되지 않은 파일은 보지 못하므로, 그 안에 있는 importer는 보고되지 않는다.
-- `--base` / `--head` — Git ref; `--head`는 `--base`를 요구한다. `--base`/`--head`/`--changed`가 없으면 positional 파일 경로를 받는다.
+- `--base` / `--head` — Git ref; `--head`는 `--base`를 요구한다. `--base`/`--head`/`--changed`가 없으면 positional 파일 경로를 받는다. 스크립트가 파일 이름을 넘길 때는 `--` 뒤에 둔다. 그래야 이름이 `-h`인 파일을 옵션으로 읽지 않는다.
 - `--depth` — ripple 계산의 최대 traversal 깊이.
 - `--max-fanout` — 노드마다 따라갈 관계의 최대 개수(기본 200, 최대 2000). 더 많으면 `proven` 관계를 `inferred`, `heuristic`보다 먼저 남긴다. 제외된 의존 파일이나 그 뒤의 파일이 표시된 모든 파일보다 확실할 수 있으면 그 노드를 `Impact unknown`으로 표시한다.
 - `--json` — 요약 대신 전체 report JSON을 출력하고, report를 저장소에 쓰지 않는다. 출력은 발행된 [report JSON Schema](report-schema.ko.md)에 대해 검증된다.
@@ -83,6 +83,7 @@ parallax pr triage --base origin/main --head HEAD --fail-on proven
 | :--- | :--- |
 | `parallax remember --entity <id> --attribute <name> --value <json\|string> [--branch <name>] [--agent <id>] [--op assert\|retract] [--evidence-fact-ids id1,id2] [--supersedes-fact-ids id1,id2]` | fact를 content-addressable 관찰로 저장 |
 | `parallax retract --entity <id> --attribute <name> --value <json\|string> [--branch <name>] [--agent <id>]` | 철회를 저장(`remember --op retract`와 동등) |
+| `parallax forget --fact-id <id> [--dry-run]` | 기억한 fact를 완전히 삭제; `--dry-run`은 삭제할 대상만 보여 준다 |
 | `parallax recall [--query <text>] [--semantic] [--entity <id>] [--attribute <name>] [--branch <name>] [--k <n>] [--as-of-tx <tx-id>] [--current-only]` | filter 또는 semantic similarity로 fact를 질의 |
 | `parallax profile --entity <id> [--branch <name>] [--k <n>] [--as-of-tx <tx-id>]` | entity의 fact를 static / dynamic / summary 버킷으로 집계 |
 | `parallax trace --fact-id <id> [--depth <n>]` | fact의 provenance/evidence chain을 걷는다 |
@@ -96,6 +97,14 @@ parallax pr triage --base origin/main --head HEAD --fail-on proven
 | `parallax import-session --file <path> --format codex\|claude [--branch <name>] [--agent <id>]` | agent 세션 transcript를 memory로 가져오기 |
 
 `--value`로 넘기는 `remember`/`recall` 값은 가능하면 JSON으로 파싱되고 아니면 문자열로 취급된다. `--op` 플래그는 `assert` 또는 `retract`를 받으며, `retract`는 `remember --op retract`의 단축형이다.
+
+`retract`는 fact를 숨기지만 글은 이력에 남긴다. `forget`은 글까지 지운다. 모든 branch에서 그 값의 기록과 철회, 전문 검색 행, 임베딩을 삭제하며 되돌릴 수 없다. id는 `recall`이나 `retract` 출력에서 얻는다. `forget`이 지우지 않고 사용자가 판단할 항목도 출력에 나온다.
+
+- `derivedFactIds`: 삭제한 fact를 출처로 쓴 요약 같은 fact. 같은 글이 들어 있을 수 있으니, 그렇다면 함께 forget한다.
+- `replacedFactIds`: 삭제한 fact가 대체했던 이전 fact. 다시 현재 값이 될 수 있다.
+- `copies`: 스키마 업그레이드 때 남긴 데이터베이스 복사본. 글이 남아 있을 수 있으므로 직접 만든 백업과 함께 직접 삭제한다.
+
+같은 세션을 다시 가져오면 삭제한 fact가 돌아온다. `forget`은 데이터베이스 파일을 다시 쓰므로 최대 `impact.db` 크기의 두 배만큼 디스크 여유 공간이 필요하다. 시스템 임시 폴더와 `.parallax`에 사본이 하나씩 생긴다. 파일에 글이 남을 수 있다는 경고가 나오면 종료 코드가 `1`이며, 경고가 알려 주는 대로 한다. 오래된 디스크 블록이나 파일 시스템 스냅샷까지 지우지는 않는다. MCP 서버가 같은 데이터베이스에 기록한 검색어도 남긴다. CLI 명령으로만 제공하며 MCP 서버에는 이 도구가 없다. `index`가 찾은 관계는 forget할 수 없다.
 
 ## Workspace
 
@@ -121,7 +130,7 @@ parallax pr triage --base origin/main --head HEAD --fail-on proven
 
 | 명령 | 목적 |
 | :--- | :--- |
-| `parallax doctor` | 헬스 리포트(schema, 최신 index, coverage, adapter run, vector 상태)를 출력 |
+| `parallax doctor` | 헬스 리포트(파일 손상, schema, 최신 index, coverage, adapter run, vector 상태)를 출력 |
 
 ## MCP
 
@@ -146,8 +155,8 @@ UI는 중단(`SIGINT`/`SIGTERM`)될 때까지 실행되며, 시작 시 URL을 �
 | 코드 | 의미 |
 | :--- | :--- |
 | `0` | 성공 |
-| `1` | `analyze`가 하나 이상의 affected 파일을 찾음(변경에 impact가 있다는 의도된 CI/agent 신호), 또는 `doctor`가 헬스 오류를 찾음 |
-| `2` | 명령이 오류를 던짐(알 수 없는 명령, 누락된 필수 플래그, 기타 실패) |
+| `1` | `analyze`나 `pr triage`가 `--fail-on` 기준에 이르는 affected 파일을 찾음(옵션이 없으면 affected 파일이 하나라도 있을 때), 또는 변경 파일의 영향을 알 수 없고(`Impact unknown`) `--fail-on none`이 아님; `workspace verify`가 잘못된 링크를 찾음; `doctor`가 헬스 오류를 찾음; `forget`이 fact를 지웠지만 파일에 글이 남아 있을 수 있음 |
+| `2` | 명령이 오류를 던짐(알 수 없는 명령, 누락된 필수 플래그, clone에 없는 base 커밋, 기타 실패) |
 
 impact 시 `analyze`의 exit code `1`은 의도된 것이다 — CI 작업과 agent hook이 "이 변경이 다른 파일에 영향을 준다"를 report 파싱 없이 non-zero 신호로 다룰 수 있게 한다.
 

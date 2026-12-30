@@ -88,9 +88,12 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
     if (copy) {
       console.error(`${PRODUCT_NAME} upgraded ${DATA_DIR}/impact.db from schema v${previous} to v${CURRENT_SCHEMA_VERSION}. The database as it was before is in ${DATA_DIR}/${path.basename(copy)}. Delete that file when you no longer need it.`);
     }
-  } else if (!tableExists(db, 'fact_reassertions')) {
-    db.exec(`CREATE TEMP VIEW fact_reassertions AS ${LEGACY_REASSERTIONS_SQL}`);
-    if (tableExists(db, 'transaction_parents')) linkStrandedTransactionsForReading(db);
+  } else {
+    warnAboutNewerSchema(db);
+    if (!tableExists(db, 'fact_reassertions')) {
+      db.exec(`CREATE TEMP VIEW fact_reassertions AS ${LEGACY_REASSERTIONS_SQL}`);
+      if (tableExists(db, 'transaction_parents')) linkStrandedTransactionsForReading(db);
+    }
   }
   // Phase 4 P5 / ADR D-018: try to load sqlite-vec for ANN-accelerated
   // semantic recall. On failure (extension missing / arch mismatch),
@@ -98,6 +101,17 @@ export function openDatabase(repoRoot: string, options: OpenDatabaseOptions = {}
   // existing callers are unaffected.
   vectorExtensionState.set(db, loadVectorExtension(db));
   return db;
+}
+
+let warnedAboutNewerSchema = false;
+
+// One command opens the database several times, and a server does so for every call.
+function warnAboutNewerSchema(db: Db): void {
+  if (warnedAboutNewerSchema || !tableExists(db, 'schema_versions')) return;
+  const version = maxAppliedSchemaVersion(db);
+  if (version <= CURRENT_SCHEMA_VERSION) return;
+  warnedAboutNewerSchema = true;
+  console.error(`warning: ${DATA_DIR}/impact.db has schema v${version} from a newer ${PACKAGE_NAME} build, and this build knows v${CURRENT_SCHEMA_VERSION}. Results can be incomplete. Use the newer build.`);
 }
 
 // The database holds remembered facts that exist nowhere else. The caller has the write lock,
@@ -130,6 +144,9 @@ function copyBeforeUpgrade(dbPath: string, version: number): string {
   }
 }
 
+/** File names of the copies that copyBeforeUpgrade leaves. */
+export const databaseCopyPattern = /^impact\.v\d+(?:\.\d+)?\.db$/;
+
 // Track per-handle whether sqlite-vec successfully loaded. WeakMap so
 // the entry is GCed alongside the db handle.
 const vectorExtensionState = new WeakMap<Db, boolean>();
@@ -147,6 +164,18 @@ const VEC_TABLE_PREFIX = 'vec_facts_';
  */
 export function vecTableName(model: string): string {
   return VEC_TABLE_PREFIX + model.toLowerCase().replace(/[^a-z0-9]/g, '_');
+}
+
+export function listVecTables(db: Db): string[] {
+  return db
+    .prepare(
+      `SELECT name
+         FROM sqlite_master
+        WHERE name GLOB ? AND sql LIKE '%USING vec0%'
+        ORDER BY name`
+    )
+    .all(`${VEC_TABLE_PREFIX}*`)
+    .map((row) => (row as { name: string }).name);
 }
 
 /**

@@ -14,7 +14,7 @@ npm run lint
 npm test
 ```
 
-`parallax doctor`는 가장 빠른 health report다. 데이터베이스, schema version, 최신 index, coverage, adapter run, vector 상태, context telemetry를 확인한다.
+`parallax doctor`는 가장 빠른 health report다. 데이터베이스 파일, schema version, 최신 index, coverage, adapter run, vector 상태, context telemetry를 확인한다.
 
 ## 데이터베이스가 없을 때
 
@@ -199,6 +199,57 @@ node -e "new (require('node:sqlite').DatabaseSync)('.parallax/impact.db').exec(\
 - 업그레이드하는 동안 다른 명령은 최대 10초 기다린 뒤 `database is locked`로 실패할 수 있다. 다시 실행한다.
 
 이전 버전으로 돌아가려면 데이터베이스를 쓰는 프로세스를 모두 멈춘다. `impact.db`, `impact.db-wal`, `impact.db-shm`을 `.parallax` 밖으로 옮긴 뒤(뒤의 두 파일은 없을 수 있다) `impact.v17.db`를 `impact.db`로 복사한다. 업그레이드한 뒤에 기억한 fact는 새 데이터베이스에만 있다.
+
+## 데이터베이스가 손상됐을 때
+
+증상:
+
+- `parallax doctor`가 `database_damaged`를 보고하고 종료 코드 1로 끝난다.
+- 다른 명령이 `database disk image is malformed`나 `file is not a database`로 실패한다.
+
+기억한 fact가 아직 남아 있을 수 있으므로 파일을 지우지 않는다. 데이터베이스를 쓰는 프로세스를 모두 멈춘다. 백업이 있으면 [Memory 백업](#memory-백업)의 절차로 복원한다.
+
+백업이 없으면 손상된 파일을 옮겨 두고, 아직 읽을 수 있는 내용을 건진 다음 새 데이터베이스를 만든다. `sqlite3` 명령줄 도구가 필요하다.
+
+```bash
+mkdir .parallax/damaged &&
+  mv .parallax/impact.db* .parallax/damaged/ &&
+  sqlite3 .parallax/damaged/impact.db .recover | sqlite3 .parallax/damaged/recovered.db &&
+  parallax init &&
+  parallax index
+```
+
+코드 그래프는 다시 온전하다. 기억한 fact는 아직 새 데이터베이스에 없으므로 `parallax recall`이 비어 있어도 잃은 것이 아니다. 읽을 수 있었던 fact를 파일로 뽑는다.
+
+```bash
+sqlite3 -json .parallax/damaged/recovered.db "
+  SELECT entity_id, attribute, value_blob FROM facts
+  WHERE op = 'assert' AND tx_id NOT IN (SELECT id FROM transactions WHERE index_run_id IS NOT NULL)
+" > facts.json
+```
+
+`no such table: facts`가 나오거나 파일이 비어 있으면, 주인을 알 수 없는 행을 모은 표에 있을 수 있다.
+
+```bash
+sqlite3 -json .parallax/damaged/recovered.db "
+  SELECT c1 AS entity_id, c2 AS attribute, c3 AS value_blob FROM lost_and_found WHERE c4 = 'assert'
+" > facts.json
+```
+
+`facts.json`을 훑어본다. 철회한 fact나, `index`가 스스로 찾는 `imports` 같은 관계도 들어 있을 수 있다. 원하지 않는 것을 지운 뒤 나머지를 `main` branch에 저장한다.
+
+```bash
+node -e "
+  for (const fact of JSON.parse(require('fs').readFileSync('facts.json')))
+    require('child_process').execFileSync('parallax', ['remember', '--entity', fact.entity_id, '--attribute', fact.attribute, '--value', fact.value_blob])
+"
+```
+
+손상된 페이지 자체에 있던 fact는 잃는다. `parallax recall` 결과가 예상과 맞는지 확인한 뒤에 `.parallax/damaged`와 `facts.json`을 지운다. 작업공간 등록과 설정은 `.parallax`의 다른 파일에 있어 그대로 남는다.
+
+## 더 새로운 버전이 쓴 데이터베이스
+
+더 새로운 Parallax가 데이터베이스를 업그레이드했으면 `parallax doctor`가 `schema_newer`를 보고한다. 이 버전은 그 데이터베이스에 쓰지 않는다. 읽기만 하는 명령은 동작하지만 결과가 불완전할 수 있어 경고를 출력한다. 더 새로운 버전을 쓰거나 [스키마 업그레이드 전 복사본](#스키마-업그레이드-전-복사본)의 절차로 되돌린다.
 
 ## 데이터베이스 크기
 

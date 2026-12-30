@@ -1,8 +1,9 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
+import { parseArgs } from "node:util";
 import { PACKAGE_NAME, PRODUCT_NAME } from "../domain/branding.js";
 import { uncheckedLine } from "../domain/impact/analysis.js";
 import { failsImpactGate } from "../domain/impact/confidence.js";
@@ -14,12 +15,16 @@ async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const repoRoot = process.cwd();
 
-  const helpFlags = ['--help', '-h'];
-  // Help precedes options so help-looking option values keep their existing meaning.
-  if (!command || helpFlags.includes(command) || helpFlags.includes(args[0] ?? '') ||
-      (['workspace', 'scip', 'pr', 'graph', 'mcp'].includes(command) &&
-       !args[0]?.startsWith('-') && helpFlags.includes(args[1] ?? ''))) {
+  if (!command || asksForHelp([command, ...args])) {
+    if (command === 'analyze' && parsePositionals(args).some((word) => word !== '-h')) {
+      throw new Error('a help flag stands between file names; put file names after --, or ask for help without them');
+    }
     printHelp();
+    return;
+  }
+
+  if (command === '--version') {
+    console.log((JSON.parse(readFileSync(new URL(import.meta.resolve(`${PACKAGE_NAME}/package.json`)), 'utf8')) as { version: string }).version);
     return;
   }
 
@@ -491,6 +496,20 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === 'forget') {
+    const { forget, withAgentMemoryDb } = await import('../composition/local-memory.js');
+    // This cannot be undone, so a misspelled --dry-run must stop it.
+    const { values } = parseArgs({ args, options: { 'fact-id': { type: 'string', multiple: true }, 'dry-run': { type: 'boolean', default: false } } });
+    const [factId, ...others] = values['fact-id'] ?? [];
+    if (!factId || others.length > 0) throw new Error('forget needs exactly one --fact-id <id>');
+    const dryRun = values['dry-run'];
+    const result = withAgentMemoryDb(repoRoot, dryRun, (db) => forget(db, { factId, dryRun }));
+    for (const warning of result.warnings) printErrorLine(`Warning: ${warning}`);
+    console.log(JSON.stringify(result, null, 2));
+    if (result.warnings.length > 0) process.exitCode = 1;
+    return;
+  }
+
   if (command === 'recall') {
     const { recallOnRepo } = await import('../composition/public-api.js');
     const query = parseOptionalArg(args, '--query');
@@ -814,7 +833,11 @@ function parseChangedFiles(args: string[], repoRoot: string, commandName = 'anal
   if (base) {
     // -z keeps non-ASCII names unquoted; --no-renames also lists the old name of a renamed file.
     const diffArgs = ['diff', '--name-only', '-z', '--no-renames', '--relative', `${base}...${head ?? 'HEAD'}`];
-    return splitNul(execFileSync('git', diffArgs, { cwd: repoRoot, encoding: 'utf8' }));
+    try {
+      return splitNul(execFileSync('git', diffArgs, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+    } catch (error: unknown) {
+      throw new Error(missingHistoryMessage(repoRoot, base, head ?? 'HEAD') ?? (error instanceof Error ? error.message : String(error)), { cause: error });
+    }
   }
   if (head) {
     throw new Error(`${commandName} --head requires --base`);
@@ -822,6 +845,18 @@ function parseChangedFiles(args: string[], repoRoot: string, commandName = 'anal
   const positional = parsePositionals(args);
   if (positional.length > 0) return positional;
   throw new Error(`${commandName} requires --changed <file[,file]>, --changed-from <file>, or --base <ref> [--head <ref>]`);
+}
+
+/** Says which commit `git diff base...head` lacks, or nothing when the history is complete. */
+function missingHistoryMessage(repoRoot: string, base: string, head: string): string | undefined {
+  const git = (...args: string[]) => spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
+  if (git('rev-parse', '--git-dir').status !== 0) return undefined;
+  const missing = [base, head].filter((ref) => git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).status !== 0);
+  if (missing.length === 0 && git('merge-base', base, head).status !== 1) return undefined;
+  const problem = missing.length > 0
+    ? `This Git clone does not have the commit ${missing.join(' or ')}.`
+    : `This Git clone has no common commit of ${base} and ${head}.`;
+  return `${problem} A CI checkout often fetches only the newest commit. With actions/checkout set fetch-depth: 0; in other clones run git fetch --unshallow, or fetch the missing branch.`;
 }
 
 function splitNul(value: string): string[] {
@@ -1012,21 +1047,29 @@ function parseIntegerArg(args: string[], name: string): number | undefined {
   return parsed;
 }
 
+const VALUE_FLAGS = new Set([
+  '--changed', '--base', '--head', '--depth', '--max-fanout', '--max-file-bytes',
+  '--sarif-output', '--sarif-category', '--fail-on',
+  '--report', '--format', '--file', '--port', '--service', '--remote',
+  '--provider', '--provider-path', '--contract', '--method', '--path', '--consumer',
+  '--entity', '--attribute', '--value', '--branch', '--agent', '--evidence-fact-ids', '--supersedes-fact-ids',
+  '--name', '--from', '--fact-id', '--k', '--op', '--as-of-tx',
+  '--target', '--source', '--query', '--model', '--budget', '--hook', '--command', '--config',
+  '--older-than-days', '--max-calls', '--changed-from', '--abandon', '--restore', '--max-age', '--limit', '--cursor'
+]);
+
+/** A help flag right after an option that takes a value is that value, not a request for help. */
+function asksForHelp(words: string[]): boolean {
+  const end = words.indexOf('--');
+  return (end < 0 ? words : words.slice(0, end))
+    .some((word, index) => (word === '--help' || word === '-h') && !VALUE_FLAGS.has(words[index - 1] ?? ''));
+}
+
 function parsePositionals(args: string[]): string[] {
-  const valueFlags = new Set([
-    '--changed', '--base', '--head', '--depth', '--max-fanout', '--max-file-bytes',
-    '--sarif-output', '--sarif-category', '--fail-on',
-    '--report', '--format', '--file', '--port', '--service', '--remote',
-    '--provider', '--provider-path', '--contract', '--method', '--path', '--consumer',
-    '--entity', '--attribute', '--value', '--branch', '--agent', '--evidence-fact-ids',
-    '--name', '--from', '--fact-id', '--k', '--op', '--as-of-tx',
-    '--target', '--source', '--query', '--model', '--budget', '--hook', '--command',
-    '--older-than-days', '--max-calls', '--changed-from', '--abandon', '--restore', '--max-age', '--limit', '--cursor'
-  ]);
   const positionals: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
-    if (valueFlags.has(arg)) {
+    if (VALUE_FLAGS.has(arg)) {
       index++;
       continue;
     }
@@ -1053,8 +1096,8 @@ function parseGraphFormat(args: string[]): 'json' | 'mermaid' | 'dot' {
 function printHelp(): void {
   console.log(`${PACKAGE_NAME}
 
-Use --help or -h immediately after the command or subcommand, before other options.
-Help prints this summary without running the command.
+Use --help or -h anywhere in a command. Help prints this summary without running the command.
+Use --version to print the version.
 
 Commands:
   ${PACKAGE_NAME} init
@@ -1091,6 +1134,7 @@ Agent memory:
                         [--evidence-fact-ids id1,id2] [--supersedes-fact-ids id1,id2]
   ${PACKAGE_NAME} retract  --entity <id> --attribute <name> --value <json|string>
                         [--branch <name>] [--agent <id>]
+  ${PACKAGE_NAME} forget   --fact-id <id> [--dry-run]    delete a fact and its text for good
   ${PACKAGE_NAME} recall   [--query <text>] [--semantic] [--entity <id>]
                         [--attribute <name>] [--branch <name>] [--k 20]
                         [--as-of-tx <tx-id>] [--current-only]

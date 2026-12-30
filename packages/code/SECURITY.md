@@ -4,13 +4,7 @@
 
 Parallax reads and analyzes local repositories, so security issues take priority over ordinary bugs.
 
-## Supported versions
-
-Security fixes go to the `main` branch of [Ariadne](https://github.com/YouSangSon/Ariadne). Parallax has no separate release line.
-
-## Reporting a vulnerability
-
-Report privately through a GitHub security advisory on the Ariadne repository: open the **Security** tab and choose **Report a vulnerability**. Do not post real secrets, private repository paths, or exploit payloads in public issues.
+Which versions get security fixes and how to report a vulnerability are in the [security policy of the whole repository](../../SECURITY.en.md). Do not post real secrets, private repository paths, or exploit payloads in public issues.
 
 Examples of security-sensitive issues:
 
