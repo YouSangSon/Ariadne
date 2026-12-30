@@ -102,6 +102,14 @@ func (m mcpHandler) servePost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	values, batch := body.([]jsvalue.Value)
+	if !batch {
+		values = []jsvalue.Value{body}
+	}
+	if len(values) > maxBatchMessages {
+		writeRPCError(w, m.logger, http.StatusBadRequest, -32600, "Invalid Request: Batch must not exceed 100 messages")
+		return
+	}
 	principal, _ := PrincipalFromContext(r.Context())
 	if missing, err := m.missingScopes(principal, body); err != nil {
 		m.logger.Error("MCP HTTP request failed", "err", err)
@@ -123,14 +131,6 @@ func (m mcpHandler) servePost(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(data) == 0 {
 		writeRPCError(w, m.logger, http.StatusBadRequest, -32700, "Parse error: Invalid JSON")
-		return
-	}
-	values, batch := body.([]jsvalue.Value)
-	if !batch {
-		values = []jsvalue.Value{body}
-	}
-	if len(values) > maxBatchMessages {
-		writeRPCError(w, m.logger, http.StatusBadRequest, -32600, "Invalid Request: Batch must not exceed 100 messages")
 		return
 	}
 	messages := make([]rpcMessage, len(values))

@@ -253,6 +253,16 @@ describe("audit trail of the HTTP server", () => {
     expect((await rest("memory/compact", { projectKey: "p", dryRun: false }, "writer")).status).toBe(403);
   });
 
+  it("refuses a batch of over 100 messages before it records one denied call", async () => {
+    const batch = (size: number) => send("/mcp", Array.from({ length: size }, (_, id) => (
+      { jsonrpc: "2.0", id, method: "tools/call", params: { name: "delete_memory", arguments: { memoryId: 1 } } })), "reader");
+    const refused = await batch(5_000);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ error: { code: -32600 } });
+    expect((await batch(1)).status).toBe(403);
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+  });
+
   it("logs wrong tokens without the token and without a flood", async () => {
     for (let i = 0; i < 15; i += 1) expect((await rest("memory/list", {}, "wrong-token")).status).toBe(401);
 

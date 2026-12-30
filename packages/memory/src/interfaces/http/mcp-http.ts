@@ -36,6 +36,8 @@ import {
   type OAuthProtectedResourceConfig,
 } from "./oauth-protected-resource.js";
 
+const MAX_BATCH_MESSAGES = 100;
+
 export type HandleMcpHttpRequestOptions = {
   req: IncomingMessage;
   res: ServerResponse;
@@ -178,6 +180,11 @@ export async function handleMcpHttpRequest(
         ? await readJsonBody(req)
         : undefined;
     if (Array.isArray(parsedBody) && parsedBody.length > 1 && exceedsRateLimit(parsedBody.length - 1)) return;
+    // The transport has the same limit, but the check of the scopes records every denied call before it.
+    if (Array.isArray(parsedBody) && parsedBody.length > MAX_BATCH_MESSAGES) {
+      sendJsonRpcError(res, 400, -32600, `Invalid Request: Batch must not exceed ${MAX_BATCH_MESSAGES} messages`);
+      return;
+    }
     const missingScopes = findMissingScopes(gate, parsedBody);
     if (missingScopes.length > 0) {
       setOAuthInsufficientScopeHeader(res, oauthProtectedResource, missingScopes.join(" "));
