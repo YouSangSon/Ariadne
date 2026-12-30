@@ -2,7 +2,7 @@ import { closeSync, mkdtempSync, openSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scrub } from '../../../lib/scrub.mjs'
-import { cleanEnv, runProcess, startedAt, tail } from './process.mjs'
+import { cleanEnv, networkEnv, runProcess, startedAt, tail } from './process.mjs'
 
 /** Turns the last result event of the CLI into an outcome. A cost that was not observed stays undefined. */
 export function claudeAnswer({ ended, error, pid }, events, errors) {
@@ -31,7 +31,7 @@ export function claudeText({ command, model, effort, timeout }) {
     const stderr = openSync(join(cwd, 'stderr'), 'w+')
     try {
       const run = await runProcess(command, ['-p', '--model', model, '--effort', effort, '--output-format', 'json', '--tools', '', '--setting-sources', 'project', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk', '--max-budget-usd', String(allowance_usd)],
-        { cwd, env: { ...cleanEnv(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stderr, timeout, stopped, onStart })
+        { cwd, env: { ...cleanEnv(), ...networkEnv(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, input: prompt, stderr, timeout, stopped, onStart })
       let events = []
       try { events = [JSON.parse(run.output)].flat() } catch { /* no result: usage stays unknown */ }
       return claudeAnswer(run, events, tail(stderr, 8000))

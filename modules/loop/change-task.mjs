@@ -3,7 +3,7 @@ import { failure, recordEnd, stopped } from './report-task.mjs'
 import { attempts, openAttempts, usage } from './report.mjs'
 
 /** Lets the model edit a copy, checks its patch in another copy, and hands over the patch that passed. The caller holds the task lock. */
-export async function runChange({ journal, folders, ask, check, diskFull, endRecorded, report }) {
+export async function runChange({ journal, folders, ask, check, diskFull, endRecorded, report, scrub }) {
   for (const attempt of openAttempts(journal.events())) {
     endRecorded(attempt)
     journal.add('finished', { attempt: attempt.seq, outcome: 'unknown' })
@@ -59,14 +59,14 @@ export async function runChange({ journal, folders, ask, check, diskFull, endRec
       const checked = (seq) => events.findLast((event) => event.type === 'checked' && event.attempt === seq)
       const prompt = changePrompt({
         goal, check: config.check, include, allow, instructions: folders.instructions(), before: checked(0),
-        previous: last && { reason, open: last.end.outcome === 'answered' ? [] : openCommands(folders.log(`attempt-${number - 1}`)), output: checked(last.seq)?.output, diff: folders.patch(saved) },
+        previous: last && { reason, open: last.end.outcome === 'answered' ? [] : openCommands(folders.log(`attempt-${number - 1}`)).map(scrub), output: checked(last.seq)?.output, diff: folders.patch(saved) },
       })
       const place = folders.build(`attempt-${number}`, saved)
       report(`${step} (${reason}): up to $${allowance_usd.toFixed(2)}`)
       const attempt = journal.add('started', { step, allowance_usd })
       called = true
       const { outcome, reason: why, text, cost_usd, input_tokens, output_tokens } = await ask({ ...place, prompt, allowance_usd, onStart: (child) => journal.update(attempt, child), stopped: stopRequested })
-      journal.add('finished', { attempt, outcome, reason: why, result: text?.slice(0, 2000), cost_usd, input_tokens, output_tokens })
+      journal.add('finished', { attempt, outcome, reason: why, result: text && scrub(text).slice(0, 2000), cost_usd, input_tokens, output_tokens })
       if (outcome === 'stopped') throw stopped()
     },
     publish({ saved }) {

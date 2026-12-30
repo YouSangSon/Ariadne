@@ -17,15 +17,15 @@ const { readFileSync, appendFileSync, existsSync, writeSync } = require('node:fs
 const { spawnSync } = require('node:child_process')
 if (process.argv.includes('--help')) { console.log('--restricted'); process.exit() }
 const dir = __dirname, prompt = readFileSync(0, 'utf8'), args = process.argv.slice(2)
-const line = (value) => console.log(JSON.stringify(value))
+const line = (value) => console.log(JSON.stringify(value)), says = existsSync(dir + '/says') && readFileSync(dir + '/says', 'utf8')
 appendFileSync(dir + '/calls', JSON.stringify({ pid: process.pid, cwd: process.cwd(), prompt, args, env: process.env }) + '\\n')
-line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'edit the code' } }] } })
+line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: says || 'edit the code' } }] } })
 spawnSync('sh', ['-c', readFileSync(dir + '/edit', 'utf8')], { stdio: 'ignore', env: { ...process.env, DIR: dir } })
 if (existsSync(dir + '/flood')) for (let i = 0; i < 80; i++) writeSync(1, 'x'.repeat(1 << 20))
 if (existsSync(dir + '/hang')) setInterval(() => {}, 1000)
 else {
   line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } })
-  line({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.01 })
+  line({ type: 'result', subtype: 'success', is_error: false, result: says || 'done', total_cost_usd: 0.01 })
 }
 `
 // Stands in for the sandbox: runs the check without limits and records what it was asked to limit.
@@ -170,6 +170,42 @@ test('both sandboxes confine reads and writes to one attempt', (t) => {
   assert.deepEqual(check.settings.network, { allowedDomains: [], deniedDomains: [], allowLocalBinding: true })
 })
 
+test('proxy, certificate and address settings reach the model program only, and keys reach nothing', (t) => {
+  const task = setup(t)
+  const network = { HTTPS_PROXY: 'http://proxy.test:8080', no_proxy: 'intern.test', NODE_EXTRA_CA_CERTS: '/ca.pem', CLAUDE_CODE_CLIENT_CERT: '/client.pem', ANTHROPIC_BASE_URL: 'https://gateway.test' }
+  const keys = { ANTHROPIC_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 'k', CLAUDE_CODE_CLIENT_KEY_PASSPHRASE: 'k', OPENAI_API_KEY: 'k' }
+  Object.assign(task.env, network, keys)
+  assert.equal(task.cli('run', task.run).status, 0)
+  const [call] = task.calls(), checks = task.checks()
+  assert.equal(checks.length, 2)
+  for (const [name, value] of Object.entries(network)) {
+    assert.equal(call.env[name], value, name)
+    for (const check of checks) assert.equal(check.env[name], undefined, name)
+  }
+  for (const name of Object.keys(keys)) for (const seen of [call, ...checks]) assert.equal(seen.env[name], undefined, name)
+})
+
+const realSandbox = spawnSync('srt', ['--version'], { encoding: 'utf8' }).stdout?.trim() === SRT_VERSION
+test('the real sandbox stops a check that reads the home folder or the repository, writes outside or calls the network', { skip: !realSandbox && `needs srt ${SRT_VERSION}` }, (t) => {
+  const task = setup(t), home = join(task.dir, 'home')
+  mkdirSync(home); writeFileSync(join(home, 'secret'), 'x')
+  task.env.HOME = home
+  const probes = {
+    home: `cat '${home}/secret'`, repository: `cat '${task.repo}/.env'`, outside: `echo x > '${task.dir}/outside'`,
+    network: 'curl -sf --max-time 20 https://example.com', direct: "curl -sf --max-time 20 --noproxy '*' https://example.com",
+  }
+  // Each probe works without the sandbox, so its failure below is the work of the sandbox.
+  for (const [name, probe] of Object.entries(probes)) assert.equal(spawnSync('sh', ['-c', probe]).status, 0, `${name} must work outside the sandbox`)
+  rmSync(join(task.dir, 'outside'))
+  const check = [...Object.entries(probes).map(([name, probe]) => `if ${probe}; then echo "ESCAPED ${name}"; fi`), 'echo x > inside && echo "WROTE $(cat inside)"'].join('\n')
+  const result = task.cli('run', [...task.run, '--check', check, '--srt', 'srt'])
+  assert.equal(result.json?.state, 'completed', result.stdout + result.stderr)
+  const checked = task.events().filter((event) => event.type === 'checked')
+  assert.equal(checked.length, 2)
+  for (const { output } of checked) { assert.match(output, /WROTE x/); assert.doesNotMatch(output, /ESCAPED/) }
+  assert.equal(existsSync(join(task.dir, 'outside')), false)
+})
+
 for (const [name, edit, reason, extra] of [
   ['the test command', 'echo \'{"type":"module","scripts":{"test":"exit 0"}}\' > package.json', /package\.json/],
   ['the test command in another letter case', 'rm package.json; echo \'{"type":"module","scripts":{"test":"exit 0"}}\' > PACKAGE.JSON', /package\.json/i],
@@ -287,6 +323,20 @@ test('a killed call is unknown: the next call gets the files, the command withou
   assert.equal(resumed.json.unknown_calls, 1)
   assert.equal(task.calls()[1].args[task.calls()[1].args.indexOf('--max-budget-usd') + 1], '1')
   assert.ok(task.works())
+})
+
+test('a password that the model repeats is neither stored nor sent again', async (t) => {
+  const task = setup(t)
+  writeFileSync(join(task.dir, 'says'), 'curl -x http://corpuser:S3cretPassw0rd@proxy.test:8080')
+  task.on('hang')
+  const child = task.start('run', task.run)
+  await task.until(() => task.calls().length === 1 && readFileSync(join(task.calls()[0].cwd, 'one.mjs'), 'utf8').includes('= 1'))
+  process.kill(child.pid, 'SIGKILL'); await exited(child)
+  task.off('hang')
+  const result = task.cli('resume')
+  assert.equal(result.json.state, 'completed', result.stderr)
+  assert.match(task.calls()[1].prompt, /- Bash: curl -x/)
+  for (const text of [result.stdout, result.stderr, task.calls()[1].prompt, JSON.stringify(task.events())]) assert.doesNotMatch(text, /S3cret/)
 })
 
 test('a kill during the check repeats only the check', async (t) => {

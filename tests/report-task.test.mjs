@@ -5,6 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { checkReport, claimsPrompt, nextCalls, parseClaims, renderReport, taskState, usage } from '../modules/loop/report.mjs'
 import { openJournal } from '../modules/loop/task-journal.mjs'
@@ -19,7 +20,7 @@ const dir = __dirname, args = process.argv.slice(2), prompt = readFileSync(0, 'u
 const mode = existsSync(dir + '/mode') ? readFileSync(dir + '/mode', 'utf8') : ''
 const source = /<source>\\n([^\\n]*)/.exec(prompt)?.[1]
 const step = source ?? 'report'
-appendFileSync(dir + '/calls', JSON.stringify({ step, pid: process.pid, args, secret: process.env.HOST_SECRET }) + '\\n')
+appendFileSync(dir + '/calls', JSON.stringify({ step, pid: process.pid, args, secret: process.env.HOST_SECRET, proxy: process.env.HTTPS_PROXY }) + '\\n')
 const answer = (result) => console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.01, modelUsage: { m: { inputTokens: 10, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 5 } } }))
 if (mode === 'change c' && source === 'a costs 1') writeFileSync(dir + '/c.md', 'c costs 7\\n')
 if (mode === 'change a' && !source) writeFileSync(dir + '/a.md', 'a costs 7\\n')
@@ -43,7 +44,7 @@ function setup(t) {
   const calls = () => existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []
   const argv = (action, extra = []) => [BIN, 'task', action, '--workspace', join(dir, 'w'), '--claude', join(dir, 'claude'), ...extra]
   const run = ['--goal', 'compare costs', '--model', 'm', '--max-budget-usd', '4', ...['a', 'b', 'c'].flatMap((name) => ['--source', join(dir, `${name}.md`)])]
-  const env = { ...process.env, HOST_SECRET: 'x' }
+  const env = { ...process.env, HOST_SECRET: 'x', HTTPS_PROXY: 'http://proxy.test:8080' }
   t.after(() => {
     for (const { pid } of calls()) try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
     rmSync(dir, { recursive: true, force: true })
@@ -69,6 +70,7 @@ test('run writes a report whose sources are listed, gives the model no tools, an
     assert.equal(call.args[call.args.indexOf('--tools') + 1], '')
     assert.equal(call.args[call.args.indexOf('--max-budget-usd') + 1], '1')
     assert.equal(call.secret, undefined)
+    assert.equal(call.proxy, 'http://proxy.test:8080')
   }
   assert.equal(task.cli('resume').status, 0)
   assert.equal(task.calls().length, 4)
@@ -275,6 +277,28 @@ test('a stop written before the run opens its session is honoured', (t) => {
   const next = openJournal(join(dir, 'j'))
   assert.equal(next.stopRequested(), false)
   for (const journal of [runner, other, next]) journal.close()
+})
+
+test('records of a newer version are refused by number and stay as they are', (t) => {
+  const task = setup(t), file = join(task.dir, 'w/.ariadne-task/task.sqlite')
+  const version = (set) => { const db = new DatabaseSync(file); try { if (set !== undefined) db.exec(`PRAGMA user_version = ${set}`); return db.prepare('PRAGMA user_version').get().user_version } finally { db.close() } }
+  assert.equal(task.cli('run', task.run).status, 0)
+  assert.equal(version(), 1)
+  // Records written before versions existed have 0.
+  version(0)
+  // An archive can be read-only, so only a command that adds records may change them.
+  assert.equal(task.cli('status').json.state, 'completed')
+  assert.equal(version(), 0)
+  assert.equal(task.cli('resume').json.state, 'completed')
+  assert.equal(version(), 1)
+  version(2)
+  for (const action of ['status', 'resume', 'stop']) {
+    const refused = task.cli(action)
+    assert.equal(refused.status, 2, refused.stdout)
+    assert.match(refused.stderr, /version 2\b.*version 1\b/)
+  }
+  assert.equal(version(), 2)
+  assert.equal(task.calls().length, 4)
 })
 
 test('a CLI that never started costs nothing', (t) => {

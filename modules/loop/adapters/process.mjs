@@ -41,7 +41,10 @@ export function endInside(folder) {
 /** A relative entry would find programs in the folder that the model wrote. */
 export const absolutePath = () => (process.env.PATH ?? '').split(delimiter).filter(isAbsolute).join(delimiter)
 
-export const cleanEnv = () => Object.fromEntries(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'].filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
+const pick = (names) => Object.fromEntries(names.filter((name) => process.env[name]).map((name) => [name, process.env[name]]))
+export const cleanEnv = () => pick(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR'])
+/** What the model program needs in a company network: addresses and paths of certificate files, no keys or passphrases. */
+export const networkEnv = () => pick(['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'CLAUDE_CODE_CERT_STORE', 'CLAUDE_CODE_CLIENT_CERT', 'CLAUDE_CODE_CLIENT_KEY', 'ANTHROPIC_BASE_URL'])
 
 /** The end of an open file. */
 export function tail(fd, max) {
