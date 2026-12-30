@@ -11,6 +11,7 @@ import type {
 import { createCanonicalServicesResolver as createResolver } from "../../application/tools/canonical-services.js";
 import { plainTextConnections, resolvePostgresPoolConfig, resolveServiceConfig } from "../../infrastructure/configuration/config.js";
 import { createAuditLogRepository } from "../../infrastructure/postgres/audit-log-repository.js";
+import { timeEmbeddings, timePool, timeVectorIndex, type DependencyCall } from "../../infrastructure/observability/dependency-calls.js";
 import { rootLogger } from "../../infrastructure/observability/logger.js";
 import { createMemoryChunkRepository } from "../../infrastructure/postgres/canonical-indexing.js";
 import { createPgPool, type PgPool } from "../../infrastructure/postgres/connection.js";
@@ -29,16 +30,16 @@ import { createEmbeddingProvider } from "./embedding-factory.js";
 
 const MAINTENANCE_CONNECTIONS = 2;
 
-export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
+export async function bootstrapCanonicalServices(observe: (call: DependencyCall) => void = () => {}): Promise<CanonicalServices> {
   const config = resolveServiceConfig();
   for (const warning of plainTextConnections({
     databaseUrl: config.databaseUrl,
     qdrantUrl: config.vectorBackend === "qdrant" ? config.qdrant.url : undefined,
   })) rootLogger.warn({ event: "connection.plain_text" }, warning);
-  const pool = createPgPool({
+  const pool = timePool(createPgPool({
     connectionString: config.databaseUrl,
     ...config.postgres.pool,
-  });
+  }), observe);
   // Migrations, index builds and reindex may run and wait for minutes, so their sessions have no time limits.
   const maintenancePool = createPgPool({
     connectionString: config.databaseUrl,
@@ -56,14 +57,14 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
 
     if (config.vectorBackend === "pgvector") {
       await createPgVectorIndex(maintenancePool).ensureCollection(config.embedding.dimensions);
-      vectorIndex = createPgVectorIndex(pool);
+      vectorIndex = timeVectorIndex(createPgVectorIndex(pool), observe);
     } else {
       const openQdrant = (timeoutMs?: number) => createQdrantVectorIndex(
         createQdrantClient({ url: config.qdrant.url, apiKey: config.qdrant.apiKey, timeoutMs }),
         config.qdrant.collectionName,
       );
       // An index over a large collection takes longer to build than a request may wait.
-      vectorIndex = openQdrant(config.remoteCallTimeoutMs);
+      vectorIndex = timeVectorIndex(openQdrant(config.remoteCallTimeoutMs), observe);
       try {
         await openQdrant().ensureCollection(config.embedding.dimensions);
       } catch (err: unknown) {
@@ -75,11 +76,11 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
       }
     }
 
-    const embeddings = createEmbeddingProvider({
+    const embeddings = timeEmbeddings(createEmbeddingProvider({
       config: config.embedding,
       openaiApiKey: config.openai.apiKey,
       timeoutMs: config.remoteCallTimeoutMs,
-    });
+    }), observe);
     const createWrites = (writePool: PgPool, maxSessions: number) => createMemoryWriteCoordinator({
       pool: writePool,
       maxSessions,
@@ -93,7 +94,7 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
         overlapTokens: config.embedding.chunkOverlapTokens,
       },
       vectorIndexForPool: config.vectorBackend === "pgvector"
-        ? (scopedPool) => createPgVectorIndex(scopedPool)
+        ? (scopedPool) => timeVectorIndex(createPgVectorIndex(scopedPool), observe)
         : () => vectorIndex,
     });
 
@@ -125,6 +126,9 @@ export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
 
 export type { WithCanonicalServices } from "../../application/contracts/tools.js";
 export { createServiceBackedAuditLog } from "../../application/tools/canonical-services.js";
-export function createCanonicalServicesResolver(options: import("../../application/tools/canonical-services.js").CanonicalServicesResolverOptions) { return createResolver(options, bootstrapCanonicalServices); }
+export function createCanonicalServicesResolver(
+  options: import("../../application/tools/canonical-services.js").CanonicalServicesResolverOptions,
+  observe?: (call: DependencyCall) => void,
+) { return createResolver(options, () => bootstrapCanonicalServices(observe)); }
 
 export type { CanonicalServicesResolverOptions } from "../../application/tools/canonical-services.js";

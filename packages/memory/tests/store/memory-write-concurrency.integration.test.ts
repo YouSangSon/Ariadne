@@ -35,6 +35,7 @@ import { createToolRegistry } from "../../src/interfaces/mcp/server.js";
 import { startIngestSweeper } from "../../src/interfaces/worker/ingest-sweeper-loop.js";
 import { type MemoryWriteScope } from "../../src/application/ports/memory-write.js";
 import type { AddMemoryInput, IngestJob } from "../../src/domain/model/memory.js";
+import type { DependencyCall } from "../../src/infrastructure/observability/dependency-calls.js";
 import { createPgVectorIndex } from "../../src/infrastructure/vector/pgvector-index.js";
 import type { VectorIndex, VectorPoint } from "../../src/application/ports/vector-index.js";
 
@@ -1079,11 +1080,16 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       })) vi.stubEnv(name, value);
       let services: Awaited<ReturnType<typeof bootstrapCanonicalServices>> | undefined;
       try {
-        services = await bootstrapCanonicalServices();
+        const calls: DependencyCall[] = [];
+        const seen = () => new Set(calls.splice(0).map(({ dependency, outcome }) => `${dependency} ${outcome}`));
+        services = await bootstrapCanonicalServices((call) => { calls.push(call); });
+        calls.length = 0;
         const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services!) });
         const scope = { organizationId, projectKey: scopeRef.scopeId };
         const added = await registry.add_memory({ ...scope, scope: "project", kind: "decision", content: "backups run on heron" });
         expect(added).toMatchObject({ ok: true, indexPending: true });
+        expect(calls.every(({ durationSeconds }) => durationSeconds > 0 && durationSeconds < 60)).toBe(true);
+        expect(seen()).toEqual(new Set(["postgres ok", "embedding ok", "vector error"]));
         const memoryId = Number(added.memoryId);
         expect(await registry.update_memory({ organizationId, memoryId, content: "backups run on osprey" }))
           .toMatchObject({ updated: true, indexPending: true });
@@ -1096,7 +1102,9 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
         await observer.query("UPDATE ingest_jobs SET qdrant_next_retry_at = to_timestamp(0) WHERE organization_id = $1", [organizationId]);
         expect(await runIngestSweep({ ...services, logger: rootLogger })).toMatchObject({ completed: 2, failed: 0, retried: 0 });
         expect([...points.values()].map((point) => point.payload.memory_record_id)).toEqual([memoryId]);
+        seen();
         const again = await registry.search_memory({ ...scope, query: "where do the copies go" });
+        expect(seen()).toEqual(new Set(["postgres ok", "embedding ok", "vector ok"]));
         expect(again.vectorSearchUnavailable).toBeUndefined();
         expect(again.results.map((record) => record.id)).toEqual([memoryId]);
       } finally {

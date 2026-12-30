@@ -15,7 +15,7 @@ import {
   startBackgroundWorkers,
   type BackgroundWorkersHandle,
 } from "../../composition/runtime/background-workers.js";
-import { createCanonicalServicesResolver, createServiceBackedAuditLog } from "../../composition/runtime/canonical-services.js";
+import { bootstrapCanonicalServices, createCanonicalServicesResolver, createServiceBackedAuditLog } from "../../composition/runtime/canonical-services.js";
 import { resolveServiceConfig, type ServiceConfig } from "../../infrastructure/configuration/config.js";
 import { isEntryPoint } from "../../infrastructure/files/entry-point.js";
 import {
@@ -519,7 +519,7 @@ function createDefaultToolRegistry(
   log: Logger,
   metrics: MetricsRegistry,
 ): { registry: ToolRegistry; auditLog: AuditLogRepository; open: () => Promise<void> } {
-  const withCanonicalServices = createCanonicalServicesResolver({});
+  const withCanonicalServices = createCanonicalServicesResolver({}, metrics.observeDependencyCall);
   const auditLog = createServiceBackedAuditLog(withCanonicalServices);
 
   const registry = createToolRegistry({
@@ -636,7 +636,8 @@ export function startOperatorServer(
           logger: log,
           metrics,
           failFast: false,
-          bootstrapServices: () => bootstrapWithRetry(log, stopping.signal),
+          bootstrapServices: () =>
+            bootstrapWithRetry(log, stopping.signal, () => bootstrapCanonicalServices(metrics.observeDependencyCall)),
         }),
       )
       .then((handle) => {

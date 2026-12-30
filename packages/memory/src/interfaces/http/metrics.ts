@@ -9,6 +9,7 @@ import type {
   DependencyReport,
   DependencyStatus,
 } from "../../infrastructure/health/check-dependencies.js";
+import type { DependencyCall } from "../../infrastructure/observability/dependency-calls.js";
 import type {
   BackgroundQueue,
   BackgroundQueueBacklogSnapshot,
@@ -26,23 +27,30 @@ export type HttpRequestObservation = {
 
 export type MetricsRegistry = ToolMetrics & {
   observeHttpRequest(observation: HttpRequestObservation): void;
+  observeDependencyCall(call: DependencyCall): void;
   observeSweeperTick(observation: SweeperTickObservation): void;
   setDependencyReport(report: DependencyReport): void;
   render(backlog?: BackgroundQueueBacklogSnapshot, toolCallsInProgress?: number): string;
 };
 
-type HttpMetricSample = {
-  method: string;
-  route: string;
-  status: string;
+type Histogram = {
   count: number;
   durationSecondsSum: number;
-  /** Requests up to each limit of DURATION_BUCKETS, cumulative. */
+  /** Observations up to each limit, cumulative. */
   buckets: number[];
 };
 
-// The limits that OpenTelemetry recommends for http.server.request.duration.
-const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10];
+type HttpMetricSample = Histogram & {
+  method: string;
+  route: string;
+  status: string;
+};
+
+type DependencyCallSample = Histogram & Pick<DependencyCall, "dependency" | "outcome">;
+
+// The limits that OpenTelemetry recommends for http.server.request.duration and db.client.operation.duration.
+const REQUEST_LIMITS = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10];
+const DEPENDENCY_LIMITS = [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10];
 
 type SweeperTickSample = {
   worker: string;
@@ -104,6 +112,7 @@ const KNOWN_BACKGROUND_QUEUE_STATES = new Set<BackgroundQueueState>([
 
 export function createMetricsRegistry(): MetricsRegistry {
   const httpSamples = new Map<string, HttpMetricSample>();
+  const dependencyCalls = new Map<string, DependencyCallSample>();
   const sweeperTickSamples = new Map<string, SweeperTickSample>();
   const sweeperRowSamples = new Map<string, SweeperRowSample>();
   const toolCalls = new Map<string, { tool: string; outcome: string; count: number }>();
@@ -129,11 +138,16 @@ export function createMetricsRegistry(): MetricsRegistry {
       const key = buildHttpSampleKey(method, observation.route, status);
       const { route, durationSeconds } = observation;
       const sample = httpSamples.get(key) ??
-        { method, route, status, count: 0, durationSecondsSum: 0, buckets: DURATION_BUCKETS.map(() => 0) };
-      sample.count += 1;
-      sample.durationSecondsSum += durationSeconds;
-      sample.buckets = sample.buckets.map((count, index) => durationSeconds <= DURATION_BUCKETS[index]! ? count + 1 : count);
+        { method, route, status, ...emptyHistogram(REQUEST_LIMITS) };
+      addToHistogram(sample, REQUEST_LIMITS, durationSeconds);
       httpSamples.set(key, sample);
+    },
+
+    observeDependencyCall({ dependency, outcome, durationSeconds }) {
+      const key = `${dependency}\u0000${outcome}`;
+      const sample = dependencyCalls.get(key) ?? { dependency, outcome, ...emptyHistogram(DEPENDENCY_LIMITS) };
+      addToHistogram(sample, DEPENDENCY_LIMITS, durationSeconds);
+      dependencyCalls.set(key, sample);
     },
 
     observeSweeperTick(observation) {
@@ -179,6 +193,7 @@ export function createMetricsRegistry(): MetricsRegistry {
         auditWriteFailures,
         toolCallsInProgress,
         httpSamples: [...httpSamples.values()],
+        dependencyCalls: [...dependencyCalls.values()],
         sweeperTickSamples: [...sweeperTickSamples.values()],
         sweeperRowSamples: [...sweeperRowSamples.values()],
         backgroundQueueBacklog: backlog,
@@ -210,6 +225,7 @@ function renderMetrics(input: {
   auditWriteFailures: number;
   toolCallsInProgress?: number;
   httpSamples: HttpMetricSample[];
+  dependencyCalls: DependencyCallSample[];
   sweeperTickSamples: SweeperTickSample[];
   sweeperRowSamples: SweeperRowSample[];
   backgroundQueueBacklog?: BackgroundQueueBacklogSnapshot;
@@ -235,25 +251,17 @@ function renderMetrics(input: {
   );
 
   for (const sample of sortHttpSamples(input.httpSamples)) {
-    const names = {
-      method: sample.method,
-      route: sample.route,
-      status: sample.status,
-    };
-    const labels = renderLabels(names);
-    [...DURATION_BUCKETS, "+Inf"].forEach((limit, index) => {
-      lines.push(
-        `akasha_http_request_duration_seconds_bucket${renderLabels({ ...names, le: String(limit) })} ${sample.buckets[index] ?? sample.count}`,
-      );
-    });
-    lines.push(
-      `akasha_http_request_duration_seconds_count${labels} ${sample.count}`,
-    );
-    lines.push(
-      `akasha_http_request_duration_seconds_sum${labels} ${formatNumber(
-        sample.durationSecondsSum,
-      )}`,
-    );
+    const { method, route, status } = sample;
+    appendHistogram(lines, "akasha_http_request_duration_seconds", { method, route, status }, sample, REQUEST_LIMITS);
+  }
+
+  lines.push(
+    "# HELP akasha_dependency_call_duration_seconds Duration of calls to PostgreSQL, the vector store and the embedding provider in seconds.",
+    "# TYPE akasha_dependency_call_duration_seconds histogram",
+  );
+  for (const sample of input.dependencyCalls.sort((a, b) => `${a.dependency} ${a.outcome}`.localeCompare(`${b.dependency} ${b.outcome}`))) {
+    const { dependency, outcome } = sample;
+    appendHistogram(lines, "akasha_dependency_call_duration_seconds", { dependency, outcome }, sample, DEPENDENCY_LIMITS);
   }
 
   if (input.toolCallsInProgress !== undefined) {
@@ -287,6 +295,32 @@ function renderMetrics(input: {
   }
 
   return `${lines.join("\n")}\n`;
+}
+
+function emptyHistogram(limits: readonly number[]): Histogram {
+  return { count: 0, durationSecondsSum: 0, buckets: limits.map(() => 0) };
+}
+
+function addToHistogram(histogram: Histogram, limits: readonly number[], seconds: number): void {
+  histogram.count += 1;
+  histogram.durationSecondsSum += seconds;
+  limits.forEach((limit, index) => {
+    if (seconds <= limit) histogram.buckets[index]! += 1;
+  });
+}
+
+function appendHistogram(
+  lines: string[],
+  name: string,
+  names: Record<string, string>,
+  histogram: Histogram,
+  limits: readonly number[],
+): void {
+  [...limits, "+Inf"].forEach((limit, index) => {
+    lines.push(`${name}_bucket${renderLabels({ ...names, le: String(limit) })} ${histogram.buckets[index] ?? histogram.count}`);
+  });
+  const labels = renderLabels(names);
+  lines.push(`${name}_count${labels} ${histogram.count}`, `${name}_sum${labels} ${formatNumber(histogram.durationSecondsSum)}`);
 }
 
 function buildSweeperTickSampleKey(worker: string, status: string): string {

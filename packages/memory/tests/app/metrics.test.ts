@@ -352,6 +352,21 @@ describe("createMetricsRegistry HTTP metrics", () => {
     expect(lines).toContain(`akasha_http_request_duration_seconds_sum{${labels}} 60.305`);
   });
 
+  it("shows how long each dependency took, failed calls apart", () => {
+    const metrics = createMetricsRegistry();
+    metrics.observeDependencyCall({ dependency: "vector", outcome: "error", durationSeconds: 30 });
+    for (const durationSeconds of [0.0004, 0.02]) metrics.observeDependencyCall({ dependency: "postgres", outcome: "ok", durationSeconds });
+    const lines = metrics.render().split("\n");
+
+    expect(lines).toContain("# TYPE akasha_dependency_call_duration_seconds histogram");
+    const buckets = lines.filter((line) => line.startsWith('akasha_dependency_call_duration_seconds_bucket{dependency="postgres",outcome="ok",le='));
+    expect(buckets.map((line) => line.replace(/^.*le="(.+)"\} /, "$1 "))).toEqual([
+      "0.001 1", "0.005 1", "0.01 1", "0.05 2", "0.1 2", "0.5 2", "1 2", "5 2", "10 2", "+Inf 2",
+    ]);
+    expect(lines).toContain('akasha_dependency_call_duration_seconds_count{dependency="vector",outcome="error"} 1');
+    expect(lines).toContain('akasha_dependency_call_duration_seconds_sum{dependency="vector",outcome="error"} 30');
+  });
+
   it.each([
     {
       input: null,

@@ -593,6 +593,10 @@
       "context": "memory",
       "target": "src/infrastructure/observability/logger.ts"
     },
+    "src/infrastructure/observability/dependency-calls.ts": {
+      "layer": "infrastructure",
+      "context": "memory"
+    },
     "src/infrastructure/observability/logger.ts": {
       "layer": "infrastructure",
       "context": "memory"
