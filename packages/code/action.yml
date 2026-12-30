@@ -48,12 +48,19 @@ runs:
         PARALLAX_BUDGET: ${{ inputs.budget }}
       run: |
         set -euo pipefail
-        if [[ -n "$(git ls-files -- .parallax)" ]]; then
-          echo "Parallax action: .parallax is committed, so a pull request could bring its own index. Remove it from Git." >&2
+        if [[ -n "$(git ls-files -- .parallax node_modules/.bin)" ]]; then
+          echo "Parallax action: .parallax or node_modules/.bin is committed, so a pull request could bring its own index or its own parallax command. Remove it from Git." >&2
           exit 2
         fi
-        npx parallax init >/dev/null
-        npx parallax index >/dev/null
+        # Not npx: it can also run an unrelated npm package named parallax from its cache or from the registry.
+        # The command that the job installed comes first: a pull request decides what is in node_modules.
+        PATH="$PATH:$PWD/node_modules/.bin"
+        if ! command -v parallax >/dev/null; then
+          echo "Parallax action: the parallax command is not installed. Install it in an earlier step, for example with npm link in packages/code of Ariadne." >&2
+          exit 2
+        fi
+        parallax init >/dev/null
+        parallax index >/dev/null
         args=(
           pr triage
           --sarif-output "$PARALLAX_SARIF_OUTPUT"
@@ -79,7 +86,7 @@ runs:
         summary_file=".parallax/pr-triage-summary.md"
         mkdir -p "$(dirname "$summary_file")"
         set +e
-        npx parallax "${args[@]}" | tee "$summary_file"
+        parallax "${args[@]}" | tee "$summary_file"
         status=${PIPESTATUS[0]}
         set -e
         if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

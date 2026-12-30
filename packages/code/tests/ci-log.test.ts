@@ -62,7 +62,7 @@ test('the action shows plain text in the job summary and refuses an index that c
   const script = action.slice(action.indexOf('run: |\n') + 7).replace(/^ {8}/gm, '');
   const bin = join(repo, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'npx'), '#!/bin/sh\necho "# <b>owned</b>"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'parallax'), '#!/bin/sh\necho "# <b>owned</b>"\n', { mode: 0o755 });
   const summary = join(repo, 'summary.md');
   const run = () => spawnSync('bash', ['-c', script], {
     cwd: repo, encoding: 'utf8',
@@ -79,5 +79,32 @@ test('the action shows plain text in the job summary and refuses an index that c
   execFileSync('git', ['add', '-f', '.parallax/impact.db'], { cwd: repo });
   const planted = run();
   assert.equal(planted.status, 2);
-  assert.match(planted.stderr, /\.parallax is committed/);
+  assert.match(planted.stderr, /\.parallax or node_modules\/\.bin is committed/);
+});
+
+test('a base commit that the clone does not have is named, with the way to fetch it', () => {
+  const clone = join(repo, 'shallow');
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8' }).trim();
+  const base = git(repo, 'rev-parse', 'HEAD~1');
+  git(repo, 'clone', '-q', '--depth', '1', `file://${repo}`, clone);
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), join(import.meta.dirname, '../src/cli.ts'), ...args], { cwd: clone, encoding: 'utf8' });
+
+  for (const command of [['analyze'], ['pr', 'triage'], ['repo-map']]) {
+    const result = run(...command, '--base', base);
+    assert.equal(result.status, 2, command.join(' '));
+    assert.ok(result.stderr.includes(base), result.stderr);
+    assert.match(result.stderr, /fetch-depth: 0/);
+    assert.match(result.stderr, /git fetch --unshallow/);
+    assert.doesNotMatch(result.stderr, /fatal:|Command failed/);
+  }
+  const hostile = run('analyze', '--base', 'HEAD', '--head', '::error::x');
+  assert.equal(hostile.status, 2);
+  assert.doesNotMatch(hostile.stderr, COMMAND);
+
+  // Both commits exist, but the clone lacks the commits that join them.
+  git(clone, 'fetch', '-q', '--depth', '1', 'origin', base);
+  const unjoined = run('analyze', '--base', base);
+  assert.equal(unjoined.status, 2);
+  assert.match(unjoined.stderr, /no common .*fetch-depth: 0/s);
 });
