@@ -76,7 +76,7 @@ describe("requests a web page can send to a server on the developer's machine", 
       status: 403,
       body: JSON.stringify({
         success: false,
-        error: { message: "Invalid Host: rebind.evil.example" },
+        error: { code: "forbidden", message: "Invalid Host: rebind.evil.example" },
       }),
     });
     expect(listMemory).not.toHaveBeenCalled();

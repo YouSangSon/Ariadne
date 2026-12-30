@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setTimeout as delay } from "node:timers/promises";
 import { createPgPool, type PgPool } from "../../src/infrastructure/postgres/connection.js";
@@ -33,6 +35,13 @@ describe("resolveMigrationDatabaseUrl", () => {
     ).toBe(databaseUrl);
   });
 
+  it("prefers MIGRATION_DATABASE_URL, which names the owner of the tables", () => {
+    expect(resolveMigrationDatabaseUrl({
+      DATABASE_URL: "postgres://service@127.0.0.1/memory_os",
+      MIGRATION_DATABASE_URL: "postgres://owner@127.0.0.1/memory_os",
+    })).toBe("postgres://owner@127.0.0.1/memory_os");
+  });
+
   it("falls back to local migration defaults when env values are absent", () => {
     expect(resolveMigrationDatabaseUrl({})).toBe(
       "postgres://memory:memory@127.0.0.1:5432/memory_os",
@@ -41,6 +50,7 @@ describe("resolveMigrationDatabaseUrl", () => {
 
   it.each([
     ["DATABASE_URL", { DATABASE_URL: " \n\t " }],
+    ["MIGRATION_DATABASE_URL", { MIGRATION_DATABASE_URL: " \n\t " }],
     ["POSTGRES_USER", { POSTGRES_USER: " \n\t " }],
     ["POSTGRES_PASSWORD", { POSTGRES_PASSWORD: " \n\t " }],
     ["POSTGRES_HOST", { POSTGRES_HOST: " \n\t " }],
@@ -482,13 +492,39 @@ describe.skipIf(!process.env.POSTGRES_HOST)("runMigrations", () => {
     }
   });
 
+  it("lets other queries pass while a table is in use, and upgrades as soon as it is free", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+    const other = createPgPool({ connectionString: testConnectionString });
+    const reader = await other.connect();
+    const makeOld = () => pool.query("UPDATE applied_schema SET sha256 = 'older'");
+    const holdTable = () => reader.query("BEGIN; LOCK TABLE memory_records IN ACCESS SHARE MODE"); // what pg_dump holds
+
+    try {
+      await runMigrations(pool);
+      await makeOld();
+      await holdTable();
+      const refused = runMigrations(pool, { tableLockTimeoutMs: 100 });
+      await expect(refused).rejects.toThrow(/not upgraded: another session kept a table in use.*Nothing was changed/);
+
+      const upgrade = runMigrations(pool, { tableLockTimeoutMs: 500 });
+      await delay(200);
+      await other.query("SELECT count(*) FROM memory_records"); // stood behind the upgrade for as long as the backup ran
+      await reader.query("ROLLBACK");
+      await upgrade;
+    } finally {
+      reader.release(true);
+      await pool.end();
+      await other.end();
+    }
+  }, 20_000);
+
   it("does not touch a database that a newer build migrated", async () => {
     const pool = createPgPool({ connectionString: testConnectionString });
 
     try {
       await runMigrations(pool);
       await pool.query("UPDATE applied_schema SET sha256 = 'newer', version = 999; ALTER TABLE memory_records DROP COLUMN revalidation");
-      const refused = /schema version 999.*supports up to 16.*Nothing was changed/;
+      const refused = /schema version 999.*supports up to 17.*Nothing was changed/;
       await expect(runMigrations(pool)).rejects.toThrow(refused);
       await expect(migrateFromEnv({ DATABASE_URL: testConnectionString })).rejects.toThrow(refused);
       const { rows } = await pool.query("SELECT sha256, version FROM applied_schema");
@@ -499,7 +535,7 @@ describe.skipIf(!process.env.POSTGRES_HOST)("runMigrations", () => {
       await pool.query("ALTER TABLE applied_schema DROP COLUMN version");
       await runMigrations(pool);
       await pool.query("SELECT revalidation FROM memory_records");
-      expect((await pool.query("SELECT version FROM applied_schema")).rows).toEqual([{ version: 16 }]);
+      expect((await pool.query("SELECT version FROM applied_schema")).rows).toEqual([{ version: 17 }]);
     } finally {
       await pool.query("UPDATE applied_schema SET sha256 = 'older', version = 0");
       await pool.end();
@@ -648,5 +684,35 @@ describe("runMigrations", () => {
     },
   ])("rejects malformed pool input %#", async ({ pool, message }) => {
     await expect(runMigrations(pool as never)).rejects.toThrow(message);
+  });
+});
+
+describe("migration files", () => {
+  // Databases outside have run these files, so a change belongs in a new file. Add a line for each new one.
+  const RELEASED = {
+    "001_initial.sql": "8ae95476de645f439478667b972089479c2b1d60ee8f04303063c58b6c20cf75",
+    "002_add_organization.sql": "51220ec1a52f797f36b9ad969938b14d733b9d76e96641637b2bd10c52e1fae9",
+    "003_add_audit_log.sql": "63f9a2e632f9207f1324e32a88b3bc3c2189ebceaed8989648a858bf133f1c14",
+    "004_add_cascade_indexes.sql": "eee5f8ccfa451e977ee23c58c4f1d3cba12505354ff43da2e57fef5295f55c87",
+    "005_add_compaction_archive.sql": "e58773ff586ee16344b962caa1375f3a654fdd8b397c814b8a8cff578eb5186b",
+    "006_add_archive_unarchive.sql": "1306f695de3f063c411024986bed878f3694b8a51d1702529a1a164147554069",
+    "007_ingest_jobs_qdrant_outbox.sql": "17f538bf45fff8b00ef9dbd4d6d0a24b1df9faa3ea1ad21ece1ba7e9313d2762",
+    "008_chunks_fk_index.sql": "b0e594edb8957335931c3a1aa6b5d33999a6b7c01b334e110af572dbd0d48d82",
+    "009_memory_archive_qdrant_retry.sql": "10bbb4e18f75530cc5a2a1156f93b83242d8c5503857b7fb6e13738e526443db",
+    "010_postgres_full_text_search.sql": "2c1464dee1d9ef87c6f8084375a359f48ac37422c11f8ce31f839fa93b5aa447",
+    "011_entity_temporal_graph.sql": "cf0662664797a6956f0a1ce6f567a0cef687839324eb6c3cb91f2d8c59f25e4c",
+    "012_memory_governance_tags.sql": "289e9e7565ffebb8275413a71d3b2f1fcefff0be13fafa846165292c96cd89a5",
+    "013_add_goal_runs.sql": "72470c78b1a40a5d820ab449d6e704d9c3050d36eb8a38acb177855f63b5a44a",
+    "014_add_goal_run_close_note.sql": "7d71f6b9f78ea77bba86ae6dc3b6ae64656de9ba5ca7d4071b9ee5e2405ee213",
+    "015_background_queue_metrics_indexes.sql": "0551876f7ad7acc0324c4a98b8d5575dd6d116aff9c8c7c9487fc43ec57f0956",
+    "016_memory_revalidation.sql": "f817eb75d3befbdc35574814b1ad087cfc6b3213016d69fbc0fdc00146b9b77f",
+    "017_identical_memory_index.sql": "42693644549ef7db2b07088a785d60d4ef32cc0f3c49f447d7ed6e8e44df3cae",
+  };
+
+  it("do not change after their release", () => {
+    const directory = new URL("../../src/db/migrations/", import.meta.url);
+    const actual = Object.fromEntries(readdirSync(directory).sort().map((name) =>
+      [name, createHash("sha256").update(readFileSync(new URL(name, directory))).digest("hex")]));
+    expect(actual).toEqual(RELEASED);
   });
 });

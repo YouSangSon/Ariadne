@@ -18,6 +18,7 @@ import { hideInternalErrors } from "./middleware/internal-errors.js";
 import { JsonBodyError, readJsonBody } from "./middleware/json-body.js";
 import {
   createMcpToolAuthorizer,
+  findMissingScopes,
   withAuthenticatedRegistry,
   type McpCallGate,
 } from "./middleware/mcp-http-auth.js";
@@ -30,6 +31,7 @@ import { isAllowedOrigin, validateHostHeader } from "./middleware/request-source
 import type { RefusedRequests } from "./middleware/refused-requests.js";
 import { toolCallerFor, type RequestOrigin } from "./middleware/tool-caller.js";
 import {
+  setOAuthInsufficientScopeHeader,
   setOAuthWwwAuthenticateHeader,
   type OAuthProtectedResourceConfig,
 } from "./oauth-protected-resource.js";
@@ -103,7 +105,7 @@ export async function handleMcpHttpRequest(
       return;
     }
     if (!matchedToken) {
-      setOAuthWwwAuthenticateHeader(res, oauthProtectedResource);
+      setOAuthWwwAuthenticateHeader(res, oauthProtectedResource, req.headers.authorization);
       refused?.unauthorized(toolCallerFor(null, origin), "/mcp");
       sendJsonRpcError(res, 401, -32001, "Unauthorized");
       return;
@@ -173,9 +175,15 @@ export async function handleMcpHttpRequest(
     await server.connect(transport);
     const parsedBody =
       req.method === "POST"
-        ? await readJsonBody(req, { oversizedStatus: 413 })
+        ? await readJsonBody(req)
         : undefined;
     if (Array.isArray(parsedBody) && parsedBody.length > 1 && exceedsRateLimit(parsedBody.length - 1)) return;
+    const missingScopes = findMissingScopes(gate, parsedBody);
+    if (missingScopes.length > 0) {
+      setOAuthInsufficientScopeHeader(res, oauthProtectedResource, missingScopes.join(" "));
+      sendJsonRpcError(res, 403, -32003, "insufficient_scope");
+      return;
+    }
     await runAsCaller(caller, () =>
       transport.handleRequest(req, res, parsedBody),
     );

@@ -4,18 +4,18 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
-      "packages/memory/src/interfaces/http/server.ts": "56bfbfbdc27c240d90aff9f120de22d474c3fe731a59fd0de5d081bbb2dca65d",
-      "packages/memory/src/interfaces/http/mcp-http.ts": "6aca9af5c63e7dc297040dbcacb3941f45effaf5200b11ca15a9b5437e569f73",
+      "packages/memory/src/interfaces/http/server.ts": "0b8001feb0b521c29e97bc36c996aaa8124e66d4d10b7cf62bccb976005a8568",
+      "packages/memory/src/interfaces/http/mcp-http.ts": "84848615e097a2c93b680777a63ccc668a251bd4a2212b10ccb1116ef5b0b558",
       "packages/memory/src/interfaces/http/routes/memory.ts": "5213e21d5db53970e523c0a001cc4bd3ffa4b402124e49ffebe3020cc07a1977",
-      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "f45e05f016d4de652c4e442b12dd991f6e3e22526b2bc709a71e794b44134481",
+      "packages/memory/src/interfaces/http/routes/tool-handler.ts": "af2669f55a71dea201ee864c7d0e9ecd5104a3b6df7371fe5034e1ed3d4be758",
       "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "ba29a7f70fc2302470186066293f3d992c0948732c8346d58a046caf2b365fe1",
-      "packages/memory/src/interfaces/http/middleware/envelope.ts": "0f74e07bd21d21abcc5ddd24c8548e062c1884dab7b5a400a01fb8cb4d425cad",
-      "packages/memory/src/interfaces/http/middleware/json-body.ts": "9f87c7e118753240974ba9ce81ebd7ebc66043db35bb2bd395e2a5eb8a31f3d3",
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "646c4760f5a73665ae4fdcc9ccf20db92e050adc31049edd562ff4e7a450777f",
+      "packages/memory/src/interfaces/http/middleware/envelope.ts": "caf2d6625614c5bc19f07f267b237d614880ff985635e374e843472320115216",
+      "packages/memory/src/interfaces/http/middleware/json-body.ts": "055c87ad910b5c9818266444858f9f0a329fa2a2891b010e5bf00ff9bbc5c2a5",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "7c720bc2901e4d0324fed359624cf10478040f64274fe6e7a30eb2d313bb4ff3",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
       "packages/memory/src/interfaces/http/middleware/request-source.ts": "c570b2691c5ed5bd30101fe4c979e2b36cb78e3b9addb5de4604acb5ee4d4590",
-      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "b0e54e24fba0bf576eebbf6d4adc7409fdae287d068e14262046c52d8782ffe6",
+      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "c16b53a1c55b8396eae4a1feae0ec15d3138b4e9d92c9d9350e3b9eaa0c77a5a",
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "b5cb4afbe5d0467cf48bd9592640ad6fefb27fdf9ed944ea937b3721bfb92ac6",
       "packages/memory/scripts/http-contract-goldens.ts": "b637182137468b8c8d8bd06f929c311b0614d653ce0d41c4b2cb612144c855a4"
     },
     "inputs_sha256": "bd524bd85729b42f8cc5c8342864ebc948ee187fa906f0745dc4d199b0acfdbb"
@@ -112,10 +112,11 @@
           "id": "metadata-post-needs-auth",
           "status": 401,
           "content_type": "application/json",
-          "www_authenticate": null,
+          "www_authenticate": "Bearer resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
           "body": {
             "success": false,
             "error": {
+              "code": "unauthorized",
               "message": "unauthorized"
             }
           },
@@ -125,10 +126,11 @@
           "id": "metadata-other-suffix",
           "status": 401,
           "content_type": "application/json",
-          "www_authenticate": null,
+          "www_authenticate": "Bearer resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
           "body": {
             "success": false,
             "error": {
+              "code": "unauthorized",
               "message": "unauthorized"
             }
           },
@@ -142,6 +144,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "unauthorized",
               "message": "unauthorized"
             }
           },
@@ -151,10 +154,11 @@
           "id": "v1-wrong-token",
           "status": 401,
           "content_type": "application/json",
-          "www_authenticate": "Bearer resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
+          "www_authenticate": "Bearer error=\"invalid_token\", resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
           "body": {
             "success": false,
             "error": {
+              "code": "unauthorized",
               "message": "unauthorized"
             }
           },
@@ -164,10 +168,11 @@
           "id": "v1-dot-segment-no-auth",
           "status": 401,
           "content_type": "application/json",
-          "www_authenticate": null,
+          "www_authenticate": "Bearer resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
           "body": {
             "success": false,
             "error": {
+              "code": "unauthorized",
               "message": "unauthorized"
             }
           },
@@ -177,10 +182,11 @@
           "id": "v1-uppercase-no-auth",
           "status": 401,
           "content_type": "application/json",
-          "www_authenticate": null,
+          "www_authenticate": "Bearer resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
           "body": {
             "success": false,
             "error": {
+              "code": "unauthorized",
               "message": "unauthorized"
             }
           },
@@ -190,10 +196,11 @@
           "id": "non-v1-no-auth",
           "status": 401,
           "content_type": "application/json",
-          "www_authenticate": null,
+          "www_authenticate": "Bearer resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
           "body": {
             "success": false,
             "error": {
+              "code": "unauthorized",
               "message": "unauthorized"
             }
           },
@@ -203,10 +210,11 @@
           "id": "first-authorization-wins",
           "status": 401,
           "content_type": "application/json",
-          "www_authenticate": "Bearer resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
+          "www_authenticate": "Bearer error=\"invalid_token\", resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:read akasha:write akasha:admin\"",
           "body": {
             "success": false,
             "error": {
+              "code": "unauthorized",
               "message": "unauthorized"
             }
           },
@@ -220,6 +228,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "not_found",
               "message": "not found"
             }
           },
@@ -233,6 +242,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "not_found",
               "message": "not found"
             }
           },
@@ -246,6 +256,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "not_found",
               "message": "not found"
             }
           },
@@ -284,6 +295,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "forbidden",
               "message": "organizationId mismatch: token is bound to a different organization"
             }
           },
@@ -368,6 +380,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "x-organization-id must be provided at most once"
             }
           },
@@ -406,6 +419,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "x-organization-id must contain non-whitespace text"
             }
           },
@@ -419,6 +433,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "organizationId must be a string"
             }
           },
@@ -482,6 +497,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid JSON body"
             }
           },
@@ -495,6 +511,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid JSON body"
             }
           },
@@ -508,6 +525,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "request body must be a JSON object"
             }
           },
@@ -521,6 +539,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "request body must be a JSON object"
             }
           },
@@ -534,6 +553,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "request body must be a JSON object"
             }
           },
@@ -547,6 +567,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid JSON body"
             }
           },
@@ -579,12 +600,13 @@
         },
         {
           "id": "body-too-large",
-          "status": 400,
+          "status": 413,
           "content_type": "application/json",
           "www_authenticate": null,
           "body": {
             "success": false,
             "error": {
+              "code": "payload_too_large",
               "message": "request body exceeds 1 MB"
             }
           },
@@ -644,6 +666,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "insufficient_scope",
               "message": "insufficient_scope"
             }
           },
@@ -657,6 +680,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "insufficient_scope",
               "message": "insufficient_scope"
             }
           },
@@ -691,6 +715,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "x-organization-id must contain non-whitespace text"
             }
           },
@@ -729,6 +754,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "forbidden",
               "message": "organizationId mismatch: token is bound to a different organization"
             }
           },
@@ -813,6 +839,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid request body for compact_memory: dryRun: Invalid input: expected boolean, received null"
             }
           },
@@ -826,6 +853,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid request body for compact_memory: dryRun: Invalid input: expected boolean, received string"
             }
           },
@@ -839,6 +867,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid request body for compact_memory: dryRun: Invalid input: expected boolean, received number"
             }
           },
@@ -852,6 +881,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid request body for compact_memory: dryRun: Invalid input: expected boolean, received array"
             }
           },
@@ -865,6 +895,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid request body for compact_memory: dryRun: Invalid input: expected boolean, received object"
             }
           },
@@ -903,6 +934,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "invalid request body for reindex_memory: organizationId: Invalid input: expected string, received undefined"
             }
           },
@@ -916,6 +948,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "invalid_request",
               "message": "organizationId must be a string"
             }
           },
@@ -994,6 +1027,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "not_found",
               "message": "not found"
             }
           },
@@ -1079,6 +1113,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "not_found",
               "message": "not found"
             }
           },
@@ -1092,6 +1127,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "not_found",
               "message": "not found"
             }
           },
@@ -1105,6 +1141,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "forbidden",
               "message": "Forbidden origin"
             }
           },
@@ -1118,6 +1155,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "forbidden",
               "message": "Forbidden origin"
             }
           },
@@ -1618,7 +1656,7 @@
           "id": "mcp-wrong-token",
           "status": 401,
           "content_type": "application/json",
-          "www_authenticate": "Bearer resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:memory\"",
+          "www_authenticate": "Bearer error=\"invalid_token\", resource_metadata=\"https://memory.example/.well-known/oauth-protected-resource/mcp\", scope=\"akasha:memory\"",
           "body": {
             "jsonrpc": "2.0",
             "error": {
@@ -1671,6 +1709,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "forbidden",
               "message": "Invalid Host: evil.example"
             }
           },
@@ -1684,6 +1723,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "forbidden",
               "message": "Invalid Host: evil.example"
             }
           },
@@ -1697,6 +1737,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "forbidden",
               "message": "Invalid Host: evil.example"
             }
           },
@@ -1710,6 +1751,7 @@
           "body": {
             "success": false,
             "error": {
+              "code": "forbidden",
               "message": "Missing Host header"
             }
           },

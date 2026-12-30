@@ -307,13 +307,17 @@ function matches({ regex, accept }: Pattern, content: string): boolean {
   return false;
 }
 
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** An invisible character hides no secret, neither inside it nor between it and a word. */
 export function scanForSecrets(content: string): SecretDetection[] {
   assertStringContent(content, "content");
 
+  const visible = content.replace(INVISIBLE, "");
   const detections: SecretDetection[] = [];
 
   for (const pattern of PATTERNS) {
-    if (matches(pattern, content)) {
+    if (matches(pattern, visible) || (visible !== content && matches(pattern, content))) {
       detections.push({ category: pattern.category });
     }
   }

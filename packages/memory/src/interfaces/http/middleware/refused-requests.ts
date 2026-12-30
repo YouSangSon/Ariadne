@@ -2,6 +2,7 @@ import type { AuditLogRepository, AuditMetadata } from "../../../application/por
 import type { ToolCaller, ToolMetrics } from "../../../application/ports/tool-runtime.js";
 import { auditMetadata } from "../../../application/tools/audit-metadata.js";
 import { loggableInput } from "../../../domain/policies/tool-input.js";
+import { currentCaller } from "../../../infrastructure/identity/tool-caller.js";
 import type { Logger } from "../../../infrastructure/observability/logger.js";
 import type { BearerToken } from "./bearer-auth.js";
 import { createTokenBucketLimiter } from "./rate-limit.js";
@@ -19,6 +20,7 @@ export type RefusedRequests = {
   unauthorized(caller: ToolCaller, path: string): void;
   rateLimited(caller: ToolCaller, path: string): void;
   identityProviderUnavailable(caller: ToolCaller, path: string, err: unknown): void;
+  overloaded(tool: string): void;
 };
 
 const MAX_DENIED_IDS = 100;
@@ -83,6 +85,11 @@ export function createRefusedRequests(input: {
     },
     identityProviderUnavailable({ address, requestId, via }, path, err) {
       warn("auth.identity_provider_unavailable", { address, requestId, via, path, err }, "cannot check OAuth tokens");
+    },
+    overloaded(tool) {
+      metrics?.observeToolCall(tool, "busy");
+      const { actor, address, requestId, via } = currentCaller() ?? {};
+      warn("tool.overloaded", { actor, address, requestId, via, tool }, "too many tool calls in progress");
     },
   };
 }

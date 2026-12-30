@@ -120,7 +120,8 @@ func assemble(c Config) (*Server, error) {
 	if !authenticator.Required() {
 		logger.Warn("MEMORY_API_TOKENS not set — bearer auth is disabled", "event", "auth.disabled")
 	}
-	options := httpapi.Options{Authenticator: authenticator, Execute: c.Execute, Logger: logger}
+	execute := application.WithVisibleText(c.Execute)
+	options := httpapi.Options{Authenticator: authenticator, Execute: execute, Logger: logger}
 	if c.OAuth != nil {
 		resource := c.OAuth.ProtectedResource()
 		metadata, err := json.Marshal(c.OAuth.Metadata)
@@ -133,7 +134,7 @@ func assemble(c Config) (*Server, error) {
 		options.AllowedHosts = httpapi.LoopbackHosts // Node's DNS rebinding defense for a loopback bind
 	}
 	// MCP tool calls share the REST executor and resource, so insufficient_scope names the gate's metadata URL.
-	options.MCP = httpapi.NewMCPHandler(application.ToolCaller{Execute: c.Execute, Resource: options.Resource}, logger)
+	options.MCP = httpapi.NewMCPHandler(application.ToolCaller{Execute: execute, Resource: options.Resource}, logger)
 
 	limits := httpapi.Limits{
 		Requests:       cmp.Or(c.Limits.Requests, DefaultLimits.Requests),

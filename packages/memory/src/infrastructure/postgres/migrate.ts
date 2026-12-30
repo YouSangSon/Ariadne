@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { resolvePostgresPoolConfig } from "../configuration/config.js";
+import { isEntryPoint } from "../files/entry-point.js";
+import { plainTextConnections, resolvePostgresPoolConfig, resolveVectorSettings } from "../configuration/config.js";
 import { rootLogger } from "../observability/logger.js";
-import { createPgPool, type PgPool } from "./connection.js";
+import { createPgVectorIndex } from "../vector/pgvector-index.js";
+import { createPgPool, explainMissingSchemaRights, type PgPool } from "./connection.js";
 
 const dbDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../db");
 
@@ -30,6 +33,7 @@ const MIGRATION_FILES = [
   "014_add_goal_run_close_note.sql",
   "015_background_queue_metrics_indexes.sql",
   "016_memory_revalidation.sql",
+  "017_identical_memory_index.sql",
 ] as const;
 
 const embeddedPostgresMigrationSql = `CREATE TABLE IF NOT EXISTS sources (
@@ -450,6 +454,10 @@ CREATE INDEX IF NOT EXISTS idx_memory_archive_qdrant_failed_status
     AND array_length(qdrant_point_ids, 1) > 0;
 ALTER TABLE memory_records ADD COLUMN IF NOT EXISTS revalidation JSONB;
 ALTER TABLE memory_archive ADD COLUMN IF NOT EXISTS revalidation JSONB;
+
+-- Mirrors src/db/migrations/017_identical_memory_index.sql.
+CREATE INDEX IF NOT EXISTS idx_memory_records_scope_content
+  ON memory_records (organization_id, scope_type, scope_id, hashtextextended(content, 0));
 `;
 
 export type ReadPostgresMigrationSqlOptions = {
@@ -498,9 +506,24 @@ export function readPostgresMigrationSql(
 // Stable across releases; two-int keys are separate from record/scope bigint locks.
 const MIGRATION_LOCK_NAMESPACE = 0x41524941;
 const MIGRATION_LOCK_ID = 0x4d494752;
+// Every other query on a table waits behind a schema change that waits for its lock, so each try is short.
+const TABLE_LOCK_TIMEOUT_MS = 5_000;
+const TABLE_LOCK_TRIES = 5;
+const LOCK_NOT_AVAILABLE = "55P03";
 
-export async function runMigrations(pool: PgPool, options: { always?: boolean } = {}): Promise<void> {
+type RunMigrationsOptions = { always?: boolean; tableLockTimeoutMs?: number };
+
+export async function runMigrations(pool: PgPool, options: RunMigrationsOptions = {}): Promise<void> {
   assertMigrationPool(pool);
+  try {
+    await applyMigrations(pool, options);
+  } catch (error: unknown) {
+    throw explainMissingSchemaRights(error);
+  }
+}
+
+async function applyMigrations(pool: PgPool, options: RunMigrationsOptions): Promise<void> {
+  const tableLockTimeoutMs = options.tableLockTimeoutMs ?? TABLE_LOCK_TIMEOUT_MS;
 
   const sql = readPostgresMigrationSql();
   // Comments and spacing differ between the SQL files and the embedded copy, so they must not count as a change.
@@ -513,8 +536,9 @@ export async function runMigrations(pool: PgPool, options: { always?: boolean } 
   const version = Number.parseInt(MIGRATION_FILES.at(-1)!, 10);
   // One simple-query message keeps lock + DDL atomic; migrations must not control transactions.
   // An older build that stays in use next to a newer one must not mark the database as old again.
-  await pool.query(
-    `SELECT pg_catalog.pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID});
+  // The limit starts behind the advisory lock: waiting for another migration blocks nobody.
+  const batch = `SELECT pg_catalog.pg_advisory_xact_lock(${MIGRATION_LOCK_NAMESPACE}, ${MIGRATION_LOCK_ID});
+SET LOCAL lock_timeout = ${tableLockTimeoutMs};
 CREATE TABLE IF NOT EXISTS applied_schema (only_row BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (only_row), sha256 TEXT NOT NULL);
 ALTER TABLE applied_schema ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 0;
 DO $newer$ BEGIN
@@ -524,8 +548,27 @@ DO $newer$ BEGIN
 END $newer$;
 ${sql}
 INSERT INTO applied_schema (sha256, version) VALUES ('${sha256}', ${version})
-  ON CONFLICT (only_row) DO UPDATE SET sha256 = EXCLUDED.sha256, version = EXCLUDED.version;`,
-  );
+  ON CONFLICT (only_row) DO UPDATE SET sha256 = EXCLUDED.sha256, version = EXCLUDED.version;`;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await pool.query(batch);
+      return;
+    } catch (error: unknown) {
+      if ((error as { code?: unknown } | null)?.code !== LOCK_NOT_AVAILABLE) throw error;
+      if (attempt === TABLE_LOCK_TRIES) {
+        throw new Error(
+          `The schema was not upgraded: another session kept a table in use during ${TABLE_LOCK_TRIES} tries. ` +
+            "Nothing was changed. Wait until a backup or another long transaction has ended, and start again.",
+          { cause: error },
+        );
+      }
+      rootLogger.warn(
+        { event: "postgres.migration_waits", attempt },
+        "a table is in use, so the schema upgrade lets other queries pass and tries again",
+      );
+      await delay(tableLockTimeoutMs / 5);
+    }
+  }
 }
 
 // Text indexes keep the order of the C library that built them. Under another one, lookups miss rows and unique
@@ -563,6 +606,11 @@ async function isApplied(pool: PgPool, sha256: string): Promise<boolean> {
 
 export function resolveMigrationDatabaseUrl(env: NodeJS.ProcessEnv): string {
   const candidate = assertObject(env, "migration env");
+
+  // The owner of the tables, when the service itself runs as a user with fewer rights.
+  if (candidate.MIGRATION_DATABASE_URL !== undefined) {
+    return requireMigrationEnv(candidate.MIGRATION_DATABASE_URL, "MIGRATION_DATABASE_URL");
+  }
 
   if (candidate.DATABASE_URL !== undefined) {
     return requireMigrationEnv(candidate.DATABASE_URL, "DATABASE_URL");
@@ -623,25 +671,26 @@ function requireMigrationEnv(value: unknown, name: string): string {
 export async function migrateFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
+  const databaseUrl = resolveMigrationDatabaseUrl(env);
+  for (const warning of plainTextConnections({ databaseUrl })) {
+    rootLogger.warn({ event: "connection.plain_text" }, warning);
+  }
   const pool = createPgPool({
-    connectionString: resolveMigrationDatabaseUrl(env),
+    connectionString: databaseUrl,
     ...resolvePostgresPoolConfig(env),
   });
 
   try {
     // An operator runs this to repair the schema too, so the marker does not count.
     await runMigrations(pool, { always: true });
+    const { vectorBackend, dimensions } = resolveVectorSettings(env);
+    if (vectorBackend === "pgvector") await createPgVectorIndex(pool).ensureCollection(dimensions);
   } finally {
     await pool.end();
   }
 }
 
-function isDirectExecution() {
-  return process.argv[1] != null
-    && [fileURLToPath(import.meta.url), fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../../db/migrate.ts" : "../../db/migrate.js", import.meta.url))].includes(path.resolve(process.argv[1]));
-}
-
-if (isDirectExecution()) {
+if (isEntryPoint(import.meta.url, "../../db/migrate")) {
   if (process.argv.length > 2) {
     // Ignoring --dry-run would change the schema of someone who only wanted to look.
     console.error("migrate takes no arguments; it reads its settings from environment variables");

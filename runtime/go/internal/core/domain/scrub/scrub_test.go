@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -136,15 +137,23 @@ func TestRepeatedMarkersTakeLinearTime(t *testing.T) {
 	}
 }
 
-// growth compares the fastest runs, which leaves out the ones that other work or a slow core held up.
+// growth compares the processor time of the fastest runs, which leaves out the ones that other work or a slow core held up.
 func growth[Text any](short, long Text, run func(Text)) float64 {
 	fastest := [2]time.Duration{math.MaxInt64, math.MaxInt64}
 	for round := 1; round <= 10 && (round <= 3 || fastest[1] > 8*fastest[0]); round++ {
 		for i, text := range [2]Text{short, long} {
-			started := time.Now()
+			started := cpuTime()
 			run(text)
-			fastest[i] = min(fastest[i], time.Since(started))
+			fastest[i] = min(fastest[i], cpuTime()-started)
 		}
 	}
 	return float64(fastest[1]) / float64(fastest[0])
+}
+
+func cpuTime() time.Duration {
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		panic(err)
+	}
+	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano())
 }

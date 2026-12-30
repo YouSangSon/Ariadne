@@ -237,11 +237,13 @@ describe("audit trail of the HTTP server", () => {
       organizationId: "team", projectKey: "p", memoryId: 7, content: "c", title: "t", query: "q", task: "t", goal: "g", goalRunId: 1, attempt: "a", scope: "project",
       outcome: "success", tags: ["t"], archiveIds: [1], changedMemoryIds: [7], kind: "decision", memoryType: "semantic",
     };
+    // Fields that mean something else in these two tools.
+    const own: Record<string, object> = { inspect_memory_graph: { kind: "path" }, list_audit_log: { outcome: "ok" } };
     for (const [token, tools] of [["reader", readTools], ["writer", writeTools], ["boss", allTools], ["team-token", allTools]] as const) {
       const allowed: string[] = [];
       for (const { path, name } of TOOL_ROUTES) {
         const denied = (await send(path, {}, token)).status === 403;
-        const answer = await (await send("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: name === "inspect_memory_graph" ? { ...input, kind: "path" } : input } }, token)).text();
+        const answer = await (await send("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { ...input, ...own[name] } } }, token)).text();
         expect(answer).not.toMatch(/Invalid arguments/);
         expect([name, answer.includes("insufficient_scope")]).toEqual([name, denied]);
         if (!denied) allowed.push(name);

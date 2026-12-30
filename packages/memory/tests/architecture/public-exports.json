@@ -310,6 +310,7 @@
       "SUPPORTED_SCOPE_TYPES",
       "assertAllowedValue",
       "assertOptionalAllowedValue",
+      "assertOptionalIsoDateTime",
       "assertOptionalNonNegativeFiniteNumber",
       "assertOptionalPositiveFiniteNumber",
       "assertOptionalPositiveInteger",
@@ -348,7 +349,9 @@
       "PgQueryResult",
       "PgQueryRow",
       "PgQueryable",
-      "createPgPool"
+      "createPgPool",
+      "explainMissingSchemaRights",
+      "postgresTarget"
     ],
     "src/db/record-lock.ts": [
       "withPgAdvisoryLock",
@@ -458,8 +461,10 @@
     "src/config.ts": [
       "ResolveServiceConfigInput",
       "ServiceConfig",
+      "plainTextConnections",
       "resolvePostgresPoolConfig",
-      "resolveServiceConfig"
+      "resolveServiceConfig",
+      "resolveVectorSettings"
     ],
     "src/logger.ts": [
       "LogLevel",
@@ -477,6 +482,7 @@
       "buildOpenAiProbe",
       "buildPostgresProbe",
       "buildQdrantProbe",
+      "buildSchemaProbe",
       "checkDependencies"
     ],
     "src/ingest/readers.ts": [
@@ -730,6 +736,7 @@
     "src/app/middleware/mcp-http-auth.ts": [
       "McpCallGate",
       "createMcpToolAuthorizer",
+      "findMissingScopes",
       "withAuthenticatedRegistry"
     ],
     "src/app/middleware/rate-limit.ts": [
@@ -738,6 +745,8 @@
       "RateLimiterOptions",
       "assertRateLimitDecision",
       "createTokenBucketLimiter",
+      "limitToolCalls",
+      "loadMaxToolCallsInProgress",
       "loadRateLimitFromEnv"
     ],
     "src/app/routes/tool-handler.ts": [

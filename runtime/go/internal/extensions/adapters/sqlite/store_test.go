@@ -448,9 +448,18 @@ func TestRemoveActivateInstallRaceCannotDeleteActivePackage(t *testing.T) {
 	c := openStore(t, dir, false)
 	start := make(chan struct{})
 	result := make(chan error, 3)
-	go func() { <-start; _, e := a.Remove(ctx, testID, p.Digest(), 1); result <- e }()
-	go func() { <-start; _, e := b.Activate(ctx, testID, p.Digest(), 1); result <- e }()
-	go func() { <-start; _, e := c.Install(ctx, p); result <- e }()
+	// A slow disk can hold the registry for longer than a caller waits; the caller then tries again.
+	run := func(change func() error) {
+		<-start
+		e := change()
+		for errors.Is(e, domain.RegistryBusy) {
+			e = change()
+		}
+		result <- e
+	}
+	go run(func() error { _, e := a.Remove(ctx, testID, p.Digest(), 1); return e })
+	go run(func() error { _, e := b.Activate(ctx, testID, p.Digest(), 1); return e })
+	go run(func() error { _, e := c.Install(ctx, p); return e })
 	close(start)
 	for i := 0; i < 3; i++ {
 		e := <-result

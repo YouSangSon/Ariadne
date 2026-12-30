@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -260,6 +261,7 @@ describe("Streamable HTTP /mcp", () => {
       }),
     });
     expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toBe('Bearer realm="akasha"');
   });
 
   it("adds OAuth protected-resource discovery to /mcp 401 JSON-RPC responses", async () => {
@@ -740,33 +742,86 @@ describe("Streamable HTTP /mcp", () => {
       kind: "code_symbol",
     });
 
-    const add = await client.callTool({
+    await expect(client.callTool({
       name: "add_memory",
       arguments: {
         projectKey: "p",
         kind: "decision",
         content: "write attempt",
       },
-    });
-    expect(add.isError).toBe(true);
-    expect(add.content).toEqual([
-      { type: "text", text: "insufficient_scope" },
-    ]);
+    })).rejects.toThrow("insufficient_scope");
     expect(handle.registry.add_memory).not.toHaveBeenCalled();
 
-    const update = await client.callTool({
+    await expect(client.callTool({
       name: "update_memory",
       arguments: {
         memoryId: 42,
         title: "New title",
       },
-    });
-    expect(update.isError).toBe(true);
-    expect(update.content).toEqual([
-      { type: "text", text: "insufficient_scope" },
-    ]);
+    })).rejects.toThrow("insufficient_scope");
     expect(handle.registry.update_memory).not.toHaveBeenCalled();
 
+    await client.close();
+  });
+
+  describe("a tool call beyond the scope of the token", () => {
+    const call = (name: string, args: object = {}) => ({
+      jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args },
+    });
+    const search = call("search_memory", { projectKey: "p", query: "q" });
+    const add = call("add_memory", { projectKey: "p", kind: "decision", content: "c" });
+    const send = async (body: unknown, scopes: OAuthProtectedResourceConfig | null) => {
+      handle = await startServer([{ token: "reader", organizationId: "org-a", scopes: ["akasha:read"] }], buildRegistry(), scopes);
+      return fetch(`${handle.baseUrl}/mcp`, {
+        method: "POST",
+        headers: { authorization: "Bearer reader", "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify(body),
+      });
+    };
+    const exactScopes = {
+      ...oauthProtectedResource,
+      metadata: { ...oauthProtectedResource.metadata, scopes_supported: ["akasha:read", "akasha:write", "akasha:admin"] },
+    };
+
+    it.each([
+      ["a write", add, "akasha:write"],
+      ["an applied compaction", call("compact_memory", { projectKey: "p", dryRun: false }), "akasha:admin"],
+      ["a batch", [search, add, call("delete_memory", { memoryId: 1 })], "akasha:write akasha:admin"],
+    ])("answers 403 and names the missing scope: %s", async (_name, body, scope) => {
+      const res = await send(body, exactScopes);
+
+      expect(res.status).toBe(403);
+      expect(res.headers.get("www-authenticate")).toBe(
+        `Bearer error="insufficient_scope", resource_metadata="${oauthProtectedResource.metadataUrl}", scope="${scope}"`,
+      );
+      expect(await res.json()).toEqual({ jsonrpc: "2.0", error: { code: -32003, message: "insufficient_scope" }, id: null });
+      expect(handle!.registry.search_memory).not.toHaveBeenCalled();
+      expect(handle!.registry.add_memory).not.toHaveBeenCalled();
+    });
+
+    it("answers a token with a role the same way when OAuth is off", async () => {
+      const res = await send(add, null);
+      expect(res.status).toBe(403);
+      expect(res.headers.get("www-authenticate")).toBe('Bearer error="insufficient_scope", realm="akasha", scope="akasha:write"');
+    });
+
+    it.each([
+      ["an allowed call", search],
+      ["an unknown tool", call("no_such_tool")],
+      ["a tool named like a built-in property", call("constructor")],
+      ["a call without parameters", { jsonrpc: "2.0", id: 1, method: "tools/call" }],
+    ])("leaves %s to the MCP server", async (_name, body) => {
+      expect((await send(body, exactScopes)).status).toBe(200);
+    });
+  });
+
+  it("reports the package version", async () => {
+    handle = await startServer(["token-a"]);
+    const client = await connectMcp(handle.baseUrl, "token-a");
+    expect(client.getServerVersion()).toEqual({
+      name: "developer-memory-os",
+      version: JSON.parse(readFileSync("package.json", "utf8")).version,
+    });
     await client.close();
   });
 
@@ -794,14 +849,10 @@ describe("Streamable HTTP /mcp", () => {
     });
     expect(roots.isError).not.toBe(true);
 
-    const interactive = await client.callTool({
+    await expect(client.callTool({
       name: "add_memory_interactive",
       arguments: { projectKey: "p", kind: "fact" },
-    });
-    expect(interactive.isError).toBe(true);
-    expect(interactive.content).toEqual([
-      { type: "text", text: "insufficient_scope" },
-    ]);
+    })).rejects.toThrow("insufficient_scope");
     expect(handle.registry.add_memory).not.toHaveBeenCalled();
 
     await client.close();
@@ -830,6 +881,36 @@ describe("Streamable HTTP /mcp", () => {
     });
 
     expect(res.status).not.toBe(403);
+  });
+
+  it("answers in every MCP version that the README lists, and lets a newer client fall back", async () => {
+    handle = await startServer(["token-a"]);
+    const send = (method: string, params: object, version?: string) => fetch(`${handle!.baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer token-a",
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...(version && { "mcp-protocol-version": version }),
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    const negotiated = async (protocolVersion: string) => {
+      const res = await send("initialize", { protocolVersion, capabilities: {}, clientInfo: { name: "test", version: "1" } });
+      return /"protocolVersion":"([^"]+)"/.exec(await res.text())?.[1];
+    };
+    const listed = /MCP versions (.+?)\./s.exec(readFileSync("README.md", "utf8"))![1]!.match(/\d{4}-\d\d-\d\d/g)!;
+    expect(listed.length).toBeGreaterThan(3);
+    for (const version of listed) {
+      expect(await negotiated(version)).toBe(version);
+      expect((await send("tools/list", {}, version)).status).toBe(200);
+    }
+
+    // A client of 2026-07-28 sends no initialize at first. It falls back to one when the error is not from its version.
+    const modern = await send("tools/list", {}, "2026-07-28");
+    expect(modern.status).toBe(400);
+    expect((await modern.json() as { error: { code: number } }).error.code).toBe(-32000);
+    expect(await negotiated("2026-07-28")).toBe(listed[0]);
   });
 
   it("rejects oversized POST bodies", async () => {

@@ -64,12 +64,15 @@ func positiveInteger(limit float64) Number {
 }
 
 var (
-	text           = String{}
-	number         = Number{}
-	boolean        = Boolean{}
-	okTrue         = Field{"ok", literal(true)}
-	digest         = String{Checks: []Check{Pattern{Regexp: regexp.MustCompile(`^[a-f0-9]{64}$`)}}}
-	nonBlankText   = String{Checks: []Check{MinLength(1), Refine{Message: "must contain non-whitespace text", Holds: hasText}}}
+	text         = String{}
+	number       = Number{}
+	boolean      = Boolean{}
+	okTrue       = Field{"ok", literal(true)}
+	digest       = String{Checks: []Check{Pattern{Regexp: regexp.MustCompile(`^[a-f0-9]{64}$`)}}}
+	nonBlankText = String{Checks: []Check{MinLength(1), Refine{Message: "must contain non-whitespace text", Holds: hasText}}}
+	// dateTime is z.iso.datetime({ offset: true }).
+	dateTime = String{Checks: []Check{Pattern{Format: "date-time", Message: "Invalid ISO datetime", Regexp: regexp.MustCompile(
+		`^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$`)}}}
 	organizationID = Field{"organizationId", optional(nonBlankText)}
 	projectKey     = Field{"projectKey", optional(nonBlankText)}
 	userScopeID    = Field{"userScopeId", optional(nonBlankText)}
@@ -140,7 +143,7 @@ var graphEntityRef = []Field{{"id", number}, {"kind", entityKind}, {"normalized"
 var catalog = []Tool{
 	{
 		Name:        "add_memory",
-		Hints:       adds,
+		Hints:       addsOnce,
 		Description: "Persist a memory record for a project or user scope.",
 		Input:       object(organizationID, projectKey, Field{"scope", optional(scope)}, userScopeID, Field{"kind", memoryKind}, Field{"content", nonBlankText}),
 		Output:      object(okTrue, Field{"memoryId", text}, Field{"summary", text}, Field{"indexPending", optional(boolean)}),
@@ -304,9 +307,10 @@ var catalog = []Tool{
 	{
 		Name:        "list_audit_log",
 		Hints:       reads,
-		Description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
+		Description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor, memory, outcome or time (from since, before until); pass the last ID as beforeId for older entries.",
 		Input: object(organizationID, Field{"limit", optional(positiveInteger(1000))}, Field{"tool", optional(nonBlankText)}, Field{"actor", optional(nonBlankText)},
-			Field{"memoryId", optional(positiveSafe)}, Field{"beforeId", optional(positiveSafe)}),
+			Field{"memoryId", optional(positiveSafe)}, Field{"beforeId", optional(positiveSafe)},
+			Field{"outcome", optional(Enum{Values: []string{"ok", "error"}})}, Field{"since", optional(dateTime)}, Field{"until", optional(dateTime)}),
 		Output: object(okTrue, Field{"organizationId", text}, Field{"entries", list(passthrough)}),
 	},
 	{
@@ -387,7 +391,7 @@ var catalog = []Tool{
 		Input: object(organizationID, projectKey, Field{"scope", optional(scope)}, userScopeID,
 			Field{"kind", optional(memoryKind)}, Field{"message", optional(nonBlankText)}),
 		Output: object(okTrue, Field{"action", Enum{Values: []string{"accept", "decline", "cancel", "unsupported"}}},
-			Field{"stored", boolean}, Field{"memoryId", optional(text)}, Field{"summary", optional(text)},
+			Field{"stored", boolean}, Field{"memoryId", optional(text)}, Field{"summary", optional(text)}, Field{"indexPending", optional(boolean)},
 			Field{"collected", optional(open(Field{"projectKey", optional(text)}, Field{"kind", optional(text)}, Field{"content", optional(text)}))},
 			Field{"message", optional(text)}),
 		ClientContext: true,

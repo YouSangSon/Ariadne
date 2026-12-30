@@ -28,7 +28,7 @@ export type MetricsRegistry = ToolMetrics & {
   observeHttpRequest(observation: HttpRequestObservation): void;
   observeSweeperTick(observation: SweeperTickObservation): void;
   setDependencyReport(report: DependencyReport): void;
-  render(backlog?: BackgroundQueueBacklogSnapshot): string;
+  render(backlog?: BackgroundQueueBacklogSnapshot, toolCallsInProgress?: number): string;
 };
 
 type HttpMetricSample = {
@@ -37,7 +37,12 @@ type HttpMetricSample = {
   status: string;
   count: number;
   durationSecondsSum: number;
+  /** Requests up to each limit of DURATION_BUCKETS, cumulative. */
+  buckets: number[];
 };
+
+// The limits that OpenTelemetry recommends for http.server.request.duration.
+const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10];
 
 type SweeperTickSample = {
   worker: string;
@@ -122,22 +127,13 @@ export function createMetricsRegistry(): MetricsRegistry {
       const method = normalizeHttpMethod(observation.method);
       const status = String(observation.statusCode);
       const key = buildHttpSampleKey(method, observation.route, status);
-      const existing = httpSamples.get(key);
-      const { durationSeconds } = observation;
-
-      if (existing) {
-        existing.count += 1;
-        existing.durationSecondsSum += durationSeconds;
-        return;
-      }
-
-      httpSamples.set(key, {
-        method,
-        route: observation.route,
-        status,
-        count: 1,
-        durationSecondsSum: durationSeconds,
-      });
+      const { route, durationSeconds } = observation;
+      const sample = httpSamples.get(key) ??
+        { method, route, status, count: 0, durationSecondsSum: 0, buckets: DURATION_BUCKETS.map(() => 0) };
+      sample.count += 1;
+      sample.durationSecondsSum += durationSeconds;
+      sample.buckets = sample.buckets.map((count, index) => durationSeconds <= DURATION_BUCKETS[index]! ? count + 1 : count);
+      httpSamples.set(key, sample);
     },
 
     observeSweeperTick(observation) {
@@ -176,11 +172,12 @@ export function createMetricsRegistry(): MetricsRegistry {
       latestDependencyReport = report;
     },
 
-    render(backlog) {
+    render(backlog, toolCallsInProgress) {
       assertOptionalBackgroundQueueBacklog(backlog);
       return renderMetrics({
         toolCalls: [...toolCalls.values()],
         auditWriteFailures,
+        toolCallsInProgress,
         httpSamples: [...httpSamples.values()],
         sweeperTickSamples: [...sweeperTickSamples.values()],
         sweeperRowSamples: [...sweeperRowSamples.values()],
@@ -211,6 +208,7 @@ function buildHttpSampleKey(
 function renderMetrics(input: {
   toolCalls: { tool: string; outcome: string; count: number }[];
   auditWriteFailures: number;
+  toolCallsInProgress?: number;
   httpSamples: HttpMetricSample[];
   sweeperTickSamples: SweeperTickSample[];
   sweeperRowSamples: SweeperRowSample[];
@@ -233,14 +231,20 @@ function renderMetrics(input: {
 
   lines.push(
     "# HELP akasha_http_request_duration_seconds HTTP request duration in seconds.",
-    "# TYPE akasha_http_request_duration_seconds summary",
+    "# TYPE akasha_http_request_duration_seconds histogram",
   );
 
   for (const sample of sortHttpSamples(input.httpSamples)) {
-    const labels = renderLabels({
+    const names = {
       method: sample.method,
       route: sample.route,
       status: sample.status,
+    };
+    const labels = renderLabels(names);
+    [...DURATION_BUCKETS, "+Inf"].forEach((limit, index) => {
+      lines.push(
+        `akasha_http_request_duration_seconds_bucket${renderLabels({ ...names, le: String(limit) })} ${sample.buckets[index] ?? sample.count}`,
+      );
     });
     lines.push(
       `akasha_http_request_duration_seconds_count${labels} ${sample.count}`,
@@ -249,6 +253,14 @@ function renderMetrics(input: {
       `akasha_http_request_duration_seconds_sum${labels} ${formatNumber(
         sample.durationSecondsSum,
       )}`,
+    );
+  }
+
+  if (input.toolCallsInProgress !== undefined) {
+    lines.push(
+      "# HELP akasha_tool_calls_in_progress Tool calls that count against MAX_TOOL_CALLS_IN_PROGRESS.",
+      "# TYPE akasha_tool_calls_in_progress gauge",
+      `akasha_tool_calls_in_progress ${input.toolCallsInProgress}`,
     );
   }
 
@@ -453,6 +465,15 @@ function appendBackgroundQueueMetrics(
       state: sample.state,
     });
     lines.push(`akasha_background_queue_rows${labels} ${sample.count}`);
+  }
+
+  lines.push(
+    "# HELP akasha_background_queue_oldest_due_seconds How long the first due job of a queue has waited for a sweep.",
+    "# TYPE akasha_background_queue_oldest_due_seconds gauge",
+  );
+  for (const row of snapshot.rows) {
+    if (row.state !== "due" || !isKnownBackgroundQueue(row.queue)) continue;
+    lines.push(`akasha_background_queue_oldest_due_seconds${renderLabels({ queue: row.queue })} ${row.oldestSeconds ?? 0}`);
   }
 }
 

@@ -212,6 +212,9 @@ export async function writeCanonicalMemory(input: WriteCanonicalMemoryInput): Pr
         input.onIndexPending?.(error);
         return record;
       }
+    }, (record, indexPending) => {
+      if (indexPending) input.onIndexPending?.(new Error("the identical memory saved before still waits for its index job"));
+      return record;
     });
   }
 

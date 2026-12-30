@@ -510,7 +510,6 @@ export function createToolHandlers(input: {
         if (await isHiddenRecord(services, toolInput.memoryId, organizationId)) {
           return { ok: true, updated: false };
         }
-        const refresh = shouldRefreshMemoryIndex(toolInput);
         const { memory, job } = await updateWithIndexIntent(services, {
           id: toolInput.memoryId,
           organizationId,
@@ -523,7 +522,7 @@ export function createToolHandlers(input: {
           tags: toolInput.tags,
           revalidation: toolInput.revalidation,
           expectedRecordDigest: toolInput.expectedRecordDigest,
-        }, refresh);
+        });
 
         if (!memory) {
           return {
@@ -536,7 +535,7 @@ export function createToolHandlers(input: {
           ok: true,
           updated: true,
           memory,
-          ...(refresh ? await refreshIndex(services, memory, job) : {}),
+          ...(await refreshIndex(services, memory, job)),
         };
       });
     },
@@ -618,7 +617,7 @@ export function createToolHandlers(input: {
           id: toolInput.memoryId,
           organizationId,
           tags: toolInput.tags,
-        }, true);
+        });
 
         if (!memory) {
           return {
@@ -737,22 +736,6 @@ function collectRecords(input: {
   }
 
   return rankResults(results).slice(0, perScopeLimit);
-}
-
-function shouldRefreshMemoryIndex(input: {
-  kind?: unknown;
-  content?: unknown;
-  summary?: unknown;
-  durability?: unknown;
-  tags?: unknown;
-}): boolean {
-  return (
-    input.kind !== undefined ||
-    input.content !== undefined ||
-    input.summary !== undefined ||
-    input.durability !== undefined ||
-    input.tags !== undefined
-  );
 }
 
 function canonicalEmbeddingConfig(services: CanonicalServices) {

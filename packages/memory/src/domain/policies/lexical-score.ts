@@ -2,6 +2,9 @@ import type { SearchMemoryResult } from "../model/memory.js";
 import { entityOverlapScore } from "./entity-extraction.js";
 
 const MAX_FREQUENCY_BONUS_TERMS = 8;
+// Every record is searched for every word, and a request body may hold 1 MB.
+const MAX_SCORED_QUERY_LENGTH = 10_000;
+const MAX_SCORED_TERMS = 128;
 
 export type LexicalMatch = {
   score: number;
@@ -9,13 +12,14 @@ export type LexicalMatch = {
 };
 
 export function scoreLexicalMatch(
-  query: string,
+  fullQuery: string,
   record: SearchMemoryResult,
 ): LexicalMatch {
-  assertStringInput(query, "scoreLexicalMatch query");
+  assertStringInput(fullQuery, "scoreLexicalMatch query");
   assertLexicalRecord(record);
 
-  const terms = tokenizeLexicalQuery(query);
+  const query = fullQuery.slice(0, MAX_SCORED_QUERY_LENGTH);
+  const terms = tokenizeLexicalQuery(query).slice(0, MAX_SCORED_TERMS);
   if (terms.length === 0) {
     return { score: 0, matchedTerms: [] };
   }

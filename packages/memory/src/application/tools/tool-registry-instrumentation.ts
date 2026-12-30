@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AuditLogEntry } from "../ports/audit-log.js";
 import { clientMessage } from "../../domain/errors.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
-import { loggableInput } from "../../domain/policies/tool-input.js";
+import { loggableInput, withoutInvisible } from "../../domain/policies/tool-input.js";
 import type {
   CreateToolRegistryOptions,
   ToolRegistry,
@@ -114,7 +114,7 @@ export function instrumentToolRegistry(input: {
     return result;
   }
 
-  return {
+  return withVisibleText({
     add_memory: (toolInput) =>
       instrument("add_memory", toolInput, () => handlers.add_memory(toolInput)),
     search_memory: (toolInput) =>
@@ -194,7 +194,17 @@ export function instrumentToolRegistry(input: {
       instrument("check_repeat_attempt", toolInput, () =>
         handlers.check_repeat_attempt(toolInput),
       ),
-  };
+  });
+}
+
+// Before the secret check, or an invisible character would hide a secret from it.
+function withVisibleText(registry: ToolRegistry): ToolRegistry {
+  return Object.fromEntries(
+    Object.entries(registry).map(([name, call]: [string, (toolInput: never) => Promise<unknown>]) => [
+      name,
+      async (toolInput: never) => withoutInvisible(await call(withoutInvisible(toolInput))),
+    ]),
+  ) as ToolRegistry;
 }
 
 function hasRepositoryOverrides(options: CreateToolRegistryOptions): boolean {

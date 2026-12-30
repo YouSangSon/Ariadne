@@ -24,6 +24,8 @@ export type RunOutboxSweepInput = {
   batchSize?: number;
   maxAttempts?: number;
   now?: () => Date;
+  // Ends the sweep after the organization that is running. The other claimed rows come back when their claim runs out.
+  signal?: AbortSignal;
 };
 
 export type SweepResult = {
@@ -59,6 +61,7 @@ export async function runOutboxSweep(
   let failed = 0;
 
   for (const rows of groupRowsByOrganization(pending).values()) {
+    if (input.signal?.aborted) break;
     const outcome = await sweepBatch(input, rows, maxAttempts);
     cleaned += outcome.cleaned;
     retried += outcome.retried;

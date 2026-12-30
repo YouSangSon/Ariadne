@@ -174,6 +174,30 @@ describe("startBackgroundSweeper", () => {
     expect(repo.claimPendingQdrantCleanup).toHaveBeenCalledTimes(1);
   });
 
+  it("finishes only the running organization when stop() is called during a sweep", async () => {
+    const repo = makeRepo();
+    let finishFirst!: (value: never[]) => void;
+    vi.mocked(repo.claimPendingQdrantCleanup).mockResolvedValue([
+      { archiveId: 1, sourceRecordId: 1, organizationId: "a", qdrantPointIds: [], attemptCount: 0 },
+      { archiveId: 2, sourceRecordId: 2, organizationId: "b", qdrantPointIds: [], attemptCount: 0 },
+    ]);
+    vi.mocked(repo.startQdrantCleanupAttempt).mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }));
+    const handle = startBackgroundSweeper({
+      archiveRepository: repo,
+      vectorIndex: makeVectorIndex(),
+      logger: SILENT_LOGGER,
+      intervalMs: 1000,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(repo.startQdrantCleanupAttempt).toHaveBeenCalledTimes(1);
+
+    const stopped = handle.stop();
+    finishFirst([]);
+    await stopped;
+
+    expect(repo.startQdrantCleanupAttempt).toHaveBeenCalledTimes(1);
+  });
+
   it("swallows tick errors and continues looping", async () => {
     const repo = makeRepo();
     const metrics = { observeSweeperTick: vi.fn() };

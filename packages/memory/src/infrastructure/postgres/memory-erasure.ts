@@ -7,7 +7,7 @@ type Filter = { values: unknown[]; memories: string; archives: string; goalRuns:
 const PACKS_WITH = (ids: string) =>
   `EXISTS (SELECT 1 FROM jsonb_array_elements_text(selected_memory_ids) AS used(id) WHERE substring(used.id FROM '[^:]*$') = ANY(${ids}::text[]))`;
 
-function filterFor(organizationId: string, target: ErasureTarget): Filter {
+export function filterFor(organizationId: string, target: ErasureTarget): Filter {
   if (target === "organization") {
     return { values: [organizationId], memories: "TRUE", archives: "TRUE", goalRuns: "TRUE", compactionRuns: "TRUE", contextPacks: "TRUE" };
   }
@@ -148,7 +148,7 @@ async function deleteUnused(client: PgQueryable, organizationId: string, table: 
   await client.query(`DELETE FROM ${table} AS item WHERE id = ANY($1::bigint[]) AND ${unused}`, [locked.rows.map((row) => row.id)]);
 }
 
-async function inTransaction<T>(pool: PgPool, work: (client: PgQueryable) => Promise<T>): Promise<T> {
+export async function inTransaction<T>(pool: PgPool, work: (client: PgQueryable) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

@@ -42,7 +42,11 @@ describe("entity extraction", () => {
     ).toThrow("extractEntityMentions text must be a string");
   });
 
-  it("reads long hyphenated text without a slash in linear time", () => {
+  it.each([
+    ["hyphens without a slash", (count: number) => "a-".repeat(count)],
+    ["an address of commas", (count: number) => `http://a${",".repeat(count)}b`],
+    ["an address of slashes", (count: number) => `http://a${"/".repeat(count)}b`],
+  ])("reads long text in linear time: %s", (_name, long) => {
     const fastest = (text: string) =>
       Math.min(
         ...Array.from({ length: 5 }, () => {
@@ -53,12 +57,19 @@ describe("entity extraction", () => {
       );
 
     // Eight times the text takes 64 times as long when the time is quadratic.
-    expect(fastest("a-".repeat(40_000))).toBeLessThan(
-      24 * Math.max(fastest("a-".repeat(5_000)), 500),
-    );
+    expect(fastest(long(40_000))).toBeLessThan(24 * Math.max(fastest(long(5_000)), 500));
     expect(extractEntityMentions("./src/a-b.ts, ../x/y.md and /etc/hosts").map((m) => m.text)).toEqual(
       ["src/a-b.ts", "x/y.md", "etc/hosts"],
     );
+  });
+
+  it.each([
+    ["https://example.com/a,", "https://example.com/a"],
+    ["https://example.com/a//.;,", "https://example.com/a"],
+    ["https://example.com/a,/", "https://example.com/a,"],
+    ["https://example.com/a,b", "https://example.com/a,b"],
+  ])("trims the end of the address %s", (text, normalized) => {
+    expect(extractEntityMentions(text)).toContainEqual({ text, normalized, kind: "url" });
   });
 
   it("scores overlap by normalized entity identity", () => {

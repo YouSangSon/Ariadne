@@ -1702,7 +1702,6 @@ describe("createToolRegistry", () => {
         importance: POSTGRES_INTEGER_MAX,
       }),
     );
-    expect(services.vectorIndex.deleteByRecordIds).not.toHaveBeenCalled();
   });
 
   it("rejects invalid update_memory enum values before repository dispatch", async () => {
@@ -1815,6 +1814,19 @@ describe("createToolRegistry", () => {
       );
     }
 
+    expect(auditLog.listByOrganization).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ outcome: "denied" }, /outcome/],
+    [{ since: "yesterday" }, /since/],
+    [{ until: "2026-02-30T00:00:00Z" }, /until/],
+    [{ until: "2026-12-30T00:00:00" }, /until/],
+  ])("rejects the audit log filter %j before repository dispatch", async (filter, message) => {
+    const auditLog = buildAuditLog();
+    const registry = createToolRegistry({ auditLog });
+
+    await expect(registry.list_audit_log(filter as never)).rejects.toThrow(message);
     expect(auditLog.listByOrganization).not.toHaveBeenCalled();
   });
 
@@ -2023,7 +2035,7 @@ describe("createToolRegistry", () => {
     expect(services.vectorIndex.upsert).not.toHaveBeenCalled();
   });
 
-  it("updates memory without vector refresh for metadata-only edits", async () => {
+  it("indexes a memory again after an edit of only its metadata, so that index-check finds it current", async () => {
     const services = createCanonicalServices();
     const registry = createToolRegistry({
       resolveCanonicalServices: async () => services,
@@ -2037,8 +2049,7 @@ describe("createToolRegistry", () => {
     });
 
     expect(services.repository.updateMemoryRecord).toHaveBeenCalledOnce();
-    expect(services.vectorIndex.deleteByRecordIds).not.toHaveBeenCalled();
-    expect(services.chunkRepository.deleteChunksForRecord).not.toHaveBeenCalled();
+    expect(services.vectorIndex.upsert).toHaveBeenCalledOnce();
   });
 
   it("archives public deletes and removes returned vector point ids without hard deleting", async () => {
@@ -3596,6 +3607,25 @@ describe("createMcpServer structured outputs", () => {
     await server.close();
   });
 
+  it("says when an interactively added memory still waits for its index and leaves invisible characters out", async () => {
+    const registry = buildRegistryForMcpProtocol();
+    vi.mocked(registry.add_memory).mockResolvedValue({ ok: true, memoryId: "7", summary: "stored", indexPending: true });
+    const server = createMcpServer({ registry });
+    const client = await createInMemoryClient(server, { capabilities: { elicitation: { form: {} } } }, (candidate) => {
+      candidate.setRequestHandler(ElicitRequestSchema, async () => ({
+        action: "accept",
+        content: { projectKey: "project-alpha", kind: "decision", content: "Use\u{200B} heron\u{E0041}" },
+      }));
+    });
+
+    const result = await client.callTool({ name: "add_memory_interactive", arguments: {} });
+
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ memoryId: "7", indexPending: true, collected: { content: "Use heron" } });
+    await client.close();
+    await server.close();
+  });
+
   it("stores accepted user-scoped elicited memory with normalized identifiers", async () => {
     const registry = buildRegistryForMcpProtocol();
     const server = createMcpServer({ registry });
@@ -3799,6 +3829,46 @@ describe("createMcpServer structured outputs", () => {
       }),
     });
 
+    await client.close();
+    await server.close();
+  });
+
+  it("removes invisible characters from what the client's model reads and answers", async () => {
+    const server = createMcpServer({ registry: buildRegistryForMcpProtocol() });
+    const asked: string[] = [];
+    const client = await createInMemoryClient(server, { capabilities: { sampling: {} } }, (candidate) => {
+      candidate.setRequestHandler(CreateMessageRequestSchema, async (request) => {
+        asked.push(JSON.stringify(request.params.messages));
+        return {
+          model: "test-sampler", role: "assistant",
+          content: { type: "text", text: '{"kind":"fact","summary":"sh\u200bort\u{E0041}","confidence":0.5}' },
+        };
+      });
+    });
+    const result = await client.callTool({ name: "classify_memory_candidate", arguments: { content: "note\u{E0069}\u200b" } });
+    expect(asked.join()).toContain("Candidate memory:\\nnote\"");
+    expect(result.structuredContent).toMatchObject({
+      classification: { summary: "short" }, rawText: '{"kind":"fact","summary":"short","confidence":0.5}',
+    });
+    await client.close();
+    await server.close();
+  });
+
+  it("reads a classification from a fenced answer, also with a very long run of spaces", async () => {
+    const server = createMcpServer({ registry: buildRegistryForMcpProtocol() });
+    let text = "```json\n{\"kind\":\"fact\",\"summary\":\"short\",\"confidence\":0.5}\n```";
+    const client = await createInMemoryClient(server, { capabilities: { sampling: {} } }, (candidate) => {
+      candidate.setRequestHandler(CreateMessageRequestSchema, async () => ({
+        model: "test-sampler", role: "assistant", content: { type: "text", text },
+      }));
+    });
+    const classify = () => client.callTool({ name: "classify_memory_candidate", arguments: { content: "x" } });
+
+    expect((await classify()).structuredContent).toMatchObject({ classification: { kind: "fact", summary: "short" } });
+    text = "```" + " ".repeat(2_000) + "x";
+    const start = process.cpuUsage().user;
+    expect((await classify()).isError).toBe(true);
+    expect(process.cpuUsage().user - start).toBeLessThan(2_000_000);
     await client.close();
     await server.close();
   });

@@ -101,3 +101,30 @@ func TestToolCallReturnsExecutorErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestWithVisibleTextCleansTheInputAndTheResult(t *testing.T) {
+	var seen map[string]json.RawMessage
+	execute := WithVisibleText(func(_ context.Context, _ *domain.Principal, _ string, input map[string]json.RawMessage) (json.RawMessage, error) {
+		seen = input
+		return json.RawMessage(`{"title":"a\u2060b","projectKey":"p\u200b","big":12345678901234567890}`), nil
+	})
+	result, err := execute(t.Context(), nil, "add_memory", map[string]json.RawMessage{
+		"projectKey": json.RawMessage(`"p\u200b"`), "content": json.RawMessage(`"pass\u200bword"`), "limit": json.RawMessage(`1e2`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(seen["projectKey"]) != `"p\u200b"` || string(seen["content"]) != `"password"` || string(seen["limit"]) != `1e2` {
+		t.Fatalf("the executor saw %s", seen)
+	}
+	if want := "{\"title\":\"ab\",\"projectKey\":\"p\u200b\",\"big\":12345678901234567000}"; string(result) != want {
+		t.Fatalf("result %s, want %s", result, want)
+	}
+	failure := errors.New("failed")
+	failing := WithVisibleText(func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
+		return nil, failure
+	})
+	if _, err := failing(t.Context(), nil, "add_memory", nil); !errors.Is(err, failure) {
+		t.Fatalf("error %v, want the executor's", err)
+	}
+}

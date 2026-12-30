@@ -71,7 +71,11 @@ type Check interface{ check() }
 type (
 	MinLength int
 	MaxLength int
-	Pattern   struct{ Regexp *regexp.Regexp }
+	Pattern   struct {
+		Regexp *regexp.Regexp
+		// Format is a JSON Schema format, and Message replaces zod's text for a plain pattern.
+		Format, Message string
+	}
 	// Integer is zod's .int(): a safe integer.
 	Integer struct{}
 	Minimum struct {
@@ -410,7 +414,11 @@ func apply(check Check, value jsvalue.Value, present bool) (Issue, bool) {
 		if c.Regexp.MatchString(value.(string)) {
 			return Issue{}, false
 		}
-		return Issue{Message: "Invalid string: must match pattern /" + c.Regexp.String() + "/", flow: proceed}, true
+		message := c.Message
+		if message == "" {
+			message = "Invalid string: must match pattern /" + c.Regexp.String() + "/"
+		}
+		return Issue{Message: message, flow: proceed}, true
 	case Integer:
 		number := value.(float64)
 		switch {

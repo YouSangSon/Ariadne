@@ -3,8 +3,8 @@
   "source_manifest": {
     "runtime": "v24.22.2",
     "sources_sha256": {
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "646c4760f5a73665ae4fdcc9ccf20db92e050adc31049edd562ff4e7a450777f",
-      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "7c720bc2901e4d0324fed359624cf10478040f64274fe6e7a30eb2d313bb4ff3",
+      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "c16b53a1c55b8396eae4a1feae0ec15d3138b4e9d92c9d9350e3b9eaa0c77a5a",
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
       "packages/memory/scripts/oauth-contract-goldens.ts": "4779e31a8cb9bf2dae8f5c899b421d1f7bba40885f47c7d4feee3732cc7704c3"
     },
@@ -176,7 +176,7 @@
         "metadata": {
           "resource": "https://memory.example/mcp",
           "authorization_servers": [
-            "https://issuer.example/",
+            "HTTPS://Issuer.Example:443",
             "https://issuer.example:8443/tenant"
           ],
           "bearer_methods_supported": [
@@ -192,9 +192,10 @@
         "resource": "https://memory.example/mcp",
         "issuers": [
           {
-            "authorizationServer": "https://issuer.example/",
+            "authorizationServer": "HTTPS://Issuer.Example:443",
             "issuerCandidates": [
               "https://issuer.example/",
+              "HTTPS://Issuer.Example:443",
               "https://issuer.example"
             ],
             "metadataUrls": [

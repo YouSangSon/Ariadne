@@ -21,6 +21,15 @@ const STRIPE_TEST = "sk_" + "test_" + "0a1b2c3d4e5f6g7h8i9j0k1l";
 const SLACK_TOKEN = "xox" + "b-" + "123456789012-ABCDEFGHIJKLMNOP";
 
 describe("scanForSecrets", () => {
+  it.each(["\ufeff", "\u200b", "\u200d", "\ufe0f", "\u3164", "\u{e0041}"])("finds a secret that %j splits", (invisible) => {
+    expect(scanForSecrets("ghp" + "_" + "A".repeat(18) + invisible + "A".repeat(18))).toEqual([{ category: "github-token" }]);
+  });
+
+  it.each(["\ufeff", "\u00ad", "\u200b", "\u200d", "\u2060", "\u{e0041}"])("finds a secret that only %j separates from a word", (invisible) => {
+    expect(scanForSecrets(`deploy notes${invisible}sk-ant-${"a".repeat(60)}`)).toContainEqual({ category: "anthropic-key" });
+    expect(scanForSecrets(`AKIAIOSFODNN7EXAMPLE${invisible}NEXT`)).toEqual([{ category: "aws-access-key" }]);
+  });
+
   it.each([
     [
       "aws-access-key",

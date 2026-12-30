@@ -29,7 +29,12 @@ export class MemoryWriteBusyError extends CallerError {
 export type MemoryWriteCoordinator = {
   record<T>(organizationId: string, recordIds: readonly number[], work: (scope: MemoryWriteScope) => Promise<T>): Promise<T>;
   archive<T>(organizationId: string, archiveId: number, work: (scope: MemoryWriteScope) => Promise<T>): Promise<T>;
-  create<T>(memory: AddMemoryInput, work: (scope: MemoryWriteScope, record: SearchMemoryResult, job: IngestJob) => Promise<T>): Promise<T>;
+  // With reuse, an active memory that this save would only repeat goes to reuse, and nothing is created.
+  create<T>(
+    memory: AddMemoryInput,
+    work: (scope: MemoryWriteScope, record: SearchMemoryResult, job: IngestJob) => Promise<T>,
+    reuse?: (record: SearchMemoryResult, indexPending: boolean) => T,
+  ): Promise<T>;
   // Call from an archive scope so lock order stays archive -> restored record.
   restore<T>(archive: ArchiveRow, organizationId: string, work: (scope: MemoryWriteScope, record: SearchMemoryResult, job: IngestJob) => Promise<T>): Promise<T>;
 };

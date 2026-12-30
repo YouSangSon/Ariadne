@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   createTransformersEmbeddingClient,
   EmbeddingInputTooLongError,
@@ -177,6 +181,7 @@ describe("createTransformersEmbeddingClient", () => {
 
   it("requires a tokenizer for the default feature-extraction pipeline", async () => {
     vi.doMock("@huggingface/transformers", () => ({
+      env: {},
       pipeline: async () => async () => ({ data: [1] }),
     }));
     try {
@@ -186,6 +191,41 @@ describe("createTransformersEmbeddingClient", () => {
       vi.doUnmock("@huggingface/transformers");
     }
   });
+
+  // Uses the real library, because its own `revision` option asked the network again at every start.
+  it("downloads the default model at one fixed commit and needs no network at the next start", () => {
+    const cacheDir = mkdtempSync(path.join(os.tmpdir(), "akasha-model-"));
+    onTestFinished(() => rmSync(cacheDir, { recursive: true, force: true }));
+    const start = (online: boolean) => {
+      const { stdout, stderr } = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", `
+        import { env } from "@huggingface/transformers";
+        import { createTransformersEmbeddingClient } from "./src/infrastructure/embedding/transformers-embedding.ts";
+        const files = {
+          "config.json": { model_type: "bert" },
+          "tokenizer_config.json": { tokenizer_class: "BertTokenizer", model_max_length: 512 },
+          "tokenizer.json": { version: "1.0", added_tokens: [], normalizer: null, pre_tokenizer: null, post_processor: null, decoder: null,
+            model: { type: "WordPiece", unk_token: "[UNK]", continuing_subword_prefix: "##", vocab: { "[UNK]": 0 } } },
+        };
+        env.cacheDir = process.argv[1];
+        env.fetch = async (url) => {
+          console.log(String(url));
+          if (process.argv[2] !== "true") throw new Error("no network");
+          return new Response(JSON.stringify(files[String(url).split("/").at(-1)] ?? "not a model"));
+        };
+        await createTransformersEmbeddingClient({ model: "Xenova/all-MiniLM-L6-v2" }).embed("hello").catch((error) => console.error(error.message));
+      `, cacheDir, String(online)], { encoding: "utf8" });
+      return { urls: stdout.split("\n").filter(Boolean), stderr };
+    };
+
+    const first = start(true);
+    expect(first.urls.length).toBeGreaterThan(3);
+    for (const url of first.urls) expect(url).toMatch(/^https:\/\/huggingface\.co\/Xenova\/all-MiniLM-L6-v2\/resolve\/[0-9a-f]{40}\//);
+    expect(first.stderr).toContain("onnx"); // every file was there, but this one is not a real model
+
+    const second = start(false);
+    expect(second.urls).toEqual([]);
+    expect(second.stderr).toBe(first.stderr);
+  }, 60_000);
 
   it("throws when the extractor returns an empty embedding", async () => {
     const client = createTransformersEmbeddingClient({

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ToolRegistry } from "../../../application/contracts/tools.js";
 import { CallerError } from "../../../domain/errors.js";
 import type { McpToolAuthorizer } from "../../mcp/contracts.js";
-import type { ToolName } from "../../mcp/tool-schemas.js";
+import { MCP_CONTEXT_TOOL_DESCRIPTORS, SERVICE_TOOL_DESCRIPTORS, type ToolName } from "../../mcp/tool-schemas.js";
 import {
   setOAuthInsufficientScopeHeader,
   type OAuthProtectedResourceConfig,
@@ -59,6 +59,33 @@ export function withAuthenticatedRegistry(registry: ToolRegistry, gate: McpCallG
       registry.check_repeat_attempt,
     ),
   };
+}
+
+const TOOL_NAMES: ReadonlySet<unknown> = new Set(
+  [...SERVICE_TOOL_DESCRIPTORS, ...MCP_CONTEXT_TOOL_DESCRIPTORS].map(({ name }) => name),
+);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The scopes that the tool calls in a request body lack, each once. The transport answers 200 before a tool runs,
+ * and a client asks for more rights only after a 403, so this runs before the transport.
+ */
+export function findMissingScopes({ auth, oauthProtectedResource, onDenied }: McpCallGate, body: unknown): string[] {
+  const missing = new Set<string>();
+  for (const message of Array.isArray(body) ? body : [body]) {
+    if (!isRecord(message) || message.method !== "tools/call" || !isRecord(message.params)) continue;
+    const { name, arguments: args } = message.params;
+    if (!TOOL_NAMES.has(name)) continue;
+    const input = isRecord(args) ? args : {};
+    const check = checkOAuthScopes(auth, name as ToolName, input, oauthProtectedResource);
+    if (check.ok) continue;
+    onDenied?.(name as ToolName, "insufficient_scope", input);
+    missing.add(check.challengeScope);
+  }
+  return [...missing];
 }
 
 export function createMcpToolAuthorizer(gate: McpCallGate): McpToolAuthorizer {

@@ -7,6 +7,7 @@ import {
 } from "../../mcp/tool-schemas.js";
 import type { BearerToken } from "../middleware/bearer-auth.js";
 import { sendError, sendOk } from "../middleware/envelope.js";
+import { asBusyError } from "../middleware/internal-errors.js";
 import { JsonBodyError, readJsonBody } from "../middleware/json-body.js";
 import { currentCaller } from "../../../infrastructure/identity/tool-caller.js";
 import { checkOAuthScopes } from "../middleware/oauth-token-auth.js";
@@ -54,10 +55,10 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
         return;
       }
 
-      const deny = (reason: string, toolInput: Record<string, unknown>) => {
+      const deny = (reason: string, toolInput: Record<string, unknown>, code?: string) => {
         const caller = currentCaller();
         if (caller) ctx.refused?.denied({ tool: toolName, reason, auth, caller, toolInput });
-        sendError(res, 403, reason);
+        sendError(res, 403, reason, code);
       };
 
       if (resolved.conflict) {
@@ -86,7 +87,7 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
           ctx.oauthProtectedResource ?? null,
           scopeCheck.challengeScope,
         );
-        deny("insufficient_scope", enrichedInput);
+        deny("insufficient_scope", enrichedInput, "insufficient_scope");
         return;
       }
 
@@ -101,7 +102,9 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
       ) => Promise<unknown>;
       const result = await handler(validation.data);
       sendOk(res, 200, result);
-    } catch (error: unknown) {
+    } catch (caught: unknown) {
+      const error = asBusyError(caught);
+      if (error !== caught) ctx.logger.error({ event: "http.tool_error", tool: toolName, err: caught }, "no database connection became free");
       if (error instanceof JsonBodyError) {
         sendError(res, error.status, error.message);
         return;
@@ -113,8 +116,9 @@ export function buildToolRouteHandler<K extends ServiceToolName>(
         return;
       }
       if (error instanceof CallerError) {
-        if (error.reason === "busy") res.setHeader("Retry-After", "1");
-        sendError(res, STATUS_BY_REASON[error.reason], error.message);
+        const busy = error.reason === "busy";
+        if (busy) res.setHeader("Retry-After", "1");
+        sendError(res, STATUS_BY_REASON[error.reason], error.message, busy ? "busy" : undefined);
         return;
       }
 

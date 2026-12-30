@@ -4,14 +4,14 @@
     "runtime": "v24.22.2",
     "sources_sha256": {
       "packages/memory/src/domain/policies/assert-organization-id.ts": "80b0bfe8e961f9ac861fba478f0f7877302da699164f0500bd75d87a86901b47",
-      "packages/memory/src/domain/policies/memory-content.ts": "30af1693e6534f4cb20004863104b0a69d8ee59fbae1bad6d92d11abf2a9d6cf",
+      "packages/memory/src/domain/policies/memory-content.ts": "692824b93ef80d055b400c2d2a3caf6a565e177502c840679f35f1de21379143",
       "packages/memory/src/application/tools/tool-registry-validation.ts": "a2a10202b1c3e89bdc9ffbde0d340144427eedf9054388ab14d4640ddb858359",
       "packages/memory/src/interfaces/http/middleware/bearer-auth.ts": "ba29a7f70fc2302470186066293f3d992c0948732c8346d58a046caf2b365fe1",
-      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "54742ae5ec36bfea77050d74676d5e92fd15691955ba328eda5572674e4bb4f7",
-      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "646c4760f5a73665ae4fdcc9ccf20db92e050adc31049edd562ff4e7a450777f",
+      "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "227c163e6fd23535bf167c298b9f11886930d7c401e0f4976eabb120a1ce9a60",
+      "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "7c720bc2901e4d0324fed359624cf10478040f64274fe6e7a30eb2d313bb4ff3",
       "packages/memory/src/interfaces/http/middleware/organization-resolution.ts": "358af2a7cb59598dbbac3434bf9580c25e712940c5d11fd99d7a99c4b6937519",
-      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "fd83315fabaf8860b12560cf3a384c2487b65a444a35d8c76f6d9174c841709d",
-      "packages/memory/src/interfaces/http/server.ts": "56bfbfbdc27c240d90aff9f120de22d474c3fe731a59fd0de5d081bbb2dca65d",
+      "packages/memory/src/interfaces/http/oauth-protected-resource.ts": "c16b53a1c55b8396eae4a1feae0ec15d3138b4e9d92c9d9350e3b9eaa0c77a5a",
+      "packages/memory/src/interfaces/http/server.ts": "0b8001feb0b521c29e97bc36c996aaa8124e66d4d10b7cf62bccb976005a8568",
       "packages/memory/scripts/auth-contract-goldens.ts": "d0339d549559d0069fdf164682a157b07c06f2c84a308d29369c0d3e508d7aea"
     },
     "inputs_sha256": "27ed237a94de54aa9e62a8e7dda9ac0e5e66bf1f86c8690607b5a9ffc414bfc9"
@@ -783,7 +783,7 @@
     {
       "id": "mcp-context-scope-denied-no-config",
       "error": "insufficient_scope",
-      "www_authenticate": null
+      "www_authenticate": "Bearer error=\"insufficient_scope\", realm=\"akasha\", scope=\"akasha:read\""
     },
     {
       "id": "mcp-service-unbound-passthrough",
@@ -837,7 +837,7 @@
     {
       "id": "mcp-service-compact-apply-denied",
       "error": "insufficient_scope",
-      "www_authenticate": null
+      "www_authenticate": "Bearer error=\"insufficient_scope\", realm=\"akasha\", scope=\"akasha:admin\""
     },
     {
       "id": "www-default",

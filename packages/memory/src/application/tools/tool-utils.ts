@@ -130,6 +130,21 @@ export function assertOptionalPositiveInteger(
   }
 }
 
+export function assertOptionalIsoDateTime(
+  value: string | undefined,
+  fieldName: string,
+): void {
+  if (value !== undefined && !isIsoDateTime(value)) {
+    throw new CallerError(`${fieldName} must be an ISO 8601 time with an offset, such as 2026-12-30T00:00:00Z`);
+  }
+}
+
+function isIsoDateTime(value: unknown): boolean {
+  const day = typeof value === "string" ? /^(\d{4}-\d\d-\d\d)T\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.exec(value)?.[1] : undefined;
+  // Date moves a day that does not exist, such as 30 February, to the next month.
+  return day !== undefined && Number.isFinite(Date.parse(value as string)) && new Date(`${day}T00:00:00Z`).toISOString().startsWith(day);
+}
+
 export function assertOptionalPostgresInteger(
   value: number | undefined,
   fieldName: string,

@@ -15,9 +15,12 @@ export type MemoryRepository = {
 };
 
 export type CanonicalMemoryRepository = {
+  // With onIdentical, an active memory that this save would only repeat is returned instead of a second row,
+  // and onIdentical runs in place of beforeCommit.
   addMemory(
     input: AddMemoryInput,
     beforeCommit?: (record: SearchMemoryResult) => Promise<void>,
+    onIdentical?: (found: { indexPending: boolean }) => void,
   ): Promise<SearchMemoryResult>;
   searchMemory(input: SearchMemoryInput): Promise<SearchMemoryResult[]>;
   listMemory(

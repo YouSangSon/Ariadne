@@ -146,6 +146,9 @@ func jsonSchema(schema toolschema.Schema, output bool) *jsvalue.Object {
 		}
 		for _, check := range s.Checks {
 			if pattern, ok := check.(toolschema.Pattern); ok {
+				if pattern.Format != "" {
+					out.Set("format", pattern.Format)
+				}
 				out.Set("pattern", pattern.Regexp.String())
 			}
 		}

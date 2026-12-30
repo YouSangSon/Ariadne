@@ -109,6 +109,7 @@ describe("createMemoryRoutes boundary validation", () => {
       expect(JSON.parse(res.body ?? "")).toEqual({
         success: false,
         error: {
+          code: "forbidden",
           message: "organizationId mismatch: token is bound to a different organization",
         },
       });
@@ -158,7 +159,7 @@ describe("createMemoryRoutes boundary validation", () => {
     const res = makeResponse();
     await route.handle(makeJsonRequest({ projectKey: "p", task: "continue", maxOutputBytes: 1 }), res);
     expect(res.status).toBe(400);
-    expect(JSON.parse(res.body!)).toEqual({ success: false, error: { message: new ContextPackBudgetError(1, 1024).message } });
+    expect(JSON.parse(res.body!)).toEqual({ success: false, error: { code: "invalid_request", message: new ContextPackBudgetError(1, 1024).message } });
     expect(logger.error).not.toHaveBeenCalled();
   });
 

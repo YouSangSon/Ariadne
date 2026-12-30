@@ -231,7 +231,7 @@ const postgresIntegerInputSchema = z
 export const SERVICE_TOOL_DESCRIPTORS = [
   {
     name: "add_memory",
-    annotations: ADDS,
+    annotations: ADDS_ONCE,
     description: "Persist a memory record for a project or user scope.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
@@ -481,7 +481,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   {
     name: "list_audit_log",
     annotations: READS,
-    description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor or memory; pass the last ID as beforeId for older entries.",
+    description: "Return recent audit log entries scoped to a single organization. Filter by tool, actor, memory, outcome or time (from since, before until); pass the last ID as beforeId for older entries.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
       limit: z.number().int().positive().max(1000).optional(),
@@ -489,6 +489,9 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       actor: nonBlankTextInputSchema.optional(),
       memoryId: idInputSchema.optional(),
       beforeId: idInputSchema.optional(),
+      outcome: z.enum(["ok", "error"]).optional(),
+      since: z.iso.datetime({ offset: true }).optional(),
+      until: z.iso.datetime({ offset: true }).optional(),
     },
     outputSchema: {
       ok: z.literal(true),
@@ -672,6 +675,7 @@ export const MCP_CONTEXT_TOOL_DESCRIPTORS = [
       stored: z.boolean(),
       memoryId: z.string().optional(),
       summary: z.string().optional(),
+      indexPending: z.boolean().optional(),
       collected: elicitedMemoryOutputSchema.optional(),
       message: z.string().optional(),
     },

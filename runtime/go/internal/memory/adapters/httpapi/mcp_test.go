@@ -256,3 +256,68 @@ func TestMCPStreamEndGivesTheClosingChunkAFullKeepAlive(t *testing.T) {
 		}
 	})
 }
+
+func TestMCPRefusesACallWithoutTheRoleBeforeTheTransport(t *testing.T) {
+	tokens, err := domain.ParseStaticTokens("reader:org:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	executed := 0
+	caller := application.ToolCaller{Execute: func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
+		executed++
+		return json.RawMessage(`{"ok":true}`), nil
+	}}
+	handler := NewHandler(Options{
+		Authenticator: application.NewAuthenticator(tokens, nil), MCP: NewMCPHandler(caller, quietLogger), Logger: quietLogger,
+	})
+	post := func(accept, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer reader")
+		request.Header.Set("Accept", accept)
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	const accept = "application/json, text/event-stream"
+	const read = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_goal_runs","arguments":{"projectKey":"p"}}}`
+	// The second case also has no usable Accept header: the scope check comes first.
+	for _, test := range []struct{ accept, body string }{
+		{accept, "[" + read + "," + deleteCall + "," + deleteCall + "]"}, {"text/plain", deleteCall},
+	} {
+		recorder := post(test.accept, test.body)
+		if recorder.Code != http.StatusForbidden || executed != 0 ||
+			recorder.Header().Get("WWW-Authenticate") != `Bearer error="insufficient_scope", realm="akasha", scope="akasha:admin"` ||
+			recorder.Body.String() != `{"jsonrpc":"2.0","error":{"code":-32003,"message":"insufficient_scope"},"id":null}` {
+			t.Errorf("%s: got %d %v %s after %d calls", test.body, recorder.Code, recorder.Header(), recorder.Body, executed)
+		}
+	}
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"no_such_tool"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call"}`, read,
+	} {
+		if recorder := post(accept, body); recorder.Code != http.StatusOK {
+			t.Errorf("%s: got %d %s, want the transport's answer", body, recorder.Code, recorder.Body)
+		}
+	}
+	if executed != 1 {
+		t.Fatalf("%d calls ran, want only the permitted one", executed)
+	}
+}
+
+func TestRESTExecutorErrorsCarryACode(t *testing.T) {
+	for _, test := range []struct {
+		status           int
+		code, retryAfter string
+	}{{http.StatusConflict, "conflict", ""}, {http.StatusServiceUnavailable, "busy", "1"}} {
+		handler := NewHandler(Options{Logger: quietLogger, Execute: func(context.Context, *domain.Principal, string, map[string]json.RawMessage) (json.RawMessage, error) {
+			return nil, &application.ToolError{Status: test.status, Message: "m"}
+		}})
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, newRequest(http.MethodPost, toolTarget, ""))
+		want := `{"success":false,"error":{"code":"` + test.code + `","message":"m"}}`
+		if recorder.Code != test.status || recorder.Body.String() != want || recorder.Header().Get("Retry-After") != test.retryAfter {
+			t.Errorf("got %d %v %s, want %d %s", recorder.Code, recorder.Header(), recorder.Body, test.status, want)
+		}
+	}
+}

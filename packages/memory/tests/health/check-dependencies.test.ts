@@ -3,6 +3,7 @@ import {
   buildOpenAiProbe,
   buildPostgresProbe,
   buildQdrantProbe,
+  buildSchemaProbe,
   checkDependencies,
 } from "../../src/infrastructure/health/check-dependencies.js";
 
@@ -27,17 +28,28 @@ describe("checkDependencies", () => {
     expect(report.checks.every((c) => c.status === "ok")).toBe(true);
   });
 
-  it("returns fail when any probe rejects, with message preserved", async () => {
+  it("reports a failed vector store as degraded, with message preserved", async () => {
     const report = await checkDependencies({
       postgres: vi.fn().mockResolvedValue(undefined),
       qdrant: vi.fn().mockRejectedValue(new Error("connection refused")),
     });
 
-    expect(report.status).toBe("fail");
+    expect(report.status).toBe("degraded");
     const qdrantCheck = report.checks.find((c) => c.name === "qdrant");
     expect(qdrantCheck?.status).toBe("fail");
     expect(qdrantCheck?.message).toContain("connection refused");
     expect(report.checks.find((c) => c.name === "postgres")?.status).toBe("ok");
+  });
+
+  it.each(["postgres", "schema"])("fails when %s fails", async (name) => {
+    const report = await checkDependencies({
+      postgres: async () => {},
+      schema: async () => {},
+      [name]: async () => { throw new Error("refused"); },
+    });
+
+    expect(report.status).toBe("fail");
+    expect(report.checks).toContainEqual(expect.objectContaining({ name, status: "fail", message: "refused" }));
   });
 
   it("skips probes that are undefined", async () => {
@@ -114,6 +126,41 @@ describe("buildPostgresProbe", () => {
     },
   ])("rejects malformed direct pool inputs", ({ input, message }) => {
     expect(() => buildPostgresProbe(input as never)).toThrow(message);
+  });
+});
+
+describe("buildSchemaProbe", () => {
+  it("passes on the reason why the database was refused", async () => {
+    const probe = buildSchemaProbe(async () => { throw new Error("The database has schema version 999"); });
+    await expect(probe()).rejects.toThrow("schema version 999");
+  });
+
+  it("does not wait for a migration that is still running", async () => {
+    const probe = buildSchemaProbe(() => new Promise(() => {}), 50);
+    await expect(probe()).rejects.toThrow("schema did not answer within 50 ms");
+  });
+});
+
+describe("probe time limits", () => {
+  const hanging = ((_url: string, init: RequestInit) =>
+    new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch;
+
+  it.each([
+    ["postgres", () => buildPostgresProbe({ query: () => new Promise(() => {}) })],
+    ["schema", () => buildSchemaProbe(() => new Promise(() => {}))],
+    ["qdrant", () => buildQdrantProbe({ url: "http://q", apiKey: "k", fetch: hanging })],
+    ["openai", () => buildOpenAiProbe({ apiKey: "k", fetch: hanging })],
+  ])("%s gives up before the 1 second that Kubernetes waits by default", async (_name, build) => {
+    vi.useFakeTimers();
+    try {
+      const failed = vi.fn();
+      const run = build()().catch(failed);
+      await vi.advanceTimersByTimeAsync(900);
+      expect(failed).toHaveBeenCalledOnce();
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -200,6 +247,16 @@ describe("buildOpenAiProbe", () => {
         }),
       }),
     );
+  });
+
+  it.each([
+    ["https://gateway.example.com/openai/v1", "https://gateway.example.com/openai/v1/models"],
+    ["https://gateway.example.com/openai/v1/", "https://gateway.example.com/openai/v1/models"],
+    [" ", "https://api.openai.com/v1/models"],
+  ])("asks the server of OPENAI_BASE_URL=%j", async (baseUrl, expected) => {
+    const fakeFetch = vi.fn(async () => new Response("{}", { status: 200 }));
+    await buildOpenAiProbe({ apiKey: "gateway-key", baseUrl, fetch: fakeFetch as unknown as typeof fetch })();
+    expect(fakeFetch).toHaveBeenCalledWith(expected, expect.anything());
   });
 
   it("rejects on 401 (auth failure)", async () => {

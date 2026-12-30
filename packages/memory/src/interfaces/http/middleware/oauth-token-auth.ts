@@ -453,7 +453,7 @@ function extractOrganizationId(
 function buildIssuerCandidates(authorizationServer: string): string[] {
   const parsed = new URL(authorizationServer);
   const normalized = parsed.toString();
-  const candidates = new Set([normalized]);
+  const candidates = new Set([normalized, authorizationServer]);
   if (normalized.endsWith("/")) {
     candidates.add(normalized.slice(0, -1));
   }

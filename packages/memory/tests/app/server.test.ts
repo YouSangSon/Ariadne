@@ -3,6 +3,7 @@ import { MemoryWriteBusyError } from "../../src/application/ports/memory-write.j
 import { EmbeddingInputTooLongError } from "../../src/infrastructure/embedding/transformers-embedding.js";
 import { GoalRunNotActiveError } from "../../src/infrastructure/postgres/goal-run-repository.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { createConnection, type AddressInfo } from "node:net";
 import {
   assertSafeAuthConfig,
@@ -193,6 +194,8 @@ function sendRawHttpRequest(
   });
 }
 
+const PACKAGE = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+
 describe("createOperatorServer", () => {
   let handle: ServerHandle;
   let registry: ToolRegistry;
@@ -237,7 +240,7 @@ describe("createOperatorServer", () => {
     });
     expect(res.status).toBe(503);
     expect(res.headers.get("retry-after")).toBe("1");
-    expect(await res.json()).toEqual({ success: false, error: { message: "another write to this memory is still running; try again" } });
+    expect(await res.json()).toEqual({ success: false, error: { code: "busy", message: "another write to this memory is still running; try again" } });
   });
 
   it("GET /healthz returns 200 with envelope without bearer", async () => {
@@ -245,7 +248,7 @@ describe("createOperatorServer", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { success: boolean; data: unknown };
     expect(body.success).toBe(true);
-    expect(body.data).toMatchObject({ ok: true });
+    expect(body.data).toEqual({ ok: true, version: PACKAGE.version });
   });
 
   it("serves GET /admin/memory as a static shell without bearer", async () => {
@@ -254,6 +257,10 @@ describe("createOperatorServer", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const policy = res.headers.get("content-security-policy");
+    expect(policy).toContain("default-src 'self'");
+    expect(policy).toContain("frame-ancestors 'none'");
 
     const html = await res.text();
     expect(html).toContain("Akasha Memory Admin");
@@ -965,7 +972,7 @@ describe("createOperatorServer", () => {
     expect(registry.add_memory).not.toHaveBeenCalled();
   });
 
-  it("returns 400 when JSON HTTP body exceeds the size cap", async () => {
+  it("returns 413 when JSON HTTP body exceeds the size cap", async () => {
     const res = await fetch(`${handle.baseUrl}/v1/memory`, {
       method: "POST",
       headers: {
@@ -979,9 +986,9 @@ describe("createOperatorServer", () => {
       }),
     });
 
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: { message: string } }).error.message)
-      .toBe("request body exceeds 1 MB");
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as { error: unknown }).error)
+      .toEqual({ code: "payload_too_large", message: "request body exceeds 1 MB" });
     expect(registry.add_memory).not.toHaveBeenCalled();
   });
 
@@ -1554,7 +1561,7 @@ describe("createOperatorServer (OAuth protected-resource discovery)", () => {
       const res = await sendRawGet(target);
 
       expect(res.statusCode).toBe(400);
-      expect(res.body).toContain('{"success":false,"error":{"message":"invalid request target"}}');
+      expect(res.body).toContain('{"success":false,"error":{"code":"invalid_request","message":"invalid request target"}}');
       expect((await fetch(`${handle.baseUrl}/healthz`)).status).toBe(200);
     },
   );
@@ -1565,6 +1572,12 @@ describe("createOperatorServer (OAuth protected-resource discovery)", () => {
     expect(res.statusCode).toBe(401);
     expect(res.body).toContain("unauthorized");
     expect((await fetch(`${handle.baseUrl}/healthz`)).status).toBe(200);
+  });
+
+  it.each(["/v1/memory", "/mcp", "/nowhere"])("says that the token sent to %s is invalid", async (path) => {
+    const res = await fetch(`${handle.baseUrl}${path}`, { method: "POST", headers: { authorization: "Bearer expired" } });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toMatch(/^Bearer error="invalid_token", resource_metadata=/);
   });
 
   it("does not add OAuth challenges to unauthenticated health probes", async () => {
@@ -1707,7 +1720,7 @@ describe("createOperatorServer (OAuth protected-resource discovery)", () => {
       error: { message: string };
     };
     expect(body.success).toBe(false);
-    expect(body.error.message).toBe("insufficient_scope");
+    expect(body.error).toEqual({ code: "insufficient_scope", message: "insufficient_scope" });
     expect(registry.add_memory).not.toHaveBeenCalled();
   });
 
@@ -2113,6 +2126,19 @@ describe("selectDependencyProbes", () => {
   it("includes openai probe only when EMBEDDING_PROVIDER=openai", () => {
     const openaiProbes = selectDependencyProbes(baseConfig("openai"), fakePool());
     expect(openaiProbes.openai).toBeDefined();
+  });
+
+  it("sends the key of a gateway to that gateway only", async () => {
+    vi.stubEnv("OPENAI_BASE_URL", "https://gateway.example.com/v1");
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await selectDependencyProbes(baseConfig("openai"), fakePool()).openai!();
+      expect(fetchMock.mock.calls).toEqual([["https://gateway.example.com/v1/models", expect.anything()]]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("omits openai probe when EMBEDDING_PROVIDER=transformers", () => {

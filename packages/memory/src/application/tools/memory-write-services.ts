@@ -17,10 +17,9 @@ export function withMemoryRecordWrite<T>(
 export async function updateWithIndexIntent(
   services: CanonicalServices,
   input: Parameters<CanonicalMemoryRepository["updateMemoryRecord"]>[0],
-  refresh: boolean,
 ) {
   let job: IngestJob | undefined;
-  const memory = services.writes && refresh
+  const memory = services.writes
     ? await services.repository.updateMemoryRecord(input, async (record) => {
       job = await createPendingIndexJob(services.ingestJobs, record.id, input.organizationId);
     })

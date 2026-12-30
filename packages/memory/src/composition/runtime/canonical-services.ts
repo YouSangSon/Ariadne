@@ -9,7 +9,7 @@ import type {
   CanonicalServices
 } from "../../application/contracts/tools.js";
 import { createCanonicalServicesResolver as createResolver } from "../../application/tools/canonical-services.js";
-import { resolvePostgresPoolConfig, resolveServiceConfig } from "../../infrastructure/configuration/config.js";
+import { plainTextConnections, resolvePostgresPoolConfig, resolveServiceConfig } from "../../infrastructure/configuration/config.js";
 import { createAuditLogRepository } from "../../infrastructure/postgres/audit-log-repository.js";
 import { rootLogger } from "../../infrastructure/observability/logger.js";
 import { createMemoryChunkRepository } from "../../infrastructure/postgres/canonical-indexing.js";
@@ -31,6 +31,10 @@ const MAINTENANCE_CONNECTIONS = 2;
 
 export async function bootstrapCanonicalServices(): Promise<CanonicalServices> {
   const config = resolveServiceConfig();
+  for (const warning of plainTextConnections({
+    databaseUrl: config.databaseUrl,
+    qdrantUrl: config.vectorBackend === "qdrant" ? config.qdrant.url : undefined,
+  })) rootLogger.warn({ event: "connection.plain_text" }, warning);
   const pool = createPgPool({
     connectionString: config.databaseUrl,
     ...config.postgres.pool,

@@ -111,8 +111,15 @@ function normalizeEntity(text: string, kind: EntityKind): string {
   const normalized = text.toLocaleLowerCase().replace(/\s+/g, " ").trim();
 
   if (kind === "url") {
-    return normalized.replace(/[),.;]+$/g, "").replace(/\/+$/, "");
+    return trimEndOf(trimEndOf(normalized, "),.;"), "/");
   }
 
   return normalized;
+}
+
+// An expression such as /,+$/ takes quadratic time on a long run that does not reach the end.
+function trimEndOf(text: string, characters: string): string {
+  let end = text.length;
+  while (end > 0 && characters.includes(text[end - 1]!)) end -= 1;
+  return text.slice(0, end);
 }

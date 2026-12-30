@@ -5367,6 +5367,71 @@
       "arguments": "{\"archiveIds\":[\"7\",8]}"
     },
     {
+      "id": "list_audit_log/outcome:ok",
+      "tool": "list_audit_log",
+      "arguments": "{\"outcome\":\"ok\",\"since\":\"2026-12-30T00:00:00Z\",\"until\":\"2026-12-31T00:00:00.5+09:00\"}"
+    },
+    {
+      "id": "list_audit_log/outcome:other",
+      "tool": "list_audit_log",
+      "arguments": "{\"outcome\":\"denied\"}"
+    },
+    {
+      "id": "list_audit_log/outcome:type_null",
+      "tool": "list_audit_log",
+      "arguments": "{\"outcome\":null}"
+    },
+    {
+      "id": "list_audit_log/since:date_only",
+      "tool": "list_audit_log",
+      "arguments": "{\"since\":\"2026-12-30\"}"
+    },
+    {
+      "id": "list_audit_log/since:no_offset",
+      "tool": "list_audit_log",
+      "arguments": "{\"since\":\"2026-12-30T00:00:00\"}"
+    },
+    {
+      "id": "list_audit_log/since:short_offset",
+      "tool": "list_audit_log",
+      "arguments": "{\"since\":\"2026-12-30T00:00:00+0900\"}"
+    },
+    {
+      "id": "list_audit_log/since:type_num",
+      "tool": "list_audit_log",
+      "arguments": "{\"since\":1}"
+    },
+    {
+      "id": "list_audit_log/since:empty",
+      "tool": "list_audit_log",
+      "arguments": "{\"since\":\"\"}"
+    },
+    {
+      "id": "list_audit_log/until:leap_day",
+      "tool": "list_audit_log",
+      "arguments": "{\"until\":\"2028-02-29T23:59:59Z\"}"
+    },
+    {
+      "id": "list_audit_log/until:no_leap_day",
+      "tool": "list_audit_log",
+      "arguments": "{\"until\":\"2026-02-29T23:59:59Z\"}"
+    },
+    {
+      "id": "list_audit_log/until:hour_24",
+      "tool": "list_audit_log",
+      "arguments": "{\"until\":\"2026-12-30T24:00:00Z\"}"
+    },
+    {
+      "id": "list_audit_log/until:newline",
+      "tool": "list_audit_log",
+      "arguments": "{\"until\":\"2026-12-30T00:00:00Z\\n\"}"
+    },
+    {
+      "id": "list_audit_log/until:other_digits",
+      "tool": "list_audit_log",
+      "arguments": "{\"until\":\"２026-12-30T00:00:00Z\"}"
+    },
+    {
       "id": "list_audit_log/ids:text",
       "tool": "list_audit_log",
       "arguments": "{\"memoryId\":\"7\",\"beforeId\":\"9\"}"

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePostgresPoolConfig, resolveServiceConfig } from "../../src/infrastructure/configuration/config.js";
+import { plainTextConnections, resolvePostgresPoolConfig, resolveServiceConfig } from "../../src/infrastructure/configuration/config.js";
 import { DEFAULT_PG_POOL_OPTIONS } from "../../src/infrastructure/postgres/connection.js";
 
 const BASE_ENV = {
@@ -519,5 +519,47 @@ describe("resolveServiceConfig", () => {
     expect(config.backups.directory).toBe(
       path.join(process.cwd(), ".developer-memory-os", "backups"),
     );
+  });
+});
+
+describe("plainTextConnections", () => {
+  const LOCAL = "postgres://user:pw@127.0.0.1:5432/db";
+
+  it.each([
+    "postgres://user:pw@db.example.com/db",
+    "postgres://user:pw@10.0.0.5:5432/db",
+    "postgres://user:pw@[2001:db8::1]/db",
+    "postgres://user:pw@db.example.com/db?sslmode=disable",
+    "postgres://user:pw@localhost/db?host=db.example.com",
+  ])("warns about PostgreSQL on another machine without TLS: %s", (databaseUrl) => {
+    const warnings = plainTextConnections({ databaseUrl });
+    expect(warnings).toEqual([expect.stringContaining("PostgreSQL")]);
+    expect(warnings[0]).toContain("sslmode=verify-full");
+    expect(warnings[0]).not.toContain("pw");
+  });
+
+  it.each([
+    LOCAL,
+    "postgres://user@localhost/db",
+    "postgres://user@[::1]/db",
+    "postgres://user@postgres:5432/db",
+    "postgres://user@localhost/db?host=/var/run/postgresql",
+    "postgres://user@db.example.com/db?sslmode=verify-full",
+    "postgres://user@db.example.com/db?sslmode=no-verify",
+  ])("accepts %s", (databaseUrl) => {
+    expect(plainTextConnections({ databaseUrl })).toEqual([]);
+  });
+
+  it.each([
+    ["http://qdrant.example.com:6333", 1],
+    ["http://10.0.0.5:6333", 1],
+    ["https://qdrant.example.com:6333", 0],
+    ["http://qdrant:6333", 0],
+    ["http://localhost:6333", 0],
+    ["http://[::1]:6333", 0],
+  ])("checks the address of Qdrant: %s", (qdrantUrl, count) => {
+    const warnings = plainTextConnections({ databaseUrl: LOCAL, qdrantUrl });
+    expect(warnings).toHaveLength(count);
+    expect(warnings.every((warning) => warning.includes("Qdrant") && warning.includes("https"))).toBe(true);
   });
 });

@@ -68,16 +68,18 @@ export function createMemoryWriteCoordinator(input: CoordinatorInput): MemoryWri
         return work(createScope(session.pool, session.assertUsable));
       });
     },
-    async create(memory, work) {
+    async create(memory, work, reuse) {
       const organizationId = memory.organizationId?.trim() ?? "default";
       return openSession(input.pool, async (session) => {
         const scope = createScope(session.pool, session.assertUsable);
         let job: IngestJob | undefined;
+        const identical: { indexPending?: boolean } = {};
         const record = await scope.repository.addMemory(memory, async (created) => {
           // Acquire the new ID before it becomes visible; compensation stays under this lock.
           await session.lock(lockKey("record", organizationId, created.id));
           job = await createPendingIndexJob(scope.ingestJobs, created.id, organizationId);
-        });
+        }, reuse && ((found) => Object.assign(identical, found)));
+        if (reuse && identical.indexPending !== undefined) return reuse(record, identical.indexPending);
         if (!job) throw new Error("initial indexing intent was not committed");
         return work(scope, record, job);
       });

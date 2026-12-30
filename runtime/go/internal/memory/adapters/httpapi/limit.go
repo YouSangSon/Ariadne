@@ -35,7 +35,7 @@ func NewLimiter(limits Limits, closing context.Context) *Limiter {
 }
 
 // admit runs serve in a free slot, or answers 503 through busy. A nil Limiter admits every request.
-func (l *Limiter) admit(w http.ResponseWriter, r *http.Request, stream bool, busy func(), serve func(*http.Request)) {
+func (l *Limiter) admit(w http.ResponseWriter, r *http.Request, stream bool, busy func(http.ResponseWriter), serve func(*http.Request)) {
 	if l == nil {
 		serve(r)
 		return
@@ -48,8 +48,7 @@ func (l *Limiter) admit(w http.ResponseWriter, r *http.Request, stream bool, bus
 	case slots <- struct{}{}:
 		defer func() { <-slots }()
 	default:
-		w.Header().Set("Retry-After", "1")
-		busy()
+		busy(w)
 		return
 	}
 	if stream {

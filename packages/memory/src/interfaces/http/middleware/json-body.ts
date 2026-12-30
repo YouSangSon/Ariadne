@@ -1,6 +1,7 @@
 import type { IncomingMessage } from "node:http";
 
 const MAX_JSON_BODY_BYTES = 1_000_000; // 1 MB safety cap
+const MAX_DISCARDED_BYTES = 10_000_000;
 
 export class JsonBodyError extends Error {
   constructor(
@@ -13,7 +14,6 @@ export class JsonBodyError extends Error {
 
 export async function readJsonBody(
   req: IncomingMessage,
-  options: { oversizedStatus?: number } = {},
 ): Promise<unknown> {
   const chunks: Buffer[] = [];
   let total = 0;
@@ -21,13 +21,12 @@ export async function readJsonBody(
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
-    if (total > MAX_JSON_BODY_BYTES) {
-      throw new JsonBodyError(
-        "request body exceeds 1 MB",
-        options.oversizedStatus ?? 400,
-      );
-    }
-    chunks.push(buf);
+    if (total <= MAX_JSON_BODY_BYTES) chunks.push(buf);
+    // A client that is still sending when the connection closes sees a reset instead of the answer.
+    else if (total > MAX_DISCARDED_BYTES) break;
+  }
+  if (total > MAX_JSON_BODY_BYTES) {
+    throw new JsonBodyError("request body exceeds 1 MB", 413);
   }
 
   if (chunks.length === 0) {

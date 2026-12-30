@@ -25,6 +25,11 @@ export type AuditLogFilter = {
   memoryId?: number;
   /** Entries older than this ID, for the next page. */
   beforeId?: number;
+  outcome?: AuditOutcome;
+  /** ISO 8601 with an offset. Entries from this moment on. */
+  since?: string;
+  /** ISO 8601 with an offset. Entries before this moment. */
+  until?: string;
 };
 
 export type StoredAuditLogEntry = AuditLogEntry & {

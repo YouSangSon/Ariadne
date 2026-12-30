@@ -8,6 +8,7 @@ import {
   requireUserScopeId,
   SUPPORTED_MEMORY_KINDS,
 } from "../../application/tools/tool-utils.js";
+import { withoutInvisible } from "../../domain/policies/tool-input.js";
 import type { AddMemoryInteractiveToolInput, ClassifyMemoryCandidateToolInput, McpToolAuthorizer } from "./contracts.js";
 import { toToolResult } from "./tool-result.js";
 import {
@@ -109,7 +110,7 @@ export function registerMcpContextTools(
         });
       }
 
-      const parsed = ELICITED_MEMORY_SCHEMA.parse(elicited.content ?? {});
+      const parsed = withoutInvisible(ELICITED_MEMORY_SCHEMA.parse(elicited.content ?? {}));
       const rawProjectKey = input.projectKey ?? parsed.projectKey;
       let organizationId: string | undefined;
       if (input.organizationId !== undefined) {
@@ -147,6 +148,7 @@ export function registerMcpContextTools(
         stored: true,
         memoryId: stored.memoryId,
         summary: stored.summary,
+        ...(stored.indexPending ? { indexPending: true } : {}),
         collected: {
           ...(projectKey ? { projectKey } : {}),
           kind,
@@ -165,7 +167,8 @@ export function registerMcpContextTools(
       inputSchema: classifyDescriptor.inputSchema,
       outputSchema: classifyDescriptor.outputSchema,
     },
-    async (input: ClassifyMemoryCandidateToolInput & Record<string, unknown>) => {
+    async (rawInput: ClassifyMemoryCandidateToolInput & Record<string, unknown>) => {
+      const input = withoutInvisible(rawInput);
       await authorizeTool?.({
         toolName: "classify_memory_candidate",
         input,
@@ -199,13 +202,13 @@ export function registerMcpContextTools(
         parseJsonObjectFromText(rawText),
       );
 
-      return toToolResult({
+      return toToolResult(withoutInvisible({
         ok: true,
         supported: true,
         classification,
         model: response.model,
         rawText,
-      });
+      }));
     },
   );
 }
@@ -263,11 +266,6 @@ function parseJsonObjectFromText(text: string): unknown {
   try {
     return JSON.parse(trimmed);
   } catch (_err: unknown) {
-    const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-    if (fenced?.[1]) {
-      return JSON.parse(fenced[1]);
-    }
-
     const firstBrace = trimmed.indexOf("{");
     const lastBrace = trimmed.lastIndexOf("}");
     if (firstBrace !== -1 && lastBrace > firstBrace) {

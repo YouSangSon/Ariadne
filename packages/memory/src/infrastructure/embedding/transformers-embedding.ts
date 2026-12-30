@@ -6,13 +6,18 @@ import type {
 
 // Free, local-first embedding provider backed by ONNX models from Hugging Face
 // (via @huggingface/transformers). Default model is Xenova/all-MiniLM-L6-v2 —
-// 384 dimensions, ~22MB ONNX file downloaded once to ~/.cache/huggingface/hub
-// on first call, then memory-resident. CPU-only inference is sufficient.
+// 384 dimensions, ~22MB ONNX file downloaded once to the library's own
+// .cache folder on first call, then memory-resident. CPU-only inference is sufficient.
 //
 // The transformers package is a regular runtime dependency because
 // EMBEDDING_PROVIDER=transformers is the default. The dynamic import below keeps
 // startup cheap for openai/local configs and surfaces a friendly error if a
 // production bundle or install omits the package.
+
+// The commit of https://huggingface.co/Xenova/all-MiniLM-L6-v2 whose files are used, so that a later change there
+// does not reach an installation. Other models come from the operator, who also decides about their version.
+const DEFAULT_MODEL = "Xenova/all-MiniLM-L6-v2";
+const DEFAULT_MODEL_REVISION = "751bff37182d3f1213fa05d7196b954e230abad9";
 
 export type FeatureExtractorOptions = {
   pooling: "mean";
@@ -150,20 +155,16 @@ async function loadExtractor(
   };
 }
 
+type TransformersModule = {
+  env: { remotePathTemplate: string };
+  pipeline(task: string, modelName: string): Promise<FeatureExtractor>;
+};
+
 function defaultFactory(model: string): () => Promise<FeatureExtractor> {
   return async () => {
-    let pipeline: (
-      task: string,
-      modelName: string,
-    ) => Promise<FeatureExtractor>;
+    let transformers: TransformersModule;
     try {
-      const mod = (await import("@huggingface/transformers")) as unknown as {
-        pipeline: (
-          task: string,
-          modelName: string,
-        ) => Promise<FeatureExtractor>;
-      };
-      pipeline = mod.pipeline;
+      transformers = (await import("@huggingface/transformers")) as unknown as TransformersModule;
     } catch (err: unknown) {
       const reason = err instanceof Error ? err.message : String(err);
       throw new Error(
@@ -172,7 +173,10 @@ function defaultFactory(model: string): () => Promise<FeatureExtractor> {
           `package and rebuild. (Original: ${reason})`,
       );
     }
-    return pipeline("feature-extraction", model);
+    // With the library's own `revision` option, every start asks the network for the tokenizer settings of `main`,
+    // so a server that cannot reach huggingface.co would not start again. A path keeps the stored files usable.
+    transformers.env.remotePathTemplate = `{model}/resolve/${model === DEFAULT_MODEL ? DEFAULT_MODEL_REVISION : "{revision}"}/`;
+    return transformers.pipeline("feature-extraction", model);
   };
 }
 

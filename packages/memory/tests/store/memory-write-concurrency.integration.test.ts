@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
@@ -17,7 +18,7 @@ import {
   type PgQueryable,
   type PgQueryRow,
 } from "../../src/infrastructure/postgres/connection.js";
-import { runMigrations } from "../../src/infrastructure/postgres/migrate.js";
+import { migrateFromEnv, runMigrations } from "../../src/infrastructure/postgres/migrate.js";
 import { createGoalRunRepository } from "../../src/infrastructure/postgres/goal-run-repository.js";
 import { createIngestJobRepository } from "../../src/infrastructure/postgres/ingest-job-repository.js";
 import { rootLogger } from "../../src/infrastructure/observability/logger.js";
@@ -1113,6 +1114,143 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       }
     });
   }, 60_000);
+
+  describe("a save that repeats an active memory", () => {
+    const count = async (test: ReturnType<typeof fixture>) =>
+      Number((await test.observer.query<{ count: string }>("SELECT count(*) FROM memory_records WHERE organization_id = $1", [test.organizationId])).rows[0]!.count);
+
+    it("returns the memory that is there, also when both saves run at the same time", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = { ...memoryInput(test.organizationId), projectKey: undefined, title: undefined };
+        const saved = await Promise.all([test.a, test.b, test.a, test.b].map((scope) => writeCanonicalMemory({ ...scope, memory })));
+        expect(new Set(saved.map((record) => record.id)).size).toBe(1);
+        expect(await count(test)).toBe(1);
+        expect(test.embedBatches).toHaveLength(1);
+      });
+    }, 15_000);
+
+    it("reports that the index of the first save is still pending", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = memoryInput(test.organizationId);
+        await test.a.writes.create(memory, async () => undefined);
+        const onIndexPending = vi.fn();
+        await writeCanonicalMemory({ ...test.b, memory, onIndexPending });
+        expect(onIndexPending).toHaveBeenCalledTimes(1);
+        expect(await count(test)).toBe(1);
+      });
+    }, 15_000);
+
+    it("starts the index job of the first save again when it gave up", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = memoryInput(test.organizationId);
+        const first = await writeCanonicalMemory({ ...test.a, memory });
+        const job = async () => (await test.observer.query("SELECT qdrant_status, qdrant_attempts FROM ingest_jobs WHERE memory_record_id = $1", [first.id])).rows;
+        const onIndexPending = vi.fn();
+        await writeCanonicalMemory({ ...test.b, memory, onIndexPending });
+        expect(onIndexPending).not.toHaveBeenCalled();
+        await test.observer.query("UPDATE ingest_jobs SET qdrant_status = 'failed', qdrant_attempts = 300 WHERE memory_record_id = $1", [first.id]);
+        expect((await writeCanonicalMemory({ ...test.b, memory, onIndexPending })).id).toBe(first.id);
+        expect(onIndexPending).toHaveBeenCalledTimes(1);
+        expect(await job()).toEqual([{ qdrant_status: "pending", qdrant_attempts: 0 }]);
+      });
+    }, 15_000);
+
+    it("finds the memory through an index", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const plan = await test.observer.query<{ "QUERY PLAN": string }>(
+          `EXPLAIN SELECT 1 FROM memory_records mr WHERE mr.organization_id = 'a' AND mr.scope_type = 'project' AND mr.scope_id = 'b'
+           AND hashtextextended(mr.content, 0) = hashtextextended('text', 0)`);
+        expect(plan.rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain("idx_memory_records_scope_content");
+      });
+    }, 15_000);
+
+    it.each<[string, (memory: AddMemoryInput) => AddMemoryInput]>([
+      ["content", (memory) => ({ ...memory, content: "initial memory." })],
+      ["kind", (memory) => ({ ...memory, memoryType: "decision" })],
+      ["title", (memory) => ({ ...memory, title: "Named" })],
+      ["summary", (memory) => ({ ...memory, summary: "Short" })],
+      ["importance", (memory) => ({ ...memory, importance: 1 })],
+      ["durability", (memory) => ({ ...memory, durability: "ephemeral" })],
+      ["project", (memory) => ({ ...memory, projectKey: "another" })],
+      ["source", (memory) => ({ ...memory, source: { ...memory.source, sourceRef: "test://another" } })],
+    ])("keeps two memories that differ in %s", async (_field, change) => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = memoryInput(test.organizationId);
+        const first = await writeCanonicalMemory({ ...test.a, memory });
+        const second = await writeCanonicalMemory({ ...test.a, memory: change(memory) });
+        expect(second.id).not.toBe(first.id);
+        expect(await count(test)).toBe(2);
+      });
+    }, 15_000);
+
+    it.each<[string, string]>([
+      ["tagged", "INSERT INTO memory_tags (organization_id, memory_record_id, tag) VALUES ($2, $1, 'reviewed')"],
+      ["archived", "UPDATE memory_records SET durability = 'archived' WHERE id = $1 AND organization_id = $2"],
+      ["edited", "UPDATE memory_records SET content = 'edited' WHERE id = $1 AND organization_id = $2"],
+    ])("does not return a memory that was %s since", async (_state, sql) => {
+      await withFixture(databaseUrl, async (test) => {
+        const memory = memoryInput(test.organizationId);
+        const first = await writeCanonicalMemory({ ...test.a, memory });
+        await test.observer.query(sql, [first.id, test.organizationId]);
+        expect((await writeCanonicalMemory({ ...test.a, memory })).id).not.toBe(first.id);
+      });
+    }, 15_000);
+  });
+
+  it.skipIf(!HAS_PGVECTOR_URL)("serves requests as a database user that can neither change the schema nor rewrite the audit log", async () => {
+    await withFixture(databaseUrl, async (test) => {
+      const { observer, organizationId } = test;
+      const role = `memcore_${randomUUID().replaceAll("-", "")}`;
+      const password = randomUUID();
+      const documented = readFileSync(new URL("../../docs/security.md", import.meta.url), "utf8")
+        .split("### Database user")[1]!.match(/```sql\n([^]*?)```/)![1]!;
+      const url = new URL(databaseUrl);
+      url.username = role;
+      url.password = password;
+      let services: Awaited<ReturnType<typeof bootstrapCanonicalServices>> | undefined;
+      let asService: PgPool | undefined;
+      try {
+        await observer.query(`CREATE EXTENSION IF NOT EXISTS vector`);
+        await migrateFromEnv({ DATABASE_URL: databaseUrl, VECTOR_BACKEND: "pgvector", EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8" });
+        await observer.query(documented.replaceAll("ariadne_service", role).replace("choose-a-password", password));
+        for (const [name, value] of Object.entries({
+          DATABASE_URL: url.toString(), VECTOR_BACKEND: "pgvector", EMBEDDING_PROVIDER: "local", EMBEDDING_DIMENSIONS: "8",
+        })) vi.stubEnv(name, value);
+        services = await bootstrapCanonicalServices();
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback(services!) });
+        const scope = { organizationId, projectKey: scopeRef.scopeId };
+        const added = await registry.add_memory({ ...scope, scope: "project", kind: "decision", content: "backups run on heron" });
+        expect(added.indexPending).toBeUndefined();
+        const memoryId = Number(added.memoryId);
+        expect(await registry.update_memory({ organizationId, memoryId, content: "backups run on osprey", tags: ["ops"] })).toMatchObject({ updated: true });
+        expect(await registry.search_memory({ ...scope, query: "osprey" })).toMatchObject({ results: [{ id: memoryId }] });
+        await registry.delete_memory({ organizationId, memoryId });
+        expect((await observer.query("SELECT 1 FROM audit_log WHERE organization_id = $1", [organizationId])).rows.length).toBeGreaterThan(0);
+
+        asService = testPool(url.toString());
+        // pg_dump reads the position of every sequence, and the backup job may use this user.
+        const sequences = await observer.query<{ name: string }>("SELECT oid::regclass::text AS name FROM pg_class WHERE relkind = 'S' AND relnamespace = 'public'::regnamespace");
+        expect(sequences.rows.length).toBeGreaterThan(5);
+        for (const { name } of sequences.rows) await asService.query(`SELECT last_value FROM ${name}`);
+        for (const sql of [
+          "UPDATE audit_log SET actor = 'x'", "DELETE FROM audit_log", "TRUNCATE audit_log",
+          "UPDATE applied_schema SET version = 0", "CREATE TABLE extra (id int)", "DROP TABLE memory_records",
+        ]) await expect(asService.query(sql), sql).rejects.toMatchObject({ code: "42501" });
+
+        // A build with a newer schema, before anybody ran the migrate command.
+        await observer.query("UPDATE applied_schema SET sha256 = 'older'");
+        await expect(bootstrapCanonicalServices()).rejects.toThrow(/Ariadne memory migrate.*MIGRATION_DATABASE_URL/s);
+      } finally {
+        vi.unstubAllEnvs();
+        await services?.close?.();
+        await asService?.end();
+        await runMigrations(observer);
+        await observer.query("DELETE FROM audit_log WHERE organization_id = $1", [organizationId]);
+        await observer.query("DROP TABLE IF EXISTS memory_vectors");
+        await observer.query(`DROP OWNED BY ${role}; DROP ROLE ${role}`);
+      }
+    });
+  }, 30_000);
 
   describe("erase", () => {
     // As build_context_pack names a memory.

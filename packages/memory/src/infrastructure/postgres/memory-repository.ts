@@ -167,7 +167,7 @@ export function createMemoryRepository(
   pool: PgPool,
 ): CanonicalMemoryRepository {
   return {
-    async addMemory(input, beforeCommit) {
+    async addMemory(input, beforeCommit, onIdentical) {
       assertNonBlankMemoryContent(input.content);
 
       const memoryType = normalizeMemoryType(input.memoryType);
@@ -213,6 +213,12 @@ export function createMemoryRepository(
 
       try {
         await client.query("BEGIN");
+        if (onIdentical) {
+          // The second of two identical saves waits here until the first one is visible.
+          await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+            JSON.stringify(["akasha", "save", organizationId, scopeType, scopeId, memoryType, input.content]),
+          ]);
+        }
 
         const sourceRow = await upsertPostgresSource(
           client,
@@ -223,6 +229,69 @@ export function createMemoryRepository(
           sourceRow.source_id_joined,
           "source id",
         );
+
+        if (onIdentical) {
+          // A memory that somebody tagged, rated, rechecked or tied to a goal run says more than this save, so it does not count.
+          const identical = await client.query<PostgresHydratedRow & { index_pending: boolean }>(
+            `
+              SELECT ${SEARCH_RETURN_COLUMNS},
+                EXISTS (
+                  SELECT 1 FROM ingest_jobs
+                  WHERE ingest_jobs.memory_record_id = mr.id AND ingest_jobs.qdrant_status = 'pending'
+                ) AS index_pending
+              FROM memory_records mr
+              JOIN sources s ON s.id = mr.source_id
+              ${TAG_LATERAL_JOIN}
+              WHERE mr.organization_id = $1
+                AND mr.scope_type = $2
+                AND mr.scope_id = $3
+                AND mr.project_key IS NOT DISTINCT FROM $4
+                AND mr.kind = $5
+                AND mr.title IS NOT DISTINCT FROM $6
+                AND mr.content = $7
+                AND hashtextextended(mr.content, 0) = hashtextextended($7, 0)
+                AND mr.summary IS NOT DISTINCT FROM $8
+                AND mr.durability = $9
+                AND mr.importance = $10
+                AND mr.source_id = $11
+                AND mr.durability <> 'archived'
+                AND mr.goal_run_id IS NULL
+                AND mr.revalidation IS NULL
+                AND mt.tags IS NULL
+              ORDER BY mr.id
+              LIMIT 1
+            `,
+            [
+              organizationId,
+              scopeType,
+              scopeId,
+              input.projectKey ?? null,
+              memoryType,
+              title,
+              input.content,
+              summary,
+              durability,
+              importance,
+              sourceId,
+            ],
+          );
+          const found = identical.rows[0];
+          if (found) {
+            // This save asks for a searchable memory, so a last index job that gave up gets all its attempts again.
+            const requeued = await client.query(
+              `
+                UPDATE ingest_jobs
+                SET qdrant_status = 'pending', qdrant_attempts = 0, qdrant_next_retry_at = NOW(), updated_at = NOW()
+                WHERE id = (SELECT MAX(id) FROM ingest_jobs WHERE memory_record_id = $1) AND qdrant_status = 'failed'
+                RETURNING id
+              `,
+              [found.id],
+            );
+            await client.query("COMMIT");
+            onIdentical({ indexPending: found.index_pending || requeued.rows.length > 0 });
+            return mapPostgresSearchResult(found);
+          }
+        }
 
         const memoryResult = await client.query<PostgresMemoryRow>(
           `

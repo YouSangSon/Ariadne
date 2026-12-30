@@ -84,7 +84,7 @@ func fixturePrincipal(auth *fixtureAuth) *Principal {
 func scopeFailure(err error, resource *ProtectedResource) map[string]any {
 	var denied *InsufficientScopeError
 	header := any(nil)
-	if errors.As(err, &denied) && resource != nil {
+	if errors.As(err, &denied) {
 		header = resource.InsufficientScope(denied.Challenge.Scope)
 	}
 	return map[string]any{"error": err.Error(), "www_authenticate": header}
@@ -162,7 +162,7 @@ func observeDomain(t *testing.T, entry authCase, metadataURL string) map[string]
 		}
 		return map[string]any{"input": input}
 	case "www_authenticate":
-		return map[string]any{"header": ProtectedResource{MetadataURL: entry.MetadataURL, ScopesSupported: *entry.ScopesSupported}.Challenge()}
+		return map[string]any{"header": (&ProtectedResource{MetadataURL: entry.MetadataURL, ScopesSupported: *entry.ScopesSupported}).Challenge("")}
 	case "safe_auth_config":
 		result := map[string]any{"loopback": IsLoopbackHost(entry.Host), "ok": true}
 		if err := CheckBindAuthentication(entry.TokenCount, entry.Host, string(entry.OAuth) == "true"); err != nil {

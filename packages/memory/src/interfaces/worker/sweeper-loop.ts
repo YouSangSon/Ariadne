@@ -2,8 +2,8 @@
 // calls the one-shot sweep on a fixed interval. Caller (startOperatorServer)
 // decides cadence via COMPACTION_SWEEP_INTERVAL_MS env, defaults to 30s.
 //
-// Stop handle: returned `{ stop }` cancels the next tick and awaits any
-// in-flight sweep so process shutdown doesn't leave a dangling Qdrant call.
+// Stop handle: returned `{ stop }` cancels the next tick and awaits the
+// job that an in-flight sweep is working on, so process shutdown doesn't leave a dangling Qdrant call.
 //
 // Errors during sweep are logged and swallowed — the loop must not die on
 // transient infra failures (Qdrant 503, PG hiccup). Per-row max-attempts in
@@ -36,14 +36,14 @@ export function startBackgroundSweeper(
     "startBackgroundSweeper",
   );
 
-  let stopped = false;
+  const stopping = new AbortController();
   let inFlight: Promise<SweepResult> | null = null;
   let timer: NodeJS.Timeout | null = null;
 
   const tick = async () => {
-    if (stopped) return;
+    if (stopping.signal.aborted) return;
     const start = process.hrtime.bigint();
-    inFlight = runOutboxSweep(input);
+    inFlight = runOutboxSweep({ ...input, signal: stopping.signal });
     try {
       const result = await inFlight;
       input.metrics?.observeSweeperTick({
@@ -88,7 +88,7 @@ export function startBackgroundSweeper(
   };
 
   const schedule = () => {
-    if (stopped) return;
+    if (stopping.signal.aborted) return;
     timer = setTimeout(async () => {
       await tick();
       schedule();
@@ -106,7 +106,7 @@ export function startBackgroundSweeper(
 
   return {
     async stop(): Promise<void> {
-      stopped = true;
+      stopping.abort();
       if (timer) {
         clearTimeout(timer);
         timer = null;

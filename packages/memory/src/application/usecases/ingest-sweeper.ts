@@ -35,6 +35,8 @@ export type RunIngestSweepInput = {
   // For deterministic tests: override the "now" clock used when computing
   // the next retry timestamp.
   now?: () => Date;
+  // Ends the sweep after the job that is running. The other claimed jobs come back when their claim runs out.
+  signal?: AbortSignal;
 };
 
 export type IngestSweepResult = {
@@ -70,6 +72,7 @@ export async function runIngestSweep(
   let failed = 0;
 
   for (const job of claimed) {
+    if (input.signal?.aborted) break;
     const outcome = input.writes
       ? await input.writes.record(job.organizationId.trim(), [job.memoryRecordId], async (scope) => {
         if (!scope.ingestJobs.getById) {

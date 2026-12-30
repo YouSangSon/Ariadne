@@ -79,6 +79,9 @@ export function createAuditLogRepository(pool: PgPool): AuditLogRepository {
       filterBy("tool = ", options?.tool);
       filterBy("actor = ", options?.actor);
       filterBy("id < ", options?.beforeId);
+      filterBy("outcome = ", options?.outcome);
+      filterBy("created_at >= ", options?.since === undefined ? undefined : new Date(options.since));
+      filterBy("created_at < ", options?.until === undefined ? undefined : new Date(options.until));
       // shortcut: reads the rows of the organization one by one, add a GIN index when that gets slow.
       filterBy(
         "metadata @> ",

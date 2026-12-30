@@ -120,6 +120,21 @@ describe("lexical scoring", () => {
     expect(match.matchedTerms).toContain("adr-timeout");
     expect(match.score).toBeGreaterThan(0);
   });
+
+  it("limits the work for a query of very many words", () => {
+    const words = (count: number) => Array.from({ length: count }, (_, index) => `word${index}`).join(" ");
+    const fastest = (query: string) =>
+      Math.min(
+        ...Array.from({ length: 3 }, () => {
+          const start = process.cpuUsage().user;
+          scoreLexicalMatch(query, makeRecord({ content: "other text ".repeat(20_000) }));
+          return process.cpuUsage().user - start;
+        }),
+      );
+
+    expect(fastest(words(20_000))).toBeLessThan(8 * Math.max(fastest(words(128)), 500));
+    expect(scoreLexicalMatch(words(20_000), makeRecord({ content: "about word7 only" })).matchedTerms).toEqual(["word7"]);
+  });
 });
 
 function makeRecord(

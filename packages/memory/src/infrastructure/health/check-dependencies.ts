@@ -21,6 +21,7 @@ export type DependencyProbes = {
   postgres?: () => Promise<void>;
   qdrant?: () => Promise<void>;
   openai?: () => Promise<void>;
+  schema?: () => Promise<void>;
 };
 
 type DependencyProbeName = keyof DependencyProbes;
@@ -38,6 +39,8 @@ type QdrantProbeInput = {
 
 type OpenAiProbeInput = {
   apiKey: string;
+  /** The value of OPENAI_BASE_URL, which the embedding client uses too. */
+  baseUrl?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
 };
@@ -46,7 +49,11 @@ const KNOWN_DEPENDENCY_PROBES = new Set<DependencyProbeName>([
   "postgres",
   "qdrant",
   "openai",
+  "schema",
 ]);
+
+// Kubernetes stops waiting for a probe after 1 second unless it is told otherwise.
+const PROBE_TIMEOUT_MS = 800;
 
 export async function checkDependencies(
   probes: DependencyProbes,
@@ -69,7 +76,9 @@ export async function checkDependencies(
 
   // Without Qdrant or OpenAI, memories are still saved and searched as text.
   const failed = checks.filter((check) => check.status === "fail");
-  const status = failed.length === 0 ? "ok" : failed.some((check) => check.name === "postgres") ? "fail" : "degraded";
+  const status = failed.length === 0
+    ? "ok"
+    : failed.some(({ name }) => name === "postgres" || name === "schema") ? "fail" : "degraded";
 
   return { status, checks };
 }
@@ -102,21 +111,31 @@ function elapsedMs(start: bigint): number {
 
 export function buildPostgresProbe(
   pool: PostgresProbePool,
-  timeoutMs = 2_000,
+  timeoutMs = PROBE_TIMEOUT_MS,
 ): () => Promise<void> {
   assertPostgresProbePool(pool);
 
-  return async () => {
-    let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(`postgres did not answer within ${timeoutMs} ms`)), timeoutMs);
-    });
-    try {
-      await Promise.race([pool.query("SELECT 1"), late]);
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  return () => answerWithin("postgres", timeoutMs, () => pool.query("SELECT 1"));
+}
+
+/** `open` opens the database for tool calls, which migrates an older schema and refuses a newer one. */
+export function buildSchemaProbe(
+  open: () => Promise<unknown>,
+  timeoutMs = PROBE_TIMEOUT_MS,
+): () => Promise<void> {
+  return () => answerWithin("schema", timeoutMs, open);
+}
+
+async function answerWithin(name: string, timeoutMs: number, ask: () => Promise<unknown>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`${name} did not answer within ${timeoutMs} ms`)), timeoutMs);
+  });
+  try {
+    await Promise.race([ask(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function buildQdrantProbe(input: QdrantProbeInput): () => Promise<void> {
@@ -125,7 +144,7 @@ export function buildQdrantProbe(input: QdrantProbeInput): () => Promise<void> {
   return async () => {
     const f = input.fetch ?? fetch;
     const controller = new AbortController();
-    const timeoutMs = input.timeoutMs ?? 2_000;
+    const timeoutMs = input.timeoutMs ?? PROBE_TIMEOUT_MS;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await f(`${input.url.replace(/\/$/, "")}/healthz`, {
@@ -147,20 +166,21 @@ export function buildQdrantProbe(input: QdrantProbeInput): () => Promise<void> {
 // embedding test if needed.
 export function buildOpenAiProbe(input: OpenAiProbeInput): () => Promise<void> {
   assertOpenAiProbeInput(input);
+  const baseUrl = (input.baseUrl?.trim() || "https://api.openai.com/v1").replace(/\/$/, "");
 
   return async () => {
     const f = input.fetch ?? fetch;
     const controller = new AbortController();
-    const timeoutMs = input.timeoutMs ?? 3_000;
+    const timeoutMs = input.timeoutMs ?? PROBE_TIMEOUT_MS;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await f("https://api.openai.com/v1/models", {
+      const response = await f(`${baseUrl}/models`, {
         method: "GET",
         headers: { authorization: `Bearer ${input.apiKey}` },
         signal: controller.signal,
       });
       if (!response.ok) {
-        throw new Error(`openai /v1/models returned ${response.status}`);
+        throw new Error(`openai /models returned ${response.status}`);
       }
     } finally {
       clearTimeout(timer);

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 )
 
@@ -373,10 +374,17 @@ func jwt(content string) bool {
 }
 
 // SecretCategories returns the credential shapes found in content, in catalog order, never the matched text.
+// An invisible character hides no secret, neither inside it nor between it and a word.
 func SecretCategories(content string) []string {
+	visible := strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+			return -1
+		}
+		return r
+	}, content)
 	var categories []string
 	for _, entry := range secretPatterns {
-		if entry.match(content) {
+		if entry.match(visible) || visible != content && entry.match(content) {
 			categories = append(categories, entry.category)
 		}
 	}

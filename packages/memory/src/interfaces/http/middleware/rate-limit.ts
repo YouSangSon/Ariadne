@@ -1,3 +1,5 @@
+import type { ToolRegistry } from "../../../application/contracts/tools.js";
+import { CallerError } from "../../../domain/errors.js";
 // In-memory token-bucket rate limiter, keyed by bearer token (or "anonymous"
 // when auth is disabled). Single-process only — for multi-instance deploys
 // swap to Redis or a shared store. Process restart resets all buckets.
@@ -180,20 +182,55 @@ export function loadRateLimitFromEnv(
   if (!raw) {
     return null;
   }
-  const normalized = raw.trim();
-  if (!/^\d+$/.test(normalized)) {
-    throw new Error(
-      `RATE_LIMIT_PER_MINUTE must be a positive integer, got "${raw}"`,
-    );
-  }
-  const capacity = Number(normalized);
-  if (!Number.isSafeInteger(capacity) || capacity < 1) {
-    throw new Error(
-      `RATE_LIMIT_PER_MINUTE must be a positive integer, got "${raw}"`,
-    );
-  }
   return {
-    capacity,
+    capacity: parsePositiveInteger(raw, "RATE_LIMIT_PER_MINUTE"),
     windowMs: 60_000,
   };
+}
+
+const DEFAULT_MAX_TOOL_CALLS_IN_PROGRESS = 200;
+
+/** How many tool calls of all callers together may run at once. */
+export function loadMaxToolCallsInProgress(env: NodeJS.ProcessEnv): number {
+  const raw = env.MAX_TOOL_CALLS_IN_PROGRESS;
+  return raw ? parsePositiveInteger(raw, "MAX_TOOL_CALLS_IN_PROGRESS") : DEFAULT_MAX_TOOL_CALLS_IN_PROGRESS;
+}
+
+/**
+ * Counts work, not requests: a request without a token, or one that never finishes its body, takes no place,
+ * and a tool that still runs after its client left keeps its place.
+ */
+export function limitToolCalls(
+  registry: ToolRegistry,
+  max: number,
+  onRefused: (tool: string) => void,
+): { registry: ToolRegistry; inProgress: () => number } {
+  let running = 0;
+  const limited = Object.fromEntries(
+    Object.entries(registry).map(([tool, handler]) => [
+      tool,
+      async (input: unknown): Promise<unknown> => {
+        if (running >= max) {
+          onRefused(tool);
+          throw new CallerError("the server is handling too many requests; try again", "busy");
+        }
+        running += 1;
+        try {
+          return await (handler as (input: unknown) => Promise<unknown>)(input);
+        } finally {
+          running -= 1;
+        }
+      },
+    ]),
+  ) as unknown as ToolRegistry;
+  return { registry: limited, inProgress: () => running };
+}
+
+function parsePositiveInteger(raw: string, name: string): number {
+  const normalized = raw.trim();
+  const value = Number(normalized);
+  if (!/^\d+$/.test(normalized) || !Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer, got "${raw}"`);
+  }
+  return value;
 }

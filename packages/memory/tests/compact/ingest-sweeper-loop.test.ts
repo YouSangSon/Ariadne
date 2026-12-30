@@ -187,6 +187,31 @@ describe("startIngestSweeper", () => {
     expect(ingestJobs.claimPendingForRetry).toHaveBeenCalledTimes(1);
   });
 
+  it("finishes only the running job when stop() is called during a sweep", async () => {
+    const ingestJobs = makeIngestJobRepo();
+    let finishFirst!: (value: null) => void;
+    vi.mocked(ingestJobs.claimPendingForRetry).mockResolvedValue(
+      [1, 2].map((id) => ({ id, memoryRecordId: id, organizationId: "a", qdrantAttempts: 0 })) as never,
+    );
+    vi.mocked(ingestJobs.startQdrantAttempt).mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }));
+    const handle = startIngestSweeper({
+      ingestJobs,
+      chunkRepository: makeChunkRepo(),
+      embeddings: { embed: vi.fn(), embedBatch: vi.fn() },
+      vectorIndex: makeVectorIndex(),
+      logger: SILENT_LOGGER,
+      intervalMs: 1000,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ingestJobs.startQdrantAttempt).toHaveBeenCalledTimes(1);
+
+    const stopped = handle.stop();
+    finishFirst(null);
+    await stopped;
+
+    expect(ingestJobs.startQdrantAttempt).toHaveBeenCalledTimes(1);
+  });
+
   it("swallows tick errors and continues looping", async () => {
     const ingestJobs = makeIngestJobRepo();
     const metrics = { observeSweeperTick: vi.fn() };

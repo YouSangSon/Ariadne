@@ -7,6 +7,8 @@ export type BackgroundQueueRows = {
   queue: BackgroundQueue;
   state: BackgroundQueueState;
   count: number;
+  /** For due rows: how long the first of them has been waiting for a sweep. */
+  oldestSeconds?: number;
 };
 
 export type BackgroundQueueBacklogSnapshot = {
@@ -20,11 +22,13 @@ export type BackgroundQueueMetricsCollector = {
 
 type CountRow = {
   count: string | number | null;
+  oldest_seconds?: string | number | null;
 };
 
 type QueueCounts = {
   pending: number;
   due: number;
+  oldestDueSeconds?: number;
   failed: number;
 };
 
@@ -65,10 +69,11 @@ async function collectIngestBacklog(
         WHERE qdrant_status = 'pending'
       `,
     ),
-    countRows(
+    dueRows(
       pool,
       `
-        SELECT COUNT(*) AS count
+        SELECT COUNT(*) AS count,
+          EXTRACT(EPOCH FROM $1::timestamptz - MIN(qdrant_next_retry_at)) AS oldest_seconds
         FROM ingest_jobs
         WHERE qdrant_status = 'pending'
           AND qdrant_next_retry_at IS NOT NULL
@@ -86,7 +91,7 @@ async function collectIngestBacklog(
     ),
   ]);
 
-  return { pending, due, failed };
+  return { pending, ...due, failed };
 }
 
 async function collectCompactionBacklog(
@@ -103,10 +108,11 @@ async function collectCompactionBacklog(
           AND array_length(qdrant_point_ids, 1) > 0
       `,
     ),
-    countRows(
+    dueRows(
       pool,
       `
-        SELECT COUNT(*) AS count
+        SELECT COUNT(*) AS count,
+          EXTRACT(EPOCH FROM $1::timestamptz - MIN(qdrant_next_retry_at)) AS oldest_seconds
         FROM memory_archive
         WHERE qdrant_status = 'pending'
           AND qdrant_next_retry_at IS NOT NULL
@@ -127,7 +133,7 @@ async function collectCompactionBacklog(
     ),
   ]);
 
-  return { pending, due, failed };
+  return { pending, ...due, failed };
 }
 
 function mapQueueCounts(
@@ -136,9 +142,22 @@ function mapQueueCounts(
 ): BackgroundQueueRows[] {
   return [
     { queue, state: "pending", count: toNonNegativeInteger(row.pending) },
-    { queue, state: "due", count: toNonNegativeInteger(row.due) },
+    { queue, state: "due", count: toNonNegativeInteger(row.due), oldestSeconds: row.oldestDueSeconds },
     { queue, state: "failed", count: toNonNegativeInteger(row.failed) },
   ];
+}
+
+async function dueRows(
+  pool: PgQueryable,
+  sql: string,
+  values: readonly unknown[],
+): Promise<Pick<QueueCounts, "due" | "oldestDueSeconds">> {
+  const row = (await pool.query<CountRow>(sql, values)).rows[0];
+  return {
+    due: toNonNegativeInteger(row?.count ?? 0),
+    // Without a due row the minimum is null.
+    ...(row?.oldest_seconds == null ? {} : { oldestDueSeconds: Number(row.oldest_seconds) }),
+  };
 }
 
 async function countRows(
