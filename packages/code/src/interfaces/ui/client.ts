@@ -443,6 +443,10 @@ export const UI_CLIENT_JS = `    const snapshot = JSON.parse(document.getElement
         textarea.remove();
       }
     }
+    function announce(text) {
+      const status = document.getElementById('actionStatus');
+      if (status) status.textContent = text;
+    }
     function wireCopyButton(button) {
       if (!button || button.dataset.copyWired === 'true') return;
       button.dataset.copyWired = 'true';
@@ -458,7 +462,9 @@ export const UI_CLIENT_JS = `    const snapshot = JSON.parse(document.getElement
           button.textContent = uiMessage('copyFailed', 'Copy failed');
           button.dataset.state = 'failed';
         }
+        announce(button.textContent);
         window.setTimeout(() => {
+          announce('');
           button.textContent = original;
           delete button.dataset.state;
           button.disabled = false;
@@ -470,7 +476,9 @@ export const UI_CLIENT_JS = `    const snapshot = JSON.parse(document.getElement
       button.dataset.originalText = original;
       button.textContent = label;
       button.dataset.state = state;
+      announce(label);
       window.setTimeout(() => {
+        announce('');
         button.textContent = original;
         delete button.dataset.state;
       }, 1200);

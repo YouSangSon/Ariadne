@@ -19,6 +19,7 @@ import {
 import { normalizeRepoRoot } from '../src/security.js';
 import { getRepoId, openDatabase } from '../src/store.js';
 import { buildUiSnapshot, renderUiHtml, startUiServer } from '../src/ui.js';
+import { UI_STYLES_MAIN, UI_STYLES_SOURCE_VIEWER } from '../src/ui/styles.js';
 import type { ImpactReport } from '../src/types.js';
 
 const require = createRequire(import.meta.url);
@@ -266,7 +267,10 @@ test('UI snapshot and HTML render a list-first report workbench', async () => {
     assert.match(html, /@media \(max-width: 560px\)[\s\S]*scrollbar-width: none;/);
     assert.match(html, /@media \(max-width: 560px\)[\s\S]*\.triage-flow \{\s*grid-template-columns: 1fr;/);
     assert.match(html, /@media \(max-width: 560px\)[\s\S]*\.triage-step \{[\s\S]*grid-template-columns: minmax\(78px, 0\.34fr\) minmax\(0, 1fr\);/);
-    assert.match(html, /@media \(max-width: 560px\)[\s\S]*\.triage-step:not\(:last-child\)::after \{[\s\S]*content: "↓";/);
+    assert.match(html, /@media \(max-width: 560px\)[\s\S]*\.card-item:not\(:last-child\) > \.triage-step::after \{[\s\S]*content: "↓";/);
+    assert.doesNotMatch(html, /<li[^>]*role=/, 'a list item that is a button leaves its list without items');
+    assert.doesNotMatch(html, /<svg[^>]*role="img"/, 'an image hides the buttons inside it from a screen reader');
+    assert.match(html, /<div id="actionStatus" class="visually-hidden" role="status"><\/div>/);
     assert.match(html, /@media \(max-width: 560px\)[\s\S]*\.map-next-action \.copy-command, \.delta-preset \.copy-command \{[\s\S]*min-height: 44px;/);
     assert.match(html, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*scroll-behavior: auto !important;[\s\S]*transition-duration: 0\.01ms !important;/);
     assert.match(html, /function scrollBehavior\(\) \{[\s\S]*window\.matchMedia\?\.\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth'/);
@@ -1053,3 +1057,33 @@ function waitForExit(child: ChildProcess): Promise<number | null> {
     child.once('exit', (code) => resolve(code));
   });
 }
+
+function contrast(first: string, second: string): number {
+  const [high, low] = [first, second].map((hex) => {
+    const [r, g, b] = [1, 3, 5].map((at) => {
+      const channel = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }).sort((a, b) => b - a) as [number, number];
+  return (high + 0.05) / (low + 0.05);
+}
+
+test('UI colours reach the WCAG 2.2 AA contrast', () => {
+  const token = (name: string, css = UI_STYLES_MAIN) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))![1]!;
+  const text = [...['ink', 'muted', 'green', 'amber', 'red', 'teal', 'blue'].map((name) => token(name)), '#995b0f'];
+  // Every solid light background in the stylesheet that text sits on.
+  const light = [token('bg'), token('surface'), token('surface-subtle'), '#fbfaf5', '#f5f3eb', '#f3f1e8', '#f3f7f4', '#eef8f3', '#eef7f8', '#fff1f0', '#fff6e7', '#fff7e8', '#fff8eb'];
+  for (const colour of text) {
+    for (const background of light) assert.ok(contrast(colour, background) >= 4.5, `${colour} on ${background}: ${contrast(colour, background).toFixed(2)}`);
+  }
+  const bar = token('surface-strong');
+  for (const colour of [token('ink-inverse'), token('muted-inverse'), '#9ed3c4', '#dceae2']) assert.ok(contrast(colour, bar) >= 4.5, `${colour} on the top bar`);
+
+  const focus = UI_STYLES_MAIN.match(/\.toolbar input:focus, \.toolbar select:focus \{\s*outline: 2px solid var\(--([a-z-]+)\);/)![1]!;
+  assert.ok(contrast(token(focus), bar) >= 3, 'focus ring on the top bar');
+  assert.match(UI_STYLES_MAIN, /\.toolbar input::placeholder \{ color: var\(--muted\); opacity: 1; \}/);
+
+  const lineNumber = UI_STYLES_SOURCE_VIEWER.match(/li \{[^}]*color: (#[0-9a-f]{6});/)![1]!;
+  for (const background of ['#f9fbf7', '#e0f4ea']) assert.ok(contrast(lineNumber, background) >= 4.5, `line number on ${background}`);
+});

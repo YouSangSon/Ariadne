@@ -17,7 +17,7 @@ export const UI_STYLES_MAIN = `    :root {
       --line: #d8d4c8;
       --line-strong: #b8b2a3;
       --green: #18735f;
-      --amber: #a56312;
+      --amber: #8f5410;
       --red: #b5423f;
       --teal: #1f6f78;
       --blue: #365f86;
@@ -71,8 +71,9 @@ export const UI_STYLES_MAIN = `    :root {
       padding: 0 12px;
       max-width: min(360px, 100%);
     }
+    .toolbar input::placeholder { color: var(--muted); opacity: 1; }
     .toolbar input:focus, .toolbar select:focus {
-      outline: 2px solid var(--green);
+      outline: 2px solid var(--ink-inverse);
       outline-offset: 2px;
     }
     .export-controls {
@@ -244,7 +245,7 @@ export const UI_STYLES_MAIN = `    :root {
       padding: 10px 12px;
       background: #fffefa;
     }
-    .triage-step:not(:last-child)::after {
+    .card-item:not(:last-child) > .triage-step::after {
       content: "→";
       position: absolute;
       right: -12px;
@@ -1049,7 +1050,7 @@ export const UI_STYLES_MAIN = `    :root {
       text-transform: uppercase;
     }
     .summary-list { list-style: none; margin: 0; padding: 0; }
-    .summary-list li {
+    .summary-list li, .priority-row {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 8px;
@@ -1058,6 +1059,7 @@ export const UI_STYLES_MAIN = `    :root {
       border-top: 1px solid var(--line);
       min-width: 0;
     }
+    .summary-list .card-item { display: block; padding: 0; border-top: 0; }
     .summary-list strong { display: block; overflow-wrap: anywhere; font-size: 13px; }
     .summary-list small { color: var(--muted); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
     .summary-list .empty { display: block; }
@@ -1758,7 +1760,9 @@ export const UI_STYLES_MAIN = `    :root {
     .finding-warn strong { color: var(--amber); }
     .finding-info strong { color: var(--teal); }
     .empty { padding: 18px; color: var(--muted); }
+    .card-item { min-width: 0; display: grid; }
     .hidden { display: none !important; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     @media (max-width: 980px) {
       .topbar { grid-template-columns: 1fr; }
       .toolbar { justify-content: stretch; }
@@ -1881,7 +1885,7 @@ export const UI_STYLES_MAIN = `    :root {
         gap: 3px 8px;
         padding: 9px 10px;
       }
-      .triage-step:not(:last-child)::after {
+      .card-item:not(:last-child) > .triage-step::after {
         content: "↓";
         right: auto;
         top: auto;
@@ -2047,7 +2051,7 @@ export const UI_STYLES_SOURCE_VIEWER = `    :root {
     }
     li {
       padding: 0 14px 0 8px;
-      color: #8b948b;
+      color: #5f675f;
     }
     li code {
       color: #18211b;

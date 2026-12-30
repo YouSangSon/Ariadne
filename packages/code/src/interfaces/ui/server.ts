@@ -548,6 +548,7 @@ ${UI_STYLES_MAIN}
       </section>
     </section>
   </main>
+  <div id="actionStatus" class="visually-hidden" role="status"></div>
   <script id="impact-data" type="application/json">${dataJson}</script>
   <script id="ui-messages" type="application/json">${messagesJson}</script>
   <script>
