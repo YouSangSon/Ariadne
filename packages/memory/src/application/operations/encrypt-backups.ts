@@ -16,12 +16,15 @@ export async function encryptManifestArtifacts(
   }
 
   const encryptedArtifacts: string[] = [];
-  manifest.postgres = await encryptManifestArtifact({
-    artifact: manifest.postgres,
-    key: input.key,
-    keepPlaintext: input.keepPlaintext ?? false,
-    randomBytes: input.randomBytes,
-  }, artifacts);
+  manifest.postgres = {
+    ...manifest.postgres,
+    ...(await encryptManifestArtifact({
+      artifact: manifest.postgres,
+      key: input.key,
+      keepPlaintext: input.keepPlaintext ?? false,
+      randomBytes: input.randomBytes,
+    }, artifacts)),
+  };
   encryptedArtifacts.push("postgres");
 
   if (manifest.qdrant) {

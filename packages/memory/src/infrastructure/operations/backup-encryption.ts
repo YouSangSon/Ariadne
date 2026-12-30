@@ -3,11 +3,11 @@ import { once } from "node:events";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const MAGIC = "AKASHA-BACKUP-ENC v1";
 const AUTH_TAG_BYTES = 16;
+const HEADER_LIMIT_BYTES = 1024;
 
 export type EncryptManifestArtifactsInput = {
   backupDir: string;
@@ -47,26 +47,26 @@ export async function decryptFile(input: {
   key: Buffer;
 }): Promise<void> {
   validateEncryptionKey(input.key);
-  const encrypted = await fsp.readFile(input.inputPath);
-  const firstNewline = encrypted.indexOf(0x0a);
-  const secondNewline = encrypted.indexOf(0x0a, firstNewline + 1);
+  // The artifact can be larger than memory, so only its two header lines and the tag at its end are read here.
+  const { start, end, tag } = await readFrame(input.inputPath);
+  const firstNewline = start.indexOf(0x0a);
+  const secondNewline = start.indexOf(0x0a, firstNewline + 1);
   if (
     firstNewline === -1 ||
     secondNewline === -1 ||
-    encrypted.slice(0, firstNewline).toString("utf8") !== MAGIC
+    start.toString("utf8", 0, firstNewline) !== MAGIC
   ) {
     throw new Error("encrypted backup artifact has an invalid header");
   }
 
   const header = JSON.parse(
-    encrypted.slice(firstNewline + 1, secondNewline).toString("utf8"),
+    start.toString("utf8", firstNewline + 1, secondNewline),
   ) as { algorithm?: string; iv?: string };
   if (header.algorithm !== "AES-256-GCM" || !header.iv) {
     throw new Error("encrypted backup artifact has unsupported metadata");
   }
 
-  const tagStart = encrypted.length - AUTH_TAG_BYTES;
-  if (tagStart <= secondNewline) {
+  if (end <= secondNewline + 1) {
     throw new Error("encrypted backup artifact is truncated");
   }
 
@@ -75,13 +75,34 @@ export async function decryptFile(input: {
     input.key,
     Buffer.from(header.iv, "base64"),
   );
-  decipher.setAuthTag(encrypted.slice(tagStart));
+  decipher.setAuthTag(tag);
 
-  await pipeline(
-    Readable.from([encrypted.slice(secondNewline + 1, tagStart)]),
-    decipher,
-    fs.createWriteStream(input.outputPath, { flags: "wx" }),
-  );
+  const output = await fsp.open(input.outputPath, "wx", 0o600);
+  try {
+    await pipeline(
+      fs.createReadStream(input.inputPath, { start: secondNewline + 1, end: end - 1 }),
+      decipher,
+      output.createWriteStream(),
+    );
+  } catch (error: unknown) {
+    // The tag is checked last, so what was written so far may be damaged or changed by someone.
+    await fsp.rm(input.outputPath, { force: true });
+    throw error;
+  }
+}
+
+/** The start of the file with the header, the offset where the encrypted bytes end, and the tag behind them. */
+async function readFrame(filePath: string): Promise<{ start: Buffer; end: number; tag: Buffer }> {
+  const file = await fsp.open(filePath);
+  try {
+    const { size } = await file.stat();
+    const end = Math.max(0, size - AUTH_TAG_BYTES);
+    const start = await file.read(Buffer.alloc(HEADER_LIMIT_BYTES), 0, HEADER_LIMIT_BYTES, 0);
+    const tag = await file.read(Buffer.alloc(AUTH_TAG_BYTES), 0, AUTH_TAG_BYTES, end);
+    return { start: start.buffer.subarray(0, start.bytesRead), end, tag: tag.buffer.subarray(0, tag.bytesRead) };
+  } finally {
+    await file.close();
+  }
 }
 
 export async function loadBackupEncryptionKeyFromEnv(

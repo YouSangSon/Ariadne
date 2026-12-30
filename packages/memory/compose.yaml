@@ -6,9 +6,12 @@ x-logging: &logging
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     restart: unless-stopped
     logging: *logging
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-2g}
+    cpus: ${POSTGRES_CPU_LIMIT:-2}
+    pids_limit: 512
     security_opt:
       - no-new-privileges:true
     environment:
@@ -30,9 +33,12 @@ services:
       retries: 10
 
   qdrant:
-    image: qdrant/qdrant:v1.13.2
+    image: ${QDRANT_IMAGE:-qdrant/qdrant:v1.13.2}
     restart: unless-stopped
     logging: *logging
+    mem_limit: ${QDRANT_MEMORY_LIMIT:-2g}
+    cpus: ${QDRANT_CPU_LIMIT:-2}
+    pids_limit: 1024
     security_opt:
       - no-new-privileges:true
     environment:
@@ -48,6 +54,13 @@ services:
       dockerfile: docker/app.Dockerfile
     restart: unless-stopped
     logging: *logging
+    # The app writes only to its two volumes and to /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: ${APP_MEMORY_LIMIT:-2g}
+    cpus: ${APP_CPU_LIMIT:-2}
+    pids_limit: 512
     cap_drop:
       - ALL
     security_opt:
@@ -63,15 +76,17 @@ services:
       BACKUP_TARGET_HOST: ${BACKUP_TARGET_HOST:-}
       COMPACTION_SWEEP_ENABLED: ${COMPACTION_SWEEP_ENABLED:-false}
       COMPACTION_SWEEP_INTERVAL_MS: ${COMPACTION_SWEEP_INTERVAL_MS:-30000}
-      DATABASE_URL: postgres://${POSTGRES_USER:-memory}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-memory_os}
+      # DATABASE_URL is the address of host commands, and 127.0.0.1 is wrong in here.
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgres://${POSTGRES_USER:-memory}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-memory_os}}
       EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-384}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-local-deterministic-v1}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-transformers}
       HOST: 0.0.0.0
-      INGEST_SWEEP_ENABLED: ${INGEST_SWEEP_ENABLED:-false}
+      INGEST_SWEEP_ENABLED: ${INGEST_SWEEP_ENABLED:-true}
       INGEST_SWEEP_INTERVAL_MS: ${INGEST_SWEEP_INTERVAL_MS:-30000}
       LEGACY_ANONYMOUS_SEARCH: ${LEGACY_ANONYMOUS_SEARCH:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      MAX_TOOL_CALLS_IN_PROGRESS: ${MAX_TOOL_CALLS_IN_PROGRESS:-200}
       # No value: passed through only when set, because a blank value is rejected.
       DEVELOPER_MEMORY_USER_ID:
       MCP_OAUTH_AUTHORIZATION_SERVERS:
@@ -88,6 +103,8 @@ services:
       MEMORY_API_TOKENS: ${MEMORY_API_TOKENS:-}
       NODE_ENV: ${NODE_ENV:-production}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # No value: passed through only when set.
+      OPENAI_BASE_URL:
       OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
       PG_CONNECT_TIMEOUT_MS: ${PG_CONNECT_TIMEOUT_MS:-5000}
       PG_IDLE_IN_TRANSACTION_TIMEOUT_MS: ${PG_IDLE_IN_TRANSACTION_TIMEOUT_MS:-60000}

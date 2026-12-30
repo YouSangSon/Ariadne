@@ -12,6 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decryptFile,
+  encryptFile,
   encryptManifestArtifacts,
   loadBackupEncryptionKeepPlaintextFromEnv,
   loadBackupEncryptionKeyFromEnv,
@@ -261,6 +262,34 @@ describe("backup encryption", () => {
     expect(await exists(path.join(backupDir, qdrantFileName))).toBe(true);
     expect(await exists(path.join(backupDir, `${postgresFileName}.enc`))).toBe(false);
     expect(await exists(path.join(backupDir, `${qdrantFileName}.enc`))).toBe(false);
+  });
+
+  it("decrypts into a file that only the operator can read, and leaves none when the content was changed", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "akasha-backup-encryption-"));
+    tempDirs.push(directory);
+    const inputPath = path.join(directory, "dump.enc");
+    const outputPath = path.join(directory, "dump");
+    const key = Buffer.alloc(32, 7);
+    const plain = Buffer.alloc(300_000, "memories ");
+    await writeFile(path.join(directory, "plain"), plain);
+    await encryptFile({ inputPath: path.join(directory, "plain"), outputPath: inputPath, key });
+
+    await decryptFile({ inputPath, outputPath, key });
+    expect((await readFile(outputPath)).equals(plain)).toBe(true);
+    expect((await stat(outputPath)).mode & 0o777).toBe(0o600);
+    await expect(decryptFile({ inputPath, outputPath, key })).rejects.toThrow("EEXIST");
+    expect((await readFile(outputPath)).equals(plain)).toBe(true);
+    await rm(outputPath);
+
+    const encrypted = await readFile(inputPath);
+    encrypted[200_000]! ^= 1;
+    await writeFile(inputPath, encrypted);
+    await expect(decryptFile({ inputPath, outputPath, key })).rejects.toThrow("authenticate");
+    expect(await exists(outputPath)).toBe(false);
+
+    await writeFile(inputPath, encrypted.subarray(0, 60));
+    await expect(decryptFile({ inputPath, outputPath, key })).rejects.toThrow("encrypted backup artifact");
+    expect(await exists(outputPath)).toBe(false);
   });
 
   it("parses hex, base64, and raw 32-byte data keys", () => {

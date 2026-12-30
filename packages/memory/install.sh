@@ -59,18 +59,25 @@ step "Checking .env"
 
 if [ ! -f .env ]; then
   # A database keeps the password it was created with, so a new one would lock us out.
+  # Compose takes the folder name in small letters and without other characters as the project name.
+  project="${COMPOSE_PROJECT_NAME:-$(basename "$REPO_DIR" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-' | sed 's/^[_-]*//')}"
   if [ -n "$(docker volume ls -q --filter label=com.docker.compose.volume=postgres_data \
-    --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-$(basename "$REPO_DIR")}")" ]; then
+    --filter "label=com.docker.compose.project=${project}")" ]; then
     fail "There is a database from an earlier setup but no .env. Copy .env.example to .env, set its POSTGRES_PASSWORD (the default was 'memory'), QDRANT_API_KEY and MEMORY_API_TOKENS, then re-run ./install.sh"
   fi
+  # A token without an organization may act for all of them.
+  case "${AKASHA_ORGANIZATION_ID:=default}" in
+    *[!A-Za-z0-9._-]*) fail "AKASHA_ORGANIZATION_ID may contain only letters, digits, '.', '_' and '-'" ;;
+  esac
   (
     umask 077
-    node -e '
+    AKASHA_ORGANIZATION_ID="$AKASHA_ORGANIZATION_ID" node -e '
       const { randomBytes } = require("node:crypto");
       const { readFileSync, writeFileSync } = require("node:fs");
       const text = readFileSync(".env.example", "utf8").replace(
         /^(MEMORY_API_TOKENS|POSTGRES_PASSWORD|QDRANT_API_KEY)=$/gm,
-        (line) => line + randomBytes(32).toString("hex"),
+        (line) => line + randomBytes(32).toString("hex") +
+          (line === "MEMORY_API_TOKENS=" ? ":" + process.env.AKASHA_ORGANIZATION_ID : ""),
       );
       writeFileSync(".env", text, { flag: "wx" });
     '
@@ -98,7 +105,7 @@ ok "Compose services up"
 # ─────────────────────────────────────────────────────────────────────
 
 step "Installing Node deps"
-ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm install
+ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
 ok "Node modules installed"
 
 step "Building TypeScript"

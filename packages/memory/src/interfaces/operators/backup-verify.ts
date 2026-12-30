@@ -1,18 +1,33 @@
 import path from "node:path";
 import { resolveBackupTargetDir } from "../../application/operations/backup-verify-policy.js";
 import { verifyBackups } from "../../composition/runtime/backup-operations.js";
-import { runRemote, shellQuote, } from "../../infrastructure/operations/backup-verify.js";
+import { runRemote, shellQuote, type RemoteBackupReaders } from "../../infrastructure/operations/backup-verify.js";
 
 
 export async function runOperator() {
   const backupDir = requireEnv("BACKUP_DIR");
-  const targetHost = requireEnv("BACKUP_TARGET_HOST");
-  const targetDir = resolveBackupTargetDir(process.env, backupDir);
-  const remotePath = (fileName: string) => path.posix.join(targetDir, fileName);
+  const targetHost = process.env.BACKUP_TARGET_HOST;
+  if (targetHost && !targetHost.trim()) {
+    throw new Error("BACKUP_TARGET_HOST must contain non-whitespace text");
+  }
 
   await verifyBackups({
     now: new Date(),
     backupDir,
+    ...(targetHost ? remoteReaders(targetHost.trim(), resolveBackupTargetDir(process.env, backupDir)) : {}),
+  });
+
+  console.log(
+    targetHost
+      ? "backup verification passed"
+      : "backup verification passed for the local files; BACKUP_TARGET_HOST is not set, so there is no copy on another host",
+  );
+}
+
+function remoteReaders(targetHost: string, targetDir: string): RemoteBackupReaders {
+  const remotePath = (fileName: string) => path.posix.join(targetDir, fileName);
+
+  return {
     remoteReadTextFile(fileName) {
       return runRemote(targetHost, `cat ${shellQuote(remotePath(fileName))}`);
     },
@@ -33,9 +48,7 @@ export async function runOperator() {
         `if command -v sha256sum >/dev/null 2>&1; then sha256sum ${shellQuote(remotePath(fileName))} | awk '{print $1}'; else shasum -a 256 ${shellQuote(remotePath(fileName))} | awk '{print $1}'; fi`,
       );
     },
-  });
-
-  console.log("backup verification passed");
+  };
 }
 
 function requireEnv(name: string): string {

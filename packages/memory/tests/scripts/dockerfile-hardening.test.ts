@@ -23,7 +23,7 @@ describe("docker/app.Dockerfile hardening", () => {
   const localInstallCommands = installScript
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line === "npm install" || line.endsWith(" npm install"));
+    .filter((line) => /(^| )npm (ci|install)$/.test(line));
 
   it("runs the runtime image as the non-root akasha user", () => {
     expect(dockerfile).toContain("groupadd --gid 10001 akasha");
@@ -36,8 +36,9 @@ describe("docker/app.Dockerfile hardening", () => {
       "mkdir -p /var/lib/developer-memory-os/backups",
     );
     expect(dockerfile).toContain(
-      "chown -R akasha:akasha /app /var/lib/developer-memory-os",
+      "chown -R akasha:akasha node_modules/@huggingface/transformers/.cache /var/lib/developer-memory-os",
     );
+    expect(dockerfile).not.toMatch(/chown [^\n]* \/app /);
   });
 
   it("skips onnxruntime-node CUDA downloads during builder and runner installs", () => {
@@ -58,7 +59,7 @@ describe("docker/app.Dockerfile hardening", () => {
 
   it("uses the onnxruntime-node CUDA skip environment variable in install.sh", () => {
     expect(localInstallCommands).toEqual([
-      "ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm install",
+      "ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci",
     ]);
     expect(installScript).not.toContain("--onnxruntime-node-install-cuda=skip");
   });

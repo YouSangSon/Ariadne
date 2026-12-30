@@ -10,6 +10,8 @@ export async function runOperator() {
     throw new Error("BACKUP_ENCRYPTION_KEY_FILE is required");
   }
 
+  if (command === "check-key") return;
+
   if (command === "encrypt-manifest") {
     const backupDir = requireEnv("BACKUP_DIR");
     const manifestPath = requireEnv("BACKUP_MANIFEST_PATH");
@@ -29,7 +31,7 @@ export async function runOperator() {
     return;
   }
 
-  throw new Error("Usage: backup-encryption encrypt-manifest | decrypt-file");
+  throw new Error("Usage: backup-encryption check-key | encrypt-manifest | decrypt-file");
 }
 
 function requireEnv(name: string): string {

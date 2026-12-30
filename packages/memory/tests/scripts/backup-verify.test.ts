@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   access,
   chmod,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -243,6 +244,30 @@ describe("required backup shell environment guards", () => {
     }
   });
 
+  it("leaves owners and rights out of the dump, so that it loads where the users are missing", async () => {
+    const result = await runBackupShellScript("scripts/backup-postgres.sh", {});
+    expect(result.log).toMatch(/^pg_dump:--no-owner --no-privileges postgres:/m);
+  });
+
+  it("keeps passwords and keys out of the arguments, which every local user can read", async () => {
+    const result = await runBackupShellScript("scripts/create-backup.sh", {
+      DATABASE_URL: `postgres://${["memory", encodeURIComponent("p@ss")].join(":")}@localhost:5432/memory_os?sslmode=require`,
+      QDRANT_API_KEY: "test-key",
+      VECTOR_BACKEND: "qdrant",
+    });
+    expect(result.ok, result.stderr).toBe(true);
+    expect(result.log).toContain("pg_dump:--no-owner --no-privileges postgres://memory@localhost:5432/memory_os?sslmode=require\n");
+    expect(result.log).toContain("pg_dump password:p@ss\n");
+    expect(result.log).toContain("curl:");
+    expect(result.log).not.toContain("test-key");
+  });
+
+  it("refuses the dump of a database that holds no memories", async () => {
+    const result = await runBackupShellScript("scripts/backup-postgres.sh", { STUB_DUMP: "COPY public.other (id) FROM stdin;\n\\.\n" });
+    expect(result.ok).toBe(false);
+    expect(result.stderr).toContain("has no memory_records table");
+  });
+
   it.each(["scripts/backup-postgres.sh", "scripts/create-backup.sh"])(
     "%s fails and leaves no artifact when pg_dump fails",
     async (scriptPath) => {
@@ -423,8 +448,8 @@ describe("snapshot Qdrant collection shell guard", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(result.log).toContain(
-      "curl:-fsS http://qdrant.local:6333/collections/memory_chunks_v1/snapshots/snapshot-custom --output",
+    expect(result.log).toMatch(
+      /^curl:.* --output .*http:\/\/qdrant\.local:6333\/collections\/memory_chunks_v1\/snapshots\/snapshot-custom$/m,
     );
   });
 
@@ -442,9 +467,9 @@ describe("snapshot Qdrant collection shell guard", () => {
 
     expect(result.ok).toBe(false);
     expect(result.stderr).toContain("Snapshot name missing in Qdrant response");
-    expect(result.log.trim().split("\n")).toEqual([
-      "curl:-fsS -X POST http://qdrant.local:6333/collections/memory_chunks_v1/snapshots",
-    ]);
+    expect(result.log).toMatch(/ -X POST http:\/\/qdrant\.local:6333\/collections\/memory_chunks_v1\/snapshots$/m);
+    expect(result.log).not.toContain("--output");
+    expect(result.log).not.toContain("scp:");
   });
 
   it.each([
@@ -536,6 +561,61 @@ describe("backup encryption key file shell guards", () => {
       exists(path.join(result.backupDir, "postgres-20260329-1200.sql.gz")),
     ).resolves.toBe(false);
     expect(result.log).toContain(`remote.example:${result.backupDir}/`);
+  });
+
+  describe("an encrypted backup never leaves a plain copy", () => {
+    async function encrypted(env: Record<string, string>) {
+      const keyDir = await mkdtemp(path.join(os.tmpdir(), "akasha-backup-key-"));
+      tempDirs.push(keyDir);
+      await writeFile(path.join(keyDir, "data-key"), Buffer.alloc(32, 8));
+      const result = await runBackupShellScript("scripts/create-backup.sh", {
+        BACKUP_ENCRYPTION_KEY_FILE: path.join(keyDir, "data-key"),
+        VECTOR_BACKEND: "qdrant",
+        ...env,
+      });
+      return { ...result, files: (await readdir(result.backupDir)).filter((name) => name !== "remote.log").sort() };
+    }
+
+    it("when a second backup starts in the same minute", async () => {
+      const first = await encrypted({});
+      expect(first.ok, first.stderr).toBe(true);
+      const second = await encrypted({ BACKUP_DIR: first.backupDir });
+      expect(second.ok).toBe(false);
+      expect(second.stderr).toContain("20260329-1200 exists already");
+      expect(second.files).toEqual(first.files);
+      expect(second.log).not.toMatch(/scp file:.*\.(sql\.gz|snapshot)$/m);
+    });
+
+    it("when a step after the dump fails", async () => {
+      const result = await encrypted({ STUB_CURL_EXIT: "7" });
+      expect(result.ok).toBe(false);
+      expect(result.log).toContain("pg_dump:");
+      expect(result.files).toEqual([]);
+    });
+
+    it("when the key cannot be read, which it finds out before the dump", async () => {
+      const result = await encrypted({ BACKUP_ENCRYPTION_KEY_FILE: "/missing/key" });
+      expect(result.ok).toBe(false);
+      expect(result.log).not.toContain("pg_dump:");
+      expect(result.files).toEqual([]);
+    });
+
+    it("but keeps the good local backup when the copy to the other host fails", async () => {
+      const result = await encrypted({ STUB_SCP_EXIT: "1" });
+      expect(result.ok).toBe(false);
+      expect(result.files).toContain("manifest-20260329-1200.json");
+      expect(result.files).toContain("postgres-20260329-1200.sql.gz.enc");
+    });
+
+    it("and copies files from a folder with a space in its name", async () => {
+      const parent = await mkdtemp(path.join(os.tmpdir(), "akasha-backup-shell-"));
+      tempDirs.push(parent);
+      const backupDir = path.join(parent, "my backups");
+      await mkdir(backupDir);
+      const result = await encrypted({ BACKUP_DIR: backupDir });
+      expect(result.ok, result.stderr).toBe(true);
+      expect(result.log).toContain(`scp file:${backupDir}/postgres-20260329-1200.sql.gz.enc\n`);
+    });
   });
 
   it("rejects blank encrypted manifest artifact metadata before scp", async () => {
@@ -631,7 +711,7 @@ async function runBackupShellScript(
   log: string;
   backupDir: string;
 }> {
-  const backupDir = await mkdtemp(path.join(os.tmpdir(), "akasha-backup-shell-"));
+  const backupDir = envOverrides.BACKUP_DIR?.trim() || await mkdtemp(path.join(os.tmpdir(), "akasha-backup-shell-"));
   const binDir = await mkdtemp(path.join(os.tmpdir(), "akasha-backup-bin-"));
   const logPath = path.join(backupDir, "remote.log");
   tempDirs.push(backupDir, binDir);
@@ -712,9 +792,8 @@ exit "$status"
     ),
     writeExecutable(
       path.join(binDir, "pg_dump"),
-      "#!/usr/bin/env sh\nprintf 'pg_dump:%s\\n' \"$*\" >> \"$STUB_LOG\"\nprintf 'postgres dump bytes'\nexit \"${STUB_PG_DUMP_EXIT:-0}\"\n",
+      "#!/usr/bin/env sh\nprintf 'pg_dump:%s\\npg_dump password:%s\\n' \"$*\" \"$PGPASSWORD\" >> \"$STUB_LOG\"\nprintf '%s' \"${STUB_DUMP:-$(printf 'COPY public.memory_records (id) FROM stdin;\\n\\\\.')\n}\"\nexit \"${STUB_PG_DUMP_EXIT:-0}\"\n",
     ),
-    writeExecutable(path.join(binDir, "gzip"), "#!/usr/bin/env sh\ncat\n"),
     writeExecutable(
       path.join(binDir, "sha256sum"),
       "#!/usr/bin/env sh\nprintf 'stubsha  %s\\n' \"$1\"\n",
@@ -723,22 +802,21 @@ exit "$status"
       path.join(binDir, "curl"),
       `#!/usr/bin/env sh
 printf 'curl:%s\\n' "$*" >> "$STUB_LOG"
+[ -z "\${STUB_CURL_EXIT:-}" ] || exit "$STUB_CURL_EXIT"
 out=""
 previous=""
 for arg do
   if [ "$previous" = "--output" ]; then
     out="$arg"
-    previous=""
-    continue
   fi
-  if [ "$arg" = "--output" ]; then
-    previous="--output"
-  fi
+  previous="$arg"
 done
 if [ -n "$out" ]; then
   printf 'snapshot bytes' > "$out"
 elif [ "\${STUB_QDRANT_SNAPSHOT_RESPONSE+x}" = "x" ]; then
   printf '%s' "$STUB_QDRANT_SNAPSHOT_RESPONSE"
+elif [ "\${previous%/points/count}" != "$previous" ]; then
+  printf '{"result":{"count":0}}'
 else
   printf '{"result":{"name":"snapshot-one"}}'
 fi
@@ -783,8 +861,10 @@ fi
 last=""
 for arg do
   last="$arg"
+  printf 'scp file:%s\\n' "$arg" >> "$STUB_LOG"
 done
 printf 'scp:%s\\n' "$last" >> "$STUB_LOG"
+exit "\${STUB_SCP_EXIT:-0}"
 `,
     ),
   ]);

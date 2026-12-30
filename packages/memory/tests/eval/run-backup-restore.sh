@@ -87,7 +87,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 
-for command in "$container_cli" curl lsof; do
+for command in "$container_cli" curl lsof openssl; do
   require_command "$command"
 done
 
@@ -126,7 +126,8 @@ export POSTGRES_PORT="$source_postgres_port"
 export QDRANT_API_KEY=local-qdrant-key
 export QDRANT_COLLECTION_NAME="$collection_name"
 export QDRANT_URL="http://127.0.0.1:${source_qdrant_port}"
-# Stands in for an operator's external Qdrant, which the restored app must not use.
+# These stand in for an operator's external servers, which the restored app must not use.
+export COMPOSE_DATABASE_URL=postgres://operator-postgres.invalid:5432/memory_os
 export COMPOSE_QDRANT_URL=http://operator-qdrant.invalid:6333
 export DATABASE_URL="postgres://memory:memory@127.0.0.1:${source_postgres_port}/${database_name}"
 export VECTOR_BACKEND=qdrant
@@ -227,7 +228,23 @@ npm run db:migrate
 curl --max-time 30 -fsS -H "api-key: $QDRANT_API_KEY" -H "content-type: application/json" \
   -d '{"limit":2,"with_payload":true,"with_vector":true}' \
   "$QDRANT_URL/collections/$collection_name/points/scroll" > "$backup_dir/source-points.json"
+# The documents ask for encrypted backups, so the drill makes and restores one.
+export BACKUP_ENCRYPTION_KEY_FILE="$wrapper_dir/backup-key"
+(umask 077 && openssl rand -hex 32 > "$BACKUP_ENCRYPTION_KEY_FILE")
 npm run backup:create:qdrant
+npm run backup:verify
+if ls "$backup_dir"/*.sql.gz "$backup_dir"/*.snapshot >/dev/null 2>&1; then
+  echo "the backup left a file that is not encrypted" >&2
+  exit 1
+fi
+snapshots="$(curl --max-time 30 -fsS -H "api-key: $QDRANT_API_KEY" "$QDRANT_URL/collections/$collection_name/snapshots")"
+case "$snapshots" in
+  *'"result":[]'*) ;;
+  *)
+    echo "the backup left a snapshot on the Qdrant server: $snapshots" >&2
+    exit 1
+    ;;
+esac
 
 # The restore must not be able to read the source: remove it first.
 source_compose down -v --remove-orphans
