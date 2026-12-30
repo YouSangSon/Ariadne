@@ -142,6 +142,7 @@ describe("CLI service ownership", () => {
 
   it("retains the bootstrap error and closes its pool once", async () => {
     const error = new Error("collection unavailable");
+    vi.stubEnv("VECTOR_BACKEND", "pgvector");
     mocks.ensureCollection.mockRejectedValue(error);
     await expect(runCli(command)).rejects.toBe(error);
     expectEveryPoolClosedOnce();
@@ -149,7 +150,7 @@ describe("CLI service ownership", () => {
 });
 
 describe("canonical bootstrap cleanup", () => {
-  it.each(["migration", "qdrant", "pgvector", "embedding"])("closes after %s initialization fails", async (stage) => {
+  it.each(["migration", "pgvector", "embedding"])("closes after %s initialization fails", async (stage) => {
     const error = new Error(`${stage} failed`);
     if (stage === "migration") mocks.migrate.mockRejectedValue(error);
     else if (stage === "embedding") mocks.embedding.mockImplementation(() => { throw error; });
@@ -160,6 +161,14 @@ describe("canonical bootstrap cleanup", () => {
     // A secondary cleanup failure must not replace the startup cause.
     mocks.end.mockRejectedValue(new Error("cleanup failed"));
     await expect(bootstrapCanonicalServices()).rejects.toBe(error);
+    expectEveryPoolClosedOnce();
+  });
+
+  it("starts without Qdrant and keeps its pools open", async () => {
+    mocks.ensureCollection.mockRejectedValue(new Error("qdrant is down"));
+    const services = await bootstrapCanonicalServices();
+    expect(mocks.end).not.toHaveBeenCalled();
+    await services.close?.();
     expectEveryPoolClosedOnce();
   });
 });

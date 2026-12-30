@@ -1776,3 +1776,28 @@ describe("FakeVectorIndex", () => {
     expect(fake._stored.has("chunk:3")).toBe(true);
   });
 });
+
+describe("reading stored vectors", () => {
+  const point = { id: "00000000-0000-8000-8000-000000000001", payload: { memory_record_id: 7, organization_id: "acme", updated_at: "2026-01-01T00:00:00.000Z", embedding_version: "v1" } };
+  const vector = { id: point.id, memoryId: 7, organizationId: "acme", updatedAt: "2026-01-01T00:00:00.000Z", embeddingVersion: "v1" };
+
+  it("lists one organization page by page and reads IDs, without the vectors", async () => {
+    const scroll = vi.fn()
+      .mockResolvedValueOnce({ points: [point], next_page_offset: "next-id" })
+      .mockResolvedValueOnce({ points: [{ id: "foreign", payload: null }], next_page_offset: null });
+    const retrieve = vi.fn().mockResolvedValue([point]);
+    const index = createQdrantVectorIndex({ scroll, retrieve } as never, "memories");
+
+    expect(await index.listVectors({ organizationId: "acme", limit: 1 })).toEqual({ vectors: [vector], next: "next-id" });
+    expect(await index.listVectors({ after: "next-id", limit: 1 })).toEqual({
+      vectors: [{ id: "foreign", memoryId: null, organizationId: null, updatedAt: null, embeddingVersion: null }],
+    });
+    expect(scroll.mock.calls[0]![1]).toMatchObject({ filter: { must: [{ key: "organization_id", match: { value: "acme" } }] }, with_vector: false });
+    expect(scroll.mock.calls[1]![1]).toMatchObject({ offset: "next-id" });
+    expect(scroll.mock.calls[1]![1]).not.toHaveProperty("filter");
+
+    expect(await index.getVectors([point.id])).toEqual([vector]);
+    expect(await index.getVectors([])).toEqual([]);
+    expect(retrieve).toHaveBeenCalledTimes(1);
+  });
+});

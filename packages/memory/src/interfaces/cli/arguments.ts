@@ -1,6 +1,13 @@
 import type { ErasureTarget } from "../../application/ports/memory-erasure.js";
 
 export type ParsedCliArgs =
+  | { command: "help" }
+  | { command: "reindex-all" }
+  // Without an organization these three cover all of them, which --all has to ask for.
+  | { command: "index-check"; organizationId?: string; repair: boolean }
+  | { command: "queue"; organizationId?: string; requeue: boolean }
+  | { command: "retention"; organizationId?: string; olderThanDays: number; apply: boolean }
+  | { command: "export"; organizationId: string; userScopeId?: string }
   | {
       command: "pack";
       projectKey: string;
@@ -50,6 +57,11 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   assertStringArray(argv, "argv");
   const [command, ...rest] = argv;
 
+  // After --content, a flag is the text to save.
+  if (argv.some((token, index) => (token === "--help" || token === "-h") && argv[index - 1] !== "--content")) {
+    return { command: "help" };
+  }
+
   if (command === "backup-verify" || command === "restore-smoke") {
     if (rest.length > 0) {
       throw new Error(`Unsupported argument: ${rest[0]}`);
@@ -68,6 +80,37 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
 
   if (command === "erase") {
     return parseEraseArgs(rest);
+  }
+
+  if (command === "index-check") {
+    const { organizationId, switches } = parseOrganizationArgs(rest, ["--repair"]);
+    return { command, organizationId, repair: switches.has("--repair") };
+  }
+
+  if (command === "queue") {
+    const { organizationId, switches } = parseOrganizationArgs(rest, ["--requeue"]);
+    return { command, organizationId, requeue: switches.has("--requeue") };
+  }
+
+  if (command === "retention") {
+    const { organizationId, switches, values } = parseOrganizationArgs(rest, ["--apply"], ["--older-than"]);
+    const period = values.get("--older-than");
+    // No default: how long to keep data is the decision of the operator.
+    if (!period) throw new Error("Missing required --older-than argument");
+    const days = /^([1-9]\d{0,4})d$/.exec(period)?.[1];
+    if (!days) throw new Error("--older-than must be a number of days, such as 180d");
+    return { command, organizationId, olderThanDays: Number(days), apply: switches.has("--apply") };
+  }
+
+  if (command === "export") {
+    const { organizationId, values } = parseOrganizationArgs(rest, [], ["--user"]);
+    if (!organizationId) throw new Error("export needs --organization-id; it has no --all");
+    return { command, organizationId, userScopeId: values.get("--user") };
+  }
+
+  if (command === "reindex" && rest.includes("--all")) {
+    if (rest.length > 1) throw new Error("reindex --all takes no other arguments");
+    return { command: "reindex-all" };
   }
 
   if (command !== "pack" && command !== "reindex") {
@@ -345,6 +388,28 @@ function parseEraseArgs(rest: string[]): ParsedCliArgs {
     throw new Error("Name exactly one of --memory, --project, --user or --all");
   }
   return { command: "erase", organizationId, target, apply };
+}
+
+function parseOrganizationArgs(rest: string[], switchFlags: string[], valueFlags: string[] = []) {
+  const switches = new Set<string>();
+  const values = new Map<string, string>();
+  for (let index = 0; index < rest.length; index += 1) {
+    const token = rest[index]!;
+    if (token === "--all" || switchFlags.includes(token)) {
+      switches.add(token);
+    } else if (token === "--organization-id" || valueFlags.includes(token)) {
+      if (values.has(token)) throw new Error(`${token} is given twice`);
+      values.set(token, requireNonBlankFlagValue(token, rest[index + 1]).trim());
+      index += 1;
+    } else {
+      throw new Error(`Unsupported argument: ${token}`);
+    }
+  }
+  const organizationId = values.get("--organization-id");
+  if ((organizationId !== undefined) === switches.has("--all")) {
+    throw new Error("Name exactly one of --organization-id or --all");
+  }
+  return { organizationId, switches, values };
 }
 
 function requireFlagValue(

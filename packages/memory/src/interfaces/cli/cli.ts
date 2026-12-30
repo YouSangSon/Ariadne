@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import type { CanonicalServices, WithCanonicalServices } from "../../application/contracts/tools.js";
 import {
   assertNonBlankString,
@@ -11,6 +10,9 @@ import { bootstrapCanonicalServices } from "../../composition/runtime/canonical-
 import { writeLifecycleInit } from "../../composition/runtime/lifecycle.js";
 import { createToolRegistry, type ToolRegistry } from "../mcp/server.js";
 import { parseCliArgs, type ParsedCliArgs } from "./arguments.js";
+import { CLI_HELP } from "./help.js";
+import { CliProblem, isOperatorCommand, runOperatorCommand, type OperatorCommand } from "./operator-commands.js";
+import { isEntryPoint } from "../../infrastructure/files/entry-point.js";
 
 export { parseCliArgs, type ParsedCliArgs } from "./arguments.js";
 
@@ -19,6 +21,8 @@ type RunCliOptions = {
   cwd?: string;
   runtimeDir?: string;
   envFile?: string;
+  /** Where export writes its rows. */
+  stdout?: NodeJS.WritableStream;
 };
 
 export async function runCli(
@@ -26,6 +30,7 @@ export async function runCli(
   options: RunCliOptions = {},
 ): Promise<string> {
   const parsed = parseCliArgs(argv);
+  if (parsed.command === "help") return CLI_HELP;
   const normalizedOptions = normalizeRunCliOptions(options);
   const cwd = normalizedOptions.cwd ?? process.cwd();
   let services: Promise<CanonicalServices> | undefined;
@@ -45,6 +50,9 @@ export async function runCli(
   try {
     if (parsed.command === "erase") {
       return await withCanonicalServices((opened) => erase(parsed, opened));
+    }
+    if (isOperatorCommand(parsed)) {
+      return await runOperatorCommand(parsed, withCanonicalServices, normalizedOptions.stdout ?? process.stdout);
     }
     return await dispatchCli(parsed, getRegistry, cwd, normalizedOptions);
   } catch (error: unknown) {
@@ -95,7 +103,7 @@ async function erase(
 }
 
 async function dispatchCli(
-  parsed: Exclude<ParsedCliArgs, { command: "erase" }>,
+  parsed: Exclude<ParsedCliArgs, { command: "erase" | "help" } | OperatorCommand>,
   getRegistry: () => ToolRegistry,
   cwd: string,
   options: RunCliOptions,
@@ -178,7 +186,15 @@ function normalizeRunCliOptions(options: RunCliOptions): RunCliOptions {
     registry: registry as ToolRegistry | undefined,
     runtimeDir: candidate.runtimeDir as string | undefined,
     envFile: candidate.envFile as string | undefined,
+    stdout: candidate.stdout as NodeJS.WritableStream | undefined,
   };
+}
+
+// A refused connection is an AggregateError without a message of its own.
+function messageOf(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const reasons = error instanceof AggregateError ? error.errors : error.cause === undefined ? [] : [error.cause];
+  return [error.message, ...reasons.map(messageOf)].filter(Boolean).join(": ") || error.name;
 }
 
 async function readContentFile(filePath: string, cwd: string): Promise<string> {
@@ -192,7 +208,7 @@ async function readContentFile(filePath: string, cwd: string): Promise<string> {
   return content;
 }
 
-if (process.argv[1] && [import.meta.url, new URL(import.meta.url.endsWith(".ts") ? "../../cli.ts" : "../../cli.js", import.meta.url).href].includes(pathToFileURL(process.argv[1]).href)) {
+if (isEntryPoint(import.meta.url, "../../cli")) {
   let usageError: string | undefined;
   try {
     parseCliArgs(process.argv.slice(2));
@@ -205,10 +221,11 @@ if (process.argv[1] && [import.meta.url, new URL(import.meta.url.endsWith(".ts")
   } else {
     runCli()
       .then((output) => {
-        console.log(output);
+        if (output) console.log(output);
       })
       .catch((error: unknown) => {
-        console.error(error);
+        if (error instanceof CliProblem) console.log(error.output);
+        console.error(messageOf(error));
         process.exitCode = 1;
       });
   }

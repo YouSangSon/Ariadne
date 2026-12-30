@@ -15,6 +15,7 @@ import type {
   VectorIndex,
   VectorPoint,
 } from "../../application/ports/vector-index.js";
+import type { StoredVector, VectorReader } from "../../application/ports/vector-reader.js";
 import {
   assertVectorPointOrganizationIds,
   normalizeOptionalVectorOrganizationId,
@@ -68,7 +69,7 @@ function buildQdrantMust(filter: unknown): QdrantFilterClause[] {
 export function createQdrantVectorIndex(
   client: QdrantClient,
   collectionName: string,
-): VectorIndex {
+): VectorIndex & VectorReader {
   return {
     // Non-destructive: creates the collection only when absent and never
     // drops one. An existing collection keeps its points and vectors; only
@@ -194,6 +195,44 @@ export function createQdrantVectorIndex(
 
       await client.delete(collectionName, selector);
     },
+
+    async listVectors({ organizationId, after, limit }) {
+      const page = await client.scroll(collectionName, {
+        limit,
+        offset: after,
+        ...(organizationId ? { filter: { must: [{ key: "organization_id", match: { value: organizationId } }] } } : {}),
+        with_payload: STORED_VECTOR_FIELDS,
+        with_vector: false,
+      });
+      return {
+        vectors: page.points.map(toStoredVector),
+        ...(page.next_page_offset == null ? {} : { next: String(page.next_page_offset) }),
+      };
+    },
+
+    async getVectors(ids) {
+      if (ids.length === 0) return [];
+      const points = await client.retrieve(collectionName, {
+        ids: [...ids],
+        with_payload: STORED_VECTOR_FIELDS,
+        with_vector: false,
+      });
+      return points.map(toStoredVector);
+    },
+  };
+}
+
+const STORED_VECTOR_FIELDS = ["memory_record_id", "organization_id", "updated_at", "embedding_version"];
+
+function toStoredVector(point: { id: string | number; payload?: Record<string, unknown> | null }): StoredVector {
+  const { memory_record_id: memoryId, organization_id, updated_at, embedding_version } = point.payload ?? {};
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  return {
+    id: String(point.id),
+    memoryId: typeof memoryId === "number" && Number.isSafeInteger(memoryId) ? memoryId : null,
+    organizationId: text(organization_id),
+    updatedAt: text(updated_at),
+    embeddingVersion: text(embedding_version),
   };
 }
 
