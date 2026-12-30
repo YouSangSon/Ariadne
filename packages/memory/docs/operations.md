@@ -422,8 +422,9 @@ that was deleted since. It keeps the text that it replaces, so you can take it b
 are not kept.
 
 Each memory keeps the text before its last 20 edits. So editing a memory does not remove
-personal data from the database: `erase` removes the memory with its copies, and
-`retention --only archived-copies` removes only the copies.
+personal data from the database: `erase` removes the memory with its copies. To remove
+only the copies, use `retention --only archived-copies`. It keeps the copies of the last
+day, and it also deletes the text of compacted memories, which is stored nowhere else.
 
 ## Erase
 

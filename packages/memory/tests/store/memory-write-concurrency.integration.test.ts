@@ -733,6 +733,18 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
         const after = await current();
         expect(after.revalidation).toEqual(before.revalidation);
         expect(after.revalidationBinding?.bindingMatchesRecord).toBe(true);
+
+        // The same text again, with only the recheck details changed: the undo replaces them, so it keeps them too.
+        let sameText: number | undefined;
+        await a.repository.updateMemoryRecord({ id, organizationId, importance: 9 }, async (_record, previous) => { sameText = previous; });
+        await a.repository.updateMemoryRecord({ id, organizationId, importance: before.importance! });
+        await write("the limit is 10", "doc:three", []);
+        const undoDetails = await unarchiveCompaction({ organizationId, archiveIds: [sameText!], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect(undoDetails.outcomes).toMatchObject([{ status: "restored", previousArchiveId: expect.any(Number) }]);
+        expect((await current()).revalidation).toEqual(before.revalidation);
+        const { previousArchiveId } = undoDetails.outcomes[0] as { previousArchiveId: number };
+        await unarchiveCompaction({ organizationId, archiveIds: [previousArchiveId], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect((await current()).revalidation?.sourceObservations).toMatchObject([{ ref: "doc:three" }]);
       });
     }, 30_000);
 
@@ -753,6 +765,22 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
         expect(await keptTexts(test)).toEqual(["other 0", ...newest.slice(1), "text 22"]);
       });
     }, 30_000);
+
+    it("can be reached by undoing all 20 edits one after another", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "text 0") });
+        const copies: number[] = [];
+        for (let edit = 1; edit <= 20; edit += 1) {
+          await a.repository.updateMemoryRecord({ id, organizationId, content: `text ${edit}` }, async (_record, previous) => { copies.push(previous!); });
+        }
+        for (const archiveId of copies.reverse()) {
+          const undo = await unarchiveCompaction({ organizationId, archiveIds: [archiveId], actor: "integration-test" }, { ...a, logger: rootLogger });
+          expect(undo.outcomes).toMatchObject([{ status: "restored", restoredRecordId: id }]);
+        }
+        expect(await a.repository.getMemoryRecordById(id, organizationId)).toMatchObject({ content: "text 0" });
+      });
+    }, 60_000);
 
     it("comes back although the index is down, and also after the memory was deleted", async () => {
       await withFixture(databaseUrl, async (test) => {
@@ -1547,7 +1575,8 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
           let erase: Promise<Awaited<ReturnType<typeof run>>> | undefined;
           const restorer = test.actor(poolThatPausesAt(test.poolA, statement, async () => {
             erase = test.track(run(test, organizationId, { memoryId: sourceId }, true));
-            await Promise.race([delay(500), erase]);
+            // After the restore marked its row, the erase waits for that lock and cannot end here.
+            await (moment === "before" ? erase : Promise.race([delay(500), erase]));
           }));
           const archive = (await restorer.archiveRepository.findArchiveByIds([archiveId], organizationId))[0]!;
           const restored = await restorer.writes.restore(archive, organizationId, async (_scope, record) => record.id).catch(() => null);

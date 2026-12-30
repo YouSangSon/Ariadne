@@ -416,8 +416,9 @@ curl -X POST http://localhost:8787/v1/memory/unarchive \
 않습니다.
 
 기억마다 최근 수정 20번의 이전 글이 남습니다. 그래서 기억을 고치는 것만으로는 개인정보가
-데이터베이스에서 지워지지 않습니다. `erase`는 기억과 사본을 함께 지우고,
-`retention --only archived-copies`는 사본만 지웁니다.
+데이터베이스에서 지워지지 않습니다. `erase`는 기억과 사본을 함께 지웁니다. 사본만 지우려면
+`retention --only archived-copies`를 쓰세요. 최근 하루의 사본은 남고, compaction으로 정리된
+기억의 글도 함께 지워집니다. 그 글은 다른 곳에 없습니다.
 
 ## 영구 삭제
 

@@ -1,6 +1,7 @@
 import { validateMemoryRevalidation } from "../../domain/policies/memory-revalidation.js";
 import { MemoryRecordConflictError, memoryContentDigest, memoryRecordDigest, describeMemoryRevalidation } from "../../application/tools/memory-revalidation.js";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { CanonicalMemoryRepository } from "../../application/ports/memory-repositories.js";
 import type { AddMemoryInput, MemoryGraphEntity, MemoryGraphRelationship, MemoryGraphView, MemorySource, ScopeRef, SearchMemoryResult } from "../../domain/model/memory.js";
 import { assertOrganizationId } from "../../domain/policies/assert-organization-id.js";
@@ -750,7 +751,8 @@ export function createMemoryRepository(
           }
         }
         const edited = nextKind !== currentKind || nextTitle !== currentRow.title || nextContent !== currentRow.content ||
-          nextSummary !== currentRow.summary || nextDurability !== currentDurability || nextImportance !== currentImportance;
+          nextSummary !== currentRow.summary || nextDurability !== currentDurability || nextImportance !== currentImportance ||
+          (input.restoredRevalidation !== undefined && !isDeepStrictEqual(nextRevalidation ?? null, currentRecord.revalidation ?? null));
         // Somebody who edits a secret out of a memory must not leave it in the copy.
         const hasSecret = [currentRow.title, currentRow.content, currentRow.summary].some((text) => scanForSecrets(text ?? "").length > 0);
         const previousArchiveId = edited && !hasSecret
@@ -1031,7 +1033,8 @@ async function dropOldestCopies(client: PgQueryable, id: number, organizationId:
       WHERE id IN (
         SELECT id FROM memory_archive
         WHERE organization_id = $2 AND source_record_id = $1 AND archive_reason = 'edited'
-        ORDER BY id DESC
+        -- A restored copy cannot be restored again, so it goes first.
+        ORDER BY (unarchived_at IS NULL) DESC, id DESC
         OFFSET ${KEPT_EDITS}
       )
     `,
