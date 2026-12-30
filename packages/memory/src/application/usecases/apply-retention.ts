@@ -1,4 +1,4 @@
-import { RETENTION_KINDS, type OperatorRepository, type RetentionCounts } from "../ports/operator-maintenance.js";
+import { RETENTION_KINDS, type OperatorRepository, type RetentionCounts, type RetentionKind } from "../ports/operator-maintenance.js";
 
 const BATCH_SIZE = 1_000;
 
@@ -7,18 +7,23 @@ export async function applyRetention(input: {
   organizationId: string;
   cutoff: string;
   apply: boolean;
+  /** Every kind when it is not given. */
+  only?: RetentionKind;
   operator: Pick<OperatorRepository, "countExpired" | "deleteExpired">;
-}): Promise<{ found: RetentionCounts; deleted?: RetentionCounts }> {
-  const { organizationId, cutoff, apply, operator } = input;
-  const found = await operator.countExpired(organizationId, cutoff);
+}): Promise<{ found: Partial<RetentionCounts>; deleted?: Partial<RetentionCounts> }> {
+  const { organizationId, cutoff, apply, only, operator } = input;
+  const counts = await operator.countExpired(organizationId, cutoff);
+  const found = only ? { [only]: counts[only] } : counts;
   if (!apply) return { found };
-  const deleted: RetentionCounts = { auditRows: 0, contextPacks: 0, archivedCopies: 0, goalRuns: 0 };
-  for (const kind of RETENTION_KINDS) {
+  const deleted: Partial<RetentionCounts> = {};
+  for (const kind of only ? [only] : RETENTION_KINDS) {
+    let total = 0;
     for (;;) {
       const count = await operator.deleteExpired(organizationId, cutoff, kind, BATCH_SIZE);
-      deleted[kind] += count;
+      total += count;
       if (count === 0) break;
     }
+    deleted[kind] = total;
   }
   return { found, deleted };
 }

@@ -19,8 +19,8 @@ Operator commands
       Compare the vectors with the database; exit 1 when they differ. --repair fixes them
   queue (--organization-id id | --all) [--requeue]
       List failed index jobs; --requeue makes them due now with all attempts
-  retention --older-than <N>d (--organization-id id | --all) [--apply]
-      Count audit rows, context packs, cleaned archive rows and closed goal runs older than N days; --apply deletes them
+  retention --older-than <N>d (--organization-id id | --all) [--only kind] [--apply]
+      Count audit-rows, context-packs, archived-copies and closed goal-runs older than N days; --apply deletes them
   export --organization-id id [--user id]
       Write the stored data of an organization or a person to stdout, one JSON object per line
   erase --organization-id id (--memory id | --project key | --user id | --all) [--apply]

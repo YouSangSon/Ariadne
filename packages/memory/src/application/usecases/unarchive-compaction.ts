@@ -194,7 +194,10 @@ async function restoreArchive(
     let previousArchiveId: number | undefined;
     const { kind, title, content, summary, durability, importance } = restorable;
     const record = await scope.repository.updateMemoryRecord(
-      { id: archive.sourceRecordId, organizationId, kind, title, content, summary, durability, importance },
+      {
+        id: archive.sourceRecordId, organizationId, kind, title, content, summary, durability, importance,
+        restoredRevalidation: restorable.revalidation ?? null,
+      },
       async (updated, replaced) => {
         previousArchiveId = replaced;
         job = await createPendingIndexJob(scope.ingestJobs, updated.id, organizationId);

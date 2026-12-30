@@ -700,7 +700,9 @@ export function createMemoryRepository(
         const currentRecord = mapPostgresSearchResult(currentRow);
         if (input.revalidation !== undefined && (!input.expectedRecordDigest || !/^[a-f0-9]{64}$/.test(input.expectedRecordDigest))) throw new Error("expectedRecordDigest required for revalidation write");
         if (input.expectedRecordDigest !== undefined && input.expectedRecordDigest !== memoryRecordDigest(currentRecord)) throw new MemoryRecordConflictError();
-        const nextRevalidation = input.revalidation === undefined ? currentRecord.revalidation : input.revalidation === null ? null : validateMemoryRevalidation(input.revalidation);
+        const nextRevalidation = input.revalidation === undefined
+          ? input.restoredRevalidation === undefined ? currentRecord.revalidation : input.restoredRevalidation
+          : input.revalidation === null ? null : validateMemoryRevalidation(input.revalidation);
 
         const nextTitle =
           input.title === undefined
@@ -848,6 +850,8 @@ export function createMemoryRepository(
         if (record) {
           await beforeCommit?.(record, previousArchiveId);
         }
+        // After the hook: an undo marks its copy there, and that may be the oldest one.
+        if (previousArchiveId !== undefined) await dropOldestCopies(client, input.id, organizationId);
         await client.query("COMMIT");
         return record;
       } catch (error: unknown) {
@@ -1015,6 +1019,24 @@ async function keepTextBeforeEdit(client: PgQueryable, id: number, organizationI
     [id, organizationId],
   );
   return mapPositiveSafeInteger(requireSingleRow(result.rows[0], "memory archive").id, "memory archive id");
+}
+
+// Without a limit, a memory that a program edits all the time would fill the database with its copies.
+const KEPT_EDITS = 20;
+
+async function dropOldestCopies(client: PgQueryable, id: number, organizationId: string): Promise<void> {
+  await client.query(
+    `
+      DELETE FROM memory_archive
+      WHERE id IN (
+        SELECT id FROM memory_archive
+        WHERE organization_id = $2 AND source_record_id = $1 AND archive_reason = 'edited'
+        ORDER BY id DESC
+        OFFSET ${KEPT_EDITS}
+      )
+    `,
+    [id, organizationId],
+  );
 }
 
 async function getPostgresMemoryRecordById(

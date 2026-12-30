@@ -84,7 +84,7 @@ describe.skipIf(!TEST_URL).each(QDRANT_URL && QDRANT_KEY ? ["pgvector", "qdrant"
   const pointOf = async (id: number) =>
     (await db.query<{ point: string }>("SELECT qdrant_point_id AS point FROM memory_chunks WHERE memory_record_id = $1", [id])).rows[0]!.point;
   const audited = async (tool: string) =>
-    (await db.query<{ organization_id: string; metadata: unknown }>("SELECT organization_id, metadata FROM audit_log WHERE tool = $1 AND actor = 'cli' ORDER BY organization_id", [tool])).rows;
+    (await db.query<{ organization_id: string; metadata: unknown }>("SELECT organization_id, metadata FROM audit_log WHERE tool = $1 AND actor = 'cli' ORDER BY organization_id, id", [tool])).rows;
 
   it("finds missing, extra and outdated vectors and repairs them", async () => {
     const missing = await remember("acme", { projectKey: "one" }, "the vector of this memory gets lost");
@@ -259,8 +259,16 @@ describe.skipIf(!TEST_URL).each(QDRANT_URL && QDRANT_KEY ? ["pgvector", "qdrant"
     expect(await json(...args)).toMatchObject({ organizations: [{ found }] });
     expect(await audited("apply_retention")).toEqual([]);
 
+    const copies = { archivedCopies: 1 };
+    expect((await json(...args, "--only", "archived-copies")).organizations).toEqual([{ organizationId: "acme", found: copies }]);
+    expect((await json(...args, "--only", "archived-copies", "--apply")).organizations).toEqual([{ organizationId: "acme", found: copies, deleted: copies }]);
+    expect(await json(...args)).toMatchObject({ organizations: [{ found: { ...found, archivedCopies: 0 } }] });
+    await archivedRow("acme", { status: "deleted", age: "100 days" });
+
     expect(await json(...args, "--apply")).toMatchObject({ applied: true, organizations: [{ found, deleted: found }] });
-    expect(await audited("apply_retention")).toEqual([{ organization_id: "acme", metadata: { olderThanDays: 30, ...found } }]);
+    expect(await audited("apply_retention")).toEqual([
+      { organization_id: "acme", metadata: { olderThanDays: 30, ...copies } }, { organization_id: "acme", metadata: { olderThanDays: 30, ...found } },
+    ]);
     expect((await json(...args)).organizations[0].found).toEqual({ auditRows: 0, contextPacks: 0, archivedCopies: 0, goalRuns: 0 });
     expect((await db.query("SELECT id FROM memory_archive ORDER BY id")).rows).toEqual(kept.map((archiveId) => ({ id: archiveId })));
     expect((await db.query("SELECT goal FROM goal_runs")).rows).toEqual([{ goal: "still open" }]);

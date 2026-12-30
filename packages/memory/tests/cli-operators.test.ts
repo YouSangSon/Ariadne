@@ -45,6 +45,7 @@ describe("operator commands", () => {
     [["retention", "--all"], "Missing required --older-than argument"],
     [["retention", "--all", "--older-than", "30"], "--older-than must be a number of days, such as 180d"],
     [["retention", "--all", "--older-than", "0d"], "--older-than must be a number of days, such as 180d"],
+    [["retention", "--all", "--older-than", "30d", "--only", "copies"], "--only must be audit-rows, context-packs, archived-copies or goal-runs"],
     [["export", "--all"], "export needs --organization-id; it has no --all"],
     [["export", "--organization-id", "a", "--organization-id", "b"], "--organization-id is given twice"],
     [["reindex", "--all", "--project", "p"], "reindex --all takes no other arguments"],
@@ -58,6 +59,8 @@ describe("operator commands", () => {
     expect(parseCliArgs(["queue", "--organization-id", " acme "])).toEqual({ command: "queue", organizationId: "acme", requeue: false });
     expect(parseCliArgs(["retention", "--older-than", "180d", "--organization-id", "acme", "--apply"]))
       .toEqual({ command: "retention", organizationId: "acme", olderThanDays: 180, apply: true });
+    expect(parseCliArgs(["retention", "--older-than", "30d", "--all", "--only", "archived-copies"]))
+      .toEqual({ command: "retention", organizationId: undefined, olderThanDays: 30, apply: false, only: "archivedCopies" });
     expect(parseCliArgs(["export", "--organization-id", "acme", "--user", "ann"])).toEqual({ command: "export", organizationId: "acme", userScopeId: "ann" });
   });
 });

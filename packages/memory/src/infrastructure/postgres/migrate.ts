@@ -461,10 +461,19 @@ CREATE INDEX IF NOT EXISTS idx_memory_records_scope_content
   ON memory_records (organization_id, scope_type, scope_id, hashtextextended(content, 0));
 
 -- Mirrors src/db/migrations/018_edited_memory_copies.sql.
-ALTER TABLE memory_archive ALTER COLUMN compaction_run_id DROP NOT NULL;
-ALTER TABLE memory_archive DROP CONSTRAINT IF EXISTS memory_archive_archive_reason_check;
-ALTER TABLE memory_archive ADD CONSTRAINT memory_archive_archive_reason_check
-  CHECK (archive_reason IN ('duplicate', 'decay', 'edited'));
+DO $edited$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'memory_archive'::regclass
+      AND conname = 'memory_archive_archive_reason_check'
+      AND pg_get_constraintdef(oid) LIKE '%edited%'
+  ) THEN
+    ALTER TABLE memory_archive ALTER COLUMN compaction_run_id DROP NOT NULL;
+    ALTER TABLE memory_archive DROP CONSTRAINT IF EXISTS memory_archive_archive_reason_check;
+    ALTER TABLE memory_archive ADD CONSTRAINT memory_archive_archive_reason_check
+      CHECK (archive_reason IN ('duplicate', 'decay', 'edited'));
+  END IF;
+END $edited$;
 CREATE INDEX IF NOT EXISTS idx_memory_archive_source_record
   ON memory_archive (organization_id, source_record_id);
 `;

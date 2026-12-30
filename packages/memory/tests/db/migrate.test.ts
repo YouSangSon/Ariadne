@@ -492,6 +492,26 @@ describe.skipIf(!process.env.POSTGRES_HOST)("runMigrations", () => {
     }
   });
 
+  it("checks the archive reasons once, not in every later upgrade", async () => {
+    const pool = createPgPool({ connectionString: testConnectionString });
+    const constraint = async () =>
+      (await pool.query("SELECT oid, pg_get_constraintdef(oid) AS text FROM pg_constraint WHERE conname = 'memory_archive_archive_reason_check'")).rows;
+
+    try {
+      await runMigrations(pool);
+      const before = await constraint();
+      await runMigrations(pool, { always: true });
+      expect(await constraint()).toEqual(before); // a new one has a new oid
+
+      await pool.query(`ALTER TABLE memory_archive DROP CONSTRAINT memory_archive_archive_reason_check;
+        ALTER TABLE memory_archive ADD CONSTRAINT memory_archive_archive_reason_check CHECK (archive_reason IN ('duplicate', 'decay'))`);
+      await runMigrations(pool, { always: true });
+      expect(await constraint()).toEqual([{ oid: expect.any(Number), text: before[0]!.text }]);
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("lets other queries pass while a table is in use, and upgrades as soon as it is free", async () => {
     const pool = createPgPool({ connectionString: testConnectionString });
     const other = createPgPool({ connectionString: testConnectionString });
@@ -707,7 +727,7 @@ describe("migration files", () => {
     "015_background_queue_metrics_indexes.sql": "0551876f7ad7acc0324c4a98b8d5575dd6d116aff9c8c7c9487fc43ec57f0956",
     "016_memory_revalidation.sql": "f817eb75d3befbdc35574814b1ad087cfc6b3213016d69fbc0fdc00146b9b77f",
     "017_identical_memory_index.sql": "42693644549ef7db2b07088a785d60d4ef32cc0f3c49f447d7ed6e8e44df3cae",
-    "018_edited_memory_copies.sql": "ffcad5d1362d72ff9d6b04d76003dbb426db2c7d2461ed066a39240416d61f86",
+    "018_edited_memory_copies.sql": "8bb19ba0171eb22c53ebb31735d8b9a33d4646b4545e8b8b115e44084e1a0bdc",
   };
 
   it("do not change after their release", () => {

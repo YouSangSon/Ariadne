@@ -68,6 +68,8 @@ export type CanonicalMemoryRepository = {
       id: number;
       organizationId: string;
       revalidation?: MemoryRevalidation | null;
+      /** Written unchecked: what an undone edit had may name a memory that is gone by now. */
+      restoredRevalidation?: MemoryRevalidation | null;
       expectedRecordDigest?: string;
       kind?: MemoryType;
       title?: string | null;

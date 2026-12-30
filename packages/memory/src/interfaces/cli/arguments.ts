@@ -1,4 +1,8 @@
 import type { ErasureTarget } from "../../application/ports/memory-erasure.js";
+import { RETENTION_KINDS, type RetentionKind } from "../../application/ports/operator-maintenance.js";
+
+/** `archivedCopies` is `archived-copies` on the command line. */
+const RETENTION_NAMES = new Map(RETENTION_KINDS.map((kind) => [kind.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`), kind]));
 
 export type ParsedCliArgs =
   | { command: "help" }
@@ -6,7 +10,7 @@ export type ParsedCliArgs =
   // Without an organization these three cover all of them, which --all has to ask for.
   | { command: "index-check"; organizationId?: string; repair: boolean }
   | { command: "queue"; organizationId?: string; requeue: boolean }
-  | { command: "retention"; organizationId?: string; olderThanDays: number; apply: boolean }
+  | { command: "retention"; organizationId?: string; olderThanDays: number; apply: boolean; only?: RetentionKind }
   | { command: "export"; organizationId: string; userScopeId?: string }
   | {
       command: "pack";
@@ -93,13 +97,16 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   }
 
   if (command === "retention") {
-    const { organizationId, switches, values } = parseOrganizationArgs(rest, ["--apply"], ["--older-than"]);
+    const { organizationId, switches, values } = parseOrganizationArgs(rest, ["--apply"], ["--older-than", "--only"]);
     const period = values.get("--older-than");
     // No default: how long to keep data is the decision of the operator.
     if (!period) throw new Error("Missing required --older-than argument");
     const days = /^([1-9]\d{0,4})d$/.exec(period)?.[1];
     if (!days) throw new Error("--older-than must be a number of days, such as 180d");
-    return { command, organizationId, olderThanDays: Number(days), apply: switches.has("--apply") };
+    const name = values.get("--only");
+    const only = name === undefined ? undefined : RETENTION_NAMES.get(name);
+    if (name !== undefined && !only) throw new Error("--only must be audit-rows, context-packs, archived-copies or goal-runs");
+    return { command, organizationId, olderThanDays: Number(days), apply: switches.has("--apply"), ...(only && { only }) };
   }
 
   if (command === "export") {

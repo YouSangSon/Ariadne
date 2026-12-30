@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eraseMemory } from "../../src/application/usecases/erase-memory.js";
 import type { ErasureTarget } from "../../src/application/ports/memory-erasure.js";
+import { memoryContentDigest } from "../../src/application/tools/memory-revalidation.js";
 import { createAuditLogRepository } from "../../src/infrastructure/postgres/audit-log-repository.js";
 import { createMemoryErasureRepository } from "../../src/infrastructure/postgres/memory-erasure.js";
 import { applyCompaction } from "../../src/application/usecases/apply-compaction.js";
@@ -700,6 +701,72 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
         expect(others).toEqual([]);
         expect(record).toMatchObject({ content: "releases go out on Tuesday" });
         expect(record!.id).not.toBe(id);
+      });
+    }, 30_000);
+
+    it("comes back with the recheck details it had, even when they name a memory that is gone", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const source = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "the source of the limit") });
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "draft") });
+        const current = async () => (await a.repository.getMemoryRecordById(id, organizationId))!;
+        const write = async (content: string, ref: string, dependencies: { memoryId: number; contentDigest: string }[]) => {
+          const record = await current();
+          let archiveId: number | undefined;
+          await a.repository.updateMemoryRecord({
+            id, organizationId, content, summary: null, expectedRecordDigest: record.recordDigest!,
+            revalidation: {
+              schemaVersion: 1,
+              recheck: { method: "Read the source", trigger: "Before use", boundContentDigest: memoryContentDigest({ ...record, content, summary: null }) },
+              sourceObservations: [{ ref, digest: "b".repeat(64) }], dependencies, derivatives: [],
+            },
+          }, async (_record, previous) => { archiveId = previous; });
+          return archiveId!;
+        };
+        await write("the limit is 10", "doc:one", [{ memoryId: source.id, contentDigest: "a".repeat(64) }]);
+        const before = await current();
+        const archiveId = await write("the limit is 20", "doc:two", []);
+        await test.observer.query("DELETE FROM memory_records WHERE id = $1", [source.id]);
+
+        const undo = await unarchiveCompaction({ organizationId, archiveIds: [archiveId], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect(undo.outcomes).toMatchObject([{ status: "restored", restoredRecordId: id }]);
+        const after = await current();
+        expect(after.revalidation).toEqual(before.revalidation);
+        expect(after.revalidationBinding?.bindingMatchesRecord).toBe(true);
+      });
+    }, 30_000);
+
+    it("is kept for the newest 20 edits of a memory, and the oldest of them still comes back", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "text 0") });
+        const other = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "other 0") });
+        await a.repository.updateMemoryRecord({ id: other.id, organizationId, content: "other 1" });
+        for (let edit = 1; edit <= 22; edit += 1) await a.repository.updateMemoryRecord({ id, organizationId, content: `text ${edit}` });
+        const newest = Array.from({ length: 20 }, (_, index) => `text ${index + 2}`);
+        expect(await keptTexts(test)).toEqual(["other 0", ...newest]);
+
+        const { rows } = await test.observer.query<{ id: string }>("SELECT id FROM memory_archive WHERE organization_id = $1 AND content = 'text 2'", [organizationId]);
+        const undo = await unarchiveCompaction({ organizationId, archiveIds: [Number(rows[0]!.id)], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect(undo.outcomes).toMatchObject([{ status: "restored", restoredRecordId: id }]);
+        expect(await a.repository.getMemoryRecordById(id, organizationId)).toMatchObject({ content: "text 2" });
+        expect(await keptTexts(test)).toEqual(["other 0", ...newest.slice(1), "text 22"]);
+      });
+    }, 30_000);
+
+    it("comes back although the index is down, and also after the memory was deleted", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId, vectors } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "keep the old name") });
+        let archiveId: number | undefined;
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "use the new name" }, async (_record, previous) => { archiveId = previous; });
+        await a.repository.archiveMemoryRecord({ id, organizationId });
+        const upsert = vi.spyOn(vectors.index, "upsert").mockRejectedValueOnce(new Error("vector store is down"));
+
+        const undo = await unarchiveCompaction({ organizationId, archiveIds: [archiveId!], actor: "integration-test" }, { ...a, logger: rootLogger });
+        upsert.mockRestore();
+        expect(undo.outcomes).toMatchObject([{ status: "restored", restoredRecordId: id, indexPending: true, previousArchiveId: expect.any(Number) }]);
+        expect(await a.repository.listMemory(scopeRef, { organizationId })).toMatchObject([{ id, content: "keep the old name" }]);
       });
     }, 30_000);
 
@@ -1494,6 +1561,24 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       },
       30_000,
     );
+
+    it.each(["UPDATE memory_records", "SET unarchived_at"])("leaves no text behind when an edit is undone meanwhile, at %s", async (statement) => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId, observer } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "leaked text") });
+        let archiveId: number | undefined;
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "harmless text" }, async (_record, previous) => { archiveId = previous; });
+        let erase: Promise<unknown> | undefined;
+        const undoing = test.actor(poolThatPausesAt(test.poolA, statement, async () => {
+          erase = test.track(run(test, organizationId, { memoryId: id }, true));
+          await Promise.race([delay(500), erase]);
+        }));
+
+        await unarchiveCompaction({ organizationId, archiveIds: [archiveId!], actor: "integration-test" }, { ...undoing, logger: rootLogger });
+        await erase!;
+        expect(await storedText(observer, organizationId)).not.toMatch(/leaked text|harmless text/);
+      });
+    }, 30_000);
 
     it.each([true, false])("waits for a goal iteration that links a memory (already linked: %s)", async (linked) => {
       await withFixture(databaseUrl, async (test) => {

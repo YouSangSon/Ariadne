@@ -99,11 +99,11 @@ async function dispatch(
       return JSON.stringify({ requeued: parsed.requeue, organizations }, null, 2);
     }
     case "retention": {
-      const { olderThanDays, apply } = parsed;
+      const { olderThanDays, apply, only } = parsed;
       const cutoff = await operator.retentionCutoff(olderThanDays);
       const organizations = [];
       for (const organizationId of await organizationsOf(parsed, operator)) {
-        const run = () => applyRetention({ organizationId, cutoff, apply, operator });
+        const run = () => applyRetention({ organizationId, cutoff, apply, only, operator });
         const result = apply
           ? await audited(auditLog, organizationId, "apply_retention", run, ({ deleted }) => ({ olderThanDays, ...deleted }))
           : await run();

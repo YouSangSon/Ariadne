@@ -292,6 +292,11 @@ func TestMCPRefusesACallWithoutTheRoleBeforeTheTransport(t *testing.T) {
 			t.Errorf("%s: got %d %v %s after %d calls", test.body, recorder.Code, recorder.Header(), recorder.Body, executed)
 		}
 	}
+	// Each refused call leaves an audit row, so an oversized batch is refused before its calls are looked at.
+	oversized := "[" + strings.Repeat(deleteCall+",", maxBatchMessages) + deleteCall + "]"
+	if recorder := post(accept, oversized); recorder.Code != http.StatusBadRequest {
+		t.Errorf("batch of %d calls: got %d, want 400", maxBatchMessages+1, recorder.Code)
+	}
 	for _, body := range []string{
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"no_such_tool"}}`,
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call"}`, read,
