@@ -119,7 +119,7 @@ The model's commands and the check run in a sandbox. They cannot read your home,
 - Processes still running in the folder of an attempt are ended before the check, so that a server the model left cannot answer it. A process with a terminal is not ended; the task stops and names it. An editor that has `ariadne-copies/` open can be ended. Processes are found with `lsof`; without it, or if a process moved to another folder, one can remain.
 - Tools installed in your home, other than the running Node and its global packages, cannot be read. A Node that shares libraries with its installation, such as one from conda, may not start. A check that needs such a tool already fails before the fix.
 - This is not a boundary against a malicious repository. It guards against model mistakes and against a check that was worked around.
-- It was tested on macOS. It was not tested with the real sandbox on Linux.
+- It was tested on macOS. It was not tested with the real sandbox on Linux. With `srt` 0.0.84 on the `PATH`, `node --test tests/change-task.test.mjs` also checks in the real sandbox that a check cannot read the home folder or the repository, write outside its folders or reach the network. Without it that test is skipped.
 
 The states are the same as for a report. For `unknown`, `resume` ends the remaining model process and goes on. `stale` means that `change.patch` changed after completion, and `resume` restores the patch that was checked. The records and the log of the model's commands stay in `<workspace>/.ariadne-task/`. The copies are made in `<workspace>/ariadne-copies/` and removed after use; `resume` removes what a killed run left there.
 
@@ -143,6 +143,34 @@ node /path/to/Ariadne/bin/Ariadne.mjs memory init --project my-project --organiz
 ```
 
 This writes an MCP server wrapper and session start and end hook scripts into the target repository's `.akasha/`. The wrappers point at this Ariadne installation and its root `.env`, while relative reads resolve from the target repository. Credentials are read at run time; their values are never written into the generated configuration.
+
+## Company networks and outside hosts
+
+These are the outside hosts that the product itself contacts. The URLs that you set for PostgreSQL, Qdrant or a gateway come on top.
+
+| When | Host | What is sent |
+| --- | --- | --- |
+| `git clone`, `git pull` | `github.com` | Requests for the source |
+| `npm run setup`, installing `srt` | `registry.npmjs.org` | Package names and versions |
+| `npm run verify` | `registry.npmjs.org` | Package names and versions, for the audit |
+| `task` | The hosts of Claude Code, mainly `api.anthropic.com` | The goal and the sources, or the files that the model opens |
+| Memory with `EMBEDDING_PROVIDER=transformers` (default) | `huggingface.co` and the download hosts it redirects to, on first use | The model name. Your text stays on the computer |
+| Memory with Docker Compose | `registry-1.docker.io`, `auth.docker.io` and [Docker's download hosts](https://docs.docker.com/desktop/setup/allow-list/) for the images; `deb.debian.org` and `registry.npmjs.org` for the image of the service | Image and package names and versions |
+| Memory with `EMBEDDING_PROVIDER=openai` | `api.openai.com` | Memory text and search queries |
+| `code reflect` with an `anthropic:` or `openai:` model | `api.anthropic.com` or `api.openai.com` | The facts to summarize, with secrets redacted. The default is Ollama on this computer |
+
+Claude Code has its own [list of hosts](https://code.claude.com/docs/en/network-config#network-access-requirements), including sign-in and telemetry.
+
+**`task` behind a proxy.** Set the variables in the shell that starts `task`. Only the model program gets them: `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (also in lowercase), `NODE_EXTRA_CA_CERTS`, `CLAUDE_CODE_CERT_STORE`, `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY` (the path of the key file) and `ANTHROPIC_BASE_URL`.
+
+- API keys, tokens and the passphrase of a client key are not passed on. Sign in to Claude Code instead. A gateway that needs its own token does not work with `task`.
+- With `ANTHROPIC_BASE_URL` set, the model requests, and with them the sources, go to that address. Use only an address that you trust with your Claude Code sign-in.
+- The check does not get these variables. With `--repo`, commands that the model runs may read them, so do not put a password in the proxy address or in `ANTHROPIC_BASE_URL`.
+- Use the address of the company proxy itself. A proxy that listens on this computer (`127.0.0.1`) also takes requests from the model's commands and from the check, which may reach local services, and so opens the outside network to them.
+
+**Other commands behind a proxy.** `npm` and `git` read their own proxy settings. For the memory service and `code reflect`, Node.js uses the proxy variables only with [`NODE_USE_ENV_PROXY=1`](https://nodejs.org/api/cli.html#node_use_env_proxy1). Put local services in `NO_PROXY`, for example `localhost,127.0.0.1`. For a company certificate, set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
+
+**Without internet access.** Run the memory service once on a connected computer, so that the model is downloaded, then copy `packages/memory/node_modules/@huggingface/transformers/.cache` to the same place on the other computer. `npm run setup` reinstalls that folder, so copy the cache again after it. For Docker Compose, follow [Installing without internet](../packages/memory/docs/deployment.md#installing-without-internet).
 
 ## Connect agent clients
 
@@ -245,9 +273,66 @@ node scripts/verify.mjs
 node scripts/install.mjs
 ```
 
-The installed version is recorded in `manifest.json` and in the project `AGENTS.md` marker (`<!-- harness:begin v0.1.0 -->`). Even without `--global-pointer`, `install.mjs` updates the global marker blocks it added earlier and removes files that the new version no longer has. It does not bring back a block you deleted, and it leaves and lists a block you edited. Write your own global rules outside the block. The first update of an installation that did not record file hashes cannot recognize edited files and blocks and overwrites them, so move your edits first. With more than one install prefix, the Codex global block has the same text for each, so an installation cannot tell whose block it is.
+The installed version is recorded in `manifest.json` and in the project `AGENTS.md` marker (`<!-- harness:begin v0.1.0 -->`). Even without `--global-pointer`, `install.mjs` updates the global marker blocks it added earlier and removes files that the new version no longer has. It does not bring back a block you deleted, and it leaves and lists a block you edited. Write your own global rules outside the block. An installation that did not record file hashes cannot recognize edited files. Its first update copies every file that it replaces or removes to `backup/files/` in the prefix and lists the copies. If a copy with other content is already there, it stays, and the new copy goes to a new folder such as `backup/files.2/`. Edits inside a global block are still overwritten there, so move them first. With more than one install prefix, the Codex global block has the same text for each, so an installation cannot tell whose block it is.
 
 Run `adapt-apply.mjs --target <project>` again for each project to move its marker block to the new version. Without `--verify-cmd` it keeps the saved verification command.
+
+### Go back to an earlier version
+
+Before an update, write down the commit (`git rev-parse HEAD`) and [back up](#data-preservation-and-recovery) the memory database and `.parallax`. To go back:
+
+1. Stop the memory service, its worker and the agent sessions that use Ariadne.
+2. Return to the commit and build it:
+
+   ```sh
+   cd /path/to/Ariadne
+   git checkout <commit>
+   npm run setup
+   node scripts/verify.mjs
+   ```
+
+3. If you installed the shared rules, run `node scripts/install.mjs` again. Run `adapt-apply.mjs` again for each project.
+4. Check the data. A newer version may have changed its format, and nothing converts it back:
+
+| Data | What an older version does | How to go on |
+| --- | --- | --- |
+| Memory database | `memory migrate` refuses a newer schema and names both versions | [Restore](../packages/memory/docs/deployment.md#disaster-recovery) the backup from before the update. Memories stored since then are only in the newer database |
+| `.parallax/impact.db` | It refuses to write to a newer schema and names both versions | Use the [copy made before the upgrade](../packages/code/docs/operations.md#copy-before-a-schema-upgrade) |
+| `task` folder | It refuses records with a newer version number and changes nothing | Finish the task with the newer version, or start a new one |
+
+`git switch main` returns to the current version.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | The command ran, but the result is not a success: a check failed, a task did not complete, a file could not be written |
+| `2` | The command was used wrongly or could not start: unknown command or option, missing value, missing build, Node.js too old |
+| `128` + signal number | A signal ended the command that was started |
+
+A failed command writes the reason to stderr. These commands differ:
+
+| Command | Difference |
+| --- | --- |
+| `setup`, `verify` | When `npm` fails, its exit code is passed on. A missing `npm` gives `1` and a Node.js stack trace |
+| `code` | `1` also means that `analyze` found affected files. Every error is `2`. See the [code CLI reference](../packages/code/docs/cli-reference.md#exit-codes) |
+| `ontology`, `eval`, `skills` | Every error is `2` |
+| `context` | Every error is `1`, also a wrong option, but a `--root` that is not a folder gives `2`. An unknown `--budget` is read as `standard` |
+| `task` | `1` when the task ended as `blocked`, `stopped` or `stale`. `2` when it was refused |
+
+## Public interface and versions
+
+No version has been released yet. From the first release on, version numbers follow [Semantic Versioning](https://semver.org/). While the major version is 0, any release may contain an incompatible change; the changelog names it and says what to do.
+
+These parts are public:
+
+- the commands and options in `node bin/Ariadne.mjs --help`, and the exit codes above
+- the fields of the JSON that `task`, `eval`, `ontology` and `skills` print
+- the [commands](../packages/code/docs/cli-reference.md), [MCP tools](../packages/code/docs/mcp.md) and [report format](../packages/code/docs/report-schema.md) of the code analysis
+- the [HTTP and MCP contract](../packages/memory/CONTRACTS.md) and the [environment variables](../packages/memory/docs/configuration.md) of the memory service
+
+Everything else can change in any version: the wording of messages, files that are imported from the source, `runtime/`, `contracts/`, and the format of the databases, `.ariadne-task/` and `manifest.json`.
 
 ## Remove
 
@@ -280,11 +365,12 @@ After a project removal, a clean `git status` is the expected result.
 
 ## Dependency update PRs
 
-`.github/dependabot.yml` opens weekly update PRs for npm (`packages/memory`, `packages/code`), Go (`runtime/go`), Cargo (`runtime/rust`) and GitHub Actions. Minor and patch updates are grouped into one PR per ecosystem; majors open separately. A PR that touches a pinned contract finishes these steps in the same PR.
+`.github/dependabot.yml` opens weekly update PRs for npm (`packages/memory`, `packages/code`), Go (`runtime/go`), Cargo (`runtime/rust`) and GitHub Actions. You raise the container images of the memory service by hand. Minor and patch updates are grouped into one PR per ecosystem; majors open separately. A PR that touches a pinned contract finishes these steps in the same PR.
 
 - **Every update PR:** the Verify `commit-req-invariant` passes commits that carry `Signed-off-by: dependabot[bot] <support@github.com>` without a `REQ:` line. Do not edit bot commits. Human commits added to the same PR need a `REQ:` line. Verify also reads the latest 20 commits on main, so keep the sign-off line in a squash merge message or add `REQ: none (dependency update)`. Do not use GitHub's Update branch button: it creates a merge commit without a REQ line and fails Verify. For a PR with only bot commits, comment `@dependabot rebase`; for a PR with added human commits, rebase it yourself and push with `--force-with-lease`.
 - **Memory npm:** the SHA-256 of `packages/memory/package-lock.json` is part of the provenance in the Memory `http`, `mcp` and `oauth` goldens, so Verify fails. Run the three generators with `--check`; if only the hash line differs, update with `--write`. If other lines changed, Node behavior changed: review the Go implementation and the matching README together. The commands are in `contracts/memory/*-node-v1/README.md`.
 - **Go:** when `golang.org/x/text` changes, also update the version URL in `contracts/ontology/unicode-17/license-provenance.json`. First check that the new version's license text matches the recorded hash. A Go test fails when the URL does not match.
+- **Images:** an update PR changes only the Dockerfile or the Compose files. Change the same image in `.github/workflows/memory.yml` in that PR, so that CI tests what is shipped. Raise Qdrant together with `@qdrant/js-client-rest`. A new major version of PostgreSQL cannot read the data folder of the old one: [upgrade the data](https://www.postgresql.org/docs/current/upgrading.html) first.
 - **Security updates:** vulnerability alerts and security update PRs open only after Dependabot alerts and security updates are enabled in the repository settings. This file only schedules regular version updates.
 
 ## Working with several sessions

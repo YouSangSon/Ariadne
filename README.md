@@ -244,6 +244,7 @@ node scripts/verify.mjs                 # 패키지 의존성 없이 코어 소�
 | [기억 재확인과 정정 영향](docs/memory-reuse.md) | 재확인 메타데이터, 정정 영향 조회, 기억 하나의 효용 비교 |
 | [스킬 선택과 실행 비교](docs/harness-engineering-adoption.md) | 선택형 스킬 로딩, 기록 기반 비교, 참고한 외부 저장소 |
 | [실험용 Go·Rust 런타임](docs/native-runtimes.md) | native 검사 명령, 실험용 Go CLI, 체크아웃용 Go 런처 |
+| [엔터프라이즈 준비 상태](docs/enterprise-readiness.md) | 도입 전에 확인할 기준, 공개 출처, 지금 상태와 남은 것 |
 | [제품 방향](docs/product-direction.md) | 목표·책임·다음 구현 순서 |
 | [평가 도구](evaluation/README.md) | 제어군 검사와 기록 비교 입력 형식 |
 

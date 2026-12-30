@@ -244,6 +244,7 @@ Local checks, remote CI and production operation are separate evidence. API prot
 | [Memory revalidation and correction impact](docs/memory-reuse.en.md) | Revalidation metadata, correction impact queries, utility of a single memory |
 | [Skill selection and run comparison](docs/harness-engineering-adoption.en.md) | Selective skill loading, recorded-run comparison, external repositories referenced |
 | [Experimental Go and Rust runtimes](docs/native-runtimes.en.md) | Native gate commands, the experimental Go CLI, the checkout Go launcher |
+| [Enterprise readiness](docs/enterprise-readiness.en.md) | What to check before adoption, public sources, where Ariadne stands and what is left |
 | [Product direction](docs/product-direction.en.md) | Goals, responsibilities and next implementation steps |
 | [Evaluation tools](evaluation/README.md) | Control checks and the recorded-run input format (Korean) |
 
