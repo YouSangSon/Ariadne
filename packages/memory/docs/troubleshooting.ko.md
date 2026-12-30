@@ -176,22 +176,21 @@ Postgres에 연결할 수 없습니다:
 
 ### Unarchive 복원 후 검색에 안 보임
 
-Unarchive는 새 `memory_records` 행 생성 (원본과 다른 id). 컨텐츠 / scope
+Compaction으로 보관된 기억의 unarchive는 새 `memory_records` 행 생성 (원본과 다른 id).
+수정 전 사본만 원래 기억으로 돌아갑니다. 컨텐츠 / scope
 검색은 작동; *원본* id 검색은 못 찾음. unarchive 응답의 `sourceRecordId` 로
 old → new 매핑.
 
 ### `memory_archive` 가 무한 증가
 
-기본 retention 없음. sweep 추가:
+요청하기 전에는 오래된 행을 지우지 않습니다. 보존 명령을 타이머로 실행하세요.
 
-```sql
-DELETE FROM memory_archive
-WHERE archived_at < NOW() - INTERVAL '180 days'
-  AND qdrant_status = 'deleted';
+```bash
+node --env-file=.env dist/src/cli.js retention --older-than 180d --all --apply
 ```
 
-(`qdrant_status != 'deleted'` 인 행은 삭제 금지 — sweeper가 아직 정리 안 한
-orphan vector의 source-of-truth 보유.)
+벡터가 아직 지워지지 않은 행은 남깁니다. `--apply` 가 없으면 세기만 합니다.
+[오래된 행 삭제](operations.ko.md#오래된-행-삭제)를 보세요.
 
 ## 빌드 / 테스트 이슈
 

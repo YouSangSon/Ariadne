@@ -188,24 +188,21 @@ you've reviewed the plan. See [operations.md §Compaction](operations.md#compact
 
 ### Restored unarchive doesn't show in search
 
-Unarchive creates a NEW `memory_records` row (different id from the
-original). Searches by content / scope work; searches by the *original*
+Unarchive of a compacted memory creates a NEW `memory_records` row (different id from the
+original). Only the copy of an edit goes back into its own memory. Searches by content / scope work; searches by the *original*
 id won't find it. Use `sourceRecordId` from the unarchive response to
 map old → new.
 
 ### `memory_archive` keeps growing unbounded
 
-There's no built-in retention. Add a sweep:
+Nothing is deleted by age until you ask for it. Run the retention command on a timer:
 
-```sql
-DELETE FROM memory_archive
-WHERE archived_at < NOW() - INTERVAL '180 days'
-  AND qdrant_status = 'deleted';
+```bash
+node --env-file=.env dist/src/cli.js retention --older-than 180d --all --apply
 ```
 
-(Don't delete rows where `qdrant_status != 'deleted'` — those still
-hold the source-of-truth for orphan vectors the sweeper hasn't cleaned
-yet.)
+It keeps rows whose vector is not deleted yet. Without `--apply` it only counts. See
+[Delete old rows](operations.md#delete-old-rows).
 
 ## Build / test issues
 

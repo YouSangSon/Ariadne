@@ -57,13 +57,14 @@ Failure modes:
 | Status | Reason |
 |---|---|
 | 400 | The input is not valid. The message says what to change |
-| 401 | Missing / unknown / wrong-format `Authorization` header |
-| 403 | Token bound to a different org than body / header asks for, OAuth token lacks the required scope (`insufficient_scope`), or `userScopeId` belongs to another user |
+| 401 | Missing / unknown / wrong-format `Authorization` header. `WWW-Authenticate` says how to sign in, with `error="invalid_token"` when a token was sent |
+| 403 | Token bound to a different org than body / header asks for, the scope or role of the token does not cover the call (`insufficient_scope`, also on `/mcp`), or `userScopeId` belongs to another user |
 | 404 | The goal run is missing or already closed |
 | 409 | The memory changed since you read its `expectedRecordDigest` |
+| 413 | The request body is larger than 1 MB |
 | 429 | Per-token rate limit exhausted |
 | 500 | A failure that you cannot correct. The message is always `internal server error`; the reason is in the server log. MCP tools over HTTP answer with the same text |
-| 503 | The keys that check OAuth tokens could not be loaded, `/readyz` could not reach Postgres (see health section), another write kept the memory busy for longer than `PG_LOCK_TIMEOUT_MS`, or a write waited 30 seconds for other writes. In all cases but `/readyz` nothing was changed; try again after `Retry-After` seconds |
+| 503 | The keys that check OAuth tokens could not be loaded, `/readyz` found no usable database (see health section), `MAX_TOOL_CALLS_IN_PROGRESS` tool calls were already running, no database connection became free in time, another write kept the memory busy for longer than `PG_LOCK_TIMEOUT_MS`, or a write waited 30 seconds for other writes. Try again after `Retry-After` seconds. Except when a call ran out of database connections, nothing was changed |
 
 ## Response shapes
 
@@ -74,8 +75,27 @@ All HTTP responses use a consistent envelope:
 { "success": true,  "data": <ToolResult> }
 
 // Failure:
-{ "success": false, "error": { "message": "<human-readable>" } }
+{ "success": false, "error": { "code": "<stable code>", "message": "<human-readable>" } }
 ```
+
+Let a program decide by `code`, not by `message`, which may change:
+
+| Code | Status |
+|---|---|
+| `invalid_request` | 400 |
+| `unauthorized` | 401 |
+| `insufficient_scope` | 403, the token needs another scope or role |
+| `forbidden` | 403, any other reason |
+| `not_found` | 404 |
+| `conflict` | 409 |
+| `payload_too_large` | 413 |
+| `rate_limited` | 429 |
+| `internal_error` | 500 |
+| `busy` | 503, try again after `Retry-After` seconds |
+| `unavailable` | 503, a service that the server needs did not answer |
+
+Every answer has an `x-request-id` header. The server log and the audit log hold the
+same ID.
 
 MCP responses use the SDK's native shape — no envelope.
 
@@ -182,6 +202,11 @@ curl -X POST http://localhost:8787/v1/memory \
     "content": "We decided to use Postgres for canonical persistence"
   }'
 ```
+
+Saving the same text again returns the `memoryId` of the active memory that is already
+there, so a repeated request is safe. The scope, project, kind and source must be the
+same too. A memory that was edited, tagged, given another importance, rechecked or
+saved in a goal run since does not count, and the save adds a new one.
 
 Errors: `SecretDetectedError` (400) when content contains scrubbed patterns
 (provider API keys, PEM blocks, bearer/JWT tokens, credentialed database URLs).
@@ -540,6 +565,7 @@ type UpdateMemoryInput = {
 type UpdateMemoryResult = {
   ok: true;
   updated: boolean;
+  previousArchiveId?: number;    // the text before this edit; give it to unarchive_memory to undo the edit
   indexPending?: true;           // saved; vector search finds the change after the ingest sweeper ran
   memory?: MemoryRecord;
 };
@@ -554,6 +580,12 @@ text does not stay there. To keep your own summary, send it along. Production wr
 Searchable edits commit a pending ingest job with the canonical change before
 chunking or vector writes. When indexing fails, the change stays saved and the
 answer has `indexPending: true`; the ingest sweeper indexes it later.
+
+An edit of the kind, title, content, summary, importance or durability keeps the old
+values in `memory_archive`, and `previousArchiveId` names that copy. Each memory keeps the
+copies of its last 20 edits. An edit that changes nothing, or that only replaces tags, has
+no copy. Neither has an edit of a text with a credential, so the credential does not stay
+there.
 
 Archived records remove vectors by organization and record ID without embedding.
 Changing durability back to `durable` or `ephemeral` indexes the latest body.
@@ -680,7 +712,7 @@ type UnarchiveMemoryInput = {
 type UnarchiveMemoryResult = {
   ok: true;
   outcomes: Array<
-    | { archiveId: number; status: "restored"; restoredRecordId: number; sourceRecordId: number; chunkCount: number; indexPending?: boolean }
+    | { archiveId: number; status: "restored"; restoredRecordId: number; sourceRecordId: number; chunkCount: number; indexPending?: boolean; previousArchiveId?: number }
     | { archiveId: number; status: "skipped"; reason: string }
     | { archiveId: number; status: "failed"; error: string }
   >;
@@ -699,7 +731,12 @@ Skip reasons:
 - `pre_p19.1_archive_missing_source_id` — archive predates the source_id
   capture; manual recovery only
 
-The restored record gets a fresh BIGSERIAL id; the response maps it to
+The copy of an edit goes back into its own memory, with the `revalidation` it had: the id
+and the tags stay, and `previousArchiveId` names the text that this undo replaced. A memory
+that was deleted since is active again. If that memory was compacted since, the copy comes
+back as a new record, like every other archive.
+
+Any other restored record gets a fresh BIGSERIAL id; the response maps it to
 the original via `sourceRecordId` so callers can update references. Restoration,
 its retry job, and the archive's unarchived marker commit together. Concurrent
 requests reread the archive under a lock, so only one restores it. If indexing
@@ -719,6 +756,9 @@ type ListAuditLogInput = {
   actor?: string;
   memoryId?: number;             // calls that read or changed this memory
   beforeId?: number;             // older entries: the last id of the page before
+  outcome?: "ok" | "error";
+  since?: string;                // from this time on, such as "2026-12-30T00:00:00Z"
+  until?: string;                // before this time
 };
 
 type ListAuditLogResult = {
@@ -755,6 +795,8 @@ HTTP: `POST /v1/audit/list`
 
 Read-only. Org-scoped by token binding; entries from other orgs never leak.
 
+- `since` and `until` need an offset, `Z` or one such as `+09:00`. To copy the log to
+  another system, see [Send the audit log to another system](operations.md#send-the-audit-log-to-another-system).
 - `actor` is `oauth:<subject>` or `token:<first 12 digits of the SHA-256 of the
   token>`. Print the second one with
   `printf %s "$TOKEN" | shasum -a 256 | cut -c1-12`. Calls without a credential
@@ -1012,7 +1054,8 @@ looping on approaches that already failed.
 
 ### `GET /healthz` — liveness
 
-Unauthenticated. Always 200 once the process is up. No dependency check.
+Unauthenticated. Always 200 once the process is up, with the running `version`. No
+dependency check.
 
 ### `GET /readyz` — readiness
 
@@ -1020,8 +1063,8 @@ Unauthenticated. Probes live dependencies and returns:
 
 - **200** with each probe's status. `status` is `ok`, or `degraded` when Qdrant
   or OpenAI is unreachable: memories are still saved and searched as text
-- **503** with the same envelope when Postgres is unreachable (drains a
-  load balancer or fails a Kubernetes readiness check)
+- **503** with each probe's status when Postgres is unreachable or its schema does not
+  fit this build (drains a load balancer or fails a Kubernetes readiness check)
 
 The reason of a failure is in the server log as `readyz.failed`, because this
 route needs no token.
@@ -1032,13 +1075,17 @@ probes automatically:
 | Probe | Check | Always active? |
 |---|---|---|
 | `postgres` | `SELECT 1` | Yes |
+| `schema` | The server opened the database, which migrates an older schema. Fails while a migration runs and when a newer build migrated the database: install that build again. A server that is already open stays ready when a newer build migrates | Yes |
 | `qdrant` | `GET /healthz` on the Qdrant host | Only when `VECTOR_BACKEND=qdrant` |
-| `openai` | `GET /v1/models` with your API key | Only when `EMBEDDING_PROVIDER=openai` |
+| `openai` | `GET /models` below `OPENAI_BASE_URL` (default `https://api.openai.com/v1`) with your API key | Only when `EMBEDDING_PROVIDER=openai` |
 
 The OpenAI probe is skipped for `transformers` and `local` providers — those
 deployments have no API key and must not fail readiness on that account.
 The Qdrant probe is skipped for `VECTOR_BACKEND=pgvector` deployments because
 vectors live in Postgres in that mode.
+
+Each probe gives up after 800 ms, because Kubernetes waits 1 second by default
+(`timeoutSeconds`).
 
 Use this for Kubernetes readiness probes, Docker `HEALTHCHECK`, or external
 uptime monitors. The `/healthz` endpoint remains the unconditional liveness
@@ -1051,15 +1098,20 @@ Unauthenticated. Returns `text/plain; version=0.0.4` for Prometheus scraping.
 Emitted HTTP metrics:
 
 - `akasha_http_requests_total{method,route,status}` — request counter.
-- `akasha_http_request_duration_seconds_count{method,route,status}` — request
-  duration sample count.
-- `akasha_http_request_duration_seconds_sum{method,route,status}` — cumulative
-  request duration.
+- `akasha_http_request_duration_seconds`: histogram of the request duration, with
+  `_bucket{method,route,status,le}`, `_count` and `_sum`. The limits are the ones that
+  OpenTelemetry recommends for `http.server.request.duration`. For the 95th percentile:
+  `histogram_quantile(0.95, sum by (le) (rate(akasha_http_request_duration_seconds_bucket[5m])))`.
+- `akasha_tool_calls_in_progress`: tool calls that count against
+  `MAX_TOOL_CALLS_IN_PROGRESS`.
+- `akasha_dependency_call_duration_seconds`: histogram of the calls to PostgreSQL, the
+  vector store and the embedding provider, with `_bucket{dependency,outcome,le}`, `_count`
+  and `_sum`. See [Metrics](operations.md#metrics).
 
 Emitted background sweeper metrics (only after a loop tick has run):
 
 - `akasha_tool_calls_total{tool,outcome}` — tool calls that ended `ok`, `error` or
-  `denied`.
+  `denied`, or were refused as `busy` above `MAX_TOOL_CALLS_IN_PROGRESS`.
 - `akasha_audit_write_failures_total` — audit rows that could not be written.
 - `akasha_sweeper_ticks_total{worker,status}` — compaction/ingest sweeper tick
   counter.

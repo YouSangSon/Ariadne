@@ -82,12 +82,16 @@ handlers and use cases consume the interface, not the implementation.
 ### Migrations
 
 SQL files live in `src/db/migrations/NNN_*.sql`. Current migration files span
-`001-016`; the next migration should be `017_*.sql`. Future schema changes
+`001-018`; the next migration should be `019_*.sql`. Future schema changes
 append the next unused number after the current range, add the filename to
 `MIGRATION_FILES` in `src/infrastructure/postgres/migrate.ts`, and add the embedded snapshot string
 for production fallbacks. All migrations must be idempotent
 (`CREATE … IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`) and safe to run on
-populated databases.
+populated databases. Never edit a released migration file: databases have already run
+it. Add a new file, and its SHA-256 to `RELEASED` in `tests/db/migrate.test.ts`.
+
+A release only adds to the schema. Drop or rename a column in a later release than
+the one that stops using it, and name every exception in the changelog.
 
 `runMigrations` serializes cooperating migration calls in the same database with
 a stable two-integer advisory transaction lock. It submits the lock and all SQL

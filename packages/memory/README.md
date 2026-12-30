@@ -116,7 +116,9 @@ depends on your configuration, backups, and workload checks:
   audit failures are logged. Configurable per-token HTTP limits are process-local.
 - **Dual MCP transports plus JSON HTTP.** MCP clients can use stdio or
   Streamable HTTP at `POST /mcp`; scripts and non-MCP clients can keep using
-  JSON HTTP under `/v1/*`.
+  JSON HTTP under `/v1/*`. The server speaks MCP versions 2025-11-25, 2025-06-18,
+  2025-03-26, 2024-11-05 and 2024-10-07. A client of 2026-07-28 works when it can fall
+  back to `initialize`, as that version describes.
 - **Memory governance UI.** Operators can review, edit, tag, and archive
   records from the static `/admin/memory` shell while all data calls still go
   through the authenticated `/v1/*` API.
@@ -160,7 +162,7 @@ the connected client advertises those capabilities.
 | `update_memory` | Edit one canonical record and refresh its vector state | `POST /v1/memory/update` |
 | `delete_memory` | Governance archive of one record plus vector cleanup | `POST /v1/memory/delete` |
 | `tag_memory` | Replace governance tags on one record | `POST /v1/memory/tag` |
-| `unarchive_memory` | Restore archived records for forensic recovery | `POST /v1/memory/unarchive` |
+| `unarchive_memory` | Restore archived records, or undo an edit | `POST /v1/memory/unarchive` |
 | `list_audit_log` | Read the audit trail for compliance / debugging | `POST /v1/audit/list` |
 | `start_goal_run` | Start a persistent objective with optional termination criteria | `POST /v1/goal-run/start` |
 | `record_iteration` | Append an attempt/outcome and optionally pin linked memories | `POST /v1/goal-run/iteration` |

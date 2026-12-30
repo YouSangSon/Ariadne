@@ -78,12 +78,17 @@ repository 인터페이스는 `src/application/ports/`에 있습니다. 예를 �
 ### 마이그레이션
 
 SQL 파일은 `src/db/migrations/NNN_*.sql` 에 있습니다. 현재 마이그레이션 파일은
-`001-016` 범위이며, 다음 마이그레이션은 `017_*.sql` 이어야 합니다. 이후 schema
+`001-018` 범위이며, 다음 마이그레이션은 `019_*.sql` 이어야 합니다. 이후 schema
 변경은 현재 범위 뒤의 다음 미사용 번호를 붙이고,
 `src/infrastructure/postgres/migrate.ts` 의 `MIGRATION_FILES` 배열과 production
 fallback용 임베디드 SQL 문자열에도 추가하세요.
 모든 마이그레이션은 idempotent (`CREATE … IF NOT EXISTS`,
 `ADD COLUMN IF NOT EXISTS`) 이고, 이미 데이터가 있는 DB에서도 안전해야 합니다.
+릴리스한 마이그레이션 파일은 고치지 마세요. 이미 실행한 DB가 있습니다. 새 파일을 만들고 그
+SHA-256을 `tests/db/migrate.test.ts` 의 `RELEASED` 에 추가하세요.
+
+릴리스 하나에서는 스키마에 더하기만 합니다. 열을 지우거나 이름을 바꾸는 일은 그 열을 더 쓰지 않게 된
+릴리스보다 뒤에 하고, 예외는 모두 변경 기록에 적으세요.
 
 ## Pull Request 워크플로
 

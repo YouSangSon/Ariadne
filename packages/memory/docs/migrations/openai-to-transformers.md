@@ -67,7 +67,7 @@ vectors can be written. (For the inverse path A → 1536-dim, swap the size.)
 ```bash
 # Set these from your .env:
 QDRANT_URL=${QDRANT_URL:-http://localhost:6333}
-QDRANT_API_KEY=${QDRANT_API_KEY:-local-qdrant-key}
+QDRANT_API_KEY=${QDRANT_API_KEY:?set it in .env}
 QDRANT_COLLECTION_NAME=${QDRANT_COLLECTION_NAME:-memory_chunks_v1}
 
 # Delete the old collection (drops all Qdrant points — Postgres untouched).
@@ -104,7 +104,7 @@ EMBEDDING_PROVIDER=transformers
 
 ```bash
 git pull
-npm install   # picks up @huggingface/transformers (~50MB onnxruntime-node)
+npm ci        # picks up @huggingface/transformers (~50MB onnxruntime-node)
 npm run build
 ```
 
@@ -119,7 +119,8 @@ npm run start:server
 The first call to any tool that writes a memory (e.g. `add_memory` or
 `reindex_memory`) triggers a one-time download of the
 `Xenova/all-MiniLM-L6-v2` model (~22MB) into
-`~/.cache/huggingface/hub/`. Subsequent calls hit the cached model.
+`node_modules/@huggingface/transformers/.cache/` (with Compose, the `model_cache`
+volume). Subsequent calls hit the cached model.
 
 ### Step 6 — Reindex existing memories
 
@@ -128,7 +129,10 @@ need to re-embed it under the new model and write the new vectors into the
 recreated Qdrant collection.
 
 ```bash
-# Via the CLI:
+# Every organization and project at once:
+node dist/src/cli.js reindex --all
+
+# One project, via the CLI:
 node dist/src/cli.js reindex --project my-project --organization-id default
 
 # Or via the MCP tool:

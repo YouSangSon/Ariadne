@@ -208,6 +208,8 @@ unarchiveCompaction (src/application/usecases/unarchive-compaction.ts)
   ├─ findArchiveByIds         (org-scoped)
   ├─ for each archive row:
   │    ├─ skip if already_unarchived / org mismatch / missing source_id
+  │    ├─ copy of an edit whose memory is still there: updateMemoryRecord on that
+  │    │  memory, which keeps the current text as a new copy; otherwise:
   │    ├─ restoreToCanonical  (INSERT memory_records preserving original
   │    │                       timestamps + source_id; new BIGSERIAL id)
   │    ├─ chunkText + insertChunks
@@ -298,8 +300,8 @@ goal_run_id FK        iteration_count          created_at
                       closed_at
 ```
 
-Migrations live in `src/db/migrations/`. The current range is `001-016`;
-the runner applies `001` through `016` on bootstrap (each is idempotent,
+Migrations live in `src/db/migrations/`. The current range is `001-018`;
+the runner applies `001` through `018` on bootstrap (each is idempotent,
 `CREATE … IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`).
 The source of truth is `MIGRATION_FILES` plus the mirrored
 `embeddedPostgresMigrationSql` fallback in `src/infrastructure/postgres/migrate.ts`; the older
@@ -323,6 +325,10 @@ keep `/metrics` background queue backlog gauges from scanning historical
 `016_memory_revalidation.sql` adds inert JSONB revalidation snapshots to canonical
 and physical archive rows. Record-digest checks protect metadata edits; external
 source freshness remains unknown. See [the API contract](api-reference.md#reported-recheck-metadata).
+`017_identical_memory_index.sql` indexes the content of a scope, which every save looks up
+to find an identical memory.
+`018_edited_memory_copies.sql` lets `memory_archive` hold the text before an edit. Such a
+row has the reason `edited` and no compaction run.
 
 ## Multi-tenancy
 

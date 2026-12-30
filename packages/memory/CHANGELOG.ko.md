@@ -8,6 +8,59 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 
 ## [Unreleased]
 
+### 추가
+
+- 잘못 고친 기억을 되돌릴 수 있습니다. `update_memory`가 이전 글을 남기고
+  `previousArchiveId`로 답하며, `unarchive_memory`가 그 글을 같은 기억에 되돌립니다.
+  기억마다 최근 수정 20번의 이전 글이 `retention`이나 `erase`가 지울 때까지 남습니다.
+  업그레이드하면 마이그레이션 `018`이 적용됩니다.
+- `reindex --all` 이 모든 조직, 프로젝트, 사용자의 벡터를 다시 만듭니다.
+- `index-check` 가 Qdrant나 pgvector의 벡터를 데이터베이스와
+  비교합니다. 차이가 있으면 1로 끝나고, `--repair` 로 고칩니다.
+- `queue` 가 시도 횟수를 다 쓴 색인 작업을 보여 주고,
+  `queue --requeue` 가 시도 횟수를 초기화해 다시 실행할 차례로 바꿉니다.
+- `retention --older-than <N>d` 가 오래된 감사 행, context
+  pack, 정리된 보관 행, 끝난 goal run을 세고, `--apply` 로 지웁니다. `--only` 로 이 중
+  하나만 고릅니다.
+- `export --organization-id <id> [--user <id>]` 가
+  저장된 데이터를 JSON Lines로 씁니다.
+- `list_audit_log` 를 `outcome` 과 시각(`since`, `until`)으로 거를 수 있습니다.
+  감사 기록을 다른 시스템으로 복사하는 방법은 `docs/operations.ko.md` 에 있습니다.
+- `--help` 가 memory CLI의 모든 명령을 보여 줍니다.
+- 테이블을 바꾸거나 감사 기록을 고칠 수 없는 데이터베이스 사용자로 서비스를 돌릴 수
+  있습니다. SQL은 `docs/security.ko.md`에 있습니다. 이런 사용자를 쓰면
+  업그레이드 전마다 `MIGRATION_DATABASE_URL`에 테이블 소유자를 넣고
+  migrate 명령을 실행하세요.
+- 다른 컴퓨터의 PostgreSQL이나 Qdrant에 암호화 없이 접속하면 서버와
+  migrate 명령이 시작할 때 경고합니다.
+- `/readyz` 에 `schema` 검사가 생겼습니다. 더 새로운 빌드가 데이터베이스를
+  마이그레이션했거나 마이그레이션이 끝나지 않았으면 503으로 답합니다.
+- 오류 body에 프로그램이 믿고 쓸 수 있는 고정된 `error.code` 가 있습니다.
+- `MAX_TOOL_CALLS_IN_PROGRESS` (기본 200)로 동시에 실행할 도구 호출 수를
+  제한합니다. 넘으면 바쁘다고 거절합니다. 현재 수는
+  `akasha_tool_calls_in_progress` 에서 봅니다.
+- `COMPOSE_DATABASE_URL` 로 app 컨테이너가 다른 데이터베이스 사용자나 서버를 쓸 수 있습니다.
+- `akasha_dependency_call_duration_seconds` 가 PostgreSQL, 벡터 저장소, 임베딩 제공자를
+  부른 시간을 보여 줍니다.
+- `akasha_http_request_duration_seconds` 가
+  histogram이 되어 백분위수를 계산할 수 있습니다. `_count` 와 `_sum`
+  은 그대로입니다.
+- Non-loopback 호스트에서 static token에 조직이 없거나 32자보다 짧으면
+  시작할 때 `auth.weak_tokens` 경고를 남깁니다.
+- 백업 manifest에 테이블별 행 수, 벡터 수, 스키마 번호, 백업을 만든 버전과
+  커밋을 기록합니다.
+- 문서: 복구 목표, 서비스와 벡터 저장소를 업그레이드하고 되돌리는 방법, 모든 로그
+  이벤트, Prometheus 알림 규칙 예시.
+- MCP 도구가 읽기만 하는지, 추가하는지, 바꾸거나 지우는지 알려 줍니다. 클라이언트가
+  `delete_memory` 앞에서는 확인을 받고 검색 앞에서는 받지 않을 수 있습니다.
+  서버는 기억이 지시가 아니라 저장된 데이터라는 점도 클라이언트에 알립니다.
+- `akasha_background_queue_oldest_due_seconds` 가 큐마다
+  실행할 차례가 된 가장 오래된 작업이 기다린 시간을 보여 줍니다.
+- `POSTGRES_IMAGE` 와 `QDRANT_IMAGE` 로 Compose 데이터베이스의 이미지를 고릅니다. 복원
+  훈련도 같은 이미지를 씁니다.
+- 거절한 요청의 지표가 바빠서 거절한 도구 호출도 셉니다.
+- 문서: 토큰 바꾸기와 인터넷 없이 설치하기.
+
 ### 수정
 
 - `compose.pgvector.yaml`처럼 `postgres:16-alpine` 볼륨을 pgvector 이미지로 바꿔 띄우면
@@ -73,9 +126,51 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   dump에 문제가 있어도 현재 데이터가 남습니다.
 - `http://localhost:4873/@acme/ui` 같은 URL이 든 메모를 데이터베이스
   자격증명으로 오인해 거부하던 문제.
+- `current` 같은 심볼릭 링크를 거쳐 시작하면 서버, worker, MCP 서버와 CLI,
+  migrate, 백업 명령이 아무 일도 하지 않고 성공으로 끝나던 문제.
+- CLI 명령이 실패하면 stack 대신 한 줄만 출력합니다.
+- `title` 이나 `importance` 같은 값만 바꾼 `update_memory` 는 벡터 색인에 옛 값을
+  남겼습니다. 이제 고칠 때마다 기억을 다시 색인합니다.
+- 색인을 포기한 기억을 다시 저장하면 그 색인을 다시 시작합니다.
+- 1 MB가 넘는 body를 아직 보내고 있던 클라이언트는 413 답 대신 끊긴 연결을 볼 수
+  있었습니다.
+- 실패한 색인 작업을 되돌리는 runbook 절차가 시도 횟수를 남겨 두어 다음 sweep이
+  시도하지 않고 포기했습니다. 이제 `queue --requeue` 를 씁니다.
+- `add_memory_interactive`는 새 기억이 아직 벡터 인덱스에 없다는 사실을
+  알려 주지 않았습니다. 이제 `add_memory`처럼 `indexPending`을 돌려줍니다.
+- 백업 중에 스키마를 올리면 백업이 끝날 때까지 모든 쿼리가 기다렸습니다. 이제 5초씩
+  기다리며 다른 쿼리를 먼저 보내고, 5번 시도한 뒤 분명한 메시지로 끝납니다. 백업이
+  끝나면 다시 시작하세요.
+- sweep 중에 서버를 멈추면 작업을 최대 100개까지 기다렸습니다. 이제 실행 중인
+  작업만 기다리고 나머지는 나중에 처리합니다.
+- OpenAI readiness 프로브가 `OPENAI_BASE_URL` 을 씁니다.
+- 모든 401에 `WWW-Authenticate` 헤더가 있고, 토큰을 보냈으면
+  `error="invalid_token"` 이 들어갑니다. OAuth metadata는
+  issuer를 설정한 그대로 싣습니다.
+- 데이터베이스 연결을 제때 얻지 못한 호출에 500 대신 503 `busy` 로 답합니다.
+- Qdrant 백업이 실패해도 Qdrant 서버에 collection 사본을 남기지
+  않습니다. 이전 백업이 남긴 사본은 한 번 지우세요. 방법은
+  `docs/operations.ko.md`에 있습니다.
+- Qdrant 스냅샷을 서버의 checksum과 비교하고, 백업의 모든 요청에 시간 제한을
+  둡니다.
+- `restore:smoke` 가 암호화한 백업을 복원합니다.
+  `BACKUP_ENCRYPTION_KEY_FILE` 이 필요합니다.
+- 문서: 복원 명령이 공개된 Qdrant key를 기본값으로 쓰지 않고, 재해 복구가 복원한
+  서버 자체를 확인합니다.
+- 같은 분에 `backup:create` 를 두 번 실행하면 두 백업의 파일이 섞일 수 있었습니다. 이제
+  거절합니다.
+- `BACKUP_TARGET_HOST` 를 설정하면 `backup:verify` 가 끝나지 않아, 다른 호스트의 복사본을
+  확인한 적이 없었습니다. 문서의 systemd unit에서는 그 뒤로 야간 백업이 알림 없이
+  멈췄습니다.
+- `backup:decrypt` 가 2 GiB가 넘는 파일을 읽지 못했습니다.
+- `restore:smoke` 는 복원한 서버가 벡터를 검색하지 못해도 통과했고, 업그레이드 뒤에도 옛
+  빌드를 시험했습니다. 이제 실패로 처리하고 이미지를 먼저 빌드합니다.
 
 ### 변경
 
+- `backup:create` 는 PostgreSQL dump에 데이터베이스 권한을 넣지 않습니다. 새 서버에 없는
+  사용자의 권한 한 줄이 복원 전체를 멈추게 했습니다. 다른 사용자에게 권한을 주었다면
+  복원한 뒤 [다시 주세요](docs/security.ko.md#데이터베이스-사용자).
 - 스키마가 바뀌기 전 버전의 서버, worker, CLI는 더 새로운 데이터베이스에서 시작을
   거부합니다. 전에는 자기 SQL을 다시 적용하고 옛 버전으로 표시했습니다. 이번 버전부터
   적용되며 그 전 버전은 막지 못합니다.
@@ -86,6 +181,32 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
 - Qdrant나 OpenAI embeddings API 호출은 10초 뒤에 끝나고, OpenAI 호출은 두 번이
   아니라 한 번만 다시 합니다. 더 느린 환경이면
   [`REMOTE_CALL_TIMEOUT_MS`](docs/configuration.ko.md#qdrant와-openai-호출)를 늘리세요.
+- 보안 정책을 저장소 루트로 옮겼다. 72시간·7일·30일 응답 약속은 더 이상 적용하지
+  않는다. 출시한 적이 없는 1.0.x를 지원 버전에서 뺐다.
+- 검색의 단어 비교는 검색어의 앞 10,000자와 단어 128개까지만 봅니다. 뜻으로 찾는
+  검색에는 긴 검색어도 전부 쓰입니다.
+- 답을 받지 못해 같은 기억을 다시 저장하면 항목이 두 개 생겼습니다. 이제 처음 항목의
+  id를 돌려줍니다. 하나라도 다른 기억은 따로 남습니다.
+- `/mcp` 의 `tools/call` 에 필요한 scope나 역할이 없으면 200과 도구
+  오류 대신 HTTP 403과 `insufficient_scope` challenge로
+  답합니다. 그런 호출이 든 batch는 전체를 거부합니다.
+- 1 MB가 넘는 `/v1` 요청 body에 400 대신 413으로 답합니다.
+- `/healthz` 는 호스트와 포트 대신 패키지 버전을 알려 줍니다. MCP
+  `serverInfo` 도 같은 버전을 씁니다.
+- 각 readiness 프로브는 Kubernetes 기본 제한인 1초보다 짧은 800 ms
+  뒤에 포기합니다.
+- `restore:smoke` 는 복원한 데이터가 manifest와 다르면 실패하고, 백업이
+  만들어진 지 얼마나 됐는지와 복원 시간을 출력합니다. 이제
+  `RESTORE_POSTGRES_URL` 은 호스트에서 올바른 비밀번호로 접속할 수 있어야
+  합니다.
+- `backup:verify` 가 `BACKUP_TARGET_HOST` 없이도 동작합니다.
+  이때 로컬 파일을 확인하고 다른 호스트에 복사본이 없다고 알립니다.
+- Compose가 ingest sweeper를 기본으로 켭니다. 끄려면
+  `INGEST_SWEEP_ENABLED=false` 를 설정하세요.
+- Compose 서비스마다 메모리 2 GB와 CPU 2개까지 사용합니다. `APP_`,
+  `POSTGRES_`, `QDRANT_` 뒤에 `MEMORY_LIMIT` 이나
+  `CPU_LIMIT` 을 붙인 변수로 바꿉니다. CPU가 하나인 기계에서는 CPU 한도를
+  1로 설정하세요.
 
 ### 보안
 
@@ -135,6 +256,30 @@ Ariadne memory 패키지의 주요 변경 사항을 기록합니다. 형식은
   수 있던 문제.
 - HTTP로 부른 MCP 도구와 토큰이 필요 없는 `/readyz` 가 데이터베이스 계정과 내부 주소가
   든 드라이버 메시지를 보여 주던 문제. 이제 이유는 서버 로그에만 남습니다.
+- 저장하는 기억이나 검색어에 긴 웹 주소가 하나 있으면 서버가 몇 분 동안 멈출 수
+  있었습니다. 이제 걸리는 시간이 글 길이에 비례합니다.
+- 모델의 답에 공백이 길게 이어지면 `classify_memory_candidate`가 몇 분
+  동안 멈출 수 있었습니다. 이제 바로 읽습니다.
+- 눈에 보이지 않는 문자로 지시나 비밀값을 숨길 수 있었습니다. 이제 도구가 저장하고
+  돌려주는 글에서 tag 문자, 글 방향 제어 문자, U+200B, U+2060을 지웁니다.
+  잉글랜드, 스코틀랜드, 웨일스 깃발은 검은 깃발로 바뀝니다. 비밀값 필터는 보이지 않는
+  문자를 모두 빼고 봅니다.
+- 기본 임베딩 모델은 그날 페이지에 올라온 버전을 그대로 받았습니다. 이제 고정된 버전
+  하나를 받습니다. 이미 모델이 있는 설치는 저장된 파일을 그대로 씁니다.
+- 다른 사이트가 `/admin/memory` 를 끼워 넣을 수 없고 브라우저가 페이지를
+  저장하지 않습니다.
+- 앱 컨테이너의 파일 시스템은 volume과 `/tmp` 를 빼고 읽기 전용이며, 앱
+  사용자는 프로그램 파일을 바꿀 수 없습니다.
+- `install.sh` 가 만든 토큰을 조직 하나(`default` 또는
+  `AKASHA_ORGANIZATION_ID`)에 묶고, 잠금 파일에 적힌 패키지만
+  설치합니다.
+- 암호화가 끝나기 전에 실패한 백업이 데이터베이스를 평문으로 남겼습니다. 이제 실패한
+  백업의 파일을 지우고, 잘못된 키는 백업을 시작하기 전에 찾습니다.
+- `backup:decrypt` 가 컴퓨터의 모든 사용자가 읽을 수 있는 파일을 만들었습니다. 이제 소유자만
+  읽습니다.
+- 백업 스크립트가 데이터베이스 비밀번호와 Qdrant 키를 프로그램 인자로 넘겨 프로세스 목록에
+  보였습니다.
+- 숨기거나 나눠 쓴 비밀값을 저장하기 전에 더 많은 형태로 찾습니다.
 
 ## [1.0.0]
 

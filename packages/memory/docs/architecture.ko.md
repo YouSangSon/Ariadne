@@ -196,6 +196,8 @@ unarchiveCompaction (src/application/usecases/unarchive-compaction.ts)
   ├─ findArchiveByIds         (org-scoped)
   ├─ archive 행별:
   │    ├─ already_unarchived / org mismatch / source_id 없음 시 skip
+  │    ├─ 수정 전 사본이고 원래 기억이 있으면: 그 기억에 updateMemoryRecord
+  │    │  (현재 글을 새 사본으로 남김). 아니면:
   │    ├─ restoreToCanonical  (원본 timestamp + source_id 보존하며
   │    │                       memory_records INSERT; 새 BIGSERIAL id)
   │    ├─ chunkText + insertChunks
@@ -287,8 +289,8 @@ goal_run_id FK        iteration_count          created_at
                       closed_at
 ```
 
-마이그레이션은 `src/db/migrations/` 에 위치. 현재 범위는 `001-016` 이며,
-런너는 부트스트랩 시 `001` 부터 `016` 까지 적용합니다 (모두 idempotent,
+마이그레이션은 `src/db/migrations/` 에 위치. 현재 범위는 `001-018` 이며,
+런너는 부트스트랩 시 `001` 부터 `018` 까지 적용합니다 (모두 idempotent,
 `CREATE … IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`).
 source of truth는 `src/infrastructure/postgres/migrate.ts` 의 `MIGRATION_FILES` 와 mirror된
 `embeddedPostgresMigrationSql` fallback입니다. 오래된 `src/db/schema.sql` 은
@@ -311,6 +313,10 @@ index를 추가합니다.
 `016_memory_revalidation.sql`은 원본과 물리 보관 행에 실행하지 않는 JSONB 재확인
 메타데이터를 추가합니다. 레코드 digest로 메타데이터 수정을 검사하며 외부 원본의
 최신성은 미확인입니다. [API 계약](api-reference.ko.md#재확인-방법과-보고된-의존성-저장).
+`017_identical_memory_index.sql` 은 저장할 때마다 같은 기억을 찾는 조회를 위해 scope별
+내용에 인덱스를 둡니다.
+`018_edited_memory_copies.sql` 은 `memory_archive` 에 수정 전의 글을 담게 합니다. 이 행은
+사유가 `edited` 이고 compaction run이 없습니다.
 
 ## 멀티-테넌트
 

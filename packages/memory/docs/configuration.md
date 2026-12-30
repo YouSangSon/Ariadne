@@ -46,12 +46,14 @@ only when you set `EMBEDDING_PROVIDER=openai`. See [Embeddings](#embeddings).
 
 ## Postgres
 
-The compose-bundled Postgres is the default. Override `DATABASE_URL` to point
-at an external instance.
+The compose-bundled Postgres is the default. To use an external instance, set
+`DATABASE_URL` and `COMPOSE_DATABASE_URL` to its address.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `DATABASE_URL` | (computed) | Full URL. Takes precedence over `POSTGRES_*`. |
+| `DATABASE_URL` | (computed) | Full URL used by commands on the host. Takes precedence over `POSTGRES_*`. The compose `app` container does not read it. |
+| `COMPOSE_DATABASE_URL` | built from `POSTGRES_*` | Full URL used by the compose `app` container. |
+| `MIGRATION_DATABASE_URL` | (none) | Only for `Ariadne memory migrate` (`npm run db:migrate`), which uses it before `DATABASE_URL`. Set it to the owner of the tables when the service runs as a [user with fewer rights](security.md#database-user). |
 | `POSTGRES_USER` | `memory` | |
 | `POSTGRES_PASSWORD` | (none) | Required by `compose.yaml`. `./install.sh` generates it. |
 | `POSTGRES_DB` | `memory_os` | |
@@ -85,6 +87,20 @@ The limits apply to the connections that answer requests and run the sweepers.
 Migrations, the index setup at startup, and `reindex_memory` may take minutes.
 They use up to two more connections per server process, which have no such
 limits. `npm run db:migrate` and `pg_dump` have none either.
+
+A migration that changes the schema waits at most 5 seconds for a table, lets the
+queries behind it pass, and tries again, 5 times in all. Then it stops with an error
+and has changed nothing. Start it again when the backup or other long transaction has
+ended. A migration that waits for another migration has no limit.
+
+### Encrypted connections
+
+Add `?sslmode=verify-full` to `DATABASE_URL` and use an `https` address for
+`QDRANT_URL` when the database is on another machine. The process logs a warning
+(`connection.plain_text`) at start when either is missing. It does not warn about
+this machine, `host.docker.internal`, or a name without a dot such as `postgres`,
+which it takes for a container on the same network. Add
+`&sslrootcert=/path/to/ca.pem` for a private certificate authority.
 
 When the network drops without a word, the database host keeps the lost sessions
 and their locks until its own TCP keep-alive notices. On Linux that takes about
@@ -124,7 +140,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 **RDS / Cloud SQL / Supabase**: enable the extension through the managed extension panel or a one-time superuser migration script. Supabase enables it by default in new projects. On RDS, use `rds_superuser` via a migration.
 
-Once the extension exists, all subsequent table and index creation is done by the app role (table-owner privileges are sufficient).
+Once the extension exists, the app role creates the table and the indexes (table-owner privileges are sufficient). With a [service user that has fewer rights](security.md#database-user), the migrate command creates them.
 
 ## Qdrant
 
@@ -217,7 +233,7 @@ or more for this. Further writes wait for their turn. After 30 seconds they get 
 |---|---|---|
 | `EMBEDDING_PROVIDER` | `transformers` | `transformers` (free local ONNX, default), `openai` (paid API), or `local` (deterministic stub for CI). |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | 1536-dim. Bumping requires reindex. |
-| `TRANSFORMERS_EMBEDDING_MODEL` | `Xenova/all-MiniLM-L6-v2` | Hugging Face ONNX model id; the default has 384 dimensions. Set matching `EMBEDDING_DIMENSIONS` for another model. |
+| `TRANSFORMERS_EMBEDDING_MODEL` | `Xenova/all-MiniLM-L6-v2` | Hugging Face ONNX model id; the default has 384 dimensions and is loaded at one fixed revision. Set matching `EMBEDDING_DIMENSIONS` for another model. |
 | `EMBEDDING_DIMENSIONS` | `384` | Plain decimal positive integer vector size for `transformers` and `local` providers. |
 | `EMBEDDING_MODEL` | `local-deterministic-v1` | Only meaningful when `EMBEDDING_PROVIDER=local`. |
 
@@ -306,6 +322,9 @@ MEMORY_API_TOKENS=agent-token:dev-team:write,operator-token:dev-team:admin
 
 Use long random tokens, such as the output of `openssl rand -hex 32`. The audit log
 names a token by a short hash, and a short or common token could be guessed from it.
+On a non-loopback host the server logs the warning `auth.weak_tokens` at start when a
+token is shorter than 32 characters or has no organization. Static tokens are meant for
+machines; let people sign in with OAuth.
 
 ### Token roles
 
@@ -316,9 +335,28 @@ names a token by a short hash, and a short or common token could be guessed from
 | `admin` | Every tool, including update, delete, tag, unarchive, reindex, applied compaction and the audit log |
 | none | The same as `admin` |
 
-A call beyond the role answers **403** `insufficient_scope` and is recorded in
-the audit log. The roles match the OAuth scopes, except that `akasha:write` alone
+A call beyond the role answers **403** `insufficient_scope` on `/v1/*` and `/mcp` and is
+recorded in the audit log. The roles match the OAuth scopes, except that `akasha:write` alone
 does not include reading.
+
+### Replace a token
+
+1. Make a new token with `openssl rand -hex 32` and add it to `MEMORY_API_TOKENS` next to
+   the old one, with the same organization and role. Restart the server
+   (`docker compose up -d app`). Both tokens work now.
+2. Give the new token to every client.
+3. Check that no client still uses the old token. The audit log names it by a hash:
+
+   ```bash
+   printf 'token:%s\n' "$(printf %s "$OLD_TOKEN" | openssl dgst -sha256 -r | cut -c1-12)"
+   ```
+
+   Call [`list_audit_log`](api-reference.md#list_audit_log--read-the-audit-trail) with this
+   `actor` and `since` set to the time of step 2. It must return no entries.
+4. Remove the old token from `MEMORY_API_TOKENS` and restart. It now gets a **401**.
+
+If a token leaked, do step 4 first and give out the new token afterwards. Then read the
+audit log with the `actor` of the old token to see what it did.
 
 Blank entries inside a configured comma list are rejected: leading commas,
 trailing commas, repeated commas, and whitespace-only entries are invalid.
@@ -327,7 +365,8 @@ development with auth disabled.
 
 When a token has an org binding:
 - Requests automatically inherit `organizationId = <bound org>`.
-- A request body or `x-organization-id` header that disagrees → **403**.
+- A request body or `x-organization-id` header that disagrees → **403** on `/v1/*`, a tool
+  error on `/mcp`.
 
 When a token has no binding (legacy form):
 - Requests use `organizationId` from the `x-organization-id` header, or else from
@@ -359,8 +398,10 @@ unauthenticated at:
 - `/.well-known/oauth-protected-resource`
 - `/.well-known/oauth-protected-resource/mcp`
 
-Unauthorized `/mcp` and `/v1/*` requests also include a `WWW-Authenticate`
-challenge with `resource_metadata` and `scope` parameters.
+A 401 then has a `WWW-Authenticate` challenge with `resource_metadata` and `scope`
+parameters, and `error="invalid_token"` when the request sent a token. The metadata
+names each authorization server exactly as you wrote it, so write the issuer as the
+provider does, with or without a final slash.
 
 OAuth access tokens are accepted only when:
 - `iss` matches one of `MCP_OAUTH_AUTHORIZATION_SERVERS`.
@@ -393,7 +434,9 @@ Scopes:
 If the JWT contains `MCP_OAUTH_ORGANIZATION_CLAIM` (default:
 `organization_id`) as a non-empty string, Akasha treats it like a token-org
 binding: requests inherit that `organizationId`, and conflicting body/header
-org values return 403.
+org values are refused in the same way. A JWT without the claim is not bound: the request
+itself names the organization. With more than one organization, set up the identity
+provider so that every token carries the claim.
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -403,7 +446,7 @@ org values return 403.
 | `MCP_OAUTH_JWKS_URLS` | discovered from issuer metadata | Optional comma-separated HTTPS JWKS URLs. When set, provide one URL per authorization server. Blank entries are rejected. |
 | `MCP_OAUTH_JWT_ALGORITHMS` | `RS256,RS384,RS512,PS256,PS384,PS512,ES256,ES384,ES512,EdDSA` | Accepted JWS `alg` values. Blank entries are rejected when set. |
 | `MCP_OAUTH_JWT_CLOCK_TOLERANCE_SECONDS` | `60` | Clock skew tolerance for `exp` / `nbf`. |
-| `MCP_OAUTH_JWT_TYPE` | unset | Optional required JWT `typ` header, e.g. `at+jwt`. If set, it must contain non-whitespace text. Leave unset for provider compatibility. |
+| `MCP_OAUTH_JWT_TYPE` | unset | Optional required JWT `typ` header, e.g. `at+jwt`. If set, it must contain non-whitespace text. Set `at+jwt` if your provider marks its access tokens so (RFC 9068): an ID token is then refused. Leave unset for provider compatibility. |
 | `MCP_OAUTH_ORGANIZATION_CLAIM` | `organization_id` | JWT claim used as the org binding when present. If set, it must contain non-whitespace text. |
 | `MCP_OAUTH_JWKS_TIMEOUT_MS` | `5000` | Timeout for each JWKS and issuer metadata request. |
 | `MCP_OAUTH_RESOURCE_NAME` | unset | Optional human-readable `resource_name`. If set, it must contain non-whitespace text. |
@@ -438,6 +481,7 @@ layers handles the rest.
 | Variable | Default | Notes |
 |---|---|---|
 | `RATE_LIMIT_PER_MINUTE` | unset → no limit (compose deployments default to **60**) | Positive integer token-bucket cap, keyed per token. Each message of an MCP batch counts. Recommended in production. |
+| `MAX_TOOL_CALLS_IN_PROGRESS` | `200` | Positive integer. Tool calls of all callers together that may run at once in one process. Above it the server refuses a call at once instead of letting it wait: the HTTP API answers **503** with `Retry-After`, and MCP returns a tool error that says to try again. Other requests do not count. |
 
 This limiter is in-memory and process-local. In multi-replica deployments,
 each app replica has its own bucket, so the effective limit can scale with
@@ -448,6 +492,24 @@ rules) when you need a deployment-wide quota.
 The compaction-apply path has a separate, stricter limit (1 per hour per
 org by default) hard-coded in `applyCompaction` deps. It can be tuned by
 constructing the orchestrator differently in custom integrations.
+
+## Fixed limits
+
+These have no setting. A request beyond one is refused with an error that names it.
+
+| What | Limit |
+|---|---|
+| Body of an HTTP or MCP request, and so one memory saved over HTTP | 1 MB (**413**) |
+| Results of `search_memory` and `build_context_pack` | 100 |
+| Memories read by `list_memory`, `compact_memory` and `inspect_memory_graph` | 5,000 a call |
+| Results of `inspect_memory_impact` and `list_audit_log` | 1,000 a call |
+| Memories in `build_goal_context` | 200 |
+| Wait of a write for its turn when all write connections are busy | 30 seconds (**503**) |
+
+There is no limit on the number of memories, projects or users. Watch the size of the
+disk, and see [Table growth](operations.md#table-growth) for the tables to clean up. The
+settings with a limit are in [Time limits](#time-limits), [Rate limit](#rate-limit) and
+[Resource limits](deployment.md#pre-deployment-checklist).
 
 ## Compaction sweeper
 
@@ -478,7 +540,7 @@ set.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `INGEST_SWEEP_ENABLED` | `false` | Truthy values: `true`, `1`, `yes` (case-insensitive). All others = false. |
+| `INGEST_SWEEP_ENABLED` | `false` | Truthy values: `true`, `1`, `yes` (case-insensitive). All others = false. `compose.yaml` sets `true` when you leave it empty. |
 | `INGEST_SWEEP_INTERVAL_MS` | `30000` | Tick interval in ms. Must be ≥ 1000. |
 
 When enabled, each tick claims up to 100 due rows and gives up after 300 attempts,
@@ -492,7 +554,7 @@ exponential: 1 s, 2 s, 4 s, 8 s, capped at 5 min.
 | Variable | Default | Notes |
 |---|---|---|
 | `BACKUP_DIR` | `./.developer-memory-os/backups` | Where `npm run backup:create` writes. |
-| `BACKUP_TARGET_HOST` | unset | Optional SSH/scp target for off-host replication. Leave empty to keep `backup:create` local-only; `backup:verify` requires a non-empty remote target. |
+| `BACKUP_TARGET_HOST` | unset | Optional SSH/scp target for off-host replication. Leave empty to keep `backup:create` local-only; `backup:verify` then checks only the local files. |
 | `BACKUP_TARGET_DIR` | `BACKUP_DIR` | Optional remote directory used by backup copy and verification scripts. If set, it must contain non-whitespace text. |
 | `BACKUP_ENCRYPTION_KEY_FILE` | unset | Optional file containing a 32-byte AES key (hex, base64, or raw bytes). If set, it must contain non-whitespace text. When set, backup artifacts are encrypted with AES-256-GCM before off-host copy. |
 | `BACKUP_ENCRYPTION_KEEP_PLAINTEXT` | `false` | Set `true` only for local debugging; accepts trimmed, case-insensitive `true` or `false`. Any other configured value fails before encryption starts. By default plaintext artifacts are removed after encrypted `.enc` artifacts and manifest checksums are written. |
@@ -589,6 +651,7 @@ PORT=8787
 HOST=0.0.0.0
 PORT=8787
 DATABASE_URL=postgres://memory:STRONG_PW@db.internal:5432/memory_os
+COMPOSE_DATABASE_URL=postgres://memory:STRONG_PW@db.internal:5432/memory_os
 QDRANT_URL=https://qdrant.internal:6333
 COMPOSE_QDRANT_URL=https://qdrant.internal:6333
 QDRANT_API_KEY=STRONG_QDRANT_KEY

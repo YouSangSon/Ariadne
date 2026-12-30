@@ -26,15 +26,17 @@ Bearer tokens via `MEMORY_API_TOKENS` (comma-separated, optional `:org`
 binding and `:read`, `:write` or `:admin` role). Without a role a token can
 call every tool, so give agents a
 [role](configuration.md#token-roles). `timingSafeEqual` constant-time compare avoids timing leaks.
-Multi-token rotation supported (deploy with old + new, rotate clients,
-drop old).
+To change a token without an outage, see
+[Replace a token](configuration.md#replace-a-token).
 
 `/healthz` and `/readyz` are unauthenticated by design — orchestrators
-need to probe without holding credentials.
+need to probe without holding credentials. They name the version and the failed
+check, and no host, account or driver message.
 
 When `MCP_OAUTH_AUTHORIZATION_SERVERS` is configured, Akasha also publishes
-OAuth 2.0 Protected Resource Metadata for MCP HTTP discovery and includes
-`WWW-Authenticate` discovery hints on `/mcp` and `/v1/*` 401 responses. The
+OAuth 2.0 Protected Resource Metadata for MCP HTTP discovery and names it in the
+`WWW-Authenticate` header of a 401. Every 401 has that header, with
+`error="invalid_token"` when the request sent a token. The
 same `Authorization: Bearer ...` header accepts either a configured static
 token or a JWT access token issued by a configured authorization server. JWTs
 are verified against issuer JWKS, exact audience (`MCP_OAUTH_RESOURCE_URL`),
@@ -51,9 +53,11 @@ OAuth scopes are enforced at the tool boundary:
 - `akasha:memory` — compatibility umbrella scope that satisfies all tool
   checks.
 
-Insufficient OAuth scopes return HTTP 403 with a Bearer
-`insufficient_scope` `WWW-Authenticate` challenge naming the scope the client
-should request.
+A call beyond the scopes of an OAuth token or the role of a static token returns
+HTTP 403 on `/v1/*` and `/mcp`, with a Bearer `insufficient_scope`
+`WWW-Authenticate` challenge naming the scope the client should request. When one
+call of an MCP batch lacks a scope, the whole batch is refused and nothing in it
+runs. Reading an MCP resource without the scope returns an MCP error with HTTP 200.
 
 ### User memories
 
@@ -91,15 +95,18 @@ design and expose only configured issuer/resource/scope metadata, not secrets.
 `/admin/memory` is an unauthenticated static HTML shell. It embeds no memory
 data and no token; operators paste a bearer token into the page, and the page
 uses it only in the current browser runtime to call the authenticated `/v1/*`
-governance routes. It does not use `localStorage` or `sessionStorage`.
+governance routes. It does not use `localStorage` or `sessionStorage`. Its
+Content-Security-Policy stops other sites from embedding it and lets it call only
+the server that it came from, and browsers do not store it (`Cache-Control: no-store`).
 
 ### Multi-tenant isolation
 
 Every record-bearing table carries `organization_id`. SQL queries enforce
 `WHERE organization_id = $org` in reads and writes. Token-org binding is
-verified at the route layer (`src/app/routes/memory.ts`) — body /
-`x-organization-id` header that disagrees with the bound org returns 403
-before the handler runs.
+verified before the tool runs
+(`src/interfaces/http/middleware/organization-resolution.ts`). When the body or the
+`x-organization-id` header names another org than the token, `/v1/*` returns 403
+and `/mcp` returns a tool error with HTTP 200.
 
 The compaction apply path reads `organization_id` from the canonical
 record itself (RETURNING from DELETE) when writing to `memory_archive`,
@@ -111,6 +118,10 @@ not from the caller token — defense-in-depth.
 (`HOST=0.0.0.0`, `HOST=10.x.x.x`, etc.) when both `MEMORY_API_TOKENS` and
 OAuth token validation are absent. Loopback dev with empty tokens is
 permitted; accidental zero-auth public exposure is not.
+
+On a non-loopback host the server also logs the warning `auth.weak_tokens` at start
+when a static token has no organization or is shorter than 32 characters. It still
+starts, and the log holds the number of such tokens, not the tokens.
 
 ### HTTP body validation
 
@@ -178,17 +189,90 @@ Global per-token bucket via `RATE_LIMIT_PER_MINUTE` (token-bucket).
 This bucket is in-memory and process-local: a multi-replica deployment gets
 one bucket per app replica, so use a shared reverse-proxy or edge limiter when
 you need a strict deployment-wide quota.
+`MAX_TOOL_CALLS_IN_PROGRESS` limits all callers together: above it the server refuses
+the call at once as busy. A request without a valid token never takes a place.
 Apply path additionally limited to 1 per hour per organization (default,
 configurable in `applyCompaction` deps).
 
 ### Audit log
 
 Every tool invocation writes to `audit_log`: who called, which tool, which memories,
-from where, and how it ended. Calls refused with 403 are in it too. Requests with a
-wrong token (401) or over the rate limit (429) reach only the server log, as
-`auth.rejected` and `rate_limit.exceeded`, at most 10 lines a minute each. Read
+from where, and how it ended. Calls refused for a missing scope or another
+organization are in it too. Requests with a
+wrong token (401), over the rate limit (429) or refused as busy (above
+`MAX_TOOL_CALLS_IN_PROGRESS`) reach only the server log, as `auth.rejected`,
+`rate_limit.exceeded` and `tool.overloaded`, at most 10 lines a minute each. Read
 access is scoped by org binding. See
 [list_audit_log](api-reference.md#list_audit_log--read-the-audit-trail).
+
+The address in a row is the other end of the network connection. Behind a reverse
+proxy that is the proxy, for every row. The server does not read `X-Forwarded-For`,
+which any client can write. To find the client, look in the access log of the proxy
+at the same time, or log the `x-request-id` response header there: the row holds the
+same ID.
+
+### Database user
+
+By default the service connects as the owner of the tables. Someone who takes over
+the service can then also change the audit log. Give the service its own user, which
+can read and add audit rows but not change them, and which cannot create or drop
+tables. Run `Ariadne memory migrate` as the owner first, then this as the same owner:
+
+```sql
+CREATE ROLE ariadne_service LOGIN PASSWORD 'choose-a-password';
+-- PostgreSQL 14 and older let everybody create tables here.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO ariadne_service;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ariadne_service;
+-- pg_dump also has to read the sequences.
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ariadne_service;
+REVOKE UPDATE, DELETE ON audit_log FROM ariadne_service;
+REVOKE INSERT, UPDATE, DELETE ON applied_schema FROM ariadne_service;
+-- For the tables of later releases, when the same owner migrates.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ariadne_service;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ariadne_service;
+```
+
+Then set `DATABASE_URL` of the service to `ariadne_service`. With Compose, put
+`COMPOSE_DATABASE_URL=postgres://user:pass@postgres:5432/memory_os` in `.env`, with
+`ariadne_service` and its password in place of `user` and `pass`, and run
+`docker compose up -d app`. To see which user the service has, run
+`SELECT DISTINCT usename FROM pg_stat_activity WHERE datname = current_database()`.
+
+Before each new release, run the migrate command with `MIGRATION_DATABASE_URL` set to the
+owner. With Compose, put `postgres://user:pass@postgres:5432/memory_os`, with the owner in
+place of `user` and `pass`, into that variable, and pass on only its name. The process
+list of the host would show a password in the command:
+
+```bash
+read -rs MIGRATION_DATABASE_URL && export MIGRATION_DATABASE_URL   # paste the URL
+docker compose run --rm -e MIGRATION_DATABASE_URL app npm run db:migrate
+unset MIGRATION_DATABASE_URL
+```
+
+If you forget it, the service does not start and its error names the command.
+
+- Set `MIGRATION_DATABASE_URL` only where you run the migrate command, not in the
+  service.
+- With `VECTOR_BACKEND=pgvector`, set it and the `EMBEDDING_*` variables for the
+  migrate command too, which then also creates the vector table.
+- Deleting old audit rows needs the owner. Run `Ariadne memory retention --apply`
+  with `DATABASE_URL` set to the owner.
+- A backup does not hold these rights, so that it also loads into a server without this
+  user. After a restore, run the SQL above again, without `CREATE ROLE` if the user is
+  there.
+- The owner and a superuser can still change audit rows. [Send them to another
+  system](operations.md#send-the-audit-log-to-another-system) if you must rule that out.
+
+### Invisible characters
+
+Some Unicode characters are not shown, but a model reads the text that they hide or
+reorder. The tools remove tag characters (U+E0000 to U+E007F), bidirectional controls,
+U+200B and U+2060 from saved text and from everything they return, also from memories
+that were saved before. Joiners and variation selectors stay, because ordinary words and
+emoji need them. The secret check ignores every invisible character, also those that stay. The flags of England,
+Scotland and Wales are built from tag characters and turn into a black flag. Names of
+organizations, projects and user scopes are left as they are.
 
 ### Cascade-delete indexes
 
@@ -213,8 +297,10 @@ mitigate:
   a reverse proxy that terminates TLS for any non-loopback bind. See
   [deployment.md](deployment.md). Configure `MCP_OAUTH_RESOURCE_URL` with the
   public HTTPS URL clients should request tokens for.
-- **No CSRF protection on the HTTP API.** The API is bearer-token-only;
-  cookies aren't used. If you build a browser client that stores tokens,
+- **No CSRF tokens on the HTTP API.** The server uses no cookies, so with tokens or
+  OAuth a web page has nothing that the browser would send for it. A loopback server
+  without tokens accepts any request from your machine; there the `Origin` and `Host`
+  checks above refuse web pages. If you build a browser client that stores tokens,
   the browser environment becomes the attack surface (XSS = token theft).
   Use short-lived tokens + rotation.
 - **Embedding provider sees content.** With `EMBEDDING_PROVIDER=openai`,

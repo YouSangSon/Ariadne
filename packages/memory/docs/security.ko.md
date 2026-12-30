@@ -24,15 +24,17 @@
 `MEMORY_API_TOKENS` 의 bearer 토큰 (콤마 구분, 옵션 `:org` 바인딩과 `:read`,
 `:write`, `:admin` 역할). 역할이 없는 토큰은 모든 도구를 부를 수 있으므로 에이전트에는
 [역할](configuration.ko.md#토큰-역할)을 주세요.
-`timingSafeEqual` constant-time 비교로 timing leak 방지. 다중 토큰 로테이션
-지원 (old + new 배포 → 클라이언트 로테이션 → old 제거).
+`timingSafeEqual` constant-time 비교로 timing leak 방지. 중단 없이 토큰을
+바꾸려면 [토큰 바꾸기](configuration.ko.md#토큰-바꾸기)를 보세요.
 
 `/healthz`, `/readyz` 는 의도적으로 인증 없음 — 오케스트레이터가 자격 없이
-프로빙 가능해야 함.
+프로빙 가능해야 함. 버전과 실패한 항목의 이름만 알려 주고, 호스트·계정·드라이버
+메시지는 알려 주지 않습니다.
 
 `MCP_OAUTH_AUTHORIZATION_SERVERS` 가 설정되면 Akasha는 MCP HTTP discovery용
-OAuth 2.0 Protected Resource Metadata도 발행하고, `/mcp`, `/v1/*` 의 401
-응답에 `WWW-Authenticate` discovery hint를 포함합니다. 같은
+OAuth 2.0 Protected Resource Metadata도 발행하고, 401 응답의
+`WWW-Authenticate` 헤더에 그 주소를 적습니다. 이 헤더는 모든 401에 있고, 요청이
+토큰을 보냈으면 `error="invalid_token"` 이 들어갑니다. 같은
 `Authorization: Bearer ...` 헤더는 설정된 static token 또는 설정된
 authorization server가 발급한 JWT access token을 받습니다. JWT는 issuer JWKS,
 정확한 audience (`MCP_OAUTH_RESOURCE_URL`), issuer, expiry / not-before,
@@ -48,8 +50,11 @@ OAuth scope는 tool 경계에서 강제됩니다:
   update/delete/tag, compaction apply.
 - `akasha:memory` — 모든 tool check를 만족하는 호환성 umbrella scope.
 
-OAuth scope가 부족하면 HTTP 403과 함께 클라이언트가 요청해야 할 scope를 담은
-Bearer `insufficient_scope` `WWW-Authenticate` challenge를 반환합니다.
+OAuth 토큰의 scope나 static token의 역할을 넘는 호출에는 `/v1/*` 와 `/mcp` 모두
+HTTP 403으로 답하고, 클라이언트가 요청해야 할 scope를 담은 Bearer
+`insufficient_scope` `WWW-Authenticate` challenge를 보냅니다. MCP batch에서 호출
+하나라도 scope가 없으면 batch 전체를 거부하고 아무것도 실행하지 않습니다. Scope 없이
+MCP resource를 읽으면 HTTP 200과 MCP 오류로 답합니다.
 
 ### User 기억
 
@@ -87,14 +92,17 @@ OAuth protected-resource metadata endpoint도 의도적으로 인증이 없으�
 `/admin/memory` 는 인증 없는 정적 HTML 셸입니다. memory data나 token을 embed하지
 않습니다. 운영자가 페이지에 bearer token을 붙여넣으면, 페이지는 현재 브라우저
 런타임에서만 이를 사용해 인증이 필요한 `/v1/*` governance route를 호출합니다.
-`localStorage` 또는 `sessionStorage` 는 사용하지 않습니다.
+`localStorage` 또는 `sessionStorage` 는 사용하지 않습니다. Content-Security-Policy로
+다른 사이트가 이 페이지를 끼워 넣지 못하고, 페이지는 자기를 보낸 서버만 부를 수
+있습니다. 브라우저는 페이지를 저장하지 않습니다(`Cache-Control: no-store`).
 
 ### 멀티-테넌트 격리
 
 레코드 보유 테이블 모두 `organization_id` 보유. SQL 쿼리는 read/write 모두에서
-`WHERE organization_id = $org` 강제. 토큰-org 바인딩은 라우트 레이어
-(`src/app/routes/memory.ts`) 에서 검증 — body / `x-organization-id` 헤더가
-바인딩 org와 다르면 핸들러 실행 전 403.
+`WHERE organization_id = $org` 강제. 토큰-org 바인딩은 도구를 실행하기 전에
+검증합니다(`src/interfaces/http/middleware/organization-resolution.ts`). body나
+`x-organization-id` 헤더가 토큰과 다른 org를 가리키면 `/v1/*` 는 403으로, `/mcp` 는
+HTTP 200과 도구 오류로 답합니다.
 
 Compaction apply 경로는 `memory_archive` 에 쓸 때 `organization_id` 를
 caller 토큰이 아닌 canonical 레코드 자체 (DELETE RETURNING) 에서 읽음 —
@@ -106,6 +114,10 @@ defense-in-depth.
 `startOperatorServer` 는 non-loopback 호스트 (`HOST=0.0.0.0`, `HOST=10.x.x.x`
 등) 바인딩 거부. loopback dev + 빈 토큰은 허용; 실수로 zero-auth public 노출
 안 됨.
+
+Non-loopback 호스트에서 static token에 조직이 없거나 32자보다 짧으면 시작할 때
+`auth.weak_tokens` 경고도 남깁니다. 서버는 그대로 시작하며, 로그에는 토큰이 아니라
+그런 토큰의 수만 남습니다.
 
 ### HTTP body 검증
 
@@ -176,17 +188,85 @@ secret 마운트나 Docker socket 마운트는 피하세요.
 `RATE_LIMIT_PER_MINUTE` 의 토큰별 bucket (token-bucket). 이 bucket은
 in-memory이고 프로세스-local입니다. 다중 replica 배포에서는 app replica마다
 bucket이 하나씩 생기므로, 배포 전체의 엄격한 quota가 필요하면 공유
-reverse-proxy 또는 edge limiter를 사용하세요. Apply 경로는 추가로 org당
+reverse-proxy 또는 edge limiter를 사용하세요. `MAX_TOOL_CALLS_IN_PROGRESS` 는 모든
+호출자를 합쳐 제한합니다. 넘으면 서버가 바쁘다고 바로 거절합니다. 올바른 토큰이 없는
+요청은 자리를 차지하지 않습니다.
+Apply 경로는 추가로 org당
 1회/시간 제한 (기본, `applyCompaction` deps에서 설정 가능).
 
 ### Audit log
 
 모든 도구 호출을 `audit_log` 에 기록합니다: 누가 어디서 어떤 도구로 어떤 기억을
-다뤘고 어떻게 끝났는지입니다. 403으로 거부한 호출도 들어갑니다. 토큰이 틀린
-요청(401)과 요청 한도를 넘은 요청(429)은 서버 로그에만 `auth.rejected`,
-`rate_limit.exceeded` 로 각각 분당 10줄까지 남습니다. 읽기는 org 바인딩으로
+다뤘고 어떻게 끝났는지입니다. Scope가 없거나 다른 조직을 가리켜 거부한 호출도
+들어갑니다. 토큰이 틀린 요청(401), 요청 한도를 넘은 요청(429), 바빠서 거절한
+요청(`MAX_TOOL_CALLS_IN_PROGRESS` 초과)은 서버 로그에만 `auth.rejected`,
+`rate_limit.exceeded`, `tool.overloaded` 로 각각 분당 10줄까지 남습니다. 읽기는 org 바인딩으로
 제한합니다. [list_audit_log](api-reference.ko.md#list_audit_log--감사-로그-읽기)를
 보세요.
+
+기록의 주소는 네트워크 연결의 반대쪽 주소입니다. Reverse proxy 뒤에서는 모든 행에
+proxy 주소가 남습니다. `X-Forwarded-For` 는 어떤 클라이언트든 쓸 수 있으므로 서버가 읽지
+않습니다. 클라이언트를 찾으려면 같은 시각의 proxy access log를 보거나, proxy에서
+`x-request-id` 응답 헤더를 기록하세요. 감사 기록에 같은 ID가 있습니다.
+
+### 데이터베이스 사용자
+
+기본 설정에서 서비스는 테이블 소유자로 접속합니다. 그러면 서비스를 장악한 사람이 감사
+기록도 바꿀 수 있습니다. 서비스에 별도 사용자를 주세요. 이 사용자는 감사 기록을 읽고
+추가할 수만 있고 고치지 못하며, 테이블을 만들거나 지울 수 없습니다. 먼저 소유자로
+`Ariadne memory migrate` 를 실행하고, 같은 소유자로 아래를 실행합니다.
+
+```sql
+CREATE ROLE ariadne_service LOGIN PASSWORD 'choose-a-password';
+-- PostgreSQL 14 이하에서는 누구나 여기에 테이블을 만들 수 있습니다.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO ariadne_service;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ariadne_service;
+-- pg_dump 는 sequence를 읽을 수도 있어야 합니다.
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ariadne_service;
+REVOKE UPDATE, DELETE ON audit_log FROM ariadne_service;
+REVOKE INSERT, UPDATE, DELETE ON applied_schema FROM ariadne_service;
+-- 같은 소유자가 마이그레이션할 때 이후 릴리스의 테이블에 적용됩니다.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ariadne_service;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ariadne_service;
+```
+
+그다음 서비스의 `DATABASE_URL` 을 `ariadne_service` 로 바꿉니다. Compose에서는 `.env` 에
+`COMPOSE_DATABASE_URL=postgres://user:pass@postgres:5432/memory_os` 를 넣고(`user` 와 `pass` 는
+`ariadne_service` 와 그 비밀번호로 바꿉니다) `docker compose up -d app` 을 실행하세요. 서비스가 쓰는 사용자는
+`SELECT DISTINCT usename FROM pg_stat_activity WHERE datname = current_database()` 로 확인합니다.
+
+새 릴리스로 올리기 전에는 `MIGRATION_DATABASE_URL` 에 소유자를 넣고 migrate 명령을
+실행하세요. Compose에서는 `postgres://user:pass@postgres:5432/memory_os` 의 `user` 와 `pass` 를
+소유자의 것으로 바꿔 이 변수에 넣고, 명령에는 변수 이름만 적습니다. 비밀번호를 명령에 적으면
+호스트의 프로세스 목록에 보입니다:
+
+```bash
+read -rs MIGRATION_DATABASE_URL && export MIGRATION_DATABASE_URL   # URL을 붙여 넣습니다
+docker compose run --rm -e MIGRATION_DATABASE_URL app npm run db:migrate
+unset MIGRATION_DATABASE_URL
+```
+
+이 단계를 잊으면 서비스가 시작하지 않고, 오류가 그 명령을 알려 줍니다.
+
+- `MIGRATION_DATABASE_URL` 은 migrate 명령을 실행하는 곳에만 두고 서비스에는 넣지 마세요.
+- `VECTOR_BACKEND=pgvector` 이면 migrate 명령에도 이 값과 `EMBEDDING_*` 변수를 넣으세요.
+  그러면 벡터 테이블도 함께 만듭니다.
+- 오래된 감사 기록을 지우려면 소유자 권한이 필요합니다. `DATABASE_URL` 에 소유자를 넣고
+  `Ariadne memory retention --apply` 를 실행하세요.
+- 백업에는 이 권한이 들어 있지 않습니다. 그래야 이 사용자가 없는 서버에도 복원됩니다.
+  복원한 뒤 위 SQL을 다시 실행하고, 사용자가 이미 있으면 `CREATE ROLE` 은 빼세요.
+- 소유자와 superuser는 여전히 감사 기록을 바꿀 수 있습니다. 이것까지 막아야 하면 기록을
+  [다른 시스템으로 보내세요](operations.ko.md#감사-기록을-다른-시스템으로-보내기).
+
+### 보이지 않는 문자
+
+어떤 유니코드 문자는 화면에 보이지 않지만, 모델은 그 문자가 숨기거나 순서를 바꾼 글을
+읽습니다. 도구는 저장하는 글과 돌려주는 모든 글에서 tag 문자(U+E0000부터 U+E007F), 양방향
+제어 문자, U+200B, U+2060을 지웁니다. 전에 저장한 기억을 돌려줄 때도 지웁니다. Secret
+검사는 남긴 것까지 보이지 않는 문자를 모두 빼고 봅니다. Joiner와 variation selector는 평범한 단어와 이모지에 필요하므로
+남깁니다. 잉글랜드, 스코틀랜드, 웨일스 깃발은 tag 문자로 만들어져서 검은 깃발로 바뀝니다.
+조직, 프로젝트, user scope 이름은 그대로 둡니다.
 
 ### Cascade-delete 인덱스
 
@@ -208,8 +288,10 @@ plan 계산 후 레코드가 수정되었으면 DELETE는 0 rows 반환, 오케�
   종단하는 reverse proxy 필수. [deployment.ko.md](deployment.ko.md) 참고.
   `MCP_OAUTH_RESOURCE_URL` 은 클라이언트가 token을 요청할 public HTTPS URL로
   설정하세요.
-- **HTTP API에 CSRF 보호 없음.** API는 bearer-only; 쿠키 미사용. 토큰 저장
-  브라우저 클라이언트 빌드 시 브라우저 환경이 attack surface (XSS = 토큰 절도).
+- **HTTP API에 CSRF 토큰 없음.** 서버는 쿠키를 쓰지 않으므로, 토큰이나 OAuth가 있으면
+  브라우저가 웹 페이지 대신 보내 줄 자격이 없습니다. 토큰 없는 loopback 서버는 내
+  컴퓨터에서 온 요청을 모두 받으며, 웹 페이지는 위의 `Origin`·`Host` 검사로 거부합니다.
+  토큰 저장 브라우저 클라이언트 빌드 시 브라우저 환경이 attack surface (XSS = 토큰 절도).
   short-lived 토큰 + 로테이션 사용.
 - **Embedding provider가 컨텐츠를 봄.** `EMBEDDING_PROVIDER=openai` 시 모든
   레코드 컨텐츠가 OpenAI에 전송. 컴플라이언스가 금지하면 의미 있는 로컬 semantic
