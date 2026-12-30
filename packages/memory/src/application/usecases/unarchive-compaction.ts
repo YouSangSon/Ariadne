@@ -2,16 +2,18 @@
 //
 // Production holds the archive lock while rereading its state, then commits
 // the restored record, pending index job, and unarchived marker together.
+// The copy of an edited text goes back into its own memory under the record lock.
 // The new record lock is acquired before commit and held through indexing.
 // Index failures retain the canonical record and its retry job.
 //
 // Each archive is processed independently inside a try/catch so one
-// failed restore doesn't block the rest of the batch. The restored record
-// id differs from the original — callers searching by old id won't find
+// failed restore doesn't block the rest of the batch. A compacted memory
+// comes back with a new id — callers searching by old id won't find
 // it; the response includes the mapping so callers can update references.
 
 import type {
   Durability,
+  IngestJob,
   MemoryType,
   ScopeType,
   SearchMemoryResult,
@@ -20,11 +22,12 @@ import { CallerError } from "../../domain/errors.js";
 import { assertNonBlankText } from "../../domain/policies/memory-content.js";
 import { refreshCanonicalMemoryIndex } from "../indexing/canonical-indexing.js";
 import { chunkForEmbedding } from "../indexing/chunk-for-embedding.js";
+import { createPendingIndexJob } from "../indexing/pending-index-job.js";
 import { buildVectorPoint } from "../indexing/point-builder.js";
 import { type ChunkEmbeddingConfig, type EmbeddingClient, type MemoryChunkRepository } from "../ports/indexing.js";
 import type { Logger } from "../ports/logger.js";
 import type { ArchiveRow, MemoryArchiveRepository } from "../ports/memory-archive.js";
-import type { MemoryWriteCoordinator } from "../ports/memory-write.js";
+import type { MemoryWriteCoordinator, MemoryWriteScope } from "../ports/memory-write.js";
 import type { VectorIndex, VectorPoint } from "../ports/vector-index.js";
 
 export type UnarchiveCompactionInput = {
@@ -43,6 +46,8 @@ export type UnarchiveOutcome =
       sourceRecordId: number;
       chunkCount: number;
       indexPending?: boolean;
+      /** The text that this undo replaced, when it undid an edit. */
+      previousArchiveId?: number;
     }
   | {
       archiveId: number;
@@ -157,12 +162,18 @@ async function restoreArchive(
   }
   if (!deps.writes) return restoreOne(archive, organizationId, deps);
 
-  return deps.writes.restore(normalizeArchive(archive), organizationId, async (scope, record, job) => {
+  const restorable = normalizeArchive(archive);
+  const index = (previousArchiveId?: number) => async (
+    scope: MemoryWriteScope,
+    record: SearchMemoryResult,
+    job: IngestJob,
+  ): Promise<UnarchiveOutcome> => {
     const restored = {
       archiveId,
       status: "restored" as const,
       restoredRecordId: record.id,
       sourceRecordId: archive.sourceRecordId,
+      ...(previousArchiveId === undefined ? {} : { previousArchiveId }),
     };
     try {
       const indexed = await refreshCanonicalMemoryIndex({ ...scope, record, job });
@@ -176,7 +187,24 @@ async function restoreArchive(
       }, "canonical memory restored; search indexing is pending retry");
       return { ...restored, chunkCount: 0, indexPending: true };
     }
+  };
+
+  const undone = restorable.edited && await deps.writes.record(organizationId, [archive.sourceRecordId], async (scope) => {
+    let job: IngestJob | undefined;
+    let previousArchiveId: number | undefined;
+    const { kind, title, content, summary, durability, importance } = restorable;
+    const record = await scope.repository.updateMemoryRecord(
+      { id: archive.sourceRecordId, organizationId, kind, title, content, summary, durability, importance },
+      async (updated, replaced) => {
+        previousArchiveId = replaced;
+        job = await createPendingIndexJob(scope.ingestJobs, updated.id, organizationId);
+        await scope.archiveRepository.markUnarchived(archiveId);
+      },
+    );
+    return record && job ? index(previousArchiveId)(scope, record, job) : undefined;
   });
+  // A compaction may have archived the edited memory since, so the text comes back as a new one.
+  return undone || deps.writes.restore(restorable, organizationId, index());
 }
 
 function normalizeArchive(archive: ArchiveRow): ArchiveRow & {

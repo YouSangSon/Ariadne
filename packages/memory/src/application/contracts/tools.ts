@@ -169,6 +169,8 @@ export type UpdateMemoryToolResult = {
   ok: true;
   updated: boolean;
   memory?: SearchMemoryResult;
+  /** Give this to unarchive_memory to undo the edit. */
+  previousArchiveId?: number;
   indexPending?: boolean;
 };
 
@@ -236,6 +238,7 @@ export type UnarchiveOutcomeView =
       sourceRecordId: number;
       chunkCount: number;
       indexPending?: boolean;
+      previousArchiveId?: number;
     }
   | { archiveId: number; status: "skipped"; reason: string }
   | { archiveId: number; status: "failed"; error: string };

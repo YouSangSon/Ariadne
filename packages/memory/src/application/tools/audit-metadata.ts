@@ -31,7 +31,7 @@ export function auditMetadata(input: {
     pick(result.outcomes, "restoredRecordId"),
     pick(result.outcomes, "sourceRecordId"),
   );
-  const archiveIds = ids(toolInput.archiveIds);
+  const archiveIds = ids(toolInput.archiveIds, result.previousArchiveId, pick(result.outcomes, "previousArchiveId"));
   const goalRunIds = ids(toolInput.goalRunId, goalRun?.id, pick(result.goalRuns, "id"));
 
   return {

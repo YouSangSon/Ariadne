@@ -524,7 +524,7 @@ describe.skipIf(!process.env.POSTGRES_HOST)("runMigrations", () => {
     try {
       await runMigrations(pool);
       await pool.query("UPDATE applied_schema SET sha256 = 'newer', version = 999; ALTER TABLE memory_records DROP COLUMN revalidation");
-      const refused = /schema version 999.*supports up to 17.*Nothing was changed/;
+      const refused = /schema version 999.*supports up to 18.*Nothing was changed/;
       await expect(runMigrations(pool)).rejects.toThrow(refused);
       await expect(migrateFromEnv({ DATABASE_URL: testConnectionString })).rejects.toThrow(refused);
       const { rows } = await pool.query("SELECT sha256, version FROM applied_schema");
@@ -535,7 +535,7 @@ describe.skipIf(!process.env.POSTGRES_HOST)("runMigrations", () => {
       await pool.query("ALTER TABLE applied_schema DROP COLUMN version");
       await runMigrations(pool);
       await pool.query("SELECT revalidation FROM memory_records");
-      expect((await pool.query("SELECT version FROM applied_schema")).rows).toEqual([{ version: 17 }]);
+      expect((await pool.query("SELECT version FROM applied_schema")).rows).toEqual([{ version: 18 }]);
     } finally {
       await pool.query("UPDATE applied_schema SET sha256 = 'older', version = 0");
       await pool.end();
@@ -707,6 +707,7 @@ describe("migration files", () => {
     "015_background_queue_metrics_indexes.sql": "0551876f7ad7acc0324c4a98b8d5575dd6d116aff9c8c7c9487fc43ec57f0956",
     "016_memory_revalidation.sql": "f817eb75d3befbdc35574814b1ad087cfc6b3213016d69fbc0fdc00146b9b77f",
     "017_identical_memory_index.sql": "42693644549ef7db2b07088a785d60d4ef32cc0f3c49f447d7ed6e8e44df3cae",
+    "018_edited_memory_copies.sql": "ffcad5d1362d72ff9d6b04d76003dbb426db2c7d2461ed066a39240416d61f86",
   };
 
   it("do not change after their release", () => {

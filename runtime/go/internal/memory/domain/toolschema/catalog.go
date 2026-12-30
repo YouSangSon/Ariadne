@@ -266,7 +266,7 @@ var catalog = []Tool{
 	{
 		Name:        "update_memory",
 		Hints:       replaces,
-		Description: "Update one memory record through governance controls and refresh its vector index state.",
+		Description: "Update one memory record through governance controls and refresh its vector index state. previousArchiveId in the answer undoes the edit with unarchive_memory.",
 		Input: object(organizationID, Field{"memoryId", positiveSafe}, Field{"kind", optional(memoryKind)},
 			Field{"title", optional(nullable(text))}, Field{"content", optional(nonBlankText)},
 			Field{"summary", optional(nullable(text))},
@@ -275,7 +275,8 @@ var catalog = []Tool{
 			Field{"tags", optional(list(nonBlankText))},
 			Field{"revalidation", optional(nullable(revalidation))},
 			Field{"expectedRecordDigest", optional(digest)}),
-		Output: object(okTrue, Field{"updated", boolean}, Field{"memory", optional(memoryRecord)}, Field{"indexPending", optional(boolean)}),
+		Output: object(okTrue, Field{"updated", boolean}, Field{"memory", optional(memoryRecord)}, Field{"previousArchiveId", optional(number)},
+			Field{"indexPending", optional(boolean)}),
 	},
 	{
 		Name:        "delete_memory",
@@ -294,12 +295,13 @@ var catalog = []Tool{
 	},
 	{
 		Name:        "unarchive_memory",
-		Hints:       addsOnce,
-		Description: "Restore one or more archived memory records back to active canonical storage.",
+		Hints:       replaces,
+		Description: "Restore one or more archived memory records back to active canonical storage, or put back the text that an edit replaced.",
 		Input:       object(organizationID, Field{"archiveIds", list(positiveSafe)}),
 		Output: object(okTrue, Field{"outcomes", list(Union{Options: []Schema{
 			object(Field{"archiveId", number}, Field{"status", literal("restored")}, Field{"restoredRecordId", number},
-				Field{"sourceRecordId", number}, Field{"chunkCount", number}, Field{"indexPending", optional(boolean)}),
+				Field{"sourceRecordId", number}, Field{"chunkCount", number}, Field{"indexPending", optional(boolean)},
+				Field{"previousArchiveId", optional(number)}),
 			object(Field{"archiveId", number}, Field{"status", literal("skipped")}, Field{"reason", text}),
 			object(Field{"archiveId", number}, Field{"status", literal("failed")}, Field{"error", text}),
 		}})}, Field{"restoredCount", number}, Field{"skippedCount", number}, Field{"failedCount", number}),

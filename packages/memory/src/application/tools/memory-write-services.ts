@@ -19,10 +19,12 @@ export async function updateWithIndexIntent(
   input: Parameters<CanonicalMemoryRepository["updateMemoryRecord"]>[0],
 ) {
   let job: IngestJob | undefined;
+  let previousArchiveId: number | undefined;
   const memory = services.writes
-    ? await services.repository.updateMemoryRecord(input, async (record) => {
+    ? await services.repository.updateMemoryRecord(input, async (record, archiveId) => {
+      previousArchiveId = archiveId;
       job = await createPendingIndexJob(services.ingestJobs, record.id, input.organizationId);
     })
     : await services.repository.updateMemoryRecord(input);
-  return { memory, job };
+  return { memory, job, previousArchiveId };
 }

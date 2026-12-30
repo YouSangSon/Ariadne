@@ -747,6 +747,13 @@ export function createMemoryRepository(
             if (nextRevalidation.dependencies.some((item) => !found.has(item.memoryId))) throw new Error("dependency unavailable in record scope");
           }
         }
+        const edited = nextKind !== currentKind || nextTitle !== currentRow.title || nextContent !== currentRow.content ||
+          nextSummary !== currentRow.summary || nextDurability !== currentDurability || nextImportance !== currentImportance;
+        // Somebody who edits a secret out of a memory must not leave it in the copy.
+        const hasSecret = [currentRow.title, currentRow.content, currentRow.summary].some((text) => scanForSecrets(text ?? "").length > 0);
+        const previousArchiveId = edited && !hasSecret
+          ? await keepTextBeforeEdit(client, input.id, organizationId)
+          : undefined;
         const updateResult = await client.query<PostgresMemoryRow>(
           `
             UPDATE memory_records
@@ -839,7 +846,7 @@ export function createMemoryRepository(
 
         const record = hydrated ? mapPostgresSearchResult(hydrated) : null;
         if (record) {
-          await beforeCommit?.(record);
+          await beforeCommit?.(record, previousArchiveId);
         }
         await client.query("COMMIT");
         return record;
@@ -987,6 +994,27 @@ function mapPostgresSearchResult(row: PostgresHydratedRow): SearchMemoryResult {
     },
   };
   return {...record, contentDigest:memoryContentDigest(record), recordDigest:memoryRecordDigest(record), revalidationBinding:describeMemoryRevalidation(record)};
+}
+
+async function keepTextBeforeEdit(client: PgQueryable, id: number, organizationId: string): Promise<number> {
+  // It has no vectors of its own, so there is nothing to clean up.
+  const result = await client.query<{ id: number | string }>(
+    `
+      INSERT INTO memory_archive (
+        organization_id, source_record_id, archive_reason, scope_type, scope_id, project_key, kind, title,
+        content, summary, durability, importance, qdrant_status, source_id,
+        original_created_at, original_updated_at, revalidation
+      )
+      SELECT organization_id, id, 'edited', scope_type, scope_id, project_key, kind, title,
+             content, summary, durability, importance, 'deleted', source_id,
+             created_at, updated_at, revalidation
+      FROM memory_records
+      WHERE id = $1 AND organization_id = $2
+      RETURNING id
+    `,
+    [id, organizationId],
+  );
+  return mapPositiveSafeInteger(requireSingleRow(result.rows[0], "memory archive").id, "memory archive id");
 }
 
 async function getPostgresMemoryRecordById(

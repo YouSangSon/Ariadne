@@ -2552,6 +2552,7 @@ describe("createMemoryRepository (unit — no PG required)", () => {
             rows: [hydrationReads === 1 ? currentRow : updatedRow],
           });
         }
+        if (sql.includes("INSERT INTO memory_archive")) return Promise.resolve({ rows: [{ id: 77 }] });
         if (sql.includes("UPDATE memory_records")) {
           return Promise.resolve({
             rows: [{
@@ -2643,6 +2644,7 @@ describe("createMemoryRepository (unit — no PG required)", () => {
             rows: [hydrationReads === 1 ? currentRow : updatedHydratedRow],
           });
         }
+        if (sql.includes("INSERT INTO memory_archive")) return Promise.resolve({ rows: [{ id: 77 }] });
         if (sql.includes("UPDATE memory_records")) {
           return Promise.resolve({
             rows: [{
@@ -2859,6 +2861,7 @@ describe("createMemoryRepository (unit — no PG required)", () => {
             rows: [hydrationReads === 1 ? hydratedMemoryRow() : updatedRow],
           });
         }
+        if (sql.includes("INSERT INTO memory_archive")) return Promise.resolve({ rows: [{ id: 77 }] });
         if (sql.includes("UPDATE memory_records")) {
           return Promise.resolve({ rows: [updatedRow] });
         }
@@ -2911,6 +2914,7 @@ describe("createMemoryRepository (unit — no PG required)", () => {
             rows: [hydrationReads === 1 ? hydratedMemoryRow() : updatedRow],
           });
         }
+        if (sql.includes("INSERT INTO memory_archive")) return Promise.resolve({ rows: [{ id: 77 }] });
         if (sql.includes("UPDATE memory_records")) {
           return Promise.resolve({ rows: [updatedRow] });
         }

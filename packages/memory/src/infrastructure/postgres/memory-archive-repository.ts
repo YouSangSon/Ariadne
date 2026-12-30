@@ -410,12 +410,13 @@ export function createMemoryArchiveRepository(
         original_created_at: unknown;
         original_updated_at: unknown;
         unarchived_at: unknown;
+        archive_reason: unknown;
       }>(
         `
           SELECT id, organization_id, source_record_id, source_id,
                  scope_type, scope_id, project_key, kind, title, content,
                  summary, durability, importance,
-                 original_created_at, original_updated_at, unarchived_at, revalidation
+                 original_created_at, original_updated_at, unarchived_at, revalidation, archive_reason
           FROM memory_archive
           WHERE id = ANY($1::bigint[])
             AND organization_id = $2
@@ -718,6 +719,7 @@ function mapArchiveLookupRow(value: unknown): ArchiveRow {
       row.unarchived_at === null
         ? null
         : toIsoString(row.unarchived_at as string | Date),
+    ...(row.archive_reason === "edited" ? { edited: true } : {}),
   };
 }
 

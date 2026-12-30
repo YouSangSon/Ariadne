@@ -5,7 +5,7 @@
     "sources_sha256": {
       "packages/memory/package-lock.json": "0cd2547d24caa7882c559a41c20a681b321cfc86f24e78b95ca6d61ecefbcf97",
       "packages/memory/src/interfaces/http/server.ts": "0b8001feb0b521c29e97bc36c996aaa8124e66d4d10b7cf62bccb976005a8568",
-      "packages/memory/src/interfaces/http/mcp-http.ts": "84848615e097a2c93b680777a63ccc668a251bd4a2212b10ccb1116ef5b0b558",
+      "packages/memory/src/interfaces/http/mcp-http.ts": "183b61da57c30e4473e96b73d8c210f2d8b5397ed8c2b09d2284cae285836146",
       "packages/memory/src/interfaces/http/middleware/json-body.ts": "055c87ad910b5c9818266444858f9f0a329fa2a2891b010e5bf00ff9bbc5c2a5",
       "packages/memory/src/interfaces/http/middleware/mcp-http-auth.ts": "227c163e6fd23535bf167c298b9f11886930d7c401e0f4976eabb120a1ce9a60",
       "packages/memory/src/interfaces/http/middleware/oauth-token-auth.ts": "7c720bc2901e4d0324fed359624cf10478040f64274fe6e7a30eb2d313bb4ff3",
@@ -13,7 +13,7 @@
       "packages/memory/src/interfaces/mcp/service-tools.ts": "533fce5d7bc916a43caee9b17882438a352be476708ee067bb0f49e3d1fcf029",
       "packages/memory/src/interfaces/mcp/context-tools.ts": "04398593dab64f9046e6e72686509502a2ff4fde5a2ced85dcc561e22ba9c41e",
       "packages/memory/src/interfaces/mcp/tool-result.ts": "d5755cd1a66c14232d14b0d90b8a549e3dcfcc424ef1b4c4781e68fef69715c9",
-      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "b5cb4afbe5d0467cf48bd9592640ad6fefb27fdf9ed944ea937b3721bfb92ac6",
+      "packages/memory/src/interfaces/mcp/tool-schemas.ts": "eaadb4a4fbf8d6bb24c6ad02621929be89fb42accf3b1efacfb124d0df98d94a",
       "packages/memory/src/application/tools/tool-utils.ts": "530043f788e76b02f5818d027ef2658066e5e5355cf7ac755c400c60c29a60a9",
       "packages/memory/src/domain/policies/entity-extraction.ts": "e910e4c621e1f7445ec45f218e5dfc458375a7e18b4579ef64d6450a8bc29573",
       "packages/memory/src/domain/policies/memory-revalidation.ts": "f725a728d3671b62fe3bbe4ddb197dd2104b5c9ac52c17a92951e6c877c97068",
@@ -3662,7 +3662,7 @@
                     },
                     {
                       "name": "update_memory",
-                      "description": "Update one memory record through governance controls and refresh its vector index state.",
+                      "description": "Update one memory record through governance controls and refresh its vector index state. previousArchiveId in the answer undoes the edit with unarchive_memory.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -4122,6 +4122,9 @@
                             ],
                             "additionalProperties": {}
                           },
+                          "previousArchiveId": {
+                            "type": "number"
+                          },
                           "indexPending": {
                             "type": "boolean"
                           }
@@ -4499,7 +4502,7 @@
                     },
                     {
                       "name": "unarchive_memory",
-                      "description": "Restore one or more archived memory records back to active canonical storage.",
+                      "description": "Restore one or more archived memory records back to active canonical storage, or put back the text that an edit replaced.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -4523,7 +4526,7 @@
                       },
                       "annotations": {
                         "readOnlyHint": false,
-                        "destructiveHint": false,
+                        "destructiveHint": true,
                         "idempotentHint": true,
                         "openWorldHint": false
                       },
@@ -4563,6 +4566,9 @@
                                     },
                                     "indexPending": {
                                       "type": "boolean"
+                                    },
+                                    "previousArchiveId": {
+                                      "type": "number"
                                     }
                                   },
                                   "required": [
@@ -8348,7 +8354,7 @@
                     },
                     {
                       "name": "update_memory",
-                      "description": "Update one memory record through governance controls and refresh its vector index state.",
+                      "description": "Update one memory record through governance controls and refresh its vector index state. previousArchiveId in the answer undoes the edit with unarchive_memory.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -8808,6 +8814,9 @@
                             ],
                             "additionalProperties": {}
                           },
+                          "previousArchiveId": {
+                            "type": "number"
+                          },
                           "indexPending": {
                             "type": "boolean"
                           }
@@ -9185,7 +9194,7 @@
                     },
                     {
                       "name": "unarchive_memory",
-                      "description": "Restore one or more archived memory records back to active canonical storage.",
+                      "description": "Restore one or more archived memory records back to active canonical storage, or put back the text that an edit replaced.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -9209,7 +9218,7 @@
                       },
                       "annotations": {
                         "readOnlyHint": false,
-                        "destructiveHint": false,
+                        "destructiveHint": true,
                         "idempotentHint": true,
                         "openWorldHint": false
                       },
@@ -9249,6 +9258,9 @@
                                     },
                                     "indexPending": {
                                       "type": "boolean"
+                                    },
+                                    "previousArchiveId": {
+                                      "type": "number"
                                     }
                                   },
                                   "required": [
@@ -15523,7 +15535,7 @@
                     },
                     {
                       "name": "update_memory",
-                      "description": "Update one memory record through governance controls and refresh its vector index state.",
+                      "description": "Update one memory record through governance controls and refresh its vector index state. previousArchiveId in the answer undoes the edit with unarchive_memory.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -15983,6 +15995,9 @@
                             ],
                             "additionalProperties": {}
                           },
+                          "previousArchiveId": {
+                            "type": "number"
+                          },
                           "indexPending": {
                             "type": "boolean"
                           }
@@ -16360,7 +16375,7 @@
                     },
                     {
                       "name": "unarchive_memory",
-                      "description": "Restore one or more archived memory records back to active canonical storage.",
+                      "description": "Restore one or more archived memory records back to active canonical storage, or put back the text that an edit replaced.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -16384,7 +16399,7 @@
                       },
                       "annotations": {
                         "readOnlyHint": false,
-                        "destructiveHint": false,
+                        "destructiveHint": true,
                         "idempotentHint": true,
                         "openWorldHint": false
                       },
@@ -16424,6 +16439,9 @@
                                     },
                                     "indexPending": {
                                       "type": "boolean"
+                                    },
+                                    "previousArchiveId": {
+                                      "type": "number"
                                     }
                                   },
                                   "required": [
@@ -20848,7 +20866,7 @@
                     },
                     {
                       "name": "update_memory",
-                      "description": "Update one memory record through governance controls and refresh its vector index state.",
+                      "description": "Update one memory record through governance controls and refresh its vector index state. previousArchiveId in the answer undoes the edit with unarchive_memory.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -21308,6 +21326,9 @@
                             ],
                             "additionalProperties": {}
                           },
+                          "previousArchiveId": {
+                            "type": "number"
+                          },
                           "indexPending": {
                             "type": "boolean"
                           }
@@ -21685,7 +21706,7 @@
                     },
                     {
                       "name": "unarchive_memory",
-                      "description": "Restore one or more archived memory records back to active canonical storage.",
+                      "description": "Restore one or more archived memory records back to active canonical storage, or put back the text that an edit replaced.",
                       "inputSchema": {
                         "$schema": "http://json-schema.org/draft-07/schema#",
                         "type": "object",
@@ -21709,7 +21730,7 @@
                       },
                       "annotations": {
                         "readOnlyHint": false,
-                        "destructiveHint": false,
+                        "destructiveHint": true,
                         "idempotentHint": true,
                         "openWorldHint": false
                       },
@@ -21749,6 +21770,9 @@
                                     },
                                     "indexPending": {
                                       "type": "boolean"
+                                    },
+                                    "previousArchiveId": {
+                                      "type": "number"
                                     }
                                   },
                                   "required": [

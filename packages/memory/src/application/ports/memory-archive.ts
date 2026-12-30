@@ -132,4 +132,6 @@ export type ArchiveRow = {
   originalCreatedAt: string;
   originalUpdatedAt: string;
   unarchivedAt: string | null;
+  /** The copy that an edit kept. The memory itself may still be there. */
+  edited?: boolean;
 };

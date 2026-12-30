@@ -77,7 +77,8 @@ export type CanonicalMemoryRepository = {
       durability?: Durability;
       tags?: string[];
     },
-    beforeCommit?: (record: SearchMemoryResult) => Promise<void>,
+    // `previousArchiveId` names the archived copy of the text that this edit replaced.
+    beforeCommit?: (record: SearchMemoryResult, previousArchiveId?: number) => Promise<void>,
   ): Promise<SearchMemoryResult | null>;
   archiveMemoryRecord(
     input: {

@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eraseMemory } from "../../src/application/usecases/erase-memory.js";
 import type { ErasureTarget } from "../../src/application/ports/memory-erasure.js";
+import { createAuditLogRepository } from "../../src/infrastructure/postgres/audit-log-repository.js";
 import { createMemoryErasureRepository } from "../../src/infrastructure/postgres/memory-erasure.js";
 import { applyCompaction } from "../../src/application/usecases/apply-compaction.js";
 import { runIngestSweep } from "../../src/application/usecases/ingest-sweeper.js";
@@ -643,6 +644,85 @@ describe.skipIf(!ENABLED)("memory write coordination against real Postgres", () 
       expect(records[0]!.content).toBe(record.content);
     });
   }, 15_000);
+
+  describe("the text before an edit", () => {
+    const keptTexts = async (test: ReturnType<typeof fixture>) =>
+      (await test.observer.query<{ content: string }>(
+        "SELECT content FROM memory_archive WHERE organization_id = $1 AND archive_reason = 'edited' ORDER BY id", [test.organizationId],
+      )).rows.map((row) => row.content);
+
+    it("comes back in the same memory, and the edit can be made again", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const registry = createToolRegistry({ withCanonicalServices: (callback) => callback({
+          ...a, config: { embedding: { ...embedding, chunkTargetTokens: 32, chunkOverlapTokens: 0 } }, auditLog: createAuditLogRepository(test.observer),
+        } as never) });
+        const { id: memoryId } = await writeCanonicalMemory({ ...a, memory: { ...memoryInput(organizationId, "deploys need two approvals"), title: "Deploys" } });
+        const current = () => a.repository.getMemoryRecordById(memoryId, organizationId);
+        const before = await current();
+
+        const edit = await registry.update_memory({ organizationId, memoryId, title: null, content: "deploys need no approval", importance: 9 });
+        expect(edit).toMatchObject({ updated: true, previousArchiveId: expect.any(Number) });
+        expect(await registry.tag_memory({ organizationId, memoryId, tags: ["release"] })).not.toHaveProperty("previousArchiveId");
+        expect(await registry.update_memory({ organizationId, memoryId, content: "deploys need no approval" })).not.toHaveProperty("previousArchiveId");
+        expect(await keptTexts(test)).toEqual(["deploys need two approvals"]);
+
+        const undo = await registry.unarchive_memory({ organizationId, archiveIds: [edit.previousArchiveId!] });
+        expect(undo).toMatchObject({
+          restoredCount: 1,
+          outcomes: [{ status: "restored", restoredRecordId: memoryId, sourceRecordId: memoryId, chunkCount: 1, previousArchiveId: expect.any(Number) }],
+        });
+        expect(await current()).toMatchObject({
+          title: "Deploys", content: before!.content, summary: before!.summary, importance: before!.importance, contentDigest: before!.contentDigest, tags: ["release"],
+        });
+        expect(await registry.unarchive_memory({ organizationId, archiveIds: [edit.previousArchiveId!] }))
+          .toMatchObject({ outcomes: [{ status: "skipped", reason: "already_unarchived" }] });
+
+        const [outcome] = undo.outcomes;
+        await registry.unarchive_memory({ organizationId, archiveIds: [(outcome as { previousArchiveId: number }).previousArchiveId] });
+        expect(await current()).toMatchObject({ title: null, content: "deploys need no approval", importance: 9 });
+        expect(await a.repository.listMemory(scopeRef, { organizationId })).toHaveLength(1);
+      });
+    }, 30_000);
+
+    it("comes back as a new memory when a compaction archived the edited one", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "releases go out on Tuesday") });
+        let previousArchiveId: number | undefined;
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "releases go out on Friday" }, async (_record, archiveId) => { previousArchiveId = archiveId; });
+        await test.observer.query("DELETE FROM memory_records WHERE id = $1", [id]);
+
+        const undo = await unarchiveCompaction({ organizationId, archiveIds: [previousArchiveId!], actor: "integration-test" }, { ...a, logger: rootLogger });
+        expect(undo.outcomes).toMatchObject([{ status: "restored", sourceRecordId: id }]);
+        const [record, ...others] = await a.repository.listMemory(scopeRef, { organizationId });
+        expect(others).toEqual([]);
+        expect(record).toMatchObject({ content: "releases go out on Tuesday" });
+        expect(record!.id).not.toBe(id);
+      });
+    }, 30_000);
+
+    it("is not kept when the edit fails or removes a secret, and is erased with the memory", async () => {
+      await withFixture(databaseUrl, async (test) => {
+        const { a, organizationId } = test;
+        const { id } = await writeCanonicalMemory({ ...a, memory: memoryInput(organizationId, "call Alice at home") });
+        await expect(a.repository.updateMemoryRecord({ id, organizationId, content: "call the office" }, async () => { throw new Error("no index job"); }))
+          .rejects.toThrow("no index job");
+        expect(await keptTexts(test)).toEqual([]);
+
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "call the office" });
+        expect(await keptTexts(test)).toEqual(["call Alice at home"]);
+
+        const leaked = `AWS_SECRET_ACCESS_KEY=${"aB3/".repeat(10)}`;
+        await test.observer.query("UPDATE memory_records SET content = $2 WHERE id = $1", [id, leaked]);
+        await a.repository.updateMemoryRecord({ id, organizationId, content: "the key is in the vault" });
+        expect(await keptTexts(test)).toEqual(["call Alice at home"]);
+
+        await eraseMemory({ organizationId, target: { memoryId: id }, apply: true, erasure: createMemoryErasureRepository(test.observer), writes: a.writes! });
+        expect(await keptTexts(test)).toEqual([]);
+      });
+    }, 30_000);
+  });
 
   it("rechecks an active-goal pin under the record lock after compaction planning", async () => {
     await withFixture(databaseUrl, async (test) => {

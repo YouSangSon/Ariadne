@@ -510,7 +510,7 @@ export function createToolHandlers(input: {
         if (await isHiddenRecord(services, toolInput.memoryId, organizationId)) {
           return { ok: true, updated: false };
         }
-        const { memory, job } = await updateWithIndexIntent(services, {
+        const { memory, job, previousArchiveId } = await updateWithIndexIntent(services, {
           id: toolInput.memoryId,
           organizationId,
           kind: toolInput.kind,
@@ -535,6 +535,7 @@ export function createToolHandlers(input: {
           ok: true,
           updated: true,
           memory,
+          ...(previousArchiveId === undefined ? {} : { previousArchiveId }),
           ...(await refreshIndex(services, memory, job)),
         };
       });

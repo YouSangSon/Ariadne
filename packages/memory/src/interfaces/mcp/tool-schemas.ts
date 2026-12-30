@@ -170,6 +170,7 @@ const archiveOutcomeOutputSchema = z.union([
     sourceRecordId: z.number(),
     chunkCount: z.number(),
     indexPending: z.boolean().optional(),
+    previousArchiveId: z.number().optional(),
   }),
   z.object({
     archiveId: z.number(),
@@ -407,7 +408,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
     name: "update_memory",
     annotations: REPLACES,
     description:
-      "Update one memory record through governance controls and refresh its vector index state.",
+      "Update one memory record through governance controls and refresh its vector index state. previousArchiveId in the answer undoes the edit with unarchive_memory.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
       memoryId: idInputSchema,
@@ -425,6 +426,7 @@ export const SERVICE_TOOL_DESCRIPTORS = [
       ok: z.literal(true),
       updated: z.boolean(),
       memory: memoryRecordOutputSchema.optional(),
+      previousArchiveId: z.number().optional(),
       indexPending: z.boolean().optional(),
     },
   },
@@ -464,8 +466,9 @@ export const SERVICE_TOOL_DESCRIPTORS = [
   },
   {
     name: "unarchive_memory",
-    annotations: ADDS_ONCE,
-    description: "Restore one or more archived memory records back to active canonical storage.",
+    annotations: REPLACES,
+    description:
+      "Restore one or more archived memory records back to active canonical storage, or put back the text that an edit replaced.",
     inputSchema: {
       organizationId: organizationIdInputSchema.optional(),
       archiveIds: z.array(idInputSchema),

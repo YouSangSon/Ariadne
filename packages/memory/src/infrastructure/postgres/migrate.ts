@@ -34,6 +34,7 @@ const MIGRATION_FILES = [
   "015_background_queue_metrics_indexes.sql",
   "016_memory_revalidation.sql",
   "017_identical_memory_index.sql",
+  "018_edited_memory_copies.sql",
 ] as const;
 
 const embeddedPostgresMigrationSql = `CREATE TABLE IF NOT EXISTS sources (
@@ -458,6 +459,14 @@ ALTER TABLE memory_archive ADD COLUMN IF NOT EXISTS revalidation JSONB;
 -- Mirrors src/db/migrations/017_identical_memory_index.sql.
 CREATE INDEX IF NOT EXISTS idx_memory_records_scope_content
   ON memory_records (organization_id, scope_type, scope_id, hashtextextended(content, 0));
+
+-- Mirrors src/db/migrations/018_edited_memory_copies.sql.
+ALTER TABLE memory_archive ALTER COLUMN compaction_run_id DROP NOT NULL;
+ALTER TABLE memory_archive DROP CONSTRAINT IF EXISTS memory_archive_archive_reason_check;
+ALTER TABLE memory_archive ADD CONSTRAINT memory_archive_archive_reason_check
+  CHECK (archive_reason IN ('duplicate', 'decay', 'edited'));
+CREATE INDEX IF NOT EXISTS idx_memory_archive_source_record
+  ON memory_archive (organization_id, source_record_id);
 `;
 
 export type ReadPostgresMigrationSqlOptions = {
