@@ -13,5 +13,5 @@ try {
   if (result.kept.length) console.log(`설치 뒤 고친 파일과 마커 블록은 남겼다:\n${result.kept.map((path) => `  ${path}`).join('\n')}`)
 } catch (error) {
   console.error(`uninstall: ${error.message}`)
-  process.exit(1)
+  process.exit(error.exitCode ?? 1)
 }

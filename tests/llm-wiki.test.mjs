@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -97,4 +97,24 @@ test('graph-index: 코드블록 안 [[링크]]는 무시한다', (t) => {
     'utf8',
   )
   assert.ok(!text.includes('Fake Link') && !text.includes('Inline Fake'), '코드블록 오탐')
+})
+
+test('필수 옵션이 없으면 사용 오류(2)로 끝난다', () => {
+  for (const [script, missing] of [['promote.mjs', '--vault'], ['graph-index.mjs', '--vault']]) {
+    const r = run(script, ['--project', 'demo'])
+    assert.equal(r.status, 2, r.stderr)
+    assert.ok(r.stderr.includes(missing))
+  }
+})
+
+test('값이 빠졌거나 모르는 옵션이면 아무것도 쓰지 않고 사용 오류(2)로 끝난다', (t) => {
+  const f = makeFixture(t), before = readdirSync(f.vault, { recursive: true }).sort()
+  for (const script of ['promote.mjs', 'graph-index.mjs']) {
+    for (const args of [['--vault', '--project', 'demo'], ['--vault', f.vault, '--project', ''], ['--vault', f.vault, '--project', 'demo', '--dat', '2020-01-01'], ['--vault', f.vault, '--project', 'demo', 'extra']]) {
+      const r = run(script, args)
+      assert.equal(r.status, 2, `${script} ${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    }
+  }
+  assert.deepEqual(readdirSync(f.vault, { recursive: true }).sort(), before)
+  assert.ok(!existsSync('--project'))
 })

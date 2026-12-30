@@ -86,12 +86,21 @@ const asInstalled = (store, manifest, path) => knownHashes(store, manifest, path
 const blockHash = (store, text) => { const block = text?.match(BLOCK_RE)?.[0].trim(); return block && store.hash(block) }
 const editedBlock = (record, hash) => Boolean(hash && record?.blocks && !record.blocks.includes(hash))
 
-export function installRules(store, globalPointer) {
+export function installRules(store, globalPointer, onBackup = () => {}) {
   if (store.isSource()) throw new Error('Ariadne 체크아웃에는 설치하지 않는다. 다른 --prefix를 쓴다')
   const files = [...new Set([...INSTALL_AREAS.flatMap((area) => store.listSourceFiles(area)), ...(store.sourceExists('lib/context-pack.mjs') ? INSTALL_RUNTIME_FILES : [])])].sort()
   const previous = installManifest(store) ?? { version: VERSION, files: [], hashes: {}, globalPointer: [] }
-  assertInside(store, [...files, ...previous.files, 'manifest.json', 'backup'])
   const plans = files.map((path) => planInstallFile(store.installFile(path)))
+  // 해시가 없으면 고친 파일인지 알 수 없으므로, 바꾸거나 지울 파일의 사본을 남긴다
+  const unsure = previous.hashes ? [] : previous.files.filter((path) => store.exists(path) && plans.find((plan) => plan.path === path)?.state !== 'skipped')
+  const backedUp = unsure.map((path) => {
+    // 앞선 갱신이 남긴 사본이 고친 내용의 마지막 사본일 수 있으므로 덮어쓰지 않는다
+    for (let n = 1; ; n++) {
+      const copy = `backup/files${n === 1 ? '' : `.${n}`}/${path}`
+      if (!store.exists(copy) || store.hashFile(copy) === store.hashFile(path)) return copy
+    }
+  })
+  assertInside(store, [...files, ...previous.files, 'manifest.json', 'backup', ...backedUp])
   const foreign = plans.filter((plan) => plan.state === 'updated' && !asInstalled(store, previous, plan.path)).map((plan) => plan.path)
   if (foreign.length) throw new Error(`설치하지 않았거나 설치 뒤 고친 파일이라 덮어쓰지 않는다. 옮기거나 다른 --prefix를 쓴다:\n${foreign.map((path) => `  ${path}`).join('\n')}`)
 
@@ -112,6 +121,9 @@ export function installRules(store, globalPointer) {
     store.write('manifest.json', JSON.stringify({ version, files: paths, hashes: Object.fromEntries(paths.map((path) => [path, hashes(path)])), globalPointer: [...records.values()] }, null, 2) + '\n')
   }
   const installed = new Map(plans.map((plan) => [plan.path, store.hash(plan.content)]))
+  for (const [index, path] of unsure.entries()) if (!store.exists(backedUp[index])) store.copy(path, backedUp[index])
+  // 뒤에서 멈추면 다음 갱신은 해시를 알게 되어 사본을 다시 말하지 않으므로 바꾸기 전에 알린다
+  if (backedUp.length) onBackup(backedUp)
   // 고치기 전에 이전 해시와 새 해시를 함께 기록한다. 중간에 멈춰도 다시 설치하거나 제거할 수 있다
   save(previous.version, [...new Set([...previous.files, ...files])].sort(), (path) => [...knownHashes(store, previous, path), installed.get(path)].filter(Boolean), (plan) => plan.blocks)
   for (const plan of plans) if (plan.state !== 'skipped') store.write(plan.path, plan.content)

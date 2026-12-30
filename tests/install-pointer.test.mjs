@@ -174,9 +174,9 @@ test('--help와 잘못된 옵션은 아무것도 바꾸지 않는다', () => {
     const help = run(script, ['--help', flag, prefix], home)
     assert.equal(help.status, 0, help.stderr)
     assert.match(help.stdout, /^Usage:/)
-    for (const args of [['--global-pointr'], [flag], [flag, ''], [flag, '--global-pointer']]) assert.equal(run(script, args, home).status, 1, `${script} ${args}`)
+    for (const args of [['--global-pointr'], [flag], [flag, ''], [flag, '--global-pointer']]) assert.equal(run(script, args, home).status, 2, `${script} ${args}`)
   }
-  assert.equal(run('adapt-apply.mjs', ['--target', prefix], home).status, 1, '없는 폴더를 만들면 안 된다')
+  assert.equal(run('adapt-apply.mjs', ['--target', prefix], home).status, 2, '없는 폴더를 만들면 안 된다')
   assert.deepEqual(readdirSync(home), ['.claude'])
 })
 
@@ -217,6 +217,51 @@ test('새 버전에서 빠진 파일은 갱신할 때 지운다', () => {
   writeFileSync(manifest, JSON.stringify({ ...saved, files: [...saved.files, 'skills/old/SKILL.md'] }))
   assert.equal(run('install.mjs', [], home).status, 0)
   assert.ok(!existsSync(dirname(old)))
+})
+
+test('해시가 없는 옛 설치본을 갱신하면 바뀌거나 지워질 파일을 backup/에 남긴다', () => {
+  const home = makeHome(), prefix = join(home, '.harness')
+  run('install.mjs', [], home)
+  const manifest = join(prefix, 'manifest.json'), saved = JSON.parse(readFileSync(manifest, 'utf8'))
+  mkdirSync(join(prefix, 'skills/old'))
+  writeFileSync(join(prefix, 'skills/old/SKILL.md'), '빠진 스킬')
+  writeFileSync(join(prefix, 'core/AGENTS.core.md'), '내가 고친 규칙')
+  delete saved.hashes
+  writeFileSync(manifest, JSON.stringify({ ...saved, files: [...saved.files, 'skills/old/SKILL.md'] }))
+  const r = run('install.mjs', [], home)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /backup\/files\/core\/AGENTS\.core\.md/)
+  assert.equal(readFileSync(join(prefix, 'core/AGENTS.core.md'), 'utf8'), readFileSync(join(ROOT, 'core/AGENTS.core.md'), 'utf8'))
+  assert.deepEqual(readdirSync(join(prefix, 'backup/files'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8')).sort(), ['내가 고친 규칙', '빠진 스킬'])
+  assert.equal(run('uninstall.mjs', [], home).status, 0)
+  assert.equal(readFileSync(join(prefix, 'backup/files/core/AGENTS.core.md'), 'utf8'), '내가 고친 규칙')
+})
+
+test('갱신이 중간에 실패해도 남긴 사본의 위치를 알려 준다', { skip: process.getuid?.() === 0 }, () => {
+  const home = makeHome(), prefix = join(home, '.harness'), rules = join(prefix, 'core/AGENTS.core.md')
+  run('install.mjs', [], home)
+  const manifest = join(prefix, 'manifest.json'), { hashes, ...old } = JSON.parse(readFileSync(manifest, 'utf8'))
+  writeFileSync(rules, '내가 고친 규칙')
+  writeFileSync(manifest, JSON.stringify(old))
+  chmodSync(rules, 0o444)
+  const r = run('install.mjs', [], home)
+  assert.equal(r.status, 1, r.stdout)
+  assert.match(r.stdout, /backup\/files\/core\/AGENTS\.core\.md/)
+})
+
+test('옛 버전으로 되돌렸다가 다시 갱신해도 앞서 남긴 사본을 덮어쓰지 않는다', () => {
+  const home = makeHome(), prefix = join(home, '.harness'), rules = join(prefix, 'core/AGENTS.core.md')
+  run('install.mjs', [], home)
+  const manifest = join(prefix, 'manifest.json'), { hashes, ...old } = JSON.parse(readFileSync(manifest, 'utf8'))
+  // 해시를 기록하지 않던 옛 버전이 설치한 상태
+  const oldInstall = (content) => { writeFileSync(rules, content); writeFileSync(manifest, JSON.stringify(old)) }
+  for (const content of ['내가 고친 규칙', '옛 버전의 규칙', '옛 버전의 규칙']) {
+    oldInstall(content)
+    assert.equal(run('install.mjs', [], home).status, 0)
+  }
+  assert.equal(readFileSync(join(prefix, 'backup/files/core/AGENTS.core.md'), 'utf8'), '내가 고친 규칙')
+  assert.equal(readFileSync(join(prefix, 'backup/files.2/core/AGENTS.core.md'), 'utf8'), '옛 버전의 규칙')
+  assert.ok(!existsSync(join(prefix, 'backup/files.3')))
 })
 
 test('전역 파일을 쓰다 실패한 설치도 uninstall과 재시도가 된다', { skip: process.getuid?.() === 0 }, () => {

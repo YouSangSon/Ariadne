@@ -1,20 +1,9 @@
 import { promote } from './application.mjs'
 import { wikiFiles } from './files.mjs'
+import { readOptions } from './options.mjs'
 
-const arg = (name, req = false) => {
-  const i = process.argv.indexOf(name)
-  if (i !== -1 && process.argv[i + 1]) return process.argv[i + 1]
-  if (req) {
-    console.error(`promote: ${name} 필요`)
-    process.exit(1)
-  }
-  return undefined
-}
-
-const root = arg('--root') ?? process.cwd()
-const vault = arg('--vault', true)
-const project = arg('--project', true)
-const date = arg('--date') ?? new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+const { root = process.cwd(), vault, project, date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) } =
+  readOptions('promote', ['vault', 'project'], ['root', 'date'])
 
 try {
   const { changed, page } = promote(wikiFiles({ root, vault, project }), project, date)

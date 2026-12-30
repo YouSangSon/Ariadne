@@ -25,7 +25,15 @@ const help = `Ariadne — integrated agent harness
   Ariadne memory init --project key [--task text] [--out-dir path] [--force] [scope]
   Ariadne memory pack --project key --task text [--max-output-bytes n] [scope]
   Ariadne memory remember --project key --kind kind (--content text | --content-file path) [scope]
-  Ariadne memory reindex --project key [scope]
+  Ariadne memory reindex (--project key [scope] | --all)
+  Ariadne memory index-check (--organization-id id | --all) [--repair]
+                                     Compares the vectors with the database; --repair fixes them
+  Ariadne memory queue (--organization-id id | --all) [--requeue]
+                                     Lists failed index jobs; --requeue makes them due again
+  Ariadne memory retention --older-than <N>d (--organization-id id | --all) [--only kind] [--apply]
+                                     Counts old audit and context rows; --apply deletes them
+  Ariadne memory export --organization-id id [--user id]
+                                     Writes the stored data to stdout as JSON Lines
   Ariadne memory erase --organization-id id (--memory id | --project key | --user id | --all) [--apply]
                                      Shows what it would remove for good; --apply removes it
                                      [scope] is [--user id] [--organization-id id]
