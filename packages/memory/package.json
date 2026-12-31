@@ -90,11 +90,11 @@
     "restore:smoke": "node dist/scripts/restore-smoke.js"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
+    "@huggingface/transformers": "^4.4.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@qdrant/js-client-rest": "~1.14.1",
     "jose": "^6.3.1",
-    "openai": "^7.79.0",
+    "openai": "^7.82.1",
     "pg": "^8.0.0",
     "pino": "^10.3.1",
     "zod": "^4.6.7"
